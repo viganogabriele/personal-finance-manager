@@ -1,0 +1,19 @@
+# Dependecies
+node_modules/
+.pnpm-debug.log
+
+# Expo and Mobile cache
+.expo/
+dist/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Enviromental variables and secrets
+.env
+.env.local
+.env.*.local
+
+# Mac/Linux system files
+.DS_Store
+Thumbs.db
