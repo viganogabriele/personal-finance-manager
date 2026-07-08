@@ -1,4 +1,4 @@
-# Dependecies
+# Dependencies
 node_modules/
 .pnpm-debug.log
 
@@ -9,10 +9,13 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Enviromental variables and secrets
+# Environmental variables and secrets
 .env
 .env.local
 .env.*.local
+
+# Personal finance exports and backups
+personal-data/
 
 # Mac/Linux system files
 .DS_Store
