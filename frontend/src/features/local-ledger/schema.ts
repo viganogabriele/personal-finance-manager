@@ -1,0 +1,156 @@
+export const migrations = [
+  `
+  CREATE TABLE accounts (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('asset', 'liability', 'unclassified')),
+    archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+    opened_on TEXT
+  );
+  CREATE TABLE categories (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('expense', 'income')),
+    UNIQUE (type, name)
+  );
+  CREATE TABLE movements (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    other_account_id TEXT REFERENCES accounts(id),
+    category_id TEXT REFERENCES categories(id),
+    payload TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TRIGGER mark_movement_edit AFTER UPDATE OF payload, tag ON movements
+  BEGIN
+    UPDATE movements SET revision = OLD.revision + 1 WHERE id = OLD.id;
+  END;
+  CREATE TABLE movement_links (
+    movement_id TEXT NOT NULL REFERENCES movements(id),
+    link_id TEXT NOT NULL,
+    PRIMARY KEY (movement_id, link_id)
+  );
+  CREATE TABLE import_batches (
+    id TEXT PRIMARY KEY,
+    filename TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE import_rows (
+    batch_id TEXT NOT NULL REFERENCES import_batches(id),
+    line INTEGER NOT NULL CHECK (line > 1),
+    state TEXT NOT NULL CHECK (state IN ('recorded', 'review', 'invalid', 'undone')),
+    fingerprint TEXT,
+    source TEXT NOT NULL,
+    movement_id TEXT UNIQUE REFERENCES movements(id) ON DELETE SET NULL,
+    PRIMARY KEY (batch_id, line)
+  );
+  CREATE INDEX import_row_fingerprint ON import_rows (fingerprint) WHERE state = 'recorded';
+  `,
+  `
+  CREATE TABLE reconciliations (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    date TEXT NOT NULL,
+    declared_minor INTEGER NOT NULL,
+    adjustment_minor INTEGER NOT NULL,
+    movement_id TEXT UNIQUE REFERENCES movements(id)
+  );
+  CREATE TABLE restore_history (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    backup TEXT NOT NULL
+  );
+  `,
+  `
+  CREATE TABLE budgets (
+    id TEXT PRIMARY KEY,
+    month TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    category_id TEXT REFERENCES categories(id),
+    limit_minor INTEGER NOT NULL CHECK (limit_minor > 0)
+  );
+  CREATE TABLE savings_goals (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    target_minor INTEGER NOT NULL CHECK (target_minor > 0)
+  );
+  CREATE TABLE savings_allocations (
+    goal_id TEXT NOT NULL REFERENCES savings_goals(id),
+    movement_id TEXT PRIMARY KEY REFERENCES movements(id)
+  );
+  CREATE TABLE reference_rates (
+    date TEXT PRIMARY KEY,
+    usd_per_eur TEXT NOT NULL
+  );
+  `,
+  `
+  CREATE TABLE people (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE
+  );
+  CREATE TABLE reimbursement_shares (
+    id TEXT PRIMARY KEY,
+    expense_id TEXT NOT NULL REFERENCES movements(id),
+    person_id TEXT NOT NULL REFERENCES people(id),
+    minor_units INTEGER NOT NULL CHECK (minor_units > 0),
+    UNIQUE (expense_id, person_id)
+  );
+  CREATE TABLE reimbursement_receipts (
+    payment_id TEXT NOT NULL REFERENCES movements(id),
+    share_id TEXT NOT NULL REFERENCES reimbursement_shares(id),
+    minor_units INTEGER NOT NULL CHECK (minor_units > 0),
+    PRIMARY KEY (payment_id, share_id)
+  );
+  CREATE INDEX reimbursement_receipts_share ON reimbursement_receipts (share_id);
+  `,
+  `
+  CREATE TABLE payment_drafts (
+    id TEXT PRIMARY KEY,
+    source TEXT NOT NULL CHECK (source IN ('manual', 'wallet')),
+    external_id TEXT NOT NULL,
+    original TEXT NOT NULL,
+    details TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'confirmed', 'matched', 'discarded')),
+    movement_id TEXT UNIQUE REFERENCES movements(id),
+    UNIQUE (source, external_id),
+    CHECK ((status IN ('confirmed', 'matched')) = (movement_id IS NOT NULL))
+  );
+  `,
+  `
+  ALTER TABLE people ADD COLUMN preferred_treatment TEXT NOT NULL DEFAULT 'shared'
+    CHECK (preferred_treatment IN ('shared', 'personal'));
+  ALTER TABLE reimbursement_shares ADD COLUMN treatment TEXT NOT NULL DEFAULT 'shared'
+    CHECK (treatment IN ('shared', 'personal'));
+  `,
+  `
+  CREATE TABLE merchant_rules (
+    merchant_key TEXT PRIMARY KEY NOT NULL,
+    label TEXT NOT NULL,
+    category_id TEXT NOT NULL REFERENCES categories(id)
+  );
+  `,
+  `
+  CREATE TABLE recurrences (
+    id TEXT PRIMARY KEY NOT NULL,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('expense', 'income')),
+    frequency TEXT NOT NULL CHECK (frequency IN ('once', 'monthly')),
+    starts_on TEXT NOT NULL,
+    amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+    estimated INTEGER NOT NULL CHECK (estimated IN (0, 1))
+  );
+  CREATE TABLE occurrence_exceptions (
+    recurrence_id TEXT NOT NULL REFERENCES recurrences(id),
+    date TEXT NOT NULL,
+    amount_minor INTEGER CHECK (amount_minor > 0),
+    skipped INTEGER NOT NULL CHECK (skipped IN (0, 1)),
+    movement_id TEXT UNIQUE REFERENCES movements(id),
+    PRIMARY KEY (recurrence_id, date),
+    CHECK (movement_id IS NULL OR skipped = 0)
+  );
+  `,
+];

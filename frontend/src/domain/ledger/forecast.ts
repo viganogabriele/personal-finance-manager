@@ -1,0 +1,147 @@
+import { parseAccountingDate } from './accounting-date.ts';
+import type { AccountingDate } from './accounting-date.ts';
+import { getMovementPostings } from './ledger.ts';
+import type { AccountRef, LedgerAccount, Movement } from './ledger.ts';
+import { moneyFromMinorUnits } from './money.ts';
+import type { Money } from './money.ts';
+
+export type Recurrence = {
+  id: string;
+  account_id: string;
+  name: string;
+  kind: 'expense' | 'income';
+  frequency: 'once' | 'monthly';
+  starts_on: AccountingDate;
+  amount_minor: number;
+  estimated: 0 | 1;
+};
+
+export type OccurrenceException = {
+  recurrence_id: string;
+  date: AccountingDate;
+  amount_minor: number | null;
+  skipped: 0 | 1;
+  movement_id: string | null;
+};
+
+export type Occurrence = {
+  id: string;
+  date: AccountingDate;
+  rule: Recurrence;
+  amountMinor: number;
+  status: 'pending' | 'skipped' | 'linked';
+  movementId?: string;
+};
+
+export function dayOffset(date: AccountingDate, days: number) {
+  const utc = new Date(`${date}T00:00:00Z`);
+  utc.setUTCDate(utc.getUTCDate() + days);
+  return parseAccountingDate(utc.toISOString().slice(0, 10));
+}
+
+function calendarDate(rule: Recurrence, month: AccountingDate): AccountingDate {
+  const end = new Date(`${month.slice(0, 7)}-01T00:00:00Z`);
+  end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  const day = Math.min(Number(rule.starts_on.slice(8)), end.getUTCDate());
+  return parseAccountingDate(`${month.slice(0, 7)}-${String(day).padStart(2, '0')}`);
+}
+
+export function validateRecurrence(rule: Recurrence, account: LedgerAccount | undefined) {
+  if (typeof rule.id !== 'string' || !rule.id.trim() || typeof rule.name !== 'string' || !rule.name.trim() || !account ||
+      (rule.kind !== 'expense' && rule.kind !== 'income') ||
+      (rule.frequency !== 'once' && rule.frequency !== 'monthly') ||
+      (rule.estimated !== 0 && rule.estimated !== 1)) throw new Error('Invalid recurrence');
+  parseAccountingDate(rule.starts_on);
+  if (moneyFromMinorUnits(rule.amount_minor, account.currency).minorUnits <= 0) throw new Error('Expected a positive amount');
+}
+
+export function canLinkOccurrence(rule: Recurrence, movement: Movement | undefined) {
+  return !!movement && (movement.type === 'expense' || movement.type === 'income') &&
+    movement.type === rule.kind && movement.accountId === rule.account_id;
+}
+
+export function validateOccurrenceException(exception: OccurrenceException, rule: Recurrence, movement?: Movement) {
+  const date = parseAccountingDate(exception.date);
+  if (date < rule.starts_on || (rule.frequency === 'once' ? date !== rule.starts_on : date !== calendarDate(rule, date)) ||
+      (exception.skipped !== 0 && exception.skipped !== 1) ||
+      (exception.amount_minor !== null && (!Number.isSafeInteger(exception.amount_minor) || exception.amount_minor <= 0)) ||
+      (exception.movement_id !== null && (exception.skipped === 1 || !canLinkOccurrence(rule, movement)))) {
+    throw new Error('Invalid occurrence');
+  }
+}
+
+export function calendarOccurrences(
+  rules: readonly Recurrence[], exceptions: readonly OccurrenceException[], from: AccountingDate, through: AccountingDate,
+) {
+  const id = (ruleId: string, date: AccountingDate) => JSON.stringify([ruleId, date]);
+  const overrides = new Map(exceptions.map(item => [id(item.recurrence_id, item.date), item]));
+  const occurrences: Occurrence[] = [];
+  for (const rule of rules) {
+    for (let date = from; date <= through; date = dayOffset(date, 1)) {
+      if (date < rule.starts_on || date !== (rule.frequency === 'once' ? rule.starts_on : calendarDate(rule, date))) continue;
+      const key = id(rule.id, date);
+      const override = overrides.get(key);
+      occurrences.push({
+        id: key, date, rule, amountMinor: override?.amount_minor ?? rule.amount_minor,
+        status: override?.movement_id ? 'linked' : override?.skipped ? 'skipped' : 'pending',
+        movementId: override?.movement_id ?? undefined,
+      });
+    }
+  }
+  return occurrences.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+}
+
+export type Scenario =
+  | { kind: 'add'; accountId: string; date: AccountingDate; amountMinor: number }
+  | { kind: 'move'; id: string; date: AccountingDate };
+
+export function futureLedgerChanges(
+  accounts: ReadonlyMap<string, AccountRef>, accountId: string, movements: readonly Movement[], after: AccountingDate,
+) {
+  return movements.filter(movement => movement.date > after).flatMap(movement =>
+    getMovementPostings(movement, accounts).filter(posting => posting.accountId === accountId).map(posting => ({
+      id: movement.id, date: movement.date,
+      label: movement.type === 'transfer' ? ['Giroconto', movement.note].filter(Boolean).join(' · ') : movement.note || 'Movimento registrato',
+      delta: posting.amount.minorUnits, estimated: false,
+      registered: true,
+    })),
+  );
+}
+
+export function projectBalance(
+  accountId: string, initial: Money, occurrences: readonly Occurrence[], from: AccountingDate, through: AccountingDate,
+  scenario?: Scenario, registered: ReturnType<typeof futureLedgerChanges> = [],
+) {
+  const scheduled = occurrences.filter(item => item.rule.account_id === accountId && item.status === 'pending')
+    .map(item => ({
+      id: item.id,
+      date: scenario?.kind === 'move' && scenario.id === item.id && item.rule.kind === 'expense' ? scenario.date : item.date,
+      label: item.rule.name,
+      delta: item.amountMinor * (item.rule.kind === 'expense' ? -1 : 1),
+      estimated: item.rule.estimated === 1,
+      registered: false,
+    }));
+  if (scenario?.kind === 'add' && scenario.accountId === accountId) {
+    if (!Number.isSafeInteger(scenario.amountMinor) || scenario.amountMinor <= 0) throw new Error('Invalid scenario amount');
+    scheduled.push({
+      id: 'scenario', label: 'Uscita dello scenario', date: scenario.date, delta: -scenario.amountMinor, estimated: true, registered: false,
+    });
+  }
+  scheduled.push(...registered);
+  let balance = BigInt(initial.minorUnits);
+  let min = initial;
+  let minDate = from;
+  const days = [];
+  for (let date = from; date <= through; date = dayOffset(date, 1)) {
+    const changes = scheduled.filter(entry => entry.date === date);
+    if (!changes.length) continue;
+    for (const change of changes) balance += BigInt(change.delta);
+    const closing = moneyFromMinorUnits(Number(balance), initial.currency);
+    if (closing.minorUnits < min.minorUnits) {
+      min = closing;
+      minDate = date;
+    }
+    days.push({ date, changes, closing });
+  }
+  return { min, minDate, days };
+}

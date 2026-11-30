@@ -1,0 +1,34 @@
+# Prova di sincronizzazione Quadra
+
+La fase 0.5 confronta due trasporti con lo stesso contratto monetario. Le prove usano esclusivamente dati sintetici e girano su un'istanza PostgreSQL dedicata. L'app distribuita continua a usare il registro locale.
+
+## Confronto dei trasporti
+
+| Aspetto | Node e PostgreSQL | PowerSync Open Edition e PostgreSQL |
+| --- | --- | --- |
+| Lettura | L'API restituisce all'utente autenticato un'istantanea con revisione. Il prototipo trasmette l'intero archivio a ogni lettura. | Il servizio replica le modifiche dal WAL al database locale. Il flusso di prova seleziona l'unica riga aggregata dell'archivio associato al token. |
+| Coda offline | Una coda SQLite separata conserva comando, ID e conflitto. Il client può riprovare dopo chiusura o perdita della risposta. | L'SDK conserva la coda delle operazioni in SQLite. Il connettore inoltra il comando alla stessa API Node. |
+| Conflitti | PostgreSQL serializza le modifiche dello stesso archivio. La revisione del movimento include entrambe le variazioni di un giroconto. Un conflitto di importo o cancellazione resta esplicito. | Vale lo stesso contratto Node. Il flusso replica la versione canonica dopo l'accettazione. |
+| Accesso e recupero | Un utente con un nuovo dispositivo autorizzato scarica l'archivio. Il backend respinge richieste con un token revocato. | La prova rifiuta le nuove scritture e il rinnovo delle credenziali del dispositivo revocato. Il token firmato di prova dura 90 secondi. Revoca delle letture attive ed eliminazione delle copie locali richiedono ancora una politica di produzione. |
+| Esercizio | Un servizio Node e PostgreSQL. Restano da implementare gestione dell'identità, pairing e manutenzione della coda di produzione. | Aggiunge un processo PowerSync, una pubblicazione WAL e il database di stato della replica. Le funzioni essenziali di Open Edition sono Apache 2.0. |
+| Cifratura | La prova di confronto usa dati sintetici leggibili. La prova cifrata verifica identità, revisioni e duplicati tecnici sul server. Il client verifica saldi e conflitti. | Un flusso può replicare contenuti cifrati. La gestione di chiavi, revoca e recupero resta nell'app. La prova comparativa usa dati sintetici leggibili. |
+
+## Contratto scelto per l’archivio cifrato
+
+La cifratura end-to-end con chiave di recupero è un requisito di prodotto. Il prototipo cifrato usa Node e PostgreSQL con controllo di revisione. Il server conserva buste AES-256-GCM e ricevute, oltre a identificativi, revisioni e metadati dei dispositivi. Il client verifica i saldi e riconcilia la bozza o il trasferimento dopo la decifratura. Con la stessa bozza e gli stessi valori del primo client, il secondo adotta il movimento già confermato. Un importo diverso rimane un conflitto da risolvere.
+
+Ogni archivio ha una chiave dati casuale. Il client la protegge con una seconda chiave casuale da 256 bit consegnata all’utente come codice di recupero. Il servizio conserva solo la busta della chiave dati. Un nuovo dispositivo deve essere autorizzato e avere il codice di recupero. La perdita del codice e di tutti i dispositivi autorizzati rende irrecuperabile l’archivio sincronizzato. Un backup locale cifrato rimane un percorso di recupero indipendente.
+
+Il prototipo conserva l’operazione e la busta inviata finché la ricevuta non arriva. Se il server ha scritto e la risposta si perde, il client riusa la stessa busta e lo stesso ID. Se la revisione è cambiata, il client legge di nuovo, decifra e decide se riconciliare o mostrare il conflitto. Le buste autenticano anche l’ID dell’archivio e la revisione. Un dispositivo con una revisione già verificata può rifiutare un ritorno indietro. Un dispositivo appena recuperato richiede un riferimento affidabile per rilevare il ripristino di una revisione più vecchia.
+
+Da verificare prima di usare dati familiari: custodia nativa delle chiavi, dispositivo appena autorizzato sul Web, rotazione dopo compromissione, ripristino con stato precedente, autorizzazioni e revoca sull’homelab. Revocare il token blocca nuove richieste. Chi ha già copiato una chiave e una versione cifrata può ancora aprire quella versione. Il passaggio da archivi sintetici a registri locali esistenti richiede anche il mapping degli altri dati di Quadra e la verifica completa dei conflitti. Node/PostgreSQL resta il primo candidato per questo percorso, dato che il prototipo con buste aggregate funziona con un servizio applicativo e PostgreSQL.
+
+## Verifiche
+
+Con Node 22, da `backend/` esegui `pnpm install --frozen-lockfile`, `pnpm typecheck` e `pnpm test`. I test puri girano senza servizi. Imposta `QUADRA_TEST_DATABASE_URL` su un database PostgreSQL UTF-8 dedicato ai test per attivare le prove HTTP con code SQLite. Installa anche le dipendenze in `frontend/` per la prova cifrata, che riusa la crittografia del client. La prova crea i propri archivi e lascia i dati sintetici in quel database.
+
+Per il confronto PowerSync, usa PostgreSQL con `wal_level=logical` e Docker su Linux. Aggiungi `QUADRA_POWERSYNC_SOURCE_URL` con un ruolo dotato di accesso in lettura alla tabella di replica e permesso `REPLICATION`. Usa `QUADRA_POWERSYNC_STORAGE_URL` per un secondo database dedicato allo stato di replica. Il test esegue PowerSync 1.29.1 sullo stesso host, crea la pubblicazione, firma token temporanei e legge la replica con il client Node.js. Le variabili possono puntare a un ambiente temporaneo locale. Il test usa un socket PostgreSQL di prova e HTTPS resta un requisito per un'installazione di produzione.
+
+Il confronto copre due conferme offline della stessa bozza, riapertura delle code, perdita della risposta dopo commit, tentativo di riuso dell'ID, giroconto, conflitto tra modifica e cancellazione, isolamento di due archivi, recupero su un dispositivo appena autorizzato e revoca delle scritture. Le prove PowerSync usano il client Node.js con SQLite. I client iPhone, Android e Web di PowerSync richiedono prove separate.
+
+[Licenza Open Edition](https://powersync.com/legal/licensing-terms) · [Configurazione self-hosted](https://docs.powersync.com/configuration/powersync-service/self-hosted-instances) · [Integrazione delle scritture](https://docs.powersync.com/handling-writes/write-path/overview)

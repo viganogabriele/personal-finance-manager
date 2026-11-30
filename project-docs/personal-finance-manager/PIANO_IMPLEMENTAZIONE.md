@@ -92,7 +92,7 @@ Usa la galleria per la gerarchia, le azioni e gli stati visivi. Usa la checklist
 
 ## Fase 0.5 Archivio sincronizzato opzionale
 
-1. Prototipa su iPhone e Web con dati sintetici. Confronta Node/Postgres e la soluzione PowerSync/Postgres. Valuta persistenza, isolamento tra archivi, durabilità della coda offline, retry, conflitti monetari, cifratura, recupero chiavi e costi di esercizio prima di scegliere.
+1. Prototipa su iPhone e Web con dati sintetici. Confronta Node/Postgres e la soluzione PowerSync/Postgres. Valuta persistenza, isolamento tra archivi, durabilità della coda offline, retry, conflitti monetari, cifratura, recupero chiavi e costi di esercizio prima di scegliere. Requisiti fissi: self-hosting sull’homelab senza servizi a pagamento e più utenti con archivi isolati. [Vincoli di hosting](./PRODUCT_ROADMAP.md#sync-quando-i-flussi-locali-reggono)
 2. Porta all’implementazione solo il contratto verificato. Usa ID stabili, protezione da retry duplicati, trasferimenti atomici e stato del sync leggibile. Gestisci modifiche concorrenti, cancellazioni e merge dei dati secondo le regole del registro. Mantieni sempre il percorso con archivio locale ed export.
 3. **Accettazione.** Due dispositivi confermano la stessa bozza mentre sono offline. Al rientro risulta un solo addebito. Un trasferimento si vede per intero su ciascun dispositivo. Il ripristino e la revoca del dispositivo sono verificabili. Porta Android sullo stesso archivio dopo lo stesso test. [Opzioni e rischi di sincronizzazione](./PRODUCT_ROADMAP.md#sync-quando-i-flussi-locali-reggono)
 

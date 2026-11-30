@@ -1,0 +1,300 @@
+import { randomUUID } from 'expo-crypto';
+import { Link, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { parseAccountingDate } from '@/domain/ledger/accounting-date';
+import { calendarOccurrences, canLinkOccurrence, dayOffset, futureLedgerChanges, projectBalance } from '@/domain/ledger/forecast';
+import type { Occurrence, OccurrenceException, Recurrence, Scenario } from '@/domain/ledger/forecast';
+import { calculateBalances } from '@/domain/ledger/ledger';
+import { parseMoney } from '@/domain/ledger/money';
+import type { LedgerArchive } from '@/features/local-ledger/archive';
+import { refreshReminders, remindersAvailable, remindersEnabled, setRemindersEnabled } from '@/features/local-ledger/calendar-reminders';
+import { getLocalArchive } from '@/features/local-ledger/database';
+import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
+import { amountInput, dateFormat, formatDelta, today } from '@/features/local-ledger/presentation';
+
+type Snapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
+type RuleDraft = Pick<Recurrence, 'id' | 'name' | 'kind' | 'frequency' | 'estimated'> & { date: string; amount: string };
+
+const dateLabel = (date: string) => dateFormat.format(new Date(`${date}T00:00:00Z`));
+
+export default function ForecastScreen() {
+  const [data, setData] = useState<Snapshot>();
+  const [accountId, setAccountId] = useState('');
+  const [tab, setTab] = useState<'calendar' | 'forecast'>('calendar');
+  const [rule, setRule] = useState<RuleDraft>();
+  const [calendarFrom, setCalendarFrom] = useState(() => parseAccountingDate(today()));
+  const [selectedId, setSelectedId] = useState('');
+  const [editAmount, setEditAmount] = useState('');
+  const [candidateSearch, setCandidateSearch] = useState('');
+  const [scenarioOpen, setScenarioOpen] = useState(false);
+  const [scenarioDate, setScenarioDate] = useState(today);
+  const [scenarioAmount, setScenarioAmount] = useState('');
+  const [moveId, setMoveId] = useState('');
+  const [scenario, setScenario] = useState<Scenario>();
+  const [notify, setNotify] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const operation = useRef(false);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const archive = await getLocalArchive();
+        if (!archive) throw new Error('Archive unavailable');
+        const [snapshot, enabled] = await Promise.all([archive.snapshot(), remindersEnabled().catch(() => false)]);
+        if (active) {
+          setData(snapshot);
+          setNotify(enabled);
+        }
+      } catch {
+        if (active) setError('Impossibile aprire il calendario locale.');
+      }
+    })();
+    return () => { active = false; };
+  }, []));
+
+  const accounts = data?.accounts.filter(account => !account.archived) ?? [];
+  const account = accounts.find(item => item.id === accountId) ?? accounts[0];
+  const from = parseAccountingDate(today());
+  const through = dayOffset(from, 29);
+  const calendarThrough = dayOffset(calendarFrom, 29);
+  const occurrences = data && account ? calendarOccurrences(
+    data.recurrences.filter(item => item.account_id === account.id), data.occurrenceExceptions,
+    tab === 'calendar' ? calendarFrom : from, tab === 'calendar' ? calendarThrough : through,
+  ) : [];
+  const selected = occurrences.find(item => item.id === selectedId);
+  let balance: ReturnType<typeof parseMoney> | undefined;
+  let base: ReturnType<typeof projectBalance> | undefined;
+  let variant: ReturnType<typeof projectBalance> | undefined;
+  let forecastError = false;
+  if (tab === 'forecast' && data && account) {
+    try {
+      const movements = data.entries.map(item => item.movement);
+      balance = calculateBalances(data.accounts, movements.filter(item => item.date <= from)).get(account.id)!;
+      const registered = futureLedgerChanges(new Map(data.accounts.map(item => [item.id, item])), account.id, movements, from);
+      base = projectBalance(account.id, balance, occurrences, from, through, undefined, registered);
+      if (scenarioOpen && scenario) variant = projectBalance(account.id, balance, occurrences, from, through, scenario, registered);
+    } catch {
+      forecastError = true;
+    }
+  }
+
+  async function perform(work: (store: LedgerArchive) => Promise<void>, failure: string, calendarChanged = false) {
+    if (operation.current) return;
+    operation.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const store = await getLocalArchive();
+      if (!store) throw new Error('Archive unavailable');
+      await work(store);
+      setData(await store.snapshot());
+      if (calendarChanged) {
+        try {
+          await refreshReminders();
+        } catch {
+          setError('Calendario salvato. Impossibile aggiornare i promemoria su questo dispositivo.');
+        }
+      }
+    } catch {
+      setError(failure);
+      try {
+        setData(await (await getLocalArchive())?.snapshot());
+      } catch {
+        // Keep the existing calendar visible if reloading also fails.
+      }
+    } finally {
+      operation.current = false;
+      setBusy(false);
+    }
+  }
+
+  function changeOccurrence(item: Occurrence, changes: Partial<Pick<OccurrenceException, 'amount_minor' | 'skipped' | 'movement_id'>>) {
+    const expected = data?.occurrenceExceptions.find(row => row.recurrence_id === item.rule.id && row.date === item.date);
+    const original = expected ?? { recurrence_id: item.rule.id, date: item.date, amount_minor: null, skipped: 0, movement_id: null };
+    void perform(store => store.saveOccurrence({ ...original, ...changes }, expected),
+      'Impossibile aggiornare la scadenza. Controlla se è già collegata o se è cambiata e riprova.', true);
+  }
+
+  function showOccurrence(item: Occurrence) {
+    setSelectedId(selectedId === item.id ? '' : item.id);
+    setEditAmount(amountInput({ minorUnits: item.amountMinor, currency: account.currency }));
+    setCandidateSearch('');
+  }
+
+  function closeScenario() {
+    setScenarioOpen(false);
+    setScenario(undefined);
+    setMoveId('');
+    setScenarioAmount('');
+    setScenarioDate(today());
+  }
+
+  function previewScenario() {
+    if (!account) return;
+    try {
+      const date = parseAccountingDate(scenarioDate.trim());
+      if (date < from || date > through) throw new Error('Date outside forecast');
+      if (moveId) {
+        if (!occurrences.some(item => item.id === moveId && item.status === 'pending' && item.rule.kind === 'expense')) {
+          throw new Error('Occurrence unavailable');
+        }
+        setScenario({ kind: 'move', id: moveId, date });
+      } else {
+        const { minorUnits } = parseMoney(scenarioAmount.trim().replace(',', '.'), account.currency);
+        if (minorUnits <= 0) throw new Error('Expected positive amount');
+        setScenario({ kind: 'add', accountId: account.id, date, amountMinor: minorUnits });
+      }
+      setError('');
+    } catch {
+      setError('Usa una data nei 30 giorni della previsione e, per una nuova uscita, un importo positivo.');
+    }
+  }
+
+  return (
+    <SafeAreaView style={controls.screen}>
+      <ScrollView contentContainerStyle={controls.content} keyboardShouldPersistTaps="handled">
+        <Link href="/" style={controls.link}>‹ Oggi</Link>
+        <Text accessibilityRole="header" style={controls.title}>Calendario e previsione</Text>
+        {error && <Text accessibilityRole="alert" style={controls.warning}>{error}</Text>}
+        {data && !account && <Text style={controls.body}>Aggiungi un conto per pianificare le scadenze.</Text>}
+        {account && (
+          <>
+            <View style={controls.row}>
+              <LedgerAction label="Calendario" selected={tab === 'calendar'} onPress={() => setTab('calendar')} />
+              <LedgerAction label="Previsione a 30 giorni" selected={tab === 'forecast'} onPress={() => setTab('forecast')} />
+            </View>
+            <View style={controls.card}>
+              <Text style={controls.secondary}>Conto</Text>
+              <View style={controls.row}>
+                {accounts.map(item => <LedgerAction key={item.id} label={item.name} selected={account.id === item.id}
+                  disabled={busy} onPress={() => { setAccountId(item.id); setRule(undefined); setSelectedId(''); closeScenario(); }} />)}
+              </View>
+            </View>
+            {tab === 'calendar' ? (
+              <>
+                <View style={controls.card}>
+                  <Text accessibilityRole="header" style={controls.heading}>{dateLabel(calendarFrom)} – {dateLabel(calendarThrough)}</Text>
+                  <View style={controls.row}>
+                    <LedgerAction label="30 giorni precedenti" onPress={() => setCalendarFrom(dayOffset(calendarFrom, -30))} />
+                    <LedgerAction label="Da oggi" onPress={() => setCalendarFrom(from)} />
+                    <LedgerAction label="30 giorni successivi" onPress={() => setCalendarFrom(dayOffset(calendarFrom, 30))} />
+                  </View>
+                  {remindersAvailable && <LedgerAction label={notify ? 'Disattiva promemoria' : 'Attiva promemoria'} disabled={busy}
+                    onPress={() => void perform(async () => {
+                      const enabled = await setRemindersEnabled(!notify);
+                      setNotify(enabled);
+                      if (!notify && !enabled) setError('Consenti le notifiche nelle impostazioni del dispositivo.');
+                    }, 'Impossibile aggiornare i promemoria.')} />}
+                  {!rule && <LedgerAction label="Aggiungi scadenza" primary disabled={busy} onPress={() => {
+                    setRule({ id: randomUUID(), name: '', kind: 'expense', frequency: 'monthly', estimated: 0, date: calendarFrom, amount: '' });
+                  }} />}
+                </View>
+                {rule && <View style={controls.card}>
+                  <Text accessibilityRole="header" style={controls.heading}>Nuova scadenza</Text>
+                  <LedgerField label="Nome" value={rule.name} onChangeText={name => setRule({ ...rule, name })} editable={!busy} />
+                  <LedgerField label="Prima data (AAAA-MM-GG)" value={rule.date} onChangeText={date => setRule({ ...rule, date })} editable={!busy} />
+                  <LedgerField label="Importo previsto" value={rule.amount} onChangeText={amount => setRule({ ...rule, amount })} keyboardType="decimal-pad" editable={!busy} />
+                  <View style={controls.row}>
+                    <LedgerAction label="Uscita" selected={rule.kind === 'expense'} disabled={busy} onPress={() => setRule({ ...rule, kind: 'expense' })} />
+                    <LedgerAction label="Entrata" selected={rule.kind === 'income'} disabled={busy} onPress={() => setRule({ ...rule, kind: 'income' })} />
+                    <LedgerAction label="Mensile" selected={rule.frequency === 'monthly'} disabled={busy} onPress={() => setRule({ ...rule, frequency: 'monthly' })} />
+                    <LedgerAction label="Una volta" selected={rule.frequency === 'once'} disabled={busy} onPress={() => setRule({ ...rule, frequency: 'once' })} />
+                    <LedgerAction label="Importo stimato" selected={rule.estimated === 1} disabled={busy} onPress={() => setRule({ ...rule, estimated: rule.estimated ? 0 : 1 })} />
+                  </View>
+                  <LedgerAction label="Salva scadenza" primary disabled={busy || !rule.name.trim() || !rule.amount.trim()}
+                    onPress={() => void perform(async store => {
+                      const starts_on = parseAccountingDate(rule.date.trim());
+                      dayOffset(starts_on, 30);
+                      const amount = parseMoney(rule.amount.trim().replace(',', '.'), account.currency);
+                      await store.saveRecurrence({
+                        id: rule.id, name: rule.name.trim(), kind: rule.kind, frequency: rule.frequency,
+                        estimated: rule.estimated, account_id: account.id, starts_on, amount_minor: amount.minorUnits,
+                      });
+                      setCalendarFrom(starts_on);
+                      setRule(undefined);
+                    }, 'Impossibile salvare la scadenza. Controlla data e importo positivo.', true)} />
+                  <LedgerAction label="Annulla inserimento" disabled={busy} onPress={() => setRule(undefined)} />
+                </View>}
+                {!occurrences.length && <Text style={controls.secondary}>Nessuna scadenza in questo periodo.</Text>}
+                {occurrences.map(item => (
+                  <View style={controls.card} key={item.id}>
+                    <LedgerAction label={`${item.rule.name} · ${dateLabel(item.date)} · ${formatDelta({
+                      currency: account.currency, minorUnits: item.amountMinor * (item.rule.kind === 'expense' ? -1 : 1),
+                    })}`} selected={selected?.id === item.id} disabled={busy} onPress={() => showOccurrence(item)} />
+                    <Text style={controls.secondary}>{item.status === 'linked' ? 'Collegata al registro' :
+                      item.status === 'skipped' ? 'Saltata' : item.rule.estimated ? 'Stimata' : 'Programmata'}</Text>
+                    {selected?.id === item.id && (item.status === 'linked' ? <>
+                      <Link href={{ pathname: '/movement', params: { id: item.movementId } }} style={controls.link}>Apri movimento collegato</Link>
+                      <LedgerAction label="Scollega movimento" disabled={busy} onPress={() => changeOccurrence(item, { movement_id: null })} />
+                    </> : item.status === 'skipped' ?
+                      <LedgerAction label="Ripristina scadenza" disabled={busy} onPress={() => changeOccurrence(item, { skipped: 0 })} />
+                      : <>
+                        <LedgerField label="Importo di questa scadenza" value={editAmount} onChangeText={setEditAmount} keyboardType="decimal-pad" editable={!busy} />
+                        <LedgerAction label="Aggiorna importo" disabled={busy} onPress={() => {
+                          try {
+                            const { minorUnits } = parseMoney(editAmount.trim().replace(',', '.'), account.currency);
+                            if (minorUnits <= 0) throw new Error('Expected positive amount');
+                            changeOccurrence(item, { amount_minor: minorUnits });
+                          } catch { setError('Inserisci un importo positivo.'); }
+                        }} />
+                        <LedgerAction label="Salta questa scadenza" disabled={busy} onPress={() => changeOccurrence(item, { skipped: 1 })} />
+                        <Text accessibilityRole="header" style={controls.heading}>Collega un movimento registrato</Text>
+                        <LedgerField label="Cerca per nota o data del movimento" value={candidateSearch} onChangeText={setCandidateSearch} editable={!busy} />
+                        {data?.entries.filter(({ movement }) =>
+                          canLinkOccurrence(item.rule, movement) &&
+                          !data.occurrenceExceptions.some(exception => exception.movement_id === movement.id) &&
+                          (candidateSearch.trim()
+                            ? `${movement.date} ${movement.note ?? ''}`.toLowerCase().includes(candidateSearch.trim().toLowerCase())
+                            : movement.date >= dayOffset(item.date, -7) && movement.date <= dayOffset(item.date, 7)),
+                        ).slice(0, 15).map(({ movement }) => (movement.type === 'expense' || movement.type === 'income') && (
+                          <LedgerAction key={movement.id} disabled={busy}
+                            label={`Collega ${dateLabel(movement.date)} · ${formatDelta(movement.amount)} · ${movement.note || 'Movimento'}`}
+                            onPress={() => changeOccurrence(item, { movement_id: movement.id })} />
+                        ))}
+                      </>)}
+                  </View>
+                ))}
+              </>
+            ) : (
+              <>
+                {forecastError && <Text accessibilityRole="alert" style={controls.warning}>Il saldo previsto supera l’intervallo di calcolo.</Text>}
+                {base && balance && <View style={controls.card}>
+                  <Text accessibilityRole="header" style={controls.heading}>Saldo minimo previsto</Text>
+                  <Text style={controls.title}>{formatDelta(base.min)}</Text>
+                  <Text style={controls.body}>{dateLabel(base.minDate)} · Saldo di partenza {formatDelta(balance)}</Text>
+                </View>}
+                <LedgerAction label={scenarioOpen ? 'Chiudi scenario' : 'Prova uno scenario'} onPress={() => {
+                  if (scenarioOpen) closeScenario();
+                  else setScenarioOpen(true);
+                }} />
+                {scenarioOpen && <View style={controls.card}>
+                  <LedgerAction label="Aggiungi uscita simulata" selected={!moveId} onPress={() => setMoveId('')} />
+                  {occurrences.filter(item => item.status === 'pending' && item.rule.kind === 'expense').map(item =>
+                    <LedgerAction key={item.id} label={`Sposta ${item.rule.name} · ${dateLabel(item.date)}`} selected={moveId === item.id} onPress={() => setMoveId(item.id)} />)}
+                  <LedgerField label="Data scenario (AAAA-MM-GG)" value={scenarioDate} onChangeText={setScenarioDate} />
+                  {!moveId && <LedgerField label="Importo scenario" value={scenarioAmount} onChangeText={setScenarioAmount} keyboardType="decimal-pad" />}
+                  <LedgerAction label="Calcola scenario" primary onPress={previewScenario} />
+                  {variant && <Text style={controls.heading}>Minimo con scenario {formatDelta(variant.min)} · {dateLabel(variant.minDate)}</Text>}
+                </View>}
+                <Text accessibilityRole="header" style={controls.heading}>{variant ? 'Movimenti nello scenario' : 'Cosa cambia il saldo'}</Text>
+                {(variant ?? base)?.days.length === 0 && <Text style={controls.secondary}>Nessun movimento nei prossimi 30 giorni.</Text>}
+                {(variant ?? base)?.days.map(day => <View key={day.date} style={controls.card}>
+                  <Text style={controls.heading}>{dateLabel(day.date)} · {formatDelta(day.closing)}</Text>
+                  {day.changes.map(change => <Text style={controls.body} key={change.id}>
+                    {change.label} · {formatDelta({ minorUnits: change.delta, currency: account.currency })}
+                    {change.estimated ? ' · Stima' : change.registered ? ' · Nel registro' : ' · Programmata'}
+                  </Text>)}
+                </View>)}
+              </>
+            )}
+          </>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}

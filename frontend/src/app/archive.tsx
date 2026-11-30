@@ -1,0 +1,558 @@
+import { getRandomBytesAsync } from 'expo-crypto';
+import { Link, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { parseAccountingDate } from '@/domain/ledger/accounting-date';
+import type { Movement } from '@/domain/ledger/ledger';
+import { personalCashFlowMovements } from '@/domain/ledger/reimbursements';
+import { parseMoney } from '@/domain/ledger/money';
+import type { BalanceCheck, LedgerArchive, UndoPreview } from '@/features/local-ledger/archive';
+import { parseBackup } from '@/features/local-ledger/backup';
+import { refreshReminders } from '@/features/local-ledger/calendar-reminders';
+import { decryptBackup, encryptBackup, isEncryptedBackup } from '@/features/local-ledger/encrypted-backup';
+import { exportLedgerCsv } from '@/features/local-ledger/export-csv';
+import { getLocalArchive } from '@/features/local-ledger/database';
+import { pickLocalTextFile } from '@/features/local-ledger/pick-file';
+import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
+import { dateFormat, formatDelta, palette } from '@/features/local-ledger/presentation';
+import { shareArchiveFile } from '@/features/local-ledger/share-backup';
+
+type ArchiveSnapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
+type BackupReview = {
+  title: string; text: string; accounts: number; movements: number; imports: number; people: number; shares: number; recurrences: number;
+};
+
+const movementLabels: Record<Movement['type'], string> = {
+  expense: 'Spesa',
+  income: 'Entrata',
+  transfer: 'Trasferimento',
+  opening: 'Saldo iniziale',
+  adjustment: 'Rettifica',
+};
+
+function Action({ label, onPress, disabled = false }: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={styles.action}>
+      <Text style={[styles.link, disabled && styles.secondary]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export default function ArchiveScreen() {
+  const router = useRouter();
+  const report = useLocalSearchParams<{ period?: string; currency?: string; kind?: string; category?: string; entry?: string; account?: string; basis?: string }>();
+  const [query, setQuery] = useState('');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [kind, setKind] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [period, setPeriod] = useState('');
+  const [currency, setCurrency] = useState('');
+  const [entryId, setEntryId] = useState('');
+  const [basis, setBasis] = useState('');
+  const [bulk, setBulk] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [changeTag, setChangeTag] = useState(false);
+  const [bulkTag, setBulkTag] = useState('');
+  const [bulkCategory, setBulkCategory] = useState<string | null>();
+  const [bulkPreview, setBulkPreview] = useState<{
+    selection: { id: string; revision: number }[];
+    changes: { tag?: string; categoryId?: string | null };
+  }>();
+  const operation = useRef(false);
+  const [archive, setArchive] = useState<LedgerArchive | null>();
+  const [data, setData] = useState<ArchiveSnapshot>();
+  const [accountId, setAccountId] = useState<string>();
+  const [balanceKind, setBalanceKind] = useState<BalanceCheck['kind']>();
+  const [date, setDate] = useState('');
+  const [amount, setAmount] = useState('');
+  const [check, setCheck] = useState<BalanceCheck>();
+  const [undo, setUndo] = useState<UndoPreview>();
+  const [backup, setBackup] = useState<BackupReview>();
+  const [encryptedFile, setEncryptedFile] = useState<{ name: string; text: string }>();
+  const [exportingBackup, setExportingBackup] = useState(false);
+  const [password, setPassword] = useState('');
+  const [passwordAgain, setPasswordAgain] = useState('');
+  const [error, setError] = useState<string>();
+  const [message, setMessage] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const store = await getLocalArchive();
+        const snapshot = await store?.snapshot();
+        if (active) {
+          setArchive(store);
+          setData(snapshot);
+        }
+      } catch {
+        if (active) setError('Impossibile aprire l’archivio. Riprova dalla Home.');
+      }
+    })();
+    return () => { active = false; };
+  }, []));
+
+  useEffect(() => {
+    setKind(report.kind ?? '');
+    setCategoryId(report.category ?? '');
+    setPeriod(report.period ?? '');
+    setCurrency(report.currency ?? '');
+    setEntryId(report.entry ?? '');
+    setBasis(report.basis ?? '');
+    setFilterOpen(Boolean(report.kind || report.category || report.period || report.currency || report.entry || report.basis));
+  }, [report.kind, report.category, report.period, report.currency, report.entry, report.basis]);
+
+  useEffect(() => {
+    setAccountId(report.account);
+  }, [report.account]);
+
+  async function perform(task: (store: LedgerArchive) => Promise<void>, failure: string) {
+    if (!archive || operation.current) return;
+    operation.current = true;
+    setBusy(true);
+    setError(undefined);
+    setMessage(undefined);
+    try {
+      await task(archive);
+    } catch {
+      setError(failure);
+    } finally {
+      operation.current = false;
+      setBusy(false);
+    }
+  }
+
+  function showBackup(text: string, title: string) {
+    const tables = parseBackup(text);
+    setBackup({
+      title, text, accounts: tables.accounts.length, movements: tables.movements.length, imports: tables.import_batches.length,
+      people: tables.people.length, shares: tables.reimbursement_shares.length,
+      recurrences: tables.recurrences.length,
+    });
+  }
+
+  function showAccount(id: string | undefined) {
+    setAccountId(id);
+    setBalanceKind(undefined);
+    setCheck(undefined);
+    setError(undefined);
+    setMessage(undefined);
+  }
+
+  function openBalanceForm(kind: BalanceCheck['kind']) {
+    setBalanceKind(kind);
+    setDate('');
+    setAmount('');
+    setCheck(undefined);
+    setError(undefined);
+    setMessage(undefined);
+  }
+
+  const account = data?.accounts.find(entry => entry.id === accountId);
+  const accounts = new Map(data?.accounts.map(entry => [entry.id, entry.name]));
+  const categories = new Map(data?.categories.map(entry => [entry.id, entry.name]));
+  const accountEntries = (data?.entries ?? []).filter(({ movement }) =>
+    !account || (movement.type === 'transfer'
+      ? movement.fromAccountId === account.id || movement.toAccountId === account.id
+      : movement.accountId === account.id),
+  );
+  const projected = new Map(data && basis === 'personal' ? personalCashFlowMovements(
+    accountEntries.map(row => row.movement), data.reimbursements,
+  ).map(movement => [movement.id, movement]) : []);
+  const term = query.trim().toLocaleLowerCase('it-IT');
+  const entries = accountEntries.filter(({ movement, tag }) => {
+    if (basis === 'personal' && !projected.has(movement.id)) return false;
+    if (entryId && movement.id !== entryId) return false;
+    if (kind && movement.type !== kind) return false;
+    if (period && !movement.date.startsWith(period)) return false;
+    if (categoryId && (categoryId === 'none'
+      ? ('categoryId' in movement && Boolean(movement.categoryId))
+      : !('categoryId' in movement) || movement.categoryId !== categoryId)) return false;
+    const main = movement.type === 'transfer' ? movement.fromAccountId : movement.accountId;
+    const other = movement.type === 'transfer' ? movement.toAccountId : undefined;
+    const value = movement.type === 'transfer' ? movement.fromAmount : movement.amount;
+    if (currency && value.currency !== currency && (movement.type !== 'transfer' || movement.toAmount.currency !== currency)) return false;
+    const category = 'categoryId' in movement && movement.categoryId ? categories.get(movement.categoryId) : '';
+    return [movement.note, tag, category, accounts.get(main), other ? accounts.get(other) : '']
+      .some(value => (value ?? '').toLocaleLowerCase('it-IT').includes(term));
+  }).sort((a, b) => b.movement.date.localeCompare(a.movement.date));
+
+  const selection = entries.filter(row => selectedIds.includes(row.movement.id));
+  const selectCategory = selection.length > 0
+    && selection.every(row => row.movement.type === selection[0].movement.type)
+    && (selection[0].movement.type === 'expense' || selection[0].movement.type === 'income');
+  const subtotal = new Map<string, { kind: 'expense' | 'income'; currency: 'EUR' | 'USD'; units: bigint }>();
+  if (Platform.OS === 'web') {
+    for (const { movement } of entries) {
+      if (movement.type !== 'expense' && movement.type !== 'income') continue;
+      const visible = projected.get(movement.id) ?? movement;
+      if (visible.type !== 'expense' && visible.type !== 'income') continue;
+      const { currency, minorUnits } = visible.amount;
+      const key = `${visible.type}:${currency}`;
+      subtotal.set(key, { kind: visible.type, currency, units: (subtotal.get(key)?.units ?? 0n) + BigInt(minorUnits) });
+    }
+  }
+
+  return (
+    <SafeAreaView style={styles.screen}>
+      <StatusBar style="light" />
+      <FlatList
+        key={accountId ?? 'archive'}
+        data={entries}
+        keyExtractor={({ movement }) => movement.id}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <Action
+              label={account ? '‹ Tutti i conti' : '‹ Home'}
+              onPress={() => {
+                if (account) showAccount(undefined);
+                else router.dismissTo('/');
+              }}
+            />
+            <Text accessibilityRole="header" style={styles.title}>{account?.name ?? 'Archivio'}</Text>
+            {error && <Text accessibilityRole="alert" style={styles.warning}>{error}</Text>}
+            {message && <Text accessibilityLiveRegion="polite" style={styles.body}>{message}</Text>}
+            {archive === null && <Text style={styles.body}>L’archivio Web richiede HTTPS o localhost e l’accesso alla memoria del browser.</Text>}
+            {Platform.OS === 'web' && data && (
+              <Text style={styles.secondary}>Archivio locale del browser. Conserva un backup prima di cancellare i dati del sito.</Text>
+            )}
+            {archive === undefined && !error && <Text style={styles.secondary}>Apertura archivio…</Text>}
+            {data && (account ? (
+              <>
+                <View style={styles.card}>
+                  <Text style={styles.secondary}>Saldo registrato</Text>
+                  <Text style={styles.heading}>{formatDelta(data.balances.get(account.id)!)}</Text>
+                  {!accountEntries.some(({ movement }) => movement.type === 'opening') && (
+                    <Text style={styles.warning}>Non è stato registrato un saldo iniziale per questo conto.</Text>
+                  )}
+                </View>
+                <View>
+                  <Action label="Inserisci saldo iniziale" disabled={busy} onPress={() => openBalanceForm('opening')} />
+                  <Action label="Confronta con un saldo noto" disabled={busy} onPress={() => openBalanceForm('adjustment')} />
+                </View>
+                {balanceKind && (
+                  <View style={styles.card}>
+                    <Text accessibilityRole="header" style={styles.heading}>{balanceKind === 'opening' ? 'Saldo iniziale' : 'Riconciliazione'}</Text>
+                    <Text style={styles.secondary}>Data contabile</Text>
+                    <TextInput accessibilityLabel="Data contabile" placeholder="AAAA-MM-GG" placeholderTextColor={palette.secondary}
+                      value={date} onChangeText={value => { setDate(value); setCheck(undefined); }} style={styles.input} editable={!busy} />
+                    <Text style={styles.secondary}>Saldo dichiarato · {account.currency}</Text>
+                    <TextInput accessibilityLabel="Saldo dichiarato" placeholder="0,00" placeholderTextColor={palette.secondary}
+                      inputMode="decimal" value={amount} onChangeText={value => { setAmount(value); setCheck(undefined); }}
+                      style={styles.input} editable={!busy} />
+                    <Action label="Calcola variazione" disabled={busy} onPress={() => void perform(async store => {
+                      const parsedDate = parseAccountingDate(date.trim());
+                      const reported = parseMoney(amount.trim().replace(',', '.'), account.currency);
+                      setCheck(await store.prepareBalanceCheck(account.id, parsedDate, reported, balanceKind));
+                    }, 'Controlla data e importo. Il saldo iniziale va registrato una sola volta, entro la data del primo movimento.')} />
+                    {check && (
+                      <>
+                        {check.kind === 'adjustment' && <Text style={styles.body}>Saldo registrato alla data · {formatDelta(check.book)}</Text>}
+                        <Text style={styles.body}>{check.kind === 'opening' ? 'Saldo iniziale' : 'Scarto da registrare'} · {formatDelta(check.difference)}</Text>
+                        <Action label={check.kind === 'opening' ? 'Conferma saldo iniziale' : 'Conferma riconciliazione'} disabled={busy}
+                          onPress={() => void perform(async store => {
+                            await store.confirmBalanceCheck(check);
+                            setCheck(undefined);
+                            setBalanceKind(undefined);
+                            setData(await store.snapshot());
+                            setMessage('Saldo aggiornato.');
+                          }, 'Il saldo non è stato aggiornato. Calcola di nuovo la variazione.')} />
+                      </>
+                    )}
+                  </View>
+                )}
+              </>
+            ) : (
+              <>
+                <View>
+                  <Text accessibilityRole="header" style={styles.heading}>Conti</Text>
+                  {data.accounts.length === 0 && <Text style={styles.secondary}>Nessun conto ancora registrato.</Text>}
+                  {data.accounts.map(entry => (
+                    <Pressable key={entry.id} accessibilityRole="button" disabled={busy} onPress={() => showAccount(entry.id)} style={styles.row}>
+                      <Text style={[styles.body, styles.wrap]}>{entry.name}</Text>
+                      <Text style={styles.body}>{formatDelta(data.balances.get(entry.id)!)}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Link href="/import" style={styles.link}>Importa storico da 1Money</Link>
+                {data.batches.length > 0 && (
+                  <View style={styles.card}>
+                    <Text accessibilityRole="header" style={styles.heading}>Importazioni</Text>
+                    {data.batches.map(batch => (
+                      <Action key={batch.id} label={`Rivedi annullamento · ${batch.filename} · ${dateFormat.format(new Date(batch.created_at))}`}
+                        disabled={busy} onPress={() => void perform(async store => setUndo(await store.prepareUndo(batch.id)),
+                          'Impossibile calcolare gli effetti dell’annullamento.')} />
+                    ))}
+                    {undo && (
+                      <>
+                        <Text style={styles.body}>{undo.removable} movimenti da rimuovere · {undo.protected} modificati o collegati da conservare</Text>
+                        {undo.protectedRows.map(row => (
+                          <Text key={row.line} style={styles.warning}>
+                            Riga {row.line} · {row.edited && row.linked ? 'Modificata e collegata' : row.edited ? 'Modificata' : 'Collegata'}
+                          </Text>
+                        ))}
+                        {undo.changes.map(change => (
+                          <Text key={change.account.id} style={styles.secondary}>{change.account.name} · {formatDelta(change.amount)}</Text>
+                        ))}
+                        <Action label="Conferma annullamento" disabled={busy || undo.removable === 0}
+                          onPress={() => void perform(async store => {
+                            const removed = await store.undo(undo);
+                            setUndo(undefined);
+                            setData(await store.snapshot());
+                            setMessage(`${removed} movimenti rimossi.`);
+                          }, 'L’annullamento non è riuscito. Rivedi gli effetti prima di riprovare.')} />
+                        <Action label="Chiudi riepilogo" disabled={busy} onPress={() => setUndo(undefined)} />
+                      </>
+                    )}
+                  </View>
+                )}
+                <View style={styles.card}>
+                  <Text accessibilityRole="header" style={styles.heading}>Backup</Text>
+                  <Action label="Esporta registro CSV" disabled={busy} onPress={() => void perform(async store => {
+                    const snapshot = await store.snapshot();
+                    await shareArchiveFile(exportLedgerCsv(snapshot.accounts, snapshot.categories, snapshot.entries), 'csv');
+                  }, 'Impossibile esportare il registro.')} />
+                  <Action label="Esporta backup cifrato" disabled={busy} onPress={() => {
+                    setEncryptedFile(undefined); setBackup(undefined);
+                    setPassword(''); setPasswordAgain(''); setExportingBackup(!exportingBackup);
+                  }} />
+                  {exportingBackup && (
+                    <>
+                      <LedgerField label="Password del backup" secureTextEntry autoCapitalize="none"
+                        value={password} onChangeText={setPassword} editable={!busy} />
+                      <LedgerField label="Ripeti password" secureTextEntry autoCapitalize="none"
+                        value={passwordAgain} onChangeText={setPasswordAgain} editable={!busy} />
+                      <Text style={styles.secondary}>Usa almeno 12 caratteri. La password serve per riaprire il file.</Text>
+                      <Action label={Platform.OS === 'web' ? 'Cifra e scarica' : 'Cifra e condividi'}
+                        disabled={busy || password !== passwordAgain || [...password].length < 12}
+                        onPress={() => void perform(async store => {
+                          const encrypted = await encryptBackup(await store.exportBackup(), password, await getRandomBytesAsync(28));
+                          await shareArchiveFile(encrypted, 'json');
+                          setPassword(''); setPasswordAgain(''); setExportingBackup(false);
+                        }, 'Impossibile creare o condividere il backup cifrato.')} />
+                    </>
+                  )}
+                  <Action label="Apri backup JSON" disabled={busy} onPress={() => void perform(async () => {
+                    setBackup(undefined); setExportingBackup(false); setEncryptedFile(undefined); setPassword(''); setPasswordAgain('');
+                    const input = await pickLocalTextFile();
+                    if (!input) return;
+                    if (isEncryptedBackup(input.text)) setEncryptedFile(input);
+                    else showBackup(input.text, input.name);
+                  }, 'Il backup non è leggibile o non è compatibile.')} />
+                  {encryptedFile && (
+                    <>
+                      <Text style={styles.body}>{encryptedFile.name}</Text>
+                      <LedgerField label="Password del backup" secureTextEntry autoCapitalize="none"
+                        value={password} onChangeText={setPassword} editable={!busy} />
+                      <Action label="Sblocca anteprima" disabled={busy || !password}
+                        onPress={() => void perform(async () => {
+                          showBackup(await decryptBackup(encryptedFile.text, password), encryptedFile.name);
+                          setPassword(''); setEncryptedFile(undefined);
+                        }, 'Password errata oppure backup cifrato danneggiato.')} />
+                    </>
+                  )}
+                  {data.hasPreviousBackup && (
+                    <Action label="Rivedi l’archivio precedente" disabled={busy} onPress={() => void perform(async store => {
+                      setEncryptedFile(undefined); setExportingBackup(false); setPassword(''); setPasswordAgain('');
+                      const previous = await store.previousBackup();
+                      if (previous) showBackup(previous, 'Archivio precedente');
+                    }, 'Impossibile aprire l’archivio precedente.')} />
+                  )}
+                  {backup && (
+                    <>
+                      <Text style={styles.body}>{backup.title}</Text>
+                      <Text style={styles.body}>
+                        Conti {backup.accounts} · Movimenti {backup.movements} · Importazioni {backup.imports}
+                      </Text>
+                      {backup.people > 0 && (
+                        <Text style={styles.body}>Persone {backup.people} · Quote da rimborsare {backup.shares}</Text>
+                      )}
+                      {backup.recurrences > 0 && <Text style={styles.body}>Scadenze programmate {backup.recurrences}</Text>}
+                      <Text style={styles.warning}>Il ripristino sostituirà l’archivio corrente e ne conserverà una copia locale.</Text>
+                      <Action label="Sostituisci archivio" disabled={busy} onPress={() => void perform(async store => {
+                        await store.restoreBackup(backup.text);
+                        setBackup(undefined);
+                        setUndo(undefined);
+                        setData(await store.snapshot());
+                        setMessage('Archivio ripristinato.');
+                        void refreshReminders().catch(() => setError('Archivio ripristinato. Impossibile aggiornare i promemoria.'));
+                      }, 'Il ripristino non è riuscito. L’archivio corrente è rimasto intatto.')} />
+                      <Action label="Chiudi backup" disabled={busy} onPress={() => setBackup(undefined)} />
+                    </>
+                  )}
+                </View>
+              </>
+            ))}
+            {data && (
+              <>
+                <Text accessibilityRole="header" style={styles.heading}>{account ? 'Movimenti del conto' : 'Storico movimenti'}</Text>
+                <Link href={account ? { pathname: '/movement', params: { account: account.id } } : '/movement'}
+                  style={styles.link}>＋ Nuovo movimento</Link>
+                {basis === 'personal' && <Text style={styles.secondary}>Quote personali ed entrate al netto dei rimborsi abbinati</Text>}
+                <LedgerField label="Cerca movimenti" value={query} onChangeText={setQuery} placeholder="Nota, tag, conto o categoria" />
+                <LedgerAction label={filterOpen ? 'Nascondi filtri' : 'Mostra filtri'}
+                  onPress={() => setFilterOpen(!filterOpen)} />
+                {filterOpen && (
+                  <View style={styles.card}>
+                    <LedgerField label="Periodo (AAAA-MM)" value={period} onChangeText={setPeriod} />
+                    <Text style={styles.secondary}>Tipo</Text>
+                    <View style={controls.row}>
+                      {Object.entries(movementLabels).map(([key, label]) =>
+                        <LedgerAction key={key} label={label} selected={kind === key} onPress={() => setKind(kind === key ? '' : key)} />)}
+                    </View>
+                    <Text style={styles.secondary}>Categoria</Text>
+                    <View style={controls.row}>
+                      {data.categories.filter(item => !kind || item.type === kind).map(item =>
+                        <LedgerAction key={item.id} label={item.name} selected={categoryId === item.id}
+                          onPress={() => setCategoryId(categoryId === item.id ? '' : item.id)} />)}
+                    </View>
+                    <View style={controls.row}>
+                      {['EUR', 'USD'].map(code => <LedgerAction key={code} label={code} selected={currency === code}
+                        onPress={() => setCurrency(currency === code ? '' : code)} />)}
+                      <LedgerAction label="Azzera filtri" onPress={() => {
+                        setPeriod(''); setKind(''); setCategoryId(''); setCurrency(''); setEntryId(''); setBasis('');
+                      }} />
+                    </View>
+                  </View>
+                )}
+                {Platform.OS === 'web' && (
+                  <View style={styles.card}>
+                    <Text style={styles.body}>Movimenti visibili · {entries.length}</Text>
+                    {[...subtotal.values()].map(({ kind, currency, units }) => (
+                      <Text key={`${kind}:${currency}`} style={styles.secondary}>
+                        {kind === 'expense' ? 'Spese' : 'Entrate'} · {Number.isSafeInteger(Number(units))
+                          ? formatDelta({ currency, minorUnits: Number(units) }) : 'Subtotale fuori limite'}
+                      </Text>
+                    ))}
+                    <LedgerAction label={bulk ? 'Chiudi selezione' : 'Seleziona movimenti'} onPress={() => {
+                      setBulk(!bulk); setSelectedIds([]); setBulkPreview(undefined); setBulkCategory(undefined); setChangeTag(false);
+                    }} />
+                    {bulk && (
+                      <>
+                        <Text style={styles.body}>Selezionati · {selection.length}</Text>
+                        <LedgerAction label="Seleziona tutti i visibili" onPress={() => {
+                          setSelectedIds(entries.map(({ movement }) => movement.id)); setBulkPreview(undefined);
+                        }} />
+                        <LedgerAction label="Cambia tag" selected={changeTag} onPress={() => {
+                          setChangeTag(!changeTag); setBulkPreview(undefined);
+                        }} />
+                        {changeTag && <LedgerField label="Nuovo tag" value={bulkTag} onChangeText={value => {
+                          setBulkTag(value); setBulkPreview(undefined);
+                        }} />}
+                        {selectCategory && (
+                          <View style={controls.row}>
+                            <LedgerAction label="Rimuovi categoria" selected={bulkCategory === null} onPress={() => {
+                              setBulkCategory(null); setBulkPreview(undefined);
+                            }} />
+                            {data.categories.filter(item => item.type === selection[0].movement.type).map(item => (
+                              <LedgerAction key={item.id} label={item.name} selected={bulkCategory === item.id} onPress={() => {
+                                setBulkCategory(item.id); setBulkPreview(undefined);
+                              }} />
+                            ))}
+                          </View>
+                        )}
+                        <LedgerAction label="Anteprima modifiche" disabled={busy || selection.length === 0 || (!changeTag && (!selectCategory || bulkCategory === undefined))}
+                          onPress={() => setBulkPreview({
+                            selection: selection.map(row => ({ id: row.movement.id, revision: row.revision })),
+                            changes: { tag: changeTag ? bulkTag.trim() : undefined, categoryId: selectCategory ? bulkCategory : undefined },
+                          })} />
+                        {bulkPreview && (
+                          <>
+                            <Text style={styles.body}>Movimenti da aggiornare · {bulkPreview.selection.length}</Text>
+                            {bulkPreview.changes.tag !== undefined && <Text style={styles.secondary}>Tag · {bulkPreview.changes.tag || 'Da rimuovere'}</Text>}
+                            {bulkPreview.changes.categoryId !== undefined && (
+                              <Text style={styles.secondary}>Categoria · {categories.get(bulkPreview.changes.categoryId ?? '') ?? 'Da rimuovere'}</Text>
+                            )}
+                            <LedgerAction label="Applica modifiche" disabled={busy || selection.length !== bulkPreview.selection.length ||
+                              selection.some(row => !bulkPreview.selection.some(item => item.id === row.movement.id))}
+                              onPress={() => void perform(async store => {
+                                await store.updateMovementMetadata(bulkPreview.selection, bulkPreview.changes);
+                                setData(await store.snapshot());
+                                setBulkPreview(undefined);
+                                setSelectedIds([]);
+                                setMessage('Movimenti aggiornati.');
+                              }, 'Almeno un movimento è cambiato. Aggiorna l’archivio prima di riprovare.')} />
+                          </>
+                        )}
+                      </>
+                    )}
+                  </View>
+                )}
+              </>
+            )}
+          </View>
+        }
+        ListEmptyComponent={data && <Text style={styles.secondary}>Nessun movimento registrato.</Text>}
+        renderItem={({ item: { movement, tag } }) => {
+          const description = movement.type === 'transfer'
+            ? `${accounts.get(movement.fromAccountId)} → ${accounts.get(movement.toAccountId)}`
+            : accounts.get(movement.accountId);
+          const amount = movement.type === 'transfer'
+            ? `−${formatDelta(movement.fromAmount).replace(/^\+/, '')} → ${formatDelta(movement.toAmount)}`
+            : formatDelta({
+                ...movement.amount,
+                minorUnits: movement.type === 'expense' ? -movement.amount.minorUnits : movement.amount.minorUnits,
+              });
+          const projectedMovement = projected.get(movement.id);
+          const shown = projectedMovement && projectedMovement.type !== 'transfer'
+            ? formatDelta({ ...projectedMovement.amount,
+                minorUnits: projectedMovement.type === 'expense' ? -projectedMovement.amount.minorUnits : projectedMovement.amount.minorUnits })
+            : amount;
+          const category = 'categoryId' in movement && movement.categoryId ? categories.get(movement.categoryId) : undefined;
+          return (
+            <Pressable
+              accessibilityRole={bulk ? 'checkbox' : 'button'}
+              accessibilityState={bulk ? { checked: selectedIds.includes(movement.id) } : undefined}
+              disabled={!bulk && (movement.type === 'opening' || movement.type === 'adjustment')}
+              onPress={() => {
+                if (!bulk) {
+                  router.push({ pathname: '/movement', params: { id: movement.id } });
+                  return;
+                }
+                setBulkPreview(undefined);
+                setSelectedIds(ids => ids.includes(movement.id) ? ids.filter(id => id !== movement.id) : [...ids, movement.id]);
+              }}
+              style={styles.entry}>
+              <View style={styles.row}>
+                <Text style={[styles.body, styles.wrap]}>{bulk ? (selectedIds.includes(movement.id) ? '☑ ' : '☐ ') : ''}{movementLabels[movement.type]}{category ? ` · ${category}` : ''}</Text>
+                <Text style={styles.body}>{shown}</Text>
+              </View>
+              <Text style={styles.secondary}>{dateFormat.format(new Date(movement.date))} · {description}</Text>
+              {shown !== amount && <Text style={styles.secondary}>Importo registrato · {amount}</Text>}
+              {movement.note ? <Text style={styles.body}>{movement.note}</Text> : null}
+              {tag ? <Text style={styles.secondary}>{tag}</Text> : null}
+            </Pressable>
+          );
+        }}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: palette.background },
+  content: { alignSelf: 'center', width: '100%', maxWidth: 600, padding: 20, gap: 10 },
+  header: { gap: 15, marginBottom: 10 },
+  title: { color: palette.text, fontSize: 30, fontWeight: '700' },
+  heading: { color: palette.text, fontSize: 18, fontWeight: '700' },
+  body: { color: palette.text, fontSize: 15 },
+  secondary: { color: palette.secondary, fontSize: 14 },
+  warning: { color: palette.warning, fontSize: 14 },
+  action: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  link: { color: palette.lavender, fontSize: 15, fontWeight: '600' },
+  row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6, paddingVertical: 6 },
+  wrap: { flexShrink: 1 },
+  card: { backgroundColor: palette.panel, borderRadius: 12, padding: 12, gap: 6 },
+  input: { minHeight: 44, color: palette.text, borderWidth: 1, borderColor: palette.secondary, padding: 8, borderRadius: 8 },
+  entry: { borderBottomWidth: 1, borderColor: palette.border, paddingVertical: 8, gap: 3 },
+});

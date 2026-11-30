@@ -1,0 +1,319 @@
+import { randomUUID } from 'expo-crypto';
+import { Link, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useRef, useState } from 'react';
+import { ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { parseAccountingDate } from '@/domain/ledger/accounting-date';
+import { moneyFromMinorUnits, parseMoney } from '@/domain/ledger/money';
+import type { CurrencyCode } from '@/domain/ledger/money';
+import { shareProgress } from '@/domain/ledger/reimbursements';
+import type { ReimbursementTreatment } from '@/domain/ledger/reimbursements';
+import type { LedgerArchive } from '@/features/local-ledger/archive';
+import { getLocalArchive } from '@/features/local-ledger/database';
+import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
+import { amountInput, dateFormat, formatDelta, today } from '@/features/local-ledger/presentation';
+
+type Data = Awaited<ReturnType<LedgerArchive['snapshot']>>;
+const currencies = ['EUR', 'USD'] as const;
+const treatmentLabels: Record<ReimbursementTreatment, string> = {
+  shared: 'Spesa condivisa',
+  personal: 'Rimborso di una mia spesa',
+};
+
+export default function ReimbursementsScreen() {
+  const router = useRouter();
+  const { expense } = useLocalSearchParams<{ expense?: string }>();
+  const [context, setContext] = useState<{ archive: LedgerArchive; data: Data } | null>();
+  const [personId, setPersonId] = useState('');
+  const [newName, setNewName] = useState('');
+  const [shareAmount, setShareAmount] = useState('');
+  const [treatment, setTreatment] = useState<ReimbursementTreatment>('shared');
+  const [currency, setCurrency] = useState<CurrencyCode>('EUR');
+  const [accountId, setAccountId] = useState('');
+  const [date, setDate] = useState(today);
+  const [paymentId, setPaymentId] = useState('');
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [showDeposits, setShowDeposits] = useState(false);
+  const [error, setError] = useState<string>();
+  const [message, setMessage] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  const nextPerson = useRef<string | undefined>(undefined);
+  const nextPayment = useRef<string | undefined>(undefined);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const archive = await getLocalArchive();
+        const data = archive ? await archive.snapshot() : undefined;
+        if (active) setContext(archive && data ? { archive, data } : null);
+      } catch {
+        if (active) setError('Impossibile aprire l’archivio locale.');
+      }
+    })();
+    return () => { active = false; };
+  }, []));
+
+  async function perform(work: (archive: LedgerArchive) => Promise<void>, failure: string) {
+    if (!context || running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError(undefined);
+    setMessage(undefined);
+    try {
+      await work(context.archive);
+      setContext({ archive: context.archive, data: await context.archive.snapshot() });
+    } catch {
+      setError(failure);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
+  function selectPerson(id: string, preferred: ReimbursementTreatment = 'shared') {
+    setPersonId(id);
+    setAmounts({});
+    setPaymentId('');
+    setShareAmount('');
+    setTreatment(preferred);
+    setShowDeposits(false);
+    nextPayment.current = undefined;
+  }
+
+  const data = context?.data;
+  const reimbursements = data?.reimbursements;
+  const index = new Map(data?.entries.map(entry => [entry.movement.id, entry.movement]));
+  const people = reimbursements?.people ?? [];
+  const selectedPerson = people.find(person => person.id === personId);
+  const entry = expense ? index.get(expense) : undefined;
+  const selectedExpense = entry?.type === 'expense' ? entry : undefined;
+  const progress = reimbursements ? shareProgress(reimbursements) : [];
+  const relevantShares = progress.filter(share => selectedExpense
+    ? share.expense_id === selectedExpense.id
+    : !personId || share.person_id === personId);
+  const openShares = relevantShares.filter(share => {
+    const source = index.get(share.expense_id);
+    return share.remaining > 0 && source?.type === 'expense' && source.amount.currency === currency;
+  });
+  const accounts = data?.accounts.filter(account => !account.archived && account.currency === currency) ?? [];
+  const receivedByPayment = new Map<string, { amount: number; personId?: string }>();
+  const sharesById = new Map(progress.map(share => [share.id, share]));
+  for (const receipt of reimbursements?.receipts ?? []) {
+    const previously = receivedByPayment.get(receipt.payment_id);
+    receivedByPayment.set(receipt.payment_id, {
+      amount: (previously?.amount ?? 0) + receipt.minor_units,
+      personId: sharesById.get(receipt.share_id)?.person_id,
+    });
+  }
+  const outstanding = new Map<string, { personId: string; currency: CurrencyCode; minorUnits: bigint }>();
+  for (const share of relevantShares) {
+    const expenseEntry = index.get(share.expense_id);
+    if (expenseEntry?.type !== 'expense' || share.remaining <= 0) continue;
+    const code = expenseEntry.amount.currency;
+    const key = JSON.stringify([share.person_id, code]);
+    outstanding.set(key, { personId: share.person_id, currency: code,
+      minorUnits: (outstanding.get(key)?.minorUnits ?? 0n) + BigInt(share.remaining) });
+  }
+  const depositChoices = (data?.entries ?? []).flatMap(({ movement }) => {
+    if (movement.type !== 'income' || movement.amount.currency !== currency) return [];
+    const saved = receivedByPayment.get(movement.id);
+    const available = movement.amount.minorUnits - (saved?.amount ?? 0);
+    return available > 0 && (!saved?.personId || saved.personId === personId) ? [{ movement, available }] : [];
+  });
+
+  return (
+    <SafeAreaView style={controls.screen}>
+      <StatusBar style="light" />
+      <ScrollView contentContainerStyle={controls.content} keyboardShouldPersistTaps="handled">
+        <LedgerAction label={expense ? '‹ Dettaglio movimento' : '‹ Home'} disabled={busy}
+          onPress={() => expense ? router.dismissTo({ pathname: '/movement', params: { id: expense } }) : router.dismissTo('/')} />
+        <Text accessibilityRole="header" style={controls.title}>{expense ? 'Quote da rimborsare' : 'Da ricevere'}</Text>
+        {context === null && <Text style={controls.secondary}>I rimborsi sono disponibili nell’app mobile.</Text>}
+        {error && <Text accessibilityRole="alert" style={controls.warning}>{error}</Text>}
+        {message && <Text accessibilityLiveRegion="polite" style={controls.body}>{message}</Text>}
+        {data && (
+          <>
+            <View style={controls.card}>
+              <Text accessibilityRole="header" style={controls.heading}>Persone</Text>
+              <View style={controls.row}>
+                {!expense && <LedgerAction label="Tutte le persone" selected={!personId} onPress={() => selectPerson('')} />}
+                {people.map(person => <LedgerAction key={person.id} label={person.name} selected={personId === person.id}
+                  disabled={busy} onPress={() => {
+                    const old = relevantShares.find(share => share.person_id === person.id);
+                    selectPerson(person.id, old?.treatment ?? person.preferred_treatment);
+                    if (old && selectedExpense) setShareAmount(amountInput({
+                      currency: selectedExpense.amount.currency, minorUnits: old.minor_units,
+                    }));
+                  }} />)}
+              </View>
+              <LedgerField label="Nome della persona" value={newName} onChangeText={setNewName} editable={!busy} />
+              <LedgerAction label="Aggiungi persona" disabled={busy || !newName.trim()} onPress={() => void perform(async archive => {
+                nextPerson.current ??= randomUUID();
+                await archive.savePerson({ id: nextPerson.current, name: newName });
+                selectPerson(nextPerson.current);
+                nextPerson.current = undefined;
+                setNewName('');
+              }, 'Impossibile salvare la persona. Controlla che il nome sia distinto.')} />
+            </View>
+
+            {selectedExpense && (
+              <View style={controls.card}>
+                <Text style={controls.body}>Spesa lorda · {formatDelta(selectedExpense.amount)}</Text>
+                {selectedPerson && (
+                  <>
+                    <LedgerField label={`Quota di ${selectedPerson.name} · ${selectedExpense.amount.currency}`}
+                      inputMode="decimal" value={shareAmount} onChangeText={setShareAmount} editable={!busy} />
+                    <Text style={controls.secondary}>Come conta nel riepilogo</Text>
+                    <View style={controls.row}>
+                      {(['shared', 'personal'] as const).map(option => (
+                        <LedgerAction key={option} label={treatmentLabels[option]} selected={treatment === option}
+                          disabled={busy} onPress={() => setTreatment(option)} />
+                      ))}
+                    </View>
+                    <Text style={controls.secondary}>
+                      {treatment === 'shared'
+                        ? 'La quota della persona viene esclusa dalle tue spese personali.'
+                        : 'La quota resta nelle tue spese personali anche dopo il rimborso.'}
+                    </Text>
+                    <LedgerAction label="Salva quota" disabled={busy || !shareAmount.trim()} onPress={() => void perform(async archive => {
+                      await archive.saveReimbursementShare(selectedExpense.id, personId,
+                        parseMoney(shareAmount.trim().replace(',', '.'), selectedExpense.amount.currency), treatment);
+                      setMessage('Quota salvata.');
+                    }, 'La quota deve essere positiva e rispettare la spesa lorda e i rimborsi ricevuti.')} />
+                  </>
+                )}
+                <Link href="/reimbursements" style={controls.link}>Apri Da ricevere per registrare un rimborso</Link>
+              </View>
+            )}
+            {expense && !selectedExpense && <Text style={controls.warning}>Spesa non disponibile.</Text>}
+
+            {!expense && outstanding.size > 0 && (
+              <View style={controls.card}>
+                <Text accessibilityRole="header" style={controls.heading}>Residuo per persona</Text>
+                {[...outstanding].map(([key, total]) => {
+                  const minorUnits = Number(total.minorUnits);
+                  const label = people.find(person => person.id === total.personId)?.name ?? '';
+                  return <LedgerAction key={key} disabled={busy}
+                    label={`${label} · ${Number.isSafeInteger(minorUnits) ? formatDelta({ currency: total.currency, minorUnits }) : 'Importo fuori limite'}`}
+                    onPress={() => { selectPerson(total.personId); setCurrency(total.currency); setAccountId(''); }} />;
+                })}
+              </View>
+            )}
+            <View style={controls.card}>
+              <Text accessibilityRole="header" style={controls.heading}>Quote e accrediti</Text>
+              {relevantShares.length === 0 && <Text style={controls.secondary}>Nessuna quota registrata.</Text>}
+              {relevantShares.map(share => {
+                const source = index.get(share.expense_id);
+                if (source?.type !== 'expense') return null;
+                const label = people.find(person => person.id === share.person_id)?.name;
+                const name = source.note?.trim() || 'Spesa';
+                const account = data.accounts.find(item => item.id === source.accountId);
+                const money = (minorUnits: number) => formatDelta({ currency: source.amount.currency, minorUnits });
+                return (
+                  <View key={share.id} style={controls.card}>
+                    <Link href={{ pathname: '/movement', params: { id: source.id } }} style={controls.link}>
+                      {label} · {name}
+                    </Link>
+                    <Text style={controls.secondary}>{dateFormat.format(new Date(source.date))} · {account?.name}</Text>
+                    <Text style={controls.secondary}>{treatmentLabels[share.treatment]}</Text>
+                    <Text style={controls.body}>Quota {money(share.minor_units)} · Ricevuto {money(share.received)}</Text>
+                    <Text style={controls.body}>Residuo {money(share.remaining)}</Text>
+                    {reimbursements?.receipts.filter(receipt => receipt.share_id === share.id).map(receipt => {
+                      const credit = index.get(receipt.payment_id);
+                      if (credit?.type !== 'income') return null;
+                      const destination = data.accounts.find(item => item.id === credit.accountId);
+                      return (
+                        <View key={receipt.payment_id}>
+                          <Link href={{ pathname: '/movement', params: { id: credit.id } }} style={controls.link}>
+                            {dateFormat.format(new Date(credit.date))} · {destination?.name} · {money(receipt.minor_units)}
+                          </Link>
+                          <LedgerAction label="Scollega accredito dalla quota" disabled={busy} onPress={() => void perform(async archive => {
+                            await archive.unlinkReimbursement(receipt.payment_id, share.id);
+                            setMessage('Quota scollegata. L’accredito resta nel registro.');
+                          }, 'Impossibile scollegare l’accredito.')} />
+                        </View>
+                      );
+                    })}
+                    {selectedExpense && share.received === 0 && (
+                      <LedgerAction label="Rimuovi quota" disabled={busy} onPress={() => void perform(async archive => {
+                        await archive.removeReimbursementShare(share.id);
+                      }, 'Impossibile rimuovere una quota già rimborsata.')} />
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+
+            {!expense && selectedPerson && (
+              <View style={controls.card}>
+                <Text accessibilityRole="header" style={controls.heading}>Registra rimborso · {selectedPerson.name}</Text>
+                <View style={controls.row}>
+                  {currencies.map(code => <LedgerAction key={code} label={code} selected={currency === code}
+                    disabled={busy} onPress={() => {
+                      setCurrency(code); setAmounts({}); setAccountId(''); setPaymentId(''); nextPayment.current = undefined;
+                    }} />)}
+                </View>
+                {openShares.length === 0 && <Text style={controls.secondary}>Nessuna quota aperta in {currency}.</Text>}
+                {openShares.length > 0 && (
+                  <>
+                    <LedgerAction label={showDeposits ? 'Nuovo accredito' : 'Collega accredito esistente'}
+                      disabled={busy} onPress={() => {
+                        setShowDeposits(!showDeposits); setPaymentId(''); nextPayment.current = undefined;
+                      }} />
+                    {showDeposits ? (
+                      <>
+                        {depositChoices.length === 0 && <Text style={controls.secondary}>Nessun accredito disponibile in {currency}.</Text>}
+                        {depositChoices.map(({ movement, available }) => <LedgerAction key={movement.id} selected={paymentId === movement.id}
+                          disabled={busy} label={`${dateFormat.format(new Date(movement.date))} · ${data.accounts.find(item => item.id === movement.accountId)?.name} · ${formatDelta({ currency, minorUnits: available })}${movement.note ? ` · ${movement.note}` : ''}`}
+                          onPress={() => setPaymentId(movement.id)} />)}
+                      </>
+                    ) : (
+                      <>
+                        <LedgerField label="Data accredito" value={date} onChangeText={setDate} editable={!busy} />
+                        <Text style={controls.secondary}>Conto che ha ricevuto i soldi</Text>
+                        <View style={controls.row}>{accounts.map(account => (
+                          <LedgerAction key={account.id} label={account.name} selected={accountId === account.id}
+                            disabled={busy} onPress={() => setAccountId(account.id)} />
+                        ))}</View>
+                      </>
+                    )}
+                    {openShares.map((share, i) => (
+                      <LedgerField key={share.id} inputMode="decimal" editable={!busy}
+                        label={`Quota ${i + 1} · ${index.get(share.expense_id)?.note || index.get(share.expense_id)?.date || 'Spesa'} · residuo ${formatDelta({ currency, minorUnits: share.remaining })}`}
+                        value={amounts[share.id] ?? ''}
+                        onChangeText={value => setAmounts(values => ({ ...values, [share.id]: value }))} />
+                    ))}
+                    <LedgerAction label={showDeposits ? 'Abbina al movimento' : 'Registra rimborso'} primary
+                      disabled={busy || (showDeposits ? !paymentId : !accountId)} onPress={() => void perform(async archive => {
+                        const portions = openShares.flatMap(share => {
+                          const raw = amounts[share.id]?.trim();
+                          return raw ? [{ shareId: share.id, minorUnits: parseMoney(raw.replace(',', '.'), currency).minorUnits }] : [];
+                        });
+                        nextPayment.current ??= randomUUID();
+                        const total = portions.reduce((sum, portion) => sum + BigInt(portion.minorUnits), 0n);
+                        await archive.recordReimbursement({
+                          payment: showDeposits ? { id: paymentId } : {
+                            id: nextPayment.current, accountId, date: parseAccountingDate(date.trim()), note: `Rimborso da ${selectedPerson.name}`,
+                            amount: moneyFromMinorUnits(Number(total), currency),
+                          },
+                          portions,
+                        });
+                        nextPayment.current = undefined;
+                        setAmounts({});
+                        setPaymentId('');
+                        setMessage('Rimborso registrato.');
+                      }, 'Controlla che le quote non superino il residuo o l’accredito disponibile.')} />
+                  </>
+                )}
+              </View>
+            )}
+          </>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}

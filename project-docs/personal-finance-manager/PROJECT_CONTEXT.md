@@ -93,7 +93,15 @@ Start with Expo SDK 58. Build and test the ledger and the 1Money import on synth
 
 ## Backend Direction
 
-The backend choice follows the local MVP. Compare custom Node/Postgres with a PowerSync/Postgres prototype. Supabase can provide Postgres and auth. Validate persistence, write semantics and conflict handling on iOS and the Web, and decide on the sync encryption model before committing to a service.
+The backend choice follows the local MVP. Compare custom Node/Postgres with a PowerSync/Postgres prototype. Supabase can provide Postgres and auth. Validate persistence, write semantics and conflict handling on iOS and the Web, and verify key storage, recovery, and rotation before committing to a service.
+
+Hosting requirements confirmed by the user:
+
+- The sync backend runs self-hosted on the user's homelab, with no paid services. Every component must have a free self-hostable edition: Postgres, a custom Node service, self-hosted Supabase, or the self-hosted PowerSync edition after checking its license.
+- The server holds several users, starting with the user's family. Each user gets their own isolated archive, with separate authentication and authorization. Shared family spaces come later.
+- Family sync requires end-to-end encryption with a user-held recovery key. Only authorized devices decrypt archive contents. Recovery requires the key and authorization to access the encrypted archive. The administrator still sees operational metadata.
+- Reaching the homelab from phones and the Web needs HTTPS. The free options are a VPN such as Tailscale or WireGuard, or a free dynamic DNS name with Let's Encrypt.
+- Free distribution is limited to the Web app (PWA) and an Android APK. Native iOS installs on family devices need the paid Apple Developer Program for TestFlight or the App Store. Without it, apps installed with a free Apple account expire after 7 days.
 
 Discuss after the local model is clear:
 

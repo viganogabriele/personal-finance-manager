@@ -1,0 +1,890 @@
+import { calculateBalances, getMovementPostings } from '../../domain/ledger/ledger.ts';
+import type { LedgerAccount, Movement } from '../../domain/ledger/ledger.ts';
+import { parseAccountingDate } from '../../domain/ledger/accounting-date.ts';
+import type { AccountingDate } from '../../domain/ledger/accounting-date.ts';
+import { moneyFromMinorUnits, parseCurrencyCode } from '../../domain/ledger/money.ts';
+import type { Money } from '../../domain/ledger/money.ts';
+import { parseMonth, parseReferenceRate } from '../../domain/ledger/planning.ts';
+import type { Budget, ReferenceRate, SavingsAllocation, SavingsGoal } from '../../domain/ledger/planning.ts';
+import { merchantKey } from '../../domain/ledger/merchant-rule.ts';
+import type { MerchantRule } from '../../domain/ledger/merchant-rule.ts';
+import { matchesExpense, validateDraft } from '../../domain/ledger/payment-draft.ts';
+import type { DraftCapture, DraftDetails, PaymentDraft } from '../../domain/ledger/payment-draft.ts';
+import { assertReimbursements, parseReimbursementTreatment } from '../../domain/ledger/reimbursements.ts';
+import type { Person, ReimbursementAllocation, Reimbursements, ReimbursementShare, ReimbursementTreatment } from '../../domain/ledger/reimbursements.ts';
+import type { CsvMapping } from '../import-one-money/column-mapping.ts';
+import { previewOneMoneyImport } from '../import-one-money/preview.ts';
+import type { OneMoneyPreview } from '../import-one-money/preview.ts';
+import { backupColumns, backupTables, parseBackup, serializeBackup } from './backup.ts';
+import { canLinkOccurrence, validateOccurrenceException, validateRecurrence } from '../../domain/ledger/forecast.ts';
+import type { OccurrenceException, Recurrence } from '../../domain/ledger/forecast.ts';
+import type { BackupRow, BackupTables } from './backup.ts';
+import { migrations } from './schema.ts';
+
+type SqlValue = string | number | null;
+export interface LedgerDatabase {
+  runConsistently?<T>(work: () => Promise<T>): Promise<T>;
+  execAsync(sql: string): Promise<void>;
+  getAllAsync<T>(sql: string, ...params: SqlValue[]): Promise<T[]>;
+  runAsync(sql: string, ...params: SqlValue[]): Promise<unknown>;
+}
+
+type AccountRow = Omit<LedgerAccount, 'archived' | 'openedOn'> & { archived: number; openedOn: LedgerAccount['openedOn'] | null };
+type Preview = Extract<OneMoneyPreview, { status: 'preview' }>;
+type ReadyRow = Extract<Preview['rows'][number], { status: 'ready' }>;
+export type ImportFile = { id: string; name: string; text: string; mapping?: CsvMapping };
+type Match = { filename: string; line: number; fingerprint: string };
+type ImportCandidate = { line: number; date: string; accountName: string; amount: Money; matches: readonly Match[] };
+export type ImportOutcome = { written: number; skipped: number; invalid: number; review: number };
+type ImportState = 'recorded' | 'review' | 'invalid' | 'undone';
+type StoredSource = { line: number; state: ImportState; fingerprint: string | null; movement_id: string | null };
+type DraftRow = {
+  id: string; source: PaymentDraft['source']; external_id: string; original: string; details: string;
+  created_at: string; status: PaymentDraft['status']; movement_id: string | null;
+};
+type StoredMovement = { payload: string; tag: string; revision: number };
+type UndoRow = { id: string; payload: string; revision: number; linked: number; line: number };
+export type ManualMovement = Extract<Movement, { type: 'expense' | 'income' | 'transfer' }>;
+export type ReimbursementRequest = {
+  payment: { id: string; date: AccountingDate; accountId: string; amount: Money; note: string } | { id: string };
+  portions: readonly { shareId: string; minorUnits: number }[];
+};
+export type AccountChange = { account: LedgerAccount; amount: Money };
+export type BalanceCheck = {
+  id: string;
+  account: LedgerAccount;
+  date: AccountingDate;
+  kind: 'opening' | 'adjustment';
+  reported: Money;
+  book: Money;
+  difference: Money;
+};
+export type UndoPreview = {
+  batchId: string;
+  token: string;
+  removable: number;
+  protected: number;
+  protectedRows: { line: number; edited: boolean; linked: boolean }[];
+  changes: AccountChange[];
+};
+
+const selectAccounts = `SELECT id, name, currency, type, archived, opened_on AS openedOn FROM accounts ORDER BY name, id`;
+
+function readMovement({ payload }: Pick<StoredMovement, 'payload'>): Movement {
+  return JSON.parse(payload) as Movement;
+}
+
+function movementAccounts(movement: Movement): [string, string | null] {
+  return movement.type === 'transfer' ? [movement.fromAccountId, movement.toAccountId] : [movement.accountId, null];
+}
+
+function categoryId(movement: Movement): string | null {
+  return 'categoryId' in movement ? movement.categoryId ?? null : null;
+}
+
+function remapMovement(movement: Movement, id: string, accountId: (id: string) => string): Movement {
+  return movement.type === 'transfer'
+    ? { ...movement, id, fromAccountId: accountId(movement.fromAccountId), toAccountId: accountId(movement.toAccountId) }
+    : { ...movement, id, accountId: accountId(movement.accountId) };
+}
+
+function fingerprint(row: ReadyRow) {
+  const source = row.source;
+  return JSON.stringify([
+    source.date, source.type, source.accountName.normalize('NFC'), source.amount.currency, source.amount.minorUnits,
+    source.type === 'transfer' ? source.destinationName.normalize('NFC') : null,
+    source.secondaryAmount?.currency ?? null, source.secondaryAmount?.minorUnits ?? null,
+  ]);
+}
+
+function toCandidate(row: ReadyRow, matches: readonly Match[]): ImportCandidate {
+  const { line, date, accountName, amount } = row.source;
+  return { line, date, accountName, amount, matches };
+}
+
+export class LedgerArchive {
+  private queue: Promise<unknown> = Promise.resolve();
+  private readonly db: LedgerDatabase;
+  private readonly createId: () => string;
+
+  constructor(db: LedgerDatabase, createId: () => string) {
+    this.db = db;
+    this.createId = createId;
+  }
+
+  private serial<T>(work: () => Promise<T>) {
+    const result = this.queue.then(() => this.db.runConsistently ? this.db.runConsistently(work) : work());
+    this.queue = result.catch(() => {});
+    return result;
+  }
+
+  private atomic<T>(work: () => Promise<T>) {
+    // This archive owns the connection. Serializing reads and writes keeps unrelated
+    // queries out of an open transaction, while retaining foreign key enforcement.
+    return this.serial(async () => {
+      await this.db.execAsync('BEGIN IMMEDIATE');
+      try {
+        const result = await work();
+        await this.db.execAsync('COMMIT');
+        return result;
+      } catch (error) {
+        await this.db.execAsync('ROLLBACK');
+        throw error;
+      }
+    });
+  }
+
+  async initialize() {
+    await this.serial(() => this.db.execAsync('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;'));
+    await this.atomic(async () => {
+      const [schema] = await this.db.getAllAsync<{ user_version: number }>('PRAGMA user_version');
+      if (schema.user_version > migrations.length) {
+        throw new Error('Unsupported ledger archive version');
+      }
+      for (let index = schema.user_version; index < migrations.length; index++) {
+        await this.db.execAsync(migrations[index]);
+        await this.db.execAsync(`PRAGMA user_version = ${index + 1}`);
+      }
+    });
+  }
+
+  private async accounts(): Promise<LedgerAccount[]> {
+    const rows = await this.db.getAllAsync<AccountRow>(selectAccounts);
+    return rows.map(({ archived, openedOn, ...row }) => ({ ...row, archived: Boolean(archived), openedOn: openedOn ?? undefined }));
+  }
+
+  private async movements() {
+    const rows = await this.db.getAllAsync<StoredMovement>('SELECT payload, tag, revision FROM movements ORDER BY rowid DESC');
+    return rows.map(row => ({ movement: readMovement(row), tag: row.tag, revision: row.revision }));
+  }
+
+  snapshot() {
+    return this.serial(async () => {
+      const accounts = await this.accounts();
+      const entries = await this.movements();
+      const batches = await this.db.getAllAsync<{ id: string; filename: string; created_at: string }>(
+        'SELECT id, filename, created_at FROM import_batches ORDER BY created_at DESC, id',
+      );
+      const categories = await this.db.getAllAsync<{ id: string; name: string; type: 'expense' | 'income' }>(
+        'SELECT id, name, type FROM categories ORDER BY name',
+      );
+      const balances = calculateBalances(accounts, entries.map(({ movement }) => movement));
+      const previous = await this.db.getAllAsync('SELECT 1 FROM restore_history WHERE id = 1');
+      const reimbursements = await this.readReimbursements();
+      return { accounts, entries, batches, categories, balances, reimbursements, hasPreviousBackup: previous.length > 0,
+        ...await this.readCalendar() };
+    });
+  }
+
+  private async readCalendar() {
+    const recurrences = await this.db.getAllAsync<Recurrence>('SELECT * FROM recurrences ORDER BY starts_on, id');
+    const occurrenceExceptions = await this.db.getAllAsync<OccurrenceException>('SELECT * FROM occurrence_exceptions');
+    return { recurrences, occurrenceExceptions };
+  }
+
+  calendar() {
+    return this.serial(() => this.readCalendar());
+  }
+
+  saveRecurrence(rule: Recurrence) {
+    return this.atomic(async () => {
+      validateRecurrence(rule, (await this.accounts()).find(account => account.id === rule.account_id && !account.archived));
+      const [current] = await this.db.getAllAsync<Recurrence>('SELECT * FROM recurrences WHERE id = ?', rule.id);
+      if (current) {
+        if (backupColumns.recurrences.some(column => current[column] !== rule[column])) throw new Error('Recurrence already exists');
+        return;
+      }
+      await this.db.runAsync(
+        'INSERT INTO recurrences (id, account_id, name, kind, frequency, starts_on, amount_minor, estimated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        rule.id, rule.account_id, rule.name, rule.kind, rule.frequency, rule.starts_on, rule.amount_minor, rule.estimated,
+      );
+    });
+  }
+
+  saveOccurrence(exception: OccurrenceException, expected?: OccurrenceException) {
+    return this.atomic(async () => {
+      const { recurrence_id, date, amount_minor, skipped, movement_id } = exception;
+      const [rule] = await this.db.getAllAsync<Recurrence>('SELECT * FROM recurrences WHERE id = ?', recurrence_id);
+      if (!rule) throw new Error('Recurrence no longer exists');
+      const [stored] = movement_id === null ? [] : await this.db.getAllAsync<StoredMovement>(
+        'SELECT payload, tag, revision FROM movements WHERE id = ?', movement_id,
+      );
+      validateOccurrenceException(exception, rule, stored && readMovement(stored));
+      const [current] = await this.db.getAllAsync<OccurrenceException>(
+        'SELECT * FROM occurrence_exceptions WHERE recurrence_id = ? AND date = ?', recurrence_id, date,
+      );
+      const same = (left: OccurrenceException, right?: OccurrenceException) =>
+        backupColumns.occurrence_exceptions.every(column => left[column] === right?.[column]);
+      if (same(exception, current)) return;
+      if (current ? !same(current, expected) : expected !== undefined) throw new Error('Occurrence changed');
+      await this.db.runAsync(
+        `INSERT INTO occurrence_exceptions (recurrence_id, date, amount_minor, skipped, movement_id) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(recurrence_id, date) DO UPDATE SET amount_minor = excluded.amount_minor,
+           skipped = excluded.skipped, movement_id = excluded.movement_id`,
+        recurrence_id, date, amount_minor, skipped, movement_id,
+      );
+    });
+  }
+
+  private async assess(file: ImportFile) {
+    const accounts = await this.accounts();
+    const preview = previewOneMoneyImport(file.text, accounts, file.mapping);
+    const existing = new Map((await this.db.getAllAsync<StoredSource>(
+      'SELECT line, state, fingerprint, movement_id FROM import_rows WHERE batch_id = ?', file.id,
+    )).map(row => [row.line, row]));
+    const overlaps = new Map<string, Match[]>();
+    const matches = await this.db.getAllAsync<Match>(
+      `SELECT b.filename, r.line, r.fingerprint FROM import_rows r JOIN import_batches b ON b.id = r.batch_id
+       WHERE r.fingerprint IS NOT NULL AND r.state = 'recorded' AND r.movement_id IS NOT NULL AND r.batch_id <> ?`,
+      file.id,
+    );
+    for (const match of matches) {
+      const group = overlaps.get(match.fingerprint);
+      if (group) group.push(match);
+      else overlaps.set(match.fingerprint, [match]);
+    }
+    return { preview, existing, overlaps };
+  }
+
+  prepareImport(file: ImportFile) {
+    return this.serial(async () => {
+      const { preview, existing, overlaps } = await this.assess(file);
+      const categoryRows = await this.db.getAllAsync<{ name: string; type: string }>('SELECT name, type FROM categories');
+      const categoryKeys = new Set(categoryRows.map(({ name, type }) => JSON.stringify([type, name])));
+      const displayPreview = preview.status === 'preview' ? {
+        ...preview,
+        categories: preview.categories.filter(category => !categoryKeys.has(category.id)),
+      } : preview;
+      const candidates = preview.status === 'preview'
+        ? preview.rows.flatMap(row => {
+          if (row.status !== 'ready') return [];
+          const state = existing.get(row.source.line)?.state;
+          const matches = overlaps.get(fingerprint(row));
+          return state !== 'recorded' && state !== 'undone' && matches ? [toCandidate(row, matches)] : [];
+        })
+        : [];
+      const recorded = [...existing.values()].filter(row => row.state === 'recorded').length;
+      return { preview: displayPreview, candidates, recorded };
+    });
+  }
+
+  private putSource(
+    file: ImportFile, row: Preview['rows'][number], state: ImportState, key: string | null, movementId: string | null,
+  ) {
+    return this.db.runAsync(
+      `INSERT INTO import_rows (batch_id, line, state, fingerprint, source, movement_id) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(batch_id, line) DO UPDATE SET state = excluded.state, fingerprint = excluded.fingerprint,
+       source = excluded.source, movement_id = excluded.movement_id`,
+      file.id, row.source.line, state, key, JSON.stringify(row.source), movementId,
+    );
+  }
+
+  private insertMovement(movement: Movement, tag: string) {
+    const [account, other] = movementAccounts(movement);
+    return this.db.runAsync(
+      'INSERT INTO movements (id, account_id, other_account_id, category_id, payload, tag) VALUES (?, ?, ?, ?, ?, ?)',
+      movement.id, account, other, categoryId(movement), JSON.stringify(movement), tag,
+    );
+  }
+
+  private async ensureCategory(name: string, type: 'expense' | 'income') {
+    await this.db.runAsync(
+      'INSERT INTO categories (id, name, type) VALUES (?, ?, ?) ON CONFLICT(type, name) DO NOTHING',
+      this.createId(), name, type,
+    );
+    const [stored] = await this.db.getAllAsync<{ id: string }>(
+      'SELECT id FROM categories WHERE type = ? AND name = ?', type, name,
+    );
+    return stored.id;
+  }
+
+  saveAccount(input: Pick<LedgerAccount, 'id' | 'name' | 'currency' | 'type'>) {
+    return this.atomic(async () => {
+      const name = input.name.trim();
+      if (!input.id.trim() || !name) throw new Error('Account requires a name and ID');
+      parseCurrencyCode(input.currency);
+      const existing = (await this.accounts()).find(account => account.id === input.id);
+      if (existing && existing.currency !== input.currency) throw new Error('Account currency cannot be changed');
+      await this.db.runAsync(
+        `INSERT INTO accounts (id, name, currency, type) VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, type = excluded.type`,
+        input.id, name, input.currency, input.type,
+      );
+    });
+  }
+
+  saveMovement(input: ManualMovement, tag: string, categoryName: string, expectedRevision?: number) {
+    return this.atomic(async () => {
+      const [current] = await this.db.getAllAsync<StoredMovement>(
+        'SELECT payload, tag, revision FROM movements WHERE id = ?', input.id,
+      );
+      if (current) {
+        const stored = readMovement(current);
+        if (stored.type === 'opening' || stored.type === 'adjustment') throw new Error('Reconciliation movement is protected');
+        if (input.type !== 'expense') {
+          const [draft] = await this.db.getAllAsync('SELECT 1 FROM payment_drafts WHERE movement_id = ?', input.id);
+          if (draft) throw new Error('This movement is linked to a payment draft');
+        }
+        if (stored.type === 'expense' && (input.type !== 'expense' || input.amount.currency !== stored.amount.currency)) {
+          const [share] = await this.db.getAllAsync('SELECT 1 FROM reimbursement_shares WHERE expense_id = ?', input.id);
+          if (share) throw new Error('This expense has reimbursement shares in its original currency');
+        }
+      }
+      const accounts = new Map((await this.accounts()).map(account => [account.id, account]));
+      getMovementPostings(input, accounts);
+      if (current) {
+        const [rule] = await this.db.getAllAsync<Recurrence>(
+          'SELECT r.* FROM recurrences r JOIN occurrence_exceptions e ON e.recurrence_id = r.id WHERE e.movement_id = ?', input.id,
+        );
+        if (rule && !canLinkOccurrence(rule, input)) throw new Error('Movement is linked to a calendar occurrence');
+      }
+      const [allocation] = await this.db.getAllAsync<{ account_id: string }>(
+        'SELECT g.account_id FROM savings_allocations a JOIN savings_goals g ON g.id = a.goal_id WHERE a.movement_id = ?',
+        input.id,
+      );
+      if (allocation && (input.type !== 'transfer' || input.toAccountId !== allocation.account_id)) {
+        throw new Error('Movement is allocated to a savings goal');
+      }
+      let movement: ManualMovement = input;
+      if (input.type !== 'transfer') {
+        const name = categoryName.trim();
+        const id = name ? await this.ensureCategory(name, input.type) : undefined;
+        movement = { ...input, categoryId: id };
+      }
+      const payload = JSON.stringify(movement);
+      if (current?.payload === payload && current.tag === tag) return;
+      if (current?.revision !== expectedRevision) throw new Error('Movement changed since it was opened');
+
+      if (!current) {
+        await this.insertMovement(movement, tag);
+      } else {
+        const [account, other] = movementAccounts(movement);
+        await this.db.runAsync(
+          'UPDATE movements SET account_id = ?, other_account_id = ?, category_id = ?, payload = ?, tag = ? WHERE id = ?',
+          account, other, categoryId(movement), payload, tag, movement.id,
+        );
+      }
+      await this.assertBalances();
+      await this.assertReimbursementIntegrity();
+    });
+  }
+
+  deleteMovement(id: string, expectedRevision: number) {
+    return this.atomic(async () => {
+      const [current] = await this.db.getAllAsync<StoredMovement>(
+        'SELECT payload, tag, revision FROM movements WHERE id = ?', id,
+      );
+      if (!current) return;
+      const movement = readMovement(current);
+      if (movement.type === 'opening' || movement.type === 'adjustment' || current.revision !== expectedRevision) {
+        throw new Error('This movement cannot be deleted');
+      }
+      await this.db.runAsync('DELETE FROM movements WHERE id = ?', id);
+      await this.assertBalances();
+    });
+  }
+
+  updateMovementMetadata(
+    selection: readonly { id: string; revision: number }[],
+    changes: { tag?: string; categoryId?: string | null },
+  ) {
+    return this.atomic(async () => {
+      if (changes.tag === undefined && changes.categoryId === undefined) return;
+      const categories = changes.categoryId
+        ? await this.db.getAllAsync<{ type: string }>('SELECT type FROM categories WHERE id = ?', changes.categoryId)
+        : [];
+      if (changes.categoryId && categories.length === 0) throw new Error('Category is no longer available');
+      for (const { id, revision } of selection) {
+        const [current] = await this.db.getAllAsync<StoredMovement>(
+          'SELECT payload, tag, revision FROM movements WHERE id = ?', id,
+        );
+        if (!current || current.revision !== revision) throw new Error('A selected movement changed');
+        let movement = readMovement(current);
+        if (changes.categoryId !== undefined) {
+          if (movement.type !== 'expense' && movement.type !== 'income') throw new Error('This movement has no category');
+          if (categories[0] && categories[0].type !== movement.type) throw new Error('Category does not match the movement');
+          movement = { ...movement, categoryId: changes.categoryId ?? undefined };
+        }
+        const tag = changes.tag ?? current.tag;
+        const payload = JSON.stringify(movement);
+        if (payload === current.payload && tag === current.tag) continue;
+        await this.db.runAsync('UPDATE movements SET category_id = ?, payload = ?, tag = ? WHERE id = ?',
+          categoryId(movement), payload, tag, id,
+        );
+      }
+    });
+  }
+
+  confirmImport(file: ImportFile, acceptOverlapLines: readonly number[] = []): Promise<ImportOutcome> {
+    return this.atomic(async () => {
+      const { preview, existing, overlaps } = await this.assess(file);
+      if (preview.status !== 'preview' || preview.totals.status !== 'ready') {
+        throw new Error('This preview cannot be imported');
+      }
+      await this.db.runAsync(
+        'INSERT INTO import_batches (id, filename, created_at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING',
+        file.id, file.name, new Date().toISOString(),
+      );
+      const outcome = { written: 0, skipped: 0, invalid: 0, review: 0 };
+      const accepted = new Set(acceptOverlapLines);
+      const accounts = new Map(preview.accounts.map(account => [account.id, account]));
+      const accountIds = new Map<string, string>();
+      const categories = new Map(preview.categories.map(category => [category.id, category]));
+
+      for (const row of preview.rows) {
+        const previous = existing.get(row.source.line);
+        if (previous?.state === 'recorded') {
+          outcome.skipped++;
+          continue;
+        }
+        if (row.status !== 'ready') {
+          outcome[row.status]++;
+          if (previous?.state !== 'undone') await this.putSource(file, row, row.status, null, null);
+          continue;
+        }
+        const key = fingerprint(row);
+        if (previous?.state !== 'undone' && overlaps.has(key) && !accepted.has(row.source.line)) {
+          await this.putSource(file, row, 'review', key, null);
+          outcome.review++;
+          continue;
+        }
+
+        const [main, other] = movementAccounts(row.movement);
+        for (const ref of [main, other]) {
+          if (ref === null || accountIds.has(ref)) continue;
+          const account = accounts.get(ref);
+          if (!account) throw new Error('Unknown import account');
+          const id = account.status === 'existing' ? account.accountId : this.createId();
+          if (account.status === 'proposed') {
+            await this.db.runAsync('INSERT INTO accounts (id, name, currency, type) VALUES (?, ?, ?, ?)',
+              id, account.name, account.currency, 'unclassified');
+          }
+          accountIds.set(ref, id);
+        }
+        let movement = remapMovement(row.movement, this.createId(), ref => accountIds.get(ref)!);
+        const category = categories.get(categoryId(movement) ?? '');
+        if (category && (movement.type === 'expense' || movement.type === 'income')) {
+          movement = { ...movement, categoryId: await this.ensureCategory(category.name, category.type) };
+        }
+        await this.insertMovement(movement, row.source.tag);
+        await this.putSource(file, row, 'recorded', key, movement.id);
+        outcome.written++;
+      }
+      await this.assertBalances();
+      return outcome;
+    });
+  }
+
+  captureDraft(capture: DraftCapture) {
+    return this.atomic(async () => {
+      if (!capture.externalId.trim()) throw new Error('Draft source key is required');
+      validateDraft(capture.details);
+      const payload = JSON.stringify(capture.details);
+      await this.db.runAsync(
+        `INSERT INTO payment_drafts (id, source, external_id, original, details, created_at, status)
+         VALUES (?, ?, ?, ?, ?, ?, 'pending') ON CONFLICT(source, external_id) DO NOTHING`,
+        this.createId(), capture.source, capture.externalId, payload, payload, new Date().toISOString(),
+      );
+      const [stored] = await this.db.getAllAsync<{ id: string }>(
+        'SELECT id FROM payment_drafts WHERE source = ? AND external_id = ?', capture.source, capture.externalId,
+      );
+      return stored.id;
+    });
+  }
+
+  listDrafts() {
+    return this.serial(async () => {
+      const rows = await this.db.getAllAsync<DraftRow>('SELECT * FROM payment_drafts ORDER BY rowid DESC');
+      return rows.map((row): PaymentDraft => ({
+        id: row.id, source: row.source, externalId: row.external_id, details: JSON.parse(row.details),
+        original: JSON.parse(row.original), createdAt: row.created_at, status: row.status, movementId: row.movement_id,
+      }));
+    });
+  }
+
+  listMerchantRules() {
+    return this.serial(() => this.db.getAllAsync<MerchantRule>(
+      `SELECT r.merchant_key, r.label, r.category_id, c.name AS categoryName
+       FROM merchant_rules r JOIN categories c ON r.category_id = c.id WHERE c.type = 'expense' ORDER BY r.label`,
+    ));
+  }
+
+  saveMerchantRule(merchant: string, categoryId: string) {
+    return this.atomic(async () => {
+      const key = merchantKey(merchant);
+      const [category] = await this.db.getAllAsync("SELECT id FROM categories WHERE id = ? AND type = 'expense'", categoryId);
+      if (!key || !category) throw new Error('Choose a merchant or alias and an existing expense category');
+      await this.db.runAsync(
+        `INSERT INTO merchant_rules (merchant_key, label, category_id) VALUES (?, ?, ?)
+         ON CONFLICT(merchant_key) DO UPDATE SET label = excluded.label, category_id = excluded.category_id`,
+        key, merchant.trim(), categoryId,
+      );
+    });
+  }
+
+  removeMerchantRule(merchant: string) {
+    return this.atomic(() => this.db.runAsync('DELETE FROM merchant_rules WHERE merchant_key = ?', merchantKey(merchant)));
+  }
+
+  saveDraft(id: string, details: DraftDetails) {
+    return this.atomic(async () => {
+      validateDraft(details);
+      const [draft] = await this.db.getAllAsync<DraftRow>('SELECT * FROM payment_drafts WHERE id = ?', id);
+      if (draft?.status !== 'pending') throw new Error('Draft is no longer pending');
+      await this.db.runAsync('UPDATE payment_drafts SET details = ? WHERE id = ?', JSON.stringify(details), id);
+    });
+  }
+
+  discardDraft(id: string) {
+    return this.atomic(() => this.db.runAsync("UPDATE payment_drafts SET status = 'discarded' WHERE id = ? AND status = 'pending'", id));
+  }
+
+  resolveDraft(id: string, details: DraftDetails, existingMovementId?: string, suggestedCategoryId?: string) {
+    return this.atomic(async () => {
+      const [draft] = await this.db.getAllAsync<DraftRow>('SELECT * FROM payment_drafts WHERE id = ?', id);
+      if (draft?.movement_id) {
+        if (existingMovementId && draft.movement_id !== existingMovementId) throw new Error('Draft already resolved');
+        return draft.movement_id;
+      }
+      if (draft?.status !== 'pending') throw new Error('Draft is no longer pending');
+      validateDraft(details);
+      const { date, amount, accountId, merchant, category, note } = details;
+      let movementId: string;
+      let reviewed = details;
+      if (existingMovementId) {
+        const [stored] = await this.db.getAllAsync<StoredMovement>('SELECT payload FROM movements WHERE id = ?', existingMovementId);
+        const original = stored && readMovement(stored);
+        if (original?.type !== 'expense' || !matchesExpense(details, original)) throw new Error('Existing expense does not match');
+        movementId = existingMovementId;
+        reviewed = { ...details, accountId: original.accountId, date: original.date };
+      } else {
+        if (!date || !amount || !accountId) throw new Error('A confirmed draft needs date, amount and account');
+        movementId = this.createId();
+        const categoryName = category.trim();
+        if (suggestedCategoryId) {
+          const [current] = await this.db.getAllAsync(
+            "SELECT id FROM categories WHERE id = ? AND type = 'expense' AND name = ?", suggestedCategoryId, categoryName,
+          );
+          if (!current) throw new Error('The suggested category is no longer available');
+        }
+        const movement: ManualMovement = {
+          id: movementId, date, type: 'expense', accountId, amount, note: note || merchant,
+          categoryId: suggestedCategoryId ?? (categoryName ? await this.ensureCategory(categoryName, 'expense') : undefined),
+        };
+        await this.insertMovement(movement, '');
+        await this.assertBalances();
+      }
+      await this.db.runAsync('UPDATE payment_drafts SET status = ?, movement_id = ?, details = ? WHERE id = ?',
+        existingMovementId ? 'matched' : 'confirmed', movementId, JSON.stringify(reviewed), id);
+      return movementId;
+    });
+  }
+
+  private async readReimbursements(): Promise<Reimbursements> {
+    const people = await this.db.getAllAsync<Person>('SELECT * FROM people ORDER BY name, id');
+    const shares = await this.db.getAllAsync<ReimbursementShare>('SELECT * FROM reimbursement_shares ORDER BY id');
+    const receipts = await this.db.getAllAsync<ReimbursementAllocation>('SELECT * FROM reimbursement_receipts ORDER BY payment_id, share_id');
+    return { people, shares, receipts };
+  }
+
+  savePerson(input: Pick<Person, 'id' | 'name'>) {
+    return this.atomic(async () => {
+      const name = input.name.trim().normalize('NFC');
+      if (!input.id.trim() || !name) throw new Error('Name and ID are required');
+      await this.db.runAsync('INSERT INTO people (id, name) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name',
+        input.id, name);
+    });
+  }
+
+  saveReimbursementShare(expenseId: string, personId: string, money: Money, treatment?: ReimbursementTreatment) {
+    return this.atomic(async () => {
+      moneyFromMinorUnits(money.minorUnits, money.currency);
+      const entries = await this.movements();
+      const expense = entries.find(entry => entry.movement.id === expenseId)?.movement;
+      if (expense?.type !== 'expense' || expense.amount.currency !== money.currency) throw new Error('Choose an expense in this currency');
+      const id = JSON.stringify([expenseId, personId]);
+      const [person] = await this.db.getAllAsync<Person>('SELECT * FROM people WHERE id = ?', personId);
+      if (!person) throw new Error('Choose a person');
+      const [existing] = await this.db.getAllAsync<ReimbursementShare>('SELECT * FROM reimbursement_shares WHERE id = ?', id);
+      const chosen = parseReimbursementTreatment(treatment ?? existing?.treatment ?? person.preferred_treatment);
+      await this.db.runAsync(
+        `INSERT INTO reimbursement_shares (id, expense_id, person_id, minor_units, treatment) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET minor_units = excluded.minor_units, treatment = excluded.treatment`,
+        id, expenseId, personId, money.minorUnits, chosen,
+      );
+      await this.assertReimbursementIntegrity();
+      if (treatment !== undefined) {
+        await this.db.runAsync('UPDATE people SET preferred_treatment = ? WHERE id = ?', chosen, personId);
+      }
+    });
+  }
+
+  removeReimbursementShare(id: string) {
+    return this.atomic(() => this.db.runAsync('DELETE FROM reimbursement_shares WHERE id = ?', id));
+  }
+
+  recordReimbursement(request: ReimbursementRequest) {
+    return this.atomic(async () => {
+      const { payment, portions } = request;
+      if (portions.length === 0 || new Set(portions.map(portion => portion.shareId)).size !== portions.length) {
+        throw new Error('Select distinct shares to reimburse');
+      }
+      if ('amount' in payment) {
+        const total = portions.reduce((sum, portion) => sum + BigInt(portion.minorUnits), 0n);
+        if (total !== BigInt(payment.amount.minorUnits)) throw new Error('Allocate the whole new payment');
+        const movement: Movement = { ...payment, type: 'income' };
+        const [stored] = await this.db.getAllAsync<StoredMovement>('SELECT payload FROM movements WHERE id = ?', payment.id);
+        if (!stored) await this.insertMovement(movement, '');
+        else if (stored.payload !== JSON.stringify(movement)) throw new Error('Payment ID already exists with different details');
+      }
+      for (const portion of portions) {
+        const [previous] = await this.db.getAllAsync<ReimbursementAllocation>(
+          'SELECT * FROM reimbursement_receipts WHERE payment_id = ? AND share_id = ?', payment.id, portion.shareId,
+        );
+        if (previous) {
+          if (previous.minor_units !== portion.minorUnits) throw new Error('Unlink existing allocation before correcting it');
+          continue;
+        }
+        await this.db.runAsync('INSERT INTO reimbursement_receipts (payment_id, share_id, minor_units) VALUES (?, ?, ?)',
+          payment.id, portion.shareId, portion.minorUnits);
+      }
+      await this.assertBalances();
+      await this.assertReimbursementIntegrity();
+    });
+  }
+
+  unlinkReimbursement(paymentId: string, shareId: string) {
+    return this.atomic(() => this.db.runAsync(
+      'DELETE FROM reimbursement_receipts WHERE payment_id = ? AND share_id = ?', paymentId, shareId,
+    ));
+  }
+
+  private async assertReimbursementIntegrity() {
+    assertReimbursements((await this.movements()).map(entry => entry.movement), await this.readReimbursements());
+  }
+
+  planning() {
+    return this.serial(async () => {
+      const budgets = await this.db.getAllAsync<Budget>('SELECT * FROM budgets ORDER BY month DESC, currency, id');
+      const goals = await this.db.getAllAsync<SavingsGoal>('SELECT * FROM savings_goals ORDER BY name, id');
+      const allocations = await this.db.getAllAsync<SavingsAllocation>('SELECT * FROM savings_allocations');
+      const [rate] = await this.db.getAllAsync<ReferenceRate>('SELECT * FROM reference_rates ORDER BY date DESC LIMIT 1');
+      return { budgets, goals, allocations, rate };
+    });
+  }
+
+  saveBudget(month: string, limit: Money, category: string | null) {
+    return this.atomic(async () => {
+      parseMonth(month);
+      moneyFromMinorUnits(limit.minorUnits, limit.currency);
+      if (limit.minorUnits <= 0) throw new Error('Budget must be positive');
+      if (category) {
+        const [found] = await this.db.getAllAsync("SELECT id FROM categories WHERE id = ? AND type = 'expense'", category);
+        if (!found) throw new Error('Budget category must be an expense category');
+      }
+      const id = JSON.stringify([month, limit.currency, category]);
+      await this.db.runAsync(
+        `INSERT INTO budgets (id, month, currency, category_id, limit_minor) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET limit_minor = excluded.limit_minor`,
+        id, month, limit.currency, category, limit.minorUnits,
+      );
+    });
+  }
+
+  deleteBudget(id: string) {
+    return this.atomic(() => this.db.runAsync('DELETE FROM budgets WHERE id = ?', id));
+  }
+
+  saveSavingsGoal(id: string, name: string, accountId: string, target: Money) {
+    return this.atomic(async () => {
+      const account = (await this.accounts()).find(account => account.id === accountId);
+      if (!id.trim() || !name.trim() || !account || account.currency !== target.currency) throw new Error('Invalid goal');
+      if (moneyFromMinorUnits(target.minorUnits, target.currency).minorUnits <= 0) throw new Error('Target must be positive');
+      const [existing] = await this.db.getAllAsync<SavingsGoal>('SELECT * FROM savings_goals WHERE id = ?', id);
+      if (existing && existing.account_id !== accountId) throw new Error('Goal account cannot be changed');
+      await this.db.runAsync(
+        `INSERT INTO savings_goals (id, name, account_id, target_minor) VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, target_minor = excluded.target_minor`,
+        id, name.trim(), accountId, target.minorUnits,
+      );
+    });
+  }
+
+  setSavingsAllocation(goalId: string, movementId: string, allocate: boolean) {
+    return this.atomic(async () => {
+      if (!allocate) {
+        await this.db.runAsync('DELETE FROM savings_allocations WHERE goal_id = ? AND movement_id = ?', goalId, movementId);
+        return;
+      }
+      const [goal] = await this.db.getAllAsync<SavingsGoal>('SELECT * FROM savings_goals WHERE id = ?', goalId);
+      const [row] = await this.db.getAllAsync<StoredMovement>('SELECT payload FROM movements WHERE id = ?', movementId);
+      const movement = row && readMovement(row);
+      if (!goal || movement?.type !== 'transfer' || movement.toAccountId !== goal.account_id) {
+        throw new Error('Allocate a transfer into the goal account');
+      }
+      const [existing] = await this.db.getAllAsync<SavingsAllocation>('SELECT * FROM savings_allocations WHERE movement_id = ?', movementId);
+      if (existing && existing.goal_id !== goalId) throw new Error('Transfer is already allocated');
+      await this.db.runAsync(
+        'INSERT INTO savings_allocations (goal_id, movement_id) VALUES (?, ?) ON CONFLICT(movement_id) DO NOTHING',
+        goalId, movementId,
+      );
+    });
+  }
+
+  cacheReferenceRate(rate: ReferenceRate) {
+    return this.atomic(async () => {
+      const valid = parseReferenceRate(rate.date, rate.usd_per_eur);
+      await this.db.runAsync(
+        `INSERT INTO reference_rates (date, usd_per_eur) VALUES (?, ?)
+         ON CONFLICT(date) DO UPDATE SET usd_per_eur = excluded.usd_per_eur`,
+        valid.date, valid.usd_per_eur,
+      );
+    });
+  }
+
+  private async buildBalanceCheck(accountId: string, date: AccountingDate, reported: Money, kind: BalanceCheck['kind']) {
+    parseAccountingDate(date);
+    const accounts = await this.accounts();
+    const account = accounts.find(entry => entry.id === accountId);
+    if (!account || account.currency !== reported.currency) throw new Error('Unknown account or incompatible currency');
+    moneyFromMinorUnits(reported.minorUnits, reported.currency);
+    const movements = (await this.movements()).map(entry => entry.movement);
+    const book = calculateBalances(accounts, movements.filter(movement => movement.date <= date)).get(accountId)!;
+    if (kind === 'opening' && movements.some(movement =>
+      movementAccounts(movement).includes(accountId) && (movement.date < date || movement.type === 'opening'))) {
+      throw new Error('An opening balance must be on or before the first movement and can only be entered once');
+    }
+    const difference = kind === 'opening' ? reported
+      : moneyFromMinorUnits(reported.minorUnits - book.minorUnits, reported.currency);
+    return { account, date, kind, reported, book, difference };
+  }
+
+  prepareBalanceCheck(accountId: string, date: AccountingDate, reported: Money, kind: BalanceCheck['kind']) {
+    return this.serial(async () => ({ ...await this.buildBalanceCheck(accountId, date, reported, kind), id: this.createId() }));
+  }
+
+  confirmBalanceCheck(review: BalanceCheck) {
+    return this.atomic(async () => {
+      const [existing] = await this.db.getAllAsync('SELECT 1 FROM reconciliations WHERE id = ?', review.id);
+      if (existing) return;
+      const current = await this.buildBalanceCheck(review.account.id, review.date, review.reported, review.kind);
+      if (current.book.minorUnits !== review.book.minorUnits || current.difference.minorUnits !== review.difference.minorUnits) {
+        throw new Error('Account changed since the balance check');
+      }
+      let movementId: string | null = null;
+      if (current.kind === 'opening' || current.difference.minorUnits !== 0) {
+        movementId = this.createId();
+        await this.insertMovement({
+          id: movementId, type: current.kind, accountId: current.account.id, date: current.date,
+          amount: current.difference, note: current.kind === 'opening' ? 'Saldo iniziale' : 'Rettifica di riconciliazione',
+        }, '');
+      }
+      await this.db.runAsync(
+        'INSERT INTO reconciliations (id, account_id, date, declared_minor, adjustment_minor, movement_id) VALUES (?, ?, ?, ?, ?, ?)',
+        review.id, current.account.id, current.date, current.reported.minorUnits, current.difference.minorUnits, movementId,
+      );
+      await this.assertBalances();
+    });
+  }
+
+  private async buildBackup() {
+    const tables = {} as BackupTables;
+    for (const table of backupTables) {
+      tables[table] = await this.db.getAllAsync<BackupRow>(`SELECT * FROM ${table}`);
+    }
+    return serializeBackup(tables);
+  }
+
+  exportBackup() {
+    return this.serial(() => this.buildBackup());
+  }
+
+  previousBackup() {
+    return this.serial(async () => {
+      const [previous] = await this.db.getAllAsync<{ backup: string }>('SELECT backup FROM restore_history WHERE id = 1');
+      return previous?.backup ?? null;
+    });
+  }
+
+  restoreBackup(text: string) {
+    return this.atomic(async () => {
+      const tables = parseBackup(text);
+      await this.db.runAsync(
+        'INSERT INTO restore_history (id, backup) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET backup = excluded.backup',
+        await this.buildBackup(),
+      );
+      for (const table of [...backupTables].reverse()) {
+        await this.db.runAsync(`DELETE FROM ${table}`);
+      }
+      for (const table of backupTables) {
+        const columns = backupColumns[table];
+        const insert = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`;
+        for (const row of tables[table]) {
+          await this.db.runAsync(insert, ...columns.map(column => row[column]));
+        }
+      }
+      await this.assertBalances();
+    });
+  }
+
+  private async assertBalances() {
+    calculateBalances(await this.accounts(), (await this.movements()).map(({ movement }) => movement));
+  }
+
+  private async buildUndo(batchId: string) {
+    const rows = await this.db.getAllAsync<UndoRow>(
+      `SELECT m.id, m.payload, m.revision, ir.line,
+         (EXISTS(SELECT 1 FROM movement_links WHERE movement_id = m.id)
+           OR EXISTS(SELECT 1 FROM savings_allocations WHERE movement_id = m.id)
+           OR EXISTS(SELECT 1 FROM reimbursement_shares WHERE expense_id = m.id)
+           OR EXISTS(SELECT 1 FROM reimbursement_receipts WHERE payment_id = m.id)
+           OR EXISTS(SELECT 1 FROM payment_drafts WHERE movement_id = m.id)
+           OR EXISTS(SELECT 1 FROM occurrence_exceptions WHERE movement_id = m.id)) AS linked
+       FROM import_rows ir JOIN movements m ON m.id = ir.movement_id
+       WHERE ir.batch_id = ? AND ir.state = 'recorded' ORDER BY ir.line`, batchId,
+    );
+    const removable = rows.filter(row => !row.linked && row.revision === 0);
+    const accounts = await this.accounts();
+    const affected = new Set(removable.flatMap(row => movementAccounts(readMovement(row))));
+    const reverse = new Map<string, bigint>();
+    const index = new Map(accounts.map(account => [account.id, account]));
+    for (const row of removable) {
+      for (const { accountId, amount } of getMovementPostings(readMovement(row), index)) {
+        reverse.set(accountId, (reverse.get(accountId) ?? 0n) - BigInt(amount.minorUnits));
+      }
+    }
+    const preview: UndoPreview = {
+      batchId,
+      token: JSON.stringify(rows.map(({ id, revision, linked }) => [id, revision, linked])),
+      removable: removable.length,
+      protected: rows.length - removable.length,
+      protectedRows: rows.filter(row => row.linked || row.revision !== 0)
+        .map(row => ({ line: row.line, edited: row.revision !== 0, linked: Boolean(row.linked) })),
+      changes: accounts.filter(account => affected.has(account.id)).map(account => {
+        const minorUnits = Number(reverse.get(account.id));
+        if (!Number.isSafeInteger(minorUnits)) throw new RangeError('Undo delta out of range');
+        return { account, amount: { currency: account.currency, minorUnits } };
+      }),
+    };
+    return { preview, removable };
+  }
+
+  prepareUndo(batchId: string) {
+    return this.serial(async () => (await this.buildUndo(batchId)).preview);
+  }
+
+  undo(preview: UndoPreview) {
+    return this.atomic(async () => {
+      const current = await this.buildUndo(preview.batchId);
+      if (preview.token !== current.preview.token) {
+        throw new Error('Import changed since the undo preview');
+      }
+      for (const { id } of current.removable) {
+        await this.db.runAsync("UPDATE import_rows SET state = 'undone', movement_id = NULL WHERE movement_id = ?", id);
+        await this.db.runAsync('DELETE FROM movements WHERE id = ?', id);
+      }
+      await this.assertBalances();
+      return current.removable.length;
+    });
+  }
+}
