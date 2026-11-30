@@ -1,12 +1,14 @@
 # Personal Finance Manager — Roadmap prodotto
 
-Aggiornata il 30 novembre 2026 · Proposta operativa v3 · [Ricerca competitiva](./COMPETITIVE_RESEARCH.md)
+Aggiornata il 30 novembre 2026 · Proposta operativa v4 · [Ricerca competitiva](./COMPETITIVE_RESEARCH.md)
 
 ## Il prodotto
 
 Un’app personale per passare da 1Money all’iPhone, conservare lo storico e registrare le spese anche senza connessione. Il primo risultato utile è poter importare un archivio, capire se i saldi tornano, continuare a usarlo ogni giorno e ripristinarlo su una nuova installazione. Dopo il primo rilascio personale, il prodotto può distinguersi mostrando **quanto resta sul singolo conto prima del prossimo stipendio**, con il dettaglio dei movimenti che cambiano la previsione.
 
 Ordine delle piattaforme: **iOS → Web → Android**. iOS serve all’inserimento quotidiano e alla consultazione. Il Web serve a revisionare import, correggere più movimenti e analizzare lo storico con mouse e tastiera. Android riusa il percorso mobile quando la base iOS è stabile. La modalità locale resta disponibile come scelta di prodotto anche quando viene introdotta la sincronizzazione.
+
+Quadra è un’app propria, con design originale e tema scuro come base. Il registro, le regole locali e il backup devono essere usabili senza abbonamento o account. L’obiettivo multipiattaforma comprende lo stesso archivio via sync opzionale. Hosting ed eventuali servizi esterni hanno costi da valutare separatamente.
 
 ### Superfici del primo prodotto
 
@@ -57,6 +59,33 @@ La disponibilità dello stesso archivio su più dispositivi ha un proprio tragua
 
 Esempio con dati fittizi. Pago 60 € con Carta, di cui 40 € da ricevere da Mamma. Arrivano 25 € sul Conto corrente. Carta resta addebitata di 60 €, il Conto corrente riceve 25 € e da Mamma restano 15 €. L’attesa non entra nella liquidità, l’accredito è classificato come rimborso collegato e un accredito già registrato non si duplica. Come mostrare la spesa personale netta nei report e come trattare incassi cumulativi nel flusso quotidiano restano da concordare.
 
+## Pagamenti da Wallet e categorizzazione
+
+### iPhone, da Comandi Rapidi a Da rivedere
+
+1. L’utente associa le carte di Wallet ai conti di Quadra e configura un’automazione personale in **Comandi Rapidi**. Il trigger Transazione di Apple documenta l’avvio al tocco con la carta selezionata. L’automazione passa i campi disponibili all’azione **Aggiungi bozza di spesa**. Per l’Italia questa è la prima strada da provare. FinanceKit richiede un entitlement e Apple documenta la disponibilità per conti idonei negli Stati Uniti e nel Regno Unito. [Trigger Apple](https://support.apple.com/en-euro/guide/shortcuts/apd65c67538a/ios) · [FinanceKit](https://developer.apple.com/financekit/)
+2. L’intent registra la richiesta in coda anche quando l’interfaccia JavaScript è chiusa. In una build nativa valutare `expo-app-intents`, attualmente alpha, con intent Swift e consegna almeno una volta. Scrivere la bozza e l’ID dell’invocazione nella stessa transazione. Rimuovere l’invocazione dalla coda solo dopo il commit. [Expo App Intents](https://docs.expo.dev/versions/v58.0.0/sdk/app-intents/)
+3. La bozza riporta provenienza, importo e valuta se disponibili, data, esercente e conto associato. I dati mancanti rimangono da completare. La coda può suggerire un collegamento a una spesa già inserita o importata. L’ID dell’evento, se fornito dalla fonte, consente riconoscimento diretto. Data, valuta, importo, conto ed esercente servono a proporre possibili corrispondenze. Due pagamenti uguali realmente distinti devono rimanere registrabili.
+4. In **Da rivedere** l’utente conferma, corregge, scarta o collega a un movimento già presente. Solo la conferma di una nuova spesa muove il saldo. L’eventuale conferma automatica si valuta in seguito per regole esplicitamente autorizzate. Registrare la provenienza e la decisione anche dopo la conferma.
+
+**Prova su iPhone reale.** Verificare campi, carta riconosciuta e risultato con app chiusa, dispositivo bloccato e assenza di rete. Ripetere l’invocazione, importare lo stesso acquisto da CSV e controllare che il saldo cambi una volta. Provare di persona contactless, online, smartwatch, valute e carte diverse, registrando la copertura effettiva. FinEye dichiara anche acquisti online da notifiche Wallet su iOS 27. È un caso di test per Quadra. [Cronologia FinEye](https://apps.apple.com/us/app/fineye-budget-money-tracker/id6504302154)
+
+### Agente di categoria
+
+- **Prima le regole locali.** Una regola esplicita per esercente o alias ha precedenza. Una correzione ripetuta può suggerire una regola da approvare. Mostrare l’origine della categoria, per esempio «Regola Farmacia → Salute», e permettere di correggerla.
+- **Poi un classificatore opzionale.** Se manca una corrispondenza, l’agente propone un ID tra le categorie esistenti oppure si astiene. Il salvataggio valida l’ID. L’agente può suggerire solo la categoria. Conto, importo, valuta, rimborso e decisione sui doppioni rimangono azioni del registro. Fuori rete, con modello indisponibile o in caso di dubbio la bozza resta utilizzabile e modificabile.
+- **Dati minimi.** Partire da esercente normalizzato e categorie candidate, con preferenza per elaborazione locale. Un modello Apple on-device è un’opzione sui dispositivi compatibili. Se si propone un provider remoto, richiedere opt-in, chiarire quali campi vengono inviati e mantenere l’import e le regole indipendenti dal provider. [Disponibilità dei modelli Apple](https://developer.apple.com/documentation/FoundationModels/generating-content-and-performing-tasks-with-foundation-models)
+
+### Capacità per piattaforma
+
+| Piattaforma | Acquisizione | Revisione e registro |
+| --- | --- | --- |
+| iPhone | Manuale, file e Comandi Rapidi per carte compatibili | Coda locale, saldi e backup offline |
+| Web | Manuale e CSV con anteprima | Revisione in blocco, stessi criteri di categoria, riconciliazione ed export |
+| Android | Manuale e CSV. Valutare la condivisione volontaria di file o testo | Stessa coda e logica di registro, storage locale |
+
+Con il sync attivo, la bozza acquisita su iPhone deve poter essere rivista anche su Web e Android. Stabilire l’identità del record prima del sync e rendere atomica la conferma, così la revisione concorrente produce un solo movimento. Quando il sync è disattivo, ogni dispositivo usa il proprio archivio.
+
 ## Sequenza di rilascio e criteri di uscita
 
 | Fase | Da consegnare | Passa quando |
@@ -64,9 +93,9 @@ Esempio con dati fittizi. Pago 60 € con Carta, di cui 40 € da ricevere da Ma
 | 0. Base tecnica | Template allineato alla 58, primo esercizio TypeScript su importi, date, saldi e trasferimenti con test sintetici. | Il progetto passa i controlli di base e i test dimostrano l’effetto dei tre tipi di movimento sui saldi. |
 | 0.1 Recupero dello storico | SQLite, conti, categorie, note e tag importati, timeline, import 1Money con anteprima, esito, annullamento e confronto saldi. Backup JSON versionato e ripristino. | Da una installazione vuota importo il file sintetico, verifico i delta, lo reimporto senza doppioni, provo un annullamento e ricostruisco l’archivio su un’altra installazione. |
 | 0.2 Base 1Money su iOS | Completo le funzioni della tabella sopra e il primo flusso dei rimborsi personali. Il tema scuro è quello di partenza. | Supero due settimane di uso, con verifica dei saldi e ripristino su un’installazione pulita. Un rimborso parziale affluito su un conto diverso lascia il residuo corretto. |
-| 0.3 Revisione Web e automazioni locali | Vista desktop con filtri e totali, selezione multipla, coda da rivedere, regole con anteprima, import CSV generico con mapping salvabile. Web inizialmente su dati demo o su una copia aperta esplicitamente. | Posso correggere più movimenti, controllare probabili duplicati o trasferimenti e spiegare l’esito di ogni modifica in blocco. La UI comunica quando sta mostrando una copia indipendente. |
+| 0.3 Revisione Web e acquisizione | Prova App Intents su iPhone dopo il registro locale. Per i casi supportati, bozze Wallet, coda da rivedere e regole locali, poi classificatore facoltativo. Vista desktop con filtri, selezione multipla e CSV configurabile. | Un evento ripetuto crea una sola bozza e il saldo cambia una volta. La coda resta utilizzabile con l’agente spento. Il Web distingue una copia locale dall’archivio sincronizzato. |
 | 0.4 Previsione e Android | Ricorrenze manuali, calendario, notifiche locali, rate e bollette variabili, saldo previsto a 30 giorni, primo scenario e validazione Android dei flussi locali. | Una ricorrenza già registrata compare una volta sola, il saldo minimo è riconducibile ai movimenti e i percorsi fondamentali funzionano anche su Android. |
-| 0.5 Sync opzionale | Prototipo iOS ↔ Web su un archivio, autenticazione, stato sync, ripresa, conflitti e cancellazioni. Android aderisce dopo la stessa suite di verifica. | Due dispositivi convergono anche dopo riavvio, retry, modifiche concorrenti e delete/update. Un trasferimento si vede sempre per intero. La protezione e il recupero previsti sono documentati. |
+| 0.5 Sync opzionale | Prototipo iOS ↔ Web per registro e bozze, con autenticazione, stato sync, ripresa, conflitti e cancellazioni. Android aderisce dopo la stessa suite di verifica. | Dopo riavvio, retry e modifiche concorrenti i client convergono. Un trasferimento si vede sempre per intero e una bozza confermata da più client crea un solo movimento. La protezione e il recupero sono documentati. |
 | 1.0 Pubblica | Onboarding con demo, avvio da zero e import, accessibilità verificata, italiano e inglese, TestFlight e build Android, guida export/ripristino e privacy. Cancellazione account se la build offre un account. | Una persona nuova conclude i percorsi senza assistenza, con dati sintetici. Import, saldi, backup e le eventuali funzioni sync passano la verifica end-to-end. |
 
 **Metriche proposte per 0.2.** Cronometrare 20 spese semplici su iPhone, da tocco su `+` a conferma del salvataggio. Obiettivo iniziale: mediana entro 5 secondi con suggerimenti corretti, massimo 2 tocchi dopo aver digitato l’importo quando si accettano i default. Provare il target di 2–3 secondi con scorciatoie o template dopo aver ottenuto la misura base. Controllare inoltre che ogni riga importata abbia un esito e che ogni saldo riconciliato abbia uno scarto pari a zero oppure una spiegazione visibile. Sono obiettivi di accettazione, da misurare con dati sintetici e durante il diario personale.
@@ -132,7 +161,7 @@ Caso sintetico per verificarlo. Partendo da 530 € sul conto corrente, con 420 
 
 | Area | Primo incremento utile | Estensioni da valutare dopo |
 | --- | --- | --- |
-| Inserimento iOS | Template per spese ricorrenti, azione «Aggiungi spesa» e widget dopo la misurazione del percorso base | Shortcuts e App Intents. Valutare gli eventi Apple Wallet compatibili come bozze da rivedere su carte e dispositivi di prova. [Expo SDK 58](https://expo.dev/changelog/sdk-58) · [Trigger Apple](https://support.apple.com/en-ae/guide/shortcuts/apd65c67538a/ios) |
+| Inserimento iOS | App Intent per bozze dai pagamenti compatibili e regole locali in 0.3 | Template, widget e conferma automatica per regole autorizzate dopo aver misurato il percorso base |
 | Regole e revisione | Categoria da merchant con anteprima, filtri salvati e modifica in blocco | Alias, regole retroattive con anteprima, trasferimenti suggeriti, split per cifra e percentuale, import OFX/QIF/CAMT quando richiesto dai file in uso |
 | Budget e obiettivi | Budget mensile, obiettivo con saldo o accantonamento e debiti personali fanno parte della base | Rollover, envelope, piani di prestito, obiettivi multi-conto, budget condiviso |
 | Patrimonio | Valutazioni manuali datate, saldi e debiti con dettaglio, storico ricostruibile | Broker, titoli e ISIN, dividendi, commissioni, performance e allocazione. Valorizzare i report con cambi datati e dichiarare copertura e tassi mancanti. I tassi BCE sono un riferimento informativo. [BCE](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) |
@@ -142,4 +171,4 @@ Caso sintetico per verificarlo. Partendo da 530 € sul conto corrente, con 420 
 
 ## Prima attività di prodotto
 
-Dopo l’allineamento del template, costruire e spiegare quattro casi che si possono controllare a mano: spesa EUR, entrata EUR, trasferimento EUR e trasferimento EUR → USD. Leggere la fixture con gli stessi calcoli e confrontare i delta per conto. Solo a quel punto progettare il salvataggio SQLite e il flusso di anteprima. La sequenza tiene ogni passo verificabile e segue il metodo del [prompt da tutor](./AGENT_TUTOR_PROMPT.md).
+Dopo l’allineamento del template, costruire e verificare spesa EUR, entrata EUR, trasferimento EUR e trasferimento EUR → USD. Leggere la fixture con gli stessi calcoli e confrontare i delta per conto. Estendere poi il registro a salvataggio SQLite, anteprima di import e coda per le bozze. [Prompt per gli agenti](./AGENT_TUTOR_PROMPT.md)

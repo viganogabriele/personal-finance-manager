@@ -66,3 +66,15 @@ Il trasferimento EUR → USD accredita 108,50 USD. La spesa successiva addebita 
 - spese intenzionalmente identiche e file con periodi sovrapposti;
 - note con virgolette e righe multiple;
 - righe di riepilogo da ignorare.
+
+## Casi sintetici per l’acquisizione dei pagamenti
+
+Questi casi descrivono test futuri, separati dalla fixture 1Money. Usare solo alias di carte, esercenti e importi inventati. [Flusso in roadmap](../PRODUCT_ROADMAP.md#pagamenti-da-wallet-e-categorizzazione)
+
+| Evento sintetico | Risultato atteso |
+| --- | --- |
+| 8,40 € da Panificio Aurora con carta associata | Una bozza con provenienza Wallet. Una regola locale suggerisce Alimentari. Il saldo cambia alla conferma. |
+| Riconsegna dello stesso ID d’invocazione dopo il riavvio | Rimane una sola bozza. |
+| Stesso addebito anche nel CSV dell’estratto | Possibile abbinamento da verificare. Dopo il collegamento il saldo contiene un solo addebito. |
+| Due acquisti distinti con stesso importo ed esercente | Entrambi restano registrabili. |
+| Carta sconosciuta, valuta assente o agente indisponibile | Bozza da completare manualmente. I campi sconosciuti rimangono vuoti. |

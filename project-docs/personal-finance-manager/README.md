@@ -5,11 +5,10 @@ Questa cartella contiene materiale di progetto versionabile e privo di dati real
 ## File
 
 - [Quadra — proposta di prodotto e schermate (PDF)](./QUADRA_PROPOSTA.pdf) · [Versione HTML](./QUADRA_PROPOSTA.html). Visione completa, funzioni da scegliere e criteri per svilupparle con agenti.
-- [Quadra — galleria delle schermate mobile](./QUADRA_MOBILE.html). Dodici schermate iPhone in tema scuro, incluse quelle per i rimborsi personali.
+- [Quadra — galleria delle schermate mobile](./QUADRA_MOBILE.html). Quattordici schermate iPhone in tema scuro, incluse bozze Wallet, revisione della categoria e rimborsi personali.
 - [Roadmap operativa](./PRODUCT_ROADMAP.md), aggiornata al 30 novembre 2026 con audit della repo, versioni, milestone e criteri di verifica.
-- [Ricerca competitiva](./COMPETITIVE_RESEARCH.md), con aggiornamenti su concorrenti, idee di prodotto e open banking italiano e il catalogo storico di luglio.
-- `PROJECT_CONTEXT.md`: compact English context for future tutor agents.
-- `AGENT_TUTOR_PROMPT.md`: English prompt to copy into future chats/agents.
+- [Ricerca competitiva](./COMPETITIVE_RESEARCH.md), con FinEye, alternative gratuite, automazioni e open banking italiano.
+- [Contesto del progetto](./PROJECT_CONTEXT.md) e [brief per gli agenti](./AGENT_TUTOR_PROMPT.md).
 - `fixtures/1money-sample-it.csv`: export 1Money finto, con dati inventati, utile per progettare e testare l'importer.
 - `fixtures/README.md`: schema del CSV 1Money e regole privacy per le fixture.
 

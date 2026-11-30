@@ -22,7 +22,13 @@ Frontend stack:
 
 The checked-in project is an Expo SDK 57 starter. SDK 58 is the proposed upgrade before building the app. The backend is a package skeleton.
 
-The product should be developed iOS-first, while avoiding choices that unnecessarily break Web or Android.
+Develop iOS first and deliver the shared product on iOS, Web, and Android. Keep a local mode usable without sign-up or a subscription and plan optional sync for a shared archive. Share the ledger, draft review and categorization logic across platforms. Keep the dark-first Quadra design original.
+
+## Payment capture and categorization
+
+- On iPhone, test a user-configured Shortcuts Transaction automation calling a Swift App Intent in a native build. Record supported events as local drafts with provenance. Confirm on a real iPhone which cards, fields, online payments and device states are supported.
+- Manual entry and CSV imports serve all platforms. Drafts can be reviewed across platforms when sync is enabled. Confirming or matching a draft must account for the purchase exactly once.
+- Use local merchant rules first. An optional classifier can suggest an existing category ID or abstain. Keep account, money fields, duplicate matching and ledger writes outside the classifier. Prefer on-device processing. External processing requires opt-in and minimal inputs.
 
 ## Development Mode
 
@@ -116,13 +122,14 @@ The user has since confirmed that basic 1Money feature parity is the foundation.
 ## Suggested MVP Order
 
 1. Align the starter with Expo SDK 58 and verify the baseline.
-2. Learn the data model by checking spend, income and transfers with synthetic inputs.
+2. Verify the data model by checking spend, income and transfers with synthetic inputs.
 3. Write and test the CSV parser and derived balances using only synthetic inputs.
 4. Save movements atomically in SQLite and build a preview, import report and undo.
 5. Show accounts, balances, timeline and basic reconciliation on iPhone.
 6. Verify export and restore, including a portable encrypted backup before regular use with real data.
 7. Add fast offline transaction entry and measure it on iPhone.
-8. Complete the 1Money baseline and the agreed reimbursement workflow before Web review. Prototype sync after the local workflows are reliable.
+8. Complete the 1Money baseline and the agreed reimbursement workflow.
+9. Add Wallet capture and review after validating the intent on iPhone. Reuse the review flow for Web and Android. Prototype sync after the local workflows are reliable.
 
 ## Backend Direction
 
