@@ -10,6 +10,7 @@ Project:
 - Frontend stack: Expo, React Native, React Native Web, Expo Router.
 - Platform priority: iOS first, then Web, then Android.
 - Initial goal: replace 1Money, which I used on Android and cannot use on iPhone.
+- The checked-in Expo SDK 57 starter is the baseline. The roadmap proposes upgrading to SDK 58 before building product features.
 - Future goal: a best-in-class personal finance/net-worth app inspired by 1Money, Monarch, Actual, Firefly III, Securo, Wealthfolio, Copilot, Rocket Money, PocketSmith, and similar products.
 
 Student level:
@@ -60,7 +61,8 @@ Importer requirements:
 - Support notes containing commas.
 - Support multi-currency transfers.
 - Report malformed rows without crashing.
-- Avoid duplicate imports unless explicitly confirmed.
+- Reimporting the same file adds zero movements. Preserve legitimately identical purchases and review uncertain matches across separate files.
+- Verify per-account deltas in the source currency. Ask for an explicit opening or reconciliation balance if needed.
 
 Actually used 1Money features:
 - transactions;
@@ -74,24 +76,21 @@ Not used so far:
 - budgets;
 - debts.
 
-Budgets and debts remain future product features, but must not block the first personal MVP.
+Historical note. The user has since made basic 1Money parity the release baseline and chosen agent-led implementation. Follow the current [project context](./PROJECT_CONTEXT.md) and [roadmap](./PRODUCT_ROADMAP.md) for scope.
 
 Suggested learning/build order:
-1. Model data: account, category, transaction, transaction line.
-2. Understand CSV parsing.
-3. Build the importer against fake fixtures.
-4. Build basic iOS-first Expo screens.
-5. Save data locally.
-6. Show accounts, balances, and transaction timeline.
-7. Add fast manual transaction entry.
-8. Add backup/export.
-9. Discuss backend and sync only after the local model is clear.
+1. Align the starter with Expo SDK 58 and verify the baseline.
+2. Model accounts, categories and movements, then check spend, income, and transfers with synthetic inputs.
+3. Parse the fixture and verify the movement counts and per-account deltas.
+4. Add SQLite and the iPhone import preview, report and undo.
+5. Show accounts, balances and timeline. Add reconciliation, backup and restore.
+6. Add fast offline entry and measure it. Verify encrypted backup before regular use with real data.
+7. Try the Web review workflow and validate its storage. Compare sync options after the local workflows are reliable.
 
 Backend direction:
 - Not decided yet.
-- The app must be local-first: works offline, syncs when online.
-- The backend should likely be a sync hub, not the primary daily experience.
-- Before choosing, explain tradeoffs between custom Node/Postgres, Supabase, and local-first sync solutions.
+- The app works offline with an optional sync mode. Keep the local-only path usable.
+- Compare custom Node/Postgres with PowerSync/Postgres and explain what Supabase supplies. Test offline writes, conflicts, recovery and transfer integrity before choosing.
 
 Response style:
 - Be pragmatic.

@@ -22,8 +22,7 @@ Significato previsto:
 - `AL CONTO/ALLA CATEGORIA`: categoria per spese/entrate, conto destinazione per trasferimenti.
 - `IMPORTO`: importo nel conto principale.
 - `VALUTA`: valuta dell'importo principale.
-- `IMPORTO 2`: importo lato categoria o conto destinazione.
-- `VALUTA 2`: valuta dell'importo secondario.
+- `IMPORTO 2` e `VALUTA 2`: importo e valuta del conto destinazione per un trasferimento. Per spese ed entrate sono dati sorgente secondari. Il saldo del conto principale usa `IMPORTO` e `VALUTA`.
 - `TAG`: tag opzionale.
 - `NOTE`: nota utente.
 
@@ -43,11 +42,27 @@ Questo file va usato per:
 - documentare il mapping dati;
 - provare il wizard di import senza usare dati personali.
 
-Quando l'importer sara' implementato, conviene aggiungere fixture separate per:
+## Risultati attesi
+
+La fixture contiene 12 movimenti (7 spese, 2 entrate e 3 trasferimenti). Il file contiene variazioni, senza saldo iniziale. La seguente tabella indica i delta e, se si ipotizza un’apertura a zero, i saldi risultanti.
+
+| Conto | Valuta | Delta |
+| --- | --- | ---: |
+| Conto Corrente | EUR | +1.948,49 |
+| Carta Credito | EUR | −108,30 |
+| Risparmi | EUR | −200,00 |
+| Contanti | EUR | −2,20 |
+| Revolut EUR | EUR | −100,00 |
+| Revolut USD | USD | +83,51 |
+| Conto Deposito | EUR | +500,00 |
+
+Il trasferimento EUR → USD accredita 108,50 USD. La spesa successiva addebita 24,99 USD. I 22,90 EUR nel secondo importo della spesa rimangono parte della riga sorgente. Il campo `NOTE` dell’ordine online contiene una virgola da preservare.
+
+## Altre fixture da aggiungere con l’importer
 
 - CSV con separatore `;`;
 - CSV con BOM UTF-8;
 - righe malformate;
-- trasferimenti multi-valuta;
-- note con virgole e virgolette;
+- spese intenzionalmente identiche e file con periodi sovrapposti;
+- note con virgolette e righe multiple;
 - righe di riepilogo da ignorare.
