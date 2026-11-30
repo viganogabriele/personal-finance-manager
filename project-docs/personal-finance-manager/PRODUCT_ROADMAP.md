@@ -2,6 +2,8 @@
 
 Aggiornata il 30 novembre 2026 · Proposta operativa v4 · [Ricerca competitiva](./COMPETITIVE_RESEARCH.md)
 
+Le consegne, le dipendenze e i singoli criteri di accettazione sono nel [piano di implementazione](./PIANO_IMPLEMENTAZIONE.md).
+
 ## Il prodotto
 
 Un’app personale per passare da 1Money all’iPhone, conservare lo storico e registrare le spese anche senza connessione. Il primo risultato utile è poter importare un archivio, capire se i saldi tornano, continuare a usarlo ogni giorno e ripristinarlo su una nuova installazione. Dopo il primo rilascio personale, il prodotto può distinguersi mostrando **quanto resta sul singolo conto prima del prossimo stipendio**, con il dettaglio dei movimenti che cambiano la previsione.
@@ -171,4 +173,4 @@ Caso sintetico per verificarlo. Partendo da 530 € sul conto corrente, con 420 
 
 ## Prima attività di prodotto
 
-Dopo l’allineamento del template, costruire e verificare spesa EUR, entrata EUR, trasferimento EUR e trasferimento EUR → USD. Leggere la fixture con gli stessi calcoli e confrontare i delta per conto. Estendere poi il registro a salvataggio SQLite, anteprima di import e coda per le bozze. [Prompt per gli agenti](./AGENT_TUTOR_PROMPT.md)
+Dopo l’allineamento del template, costruire e verificare spesa EUR, entrata EUR, trasferimento EUR e trasferimento EUR → USD. Leggere la fixture con gli stessi calcoli e confrontare i delta per conto. Estendere poi il registro a salvataggio SQLite, anteprima di import e coda per le bozze. [Prima sessione e consegna iniziale](./PIANO_IMPLEMENTAZIONE.md#prima-sessione)

@@ -32,39 +32,7 @@ Develop iOS first and deliver the shared product on iOS, Web, and Android. Keep 
 
 ## Development Mode
 
-The user has chosen agent-led implementation. Use the [product proposal](./QUADRA_PROPOSTA.pdf) to agree scope, then implement and verify one usable increment at a time. The material below records the earlier tutoring approach.
-
-## Previous Learning Context
-
-Current knowledge:
-
-- HTML.
-- CSS.
-- JavaScript in progress.
-
-To learn through the project:
-
-- React.
-- React Native.
-- Expo.
-- State management.
-- Styling, likely NativeWind/Tailwind when useful.
-- Local persistence.
-- CSV parsing.
-- Backend.
-- Auth.
-- Offline/online sync.
-- Deployment and app publishing.
-
-Method:
-
-- No vibe-coding.
-- The assistant should act as a tutor.
-- Explain concepts before implementation.
-- Use small steps.
-- Ask the user to write code when useful.
-- Keep generated code limited and explained.
-- Distinguish learning prototypes from production code.
+The user has chosen agent-led implementation. Use the [implementation plan](./PIANO_IMPLEMENTAZIONE.md) to pick and verify one usable increment at a time. The [product proposal](./QUADRA_PROPOSTA.pdf) covers the experience and scope options. Explain design and engineering choices in plain Italian.
 
 ## Privacy
 
@@ -119,17 +87,9 @@ Not used so far:
 
 The user has since confirmed that basic 1Money feature parity is the foundation. Include basic budgeting, savings, debts, reports and currency handling in the first complete iOS release. Start from the dark theme and include personal reimbursements with actual destination account and outstanding balance. Confirm the existing 1Money workaround with the user before finalizing the reimbursement workflow.
 
-## Suggested MVP Order
+## Implementation Sequence
 
-1. Align the starter with Expo SDK 58 and verify the baseline.
-2. Verify the data model by checking spend, income and transfers with synthetic inputs.
-3. Write and test the CSV parser and derived balances using only synthetic inputs.
-4. Save movements atomically in SQLite and build a preview, import report and undo.
-5. Show accounts, balances, timeline and basic reconciliation on iPhone.
-6. Verify export and restore, including a portable encrypted backup before regular use with real data.
-7. Add fast offline transaction entry and measure it on iPhone.
-8. Complete the 1Money baseline and the agreed reimbursement workflow.
-9. Add Wallet capture and review after validating the intent on iPhone. Reuse the review flow for Web and Android. Prototype sync after the local workflows are reliable.
+Start with Expo SDK 58. Build and test the ledger and the 1Money import on synthetic data, then establish the first complete iPhone release. The [implementation plan](./PIANO_IMPLEMENTAZIONE.md) contains the task order and acceptance checks. The [agent prompt](./AGENT_TUTOR_PROMPT.md) is the reusable starting brief.
 
 ## Backend Direction
 
