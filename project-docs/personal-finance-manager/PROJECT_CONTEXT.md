@@ -4,6 +4,8 @@
 
 Build a personal finance manager to replace 1Money after moving from Android to iPhone.
 
+The [November 2026 roadmap](./PRODUCT_ROADMAP.md) has the proposed release order and technical decisions to validate. The [competitive research](./COMPETITIVE_RESEARCH.md) records the sources and why they matter.
+
 Platform priority:
 
 1. iOS: primary target and daily driver.
@@ -16,11 +18,17 @@ Frontend stack:
 - React Native.
 - React Native Web.
 - Expo Router.
-- TypeScript when the project is ready for it.
+- TypeScript, already configured in the starter.
+
+The checked-in project is an Expo SDK 57 starter. SDK 58 is the proposed upgrade before building the app. The backend is a package skeleton.
 
 The product should be developed iOS-first, while avoiding choices that unnecessarily break Web or Android.
 
-## Learning Context
+## Development Mode
+
+The user has chosen agent-led implementation. Use the [product proposal](./QUADRA_PROPOSTA.pdf) to agree scope, then implement and verify one usable increment at a time. The material below records the earlier tutoring approach.
+
+## Previous Learning Context
 
 Current knowledge:
 
@@ -82,11 +90,12 @@ Importer should support:
 - `Entrata`;
 - `Trasferimento`;
 - `dd.MM.yyyy` dates;
-- amounts and currencies;
+- amounts and currencies on both sides of each source row;
 - multi-currency transfers;
 - notes containing commas;
 - malformed or extra rows reported without crashing;
-- duplicate detection.
+- repeat-import protection and review of uncertain matches;
+- per-account deltas and explicit opening or reconciliation balances.
 
 Actually used 1Money features:
 
@@ -102,24 +111,22 @@ Not used so far:
 - budgets;
 - debts.
 
-Budgets and debts stay in the long-term roadmap but should not block the first personal MVP.
+The user has since confirmed that basic 1Money feature parity is the foundation. Include basic budgeting, savings, debts, reports and currency handling in the first complete iOS release. Start from the dark theme and include personal reimbursements with actual destination account and outstanding balance. Confirm the existing 1Money workaround with the user before finalizing the reimbursement workflow.
 
 ## Suggested MVP Order
 
-1. Understand the data model.
-2. Keep and evolve anonymous fixtures.
-3. Design the CSV parser.
-4. Build iOS-first basic screens.
-5. Save data locally.
-6. Import 1Money CSV.
-7. Show accounts, balances, and timeline.
-8. Add fast manual transaction entry.
-9. Add backup/export.
-10. Discuss backend and sync.
+1. Align the starter with Expo SDK 58 and verify the baseline.
+2. Learn the data model by checking spend, income and transfers with synthetic inputs.
+3. Write and test the CSV parser and derived balances using only synthetic inputs.
+4. Save movements atomically in SQLite and build a preview, import report and undo.
+5. Show accounts, balances, timeline and basic reconciliation on iPhone.
+6. Verify export and restore, including a portable encrypted backup before regular use with real data.
+7. Add fast offline transaction entry and measure it on iPhone.
+8. Complete the 1Money baseline and the agreed reimbursement workflow before Web review. Prototype sync after the local workflows are reliable.
 
 ## Backend Direction
 
-Backend is not decided.
+The backend choice follows the local MVP. Compare custom Node/Postgres with a PowerSync/Postgres prototype. Supabase can provide Postgres and auth. Validate persistence, write semantics and conflict handling on iOS and the Web, and decide on the sync encryption model before committing to a service.
 
 Discuss after the local model is clear:
 
@@ -131,4 +138,4 @@ Discuss after the local model is clear:
 
 Guiding principle:
 
-The client must work offline. The backend is a sync hub, not the core daily experience.
+The client works offline and keeps a local-only mode available. The sync backend is optional for daily use.

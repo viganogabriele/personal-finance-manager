@@ -1,43 +1,52 @@
-# Personal Finance Manager - Competitive Research
+# Personal Finance Manager — Ricerca competitiva
 
-Data ricerca: 2026-07-08  
-Roadmap di riferimento: [PRODUCT_ROADMAP.md](./PRODUCT_ROADMAP.md)
+Aggiornamento mirato del 30 novembre 2026 · [Roadmap operativa](./PRODUCT_ROADMAP.md)
 
-Obiettivo: raccogliere ispirazioni da app commerciali, siti e progetti GitHub per costruire una PFM React Native offline-first centrata su conti, movimenti rapidi, risparmi, patrimonio e investimenti.
+## Le app da cui imparare oggi
 
-Nota di scope: "tutte" le app esistenti non e' realistico in senso assoluto. Questo e' un catalogo ad alta copertura delle app piu' note, piu' citate, piu' popolari su GitHub o piu' interessanti per feature/UX. Le stelle GitHub sono snapshot del 2026-07-08 e vanno considerate indicative.
+La ricerca di luglio copriva molti prodotti, dalle app per le spese ai gestionali patrimoniali. Questo aggiornamento approfondisce le alternative più vicine a chi usava 1Money e le novità che cambiano le nostre priorità. Le funzionalità elencate sono verificate su documentazione, changelog e schede degli sviluppatori. Rapidità di inserimento, qualità effettiva della migrazione e copertura bancaria restano da misurare sui flussi e sulle banche scelti.
 
-## Sintesi
+| Riferimento | Cosa risulta dalle fonti | Cosa portare nel progetto |
+| --- | --- | --- |
+| **1Money / PixelRush** | Google Play descrive inserimento a partire dall’importo, conti, budget e valute. La scheda mostra un aggiornamento del 25 febbraio 2026. La disponibilità corrente della vecchia app iPhone nello store italiano resta non confermata. L’esempio di export inglese del 2022 mostra due importi e valute. [Google Play](https://play.google.com/store/apps/details?id=org.pixelrush.moneyiq) · [Esempio di migrazione](https://github.com/mtotschnig/MyExpenses/issues/1039) | Misurare l’inserimento con i default. Fare un import dedicato che conserva trasferimenti, note e cambi. |
+| **Money Manager / Realbyte** | Disponibile sull’App Store italiano, con conti, sottocategorie, più valute, calcolatrice e vista calendario. [App Store italiano](https://apps.apple.com/it/app/money-manager-expense-budget/id560481810) | Benchmark diretto per l’inserimento manuale e il passaggio tra conti e categorie. |
+| **Cashew** | iOS, Android e Web/PWA, import CSV e backup dell’archivio. La FAQ esplicita la copertura parziale del CSV rispetto al backup. [Repo ufficiale](https://github.com/jameskokoska/Cashew) · [FAQ](https://cashewapp.web.app/faq.html) | Progettare sia un export leggibile da altri strumenti sia un backup ripristinabile. Provare entrambi con la stessa fixture. |
+| **Wallet / BudgetBakers** | L’import avviene sul Web e offre mapping, anteprima e rimozione per batch. Accetta virgola decimale e richiede una sola valuta per conto nel file. Il supporto documenta casi in cui i Planned Payments possono produrre doppioni con più dispositivi offline. [Import Wallet](https://support.budgetbakers.com/hc/en-us/articles/7077275632274-Import-your-transactions-or-files) · [Planned Payments](https://support.budgetbakers.com/hc/en-us/articles/7149523920786-Setup-Planned-Payments) | Importare più conti da un file 1Money direttamente su iPhone e validare ciascun lato dei trasferimenti. Dare un’identità univoca alle occorrenze future. |
+| **MoneyCoach** | Offre scorciatoie iOS, widget interattivi e acquisizione di pagamenti Wallet idonei tramite un’automazione personale configurata in Shortcuts. [Funzioni MoneyCoach](https://moneycoach.ai/features) · [Guida Wallet](https://moneycoach.ai/guides/how-to-import-apple-pay-wallet-transactions-to-moneycoach) | Prima scorciatoia «Aggiungi spesa», poi prototipo su pagamenti compatibili con revisione e deduplica. |
+| **Copilot Money** | La guida Web documenta totali del risultato filtrato, navigazione da tastiera e revisione in blocco. Da settembre anche iOS mostra i totali dei risultati. Il prodotto è indicato per gli Stati Uniti. [Guida Web](https://help.copilot.money/en/articles/11780342-copilot-money-for-web) · [Dispatch](https://www.copilot.money/dispatch) | Far emergere subito movimenti da verificare e correzioni ripetitive. Mostrare entrate, uscite e netto della selezione. |
+| **YNAB** | A settembre ha annunciato il nuovo convertitore CSV con regole condivise con l’import bancario. Il 23 novembre ha introdotto filtri di revisione in blocco su iOS. Documenta l’import diretto da alcune banche italiane. [Import da file](https://www.ynab.com/whats-new/file-based-import-elevated) · [Novità iOS](https://www.ynab.com/whats-new) · [Paesi](https://support.ynab.com/en_us/direct-import-in-europe-Syae1z_A9?mobile-help=true) | Condividere la logica di revisione fra fonti e raggruppare per controparte, trasferimenti e categorie mancanti. |
+| **Actual Budget 26.11.0** | Sincronizzazione bancaria a intervalli mentre l’app è aperta, report per tag e navigazione configurabile. La cifratura end-to-end opzionale dei dati sincronizzati è documentata a parte dal database locale. [Release](https://actualbudget.org/docs/releases/) · [Sync](https://actualbudget.org/docs/getting-started/sync/) | Controllo locale dei dati, filtri dei report e operazioni ripetibili con esito visibile. Il budget a buste resta opzionale nel nostro percorso. |
+| **Lunch Money** | Il 25 novembre ha aggiornato il riconoscimento delle date europee negli import e la gestione delle categorie nelle analisi. Il filtro per valuta è disponibile da settembre, mentre il changelog API documenta la specifica v2.11.2. [Changelog app](https://feedback.lunchmoney.app/changelog) · [Changelog API](https://developers.lunchmoney.app/v2/changelog) | Confermare nell’anteprima formato data e valuta. Lasciare le integrazioni via API a quando il modello sarà stabile. |
+| **Firefly III 6.7.14 / Data Importer 2.3.6** | L’importer separa pipeline di acquisizione e registro. La release dell’importer segnala esplicitamente che una nuova normalizzazione può cambiare il rilevamento dei duplicati. [Release Firefly III](https://github.com/firefly-iii/firefly-iii/releases/tag/v6.7.14) · [Release Data Importer](https://github.com/firefly-iii/data-importer/releases/tag/v2.3.6) · [Rilevamento duplicati](https://github.com/firefly-iii/docs/blob/main/docs/docs/references/data-importer/duplicate-detection.md) | Distinguere identità di import da regole di matching e provare il reimport anche dopo aggiornamenti del parser. |
+| **Securo 0.23.0** | Le release di novembre introducono split per categoria, import assistito con revisione e storico degli obiettivi. La 0.23 aggiunge anche il confronto della performance patrimoniale con indici. [Release Securo](https://github.com/securo-finance/securo/releases) | Un’unica spesa per il saldo con porzioni corrette nei report. La revisione dei dati importati vale anche quando si passa dai CSV ai documenti. |
+| **Wealthfolio 3.13.1** | La 3.13 aggiunge abbinamento in blocco dei trasferimenti, confronti fra periodi ed export esteso. La 3.13.1 indica come indisponibili i totali quando manca il cambio. [Changelog Wealthfolio](https://wealthfolio.app/changelog/) | Portare avanti il confronto tra periodi e i trasferimenti candidati. Per il patrimonio, mostrare con chiarezza quali importi restano fuori da un aggregato e perché. |
+| **PocketSmith** | Scenari per conto con saldi previsti giorno per giorno e possibilità di partire da saldi manuali. [Scenari e forecast](https://learn.pocketsmith.com/calendar--forecasting/6a6X8SseDAXwf8ZqYunJuU/scenarios-everything-you-need-to-know-about-scenarios-in-pocketsmith/6a6X8SseDAQ8gWy6LCbMW8) | Calcolare il punto più basso della liquidità sul conto prima di introdurre simulazioni più lunghe. |
+| **Monarch Money** | A novembre introduce la simulazione Monte Carlo per scenari Web di Monarch Plus. Le ricorrenze rinnovate sono in open beta. La FAQ conferma disponibilità in Stati Uniti e Canada. [Novità di novembre](https://www.monarch.com/blog/november-product-update) · [Disponibilità](https://help.monarch.com/hc/en-us/articles/19985735202068-Monarch-FAQs) | Ispirazione per scenari e qualità della revisione desktop. Per l’MVP bastano ricorrenze verificabili, un orizzonte breve e un caso «e se». |
 
-La migliore direzione non e' una semplice budget app. Il prodotto ideale combina:
+## Dove possiamo distinguerci
 
-- **Monarch / Copilot / Simplifi** per UX moderna, dashboard, ricorrenze e categorizzazione intelligente.
-- **YNAB / Actual** per budgeting serio, envelope/zero-based, sync e data ownership.
-- **Firefly III / GnuCash / Paisa** per integrita' contabile, doppia scrittura, import e riconciliazione.
-- **Wealthfolio / Ghostfolio / Kubera / Empower** per patrimonio, investimenti, asset allocation e net worth.
-- **PocketSmith / ProjectionLab / Boldin** per forecast, scenari e pianificazione di lungo periodo.
-- **Rocket Money / Wallos / Emma** per abbonamenti, bollette e recurring cashflow.
-- **Tiller / Lunch Money / Buxfer** per potenza, regole, API, automazioni e personalizzazione.
+1. **La migrazione si può controllare.** Un unico percorso da File a storico, con una lista delle righe problematiche, delta per conto e valuta, confronto con un saldo noto e annullamento. La differenza si misura verificando un archivio con trasferimenti, due valute e dati sovrapposti.
+2. **Su iPhone funziona bene anche a mano.** L’importo viene per primo. Ultimi conto e categoria possono essere riutilizzati e si vedono prima della conferma. Il cronometro e la misura dei tocchi danno una risposta più utile di un elenco di scorciatoie.
+3. **Il Web aiuta a rimettere ordine.** Una coda con motivi leggibili («conto ambiguo», «possibile trasferimento», «possibile doppione»), filtri, subtotali della selezione e modifiche in blocco con anteprima. Una regola salvata spiega quali righe toccherà e può essere riutilizzata sul prossimo CSV.
+4. **La previsione risponde a una domanda concreta.** «Mi bastano i soldi su questo conto fino al prossimo stipendio?» Si può aprire il minimo previsto e leggere saldo di partenza, stipendio, bollette, carta e trasferimenti che lo spiegano. Si possono provare scenari senza alterare lo storico.
+5. **L’archivio è portabile.** Uso locale senza account, export CSV e ripristino offline da un backup verificato. Cifratura del backup ed eventuale sync E2E hanno verifiche e modelli di recupero propri.
 
-Differenziatore forte per la nostra app: **offline-first reale + inserimento manuale in 2-3 secondi + optional bank sync/import + patrimonio/investimenti + forecast + automazioni locali + privacy by default**.
+Questa combinazione è un’ipotesi di posizionamento. Per verificarla, confrontare 1Money, Realbyte, Cashew e Wallet sugli stessi compiti: inserire una spesa abituale, importare un trasferimento EUR/USD, reimportare un file sovrapposto, correggere due righe identiche legittime e ripristinare su un ambiente vuoto. Registrare tempo, errori, saldi e passaggi manuali. Usare dati sintetici anche per le prove future su ricorrenze e forecast.
 
-## Feature da copiare assolutamente
+Copilot e Monarch hanno introdotto connettori per assistenti esterni. Per il nostro caso, regole leggibili, totali verificabili e bozze da rivedere risolvono già gran parte del lavoro ripetitivo. Un assistente ha senso dopo aver misurato dove queste funzioni non bastano e definito quali dati può leggere o modificare. [Copilot Dispatch](https://www.copilot.money/dispatch) · [Monarch, novità di novembre](https://www.monarch.com/blog/november-product-update)
 
-- Dashboard "home base": patrimonio netto, liquidita', cashflow, investimenti, prossime uscite e andamento risparmi.
-- Inserimento rapido: importo-first, categoria suggerita, conto predefinito, merchant recenti, template, duplicazione, calcolatrice, split, allegati.
-- Regole automatiche: merchant -> categoria/conto/tag, import normalization, auto-transfer matching, recurring detection.
-- Ricorrenze: spese, entrate, abbonamenti, rate, bollette, notifiche e vista calendario.
-- Forecast: saldi futuri per conto, runway di liquidita', scenari "cambio lavoro", "acquisto casa", "spesa grossa".
-- Budget flessibili: monthly, rollover, envelope, fixed/flex, category targets, budget per conto o household.
-- Patrimonio e asset: conti, cash, carte, debiti, prestiti, immobili, investimenti, crypto, fondi pensione, oggetti/asset manuali.
-- Investimenti: performance, allocazione, drift, target, rebalancing suggestion, dividendi, interessi, plus/minusvalenze.
-- OCR e documenti: scontrini, ricevute, PDF, garanzia, nota, posizione, merchant detection.
-- Import/export: CSV, JSON, OFX/QIF, backup cifrato, API locale, export completo senza lock-in.
-- Privacy: DB locale cifrato, sync E2E opzionale, no tracking, backup user-owned.
-- Sharing: coppia/famiglia con permessi granulari, commenti su transazioni, budget condivisi.
-- AI utile, non decorativa: natural language entry, categorizzazione locale/assistita, insight narrativi, anomaly detection.
+## Open banking in Italia
 
-## Catalogo ordinato
+- **Enable Banking** è il primo candidato per una prova personale read-only. Pubblica la copertura italiana e segnala che alcune banche su CBI Globe richiedono un’autenticazione forte aggiuntiva per accedere a più di 90 giorni di storico. I termini distinguono sandbox, produzione per conti collegati propri o valutazione e accordi per uso pubblico. La qualità va controllata per singolo istituto e tipo di conto. [Italia](https://enablebanking.com/docs/markets/it) · [Termini](https://enablebanking.com/terms/) · [FAQ API](https://enablebanking.com/docs/faq)
+- **GoCardless Bank Account Data / Nordigen** è un riferimento per integrazioni esistenti. Actual documenta la chiusura delle nuove registrazioni da luglio 2025. Questa limitazione cambia la raccomandazione del catalogo originale. [Documentazione Actual](https://actualbudget.org/docs/advanced/bank-sync/gocardless/)
+- **TrueLayer, Tink e Plaid** sono alternative da confrontare quando sono note le banche da servire. TrueLayer rimanda alle capacità per provider nella console e nelle API. Tink offre aggregazione sul mercato italiano e precisa che i dati disponibili variano. Anche Plaid include l’Italia nella copertura, con disponibilità per singola istituzione e prodotto. [TrueLayer](https://docs.truelayer.com/docs/supported-providers-table) · [Tink](https://tink.com/it/account-aggregation/) · [Plaid](https://support.plaid.com/hc/en-us/articles/27895826947735-What-Plaid-products-are-supported-in-each-country-and-region)
+- **PSD3 e PSR** sono un elemento da seguire prima di un lancio commerciale. Al 30 novembre il Consiglio ha adottato la posizione in prima lettura e il testo è nel percorso legislativo. Per il prodotto contano l’accesso effettivo alle banche, il processo di consenso e revoca, i dati realmente esposti e gli accordi del fornitore. [Consiglio UE](https://data.consilium.europa.eu/doc/document/ST-15005-2026-INIT/en/pdf) · [Commissione europea](https://publications.europa.eu/resource/cellar/8b93d227-d797-11f1-b0c5-01aa75ed71a1.0001.03/DOC_1)
+
+L’ordine proposto è import 1Money, CSV generico, riconciliazione e revisione, poi un eventuale collegamento di sola lettura. La prova deve coprire storico, carte, valuta, transazioni in sospeso che diventano contabilizzate, riconnessione dopo revoca, abbinamento a una spesa manuale e duplicati da CSV. Tariffe e copertura per banche specifiche richiedono conferma prima della scelta.
+
+## Catalogo storico del 8 luglio 2026
+
+I 59 profili qui sotto conservano gli spunti della prima ricerca. Versioni, disponibilità e stelle sono riferimenti di luglio. Le priorità e le verifiche del 30 novembre sono nelle sezioni sopra.
 
 ### 1. Quicken Classic / Quicken
 
@@ -658,50 +667,3 @@ Differenziatore forte per la nostra app: **offline-first reale + inserimento man
   - Open source, offline-first, React Native.
   - Buon segnale che la combinazione Expo + SQLite e' praticabile.
 - Spunto per noi: puntare a qualita' prodotto e completezza, perche' i progetti RN esistenti sono quasi tutti piccoli.
-
-## Infrastruttura e API da valutare
-
-- **Plaid**: [Transactions](https://plaid.com/docs/transactions/), [Enrich](https://plaid.com/products/enrich/), [PFM insights](https://plaid.com/use-cases/personal-financial-insights/). Utile per US/CA/UK: transazioni, categorie, merchant, recurring, investimenti/debiti.
-- **GoCardless Bank Account Data / ex Nordigen**: [docs](https://developer.gocardless.com/bank-account-data/overview). Interessante per PSD2 europeo e accesso account/transaction JSON.
-- **TrueLayer**: [Data API](https://truelayer.com/data/), [docs basics](https://docs.truelayer.com/docs/data-api-basics). Forte su UK/Europa, account/transaction/balance data.
-- **Tink**: [Data Enrichment](https://tink.com/blog/product/introducing-tink-data-enrichment/), [docs](https://docs.tink.com/entries/articles/introduction-to-data-enrichment). Utile per categorizzazione, merchant enrichment, recurring/fixed cashflow.
-
-Per l'Italia/Europa, una PFM davvero utile dovrebbe supportare import manuale eccellente fin da subito e valutare PSD2 solo dopo avere un modello dati stabile. Bank sync non deve essere obbligatorio.
-
-## Priorita' prodotto consigliata
-
-### P0 - Fondamenta
-
-- Account model completo: conti correnti, contanti, carte, PayPal/Satispay, deposito, investimenti, debiti, asset manuali.
-- Movimenti: expense, income, transfer, refund, dividend, interest, investment buy/sell, fee, adjustment.
-- Inserimento transazione in 2-3 secondi, offline, con template e suggerimenti.
-- Categorie/sottocategorie con colori, icone, budget opzionali.
-- Timeline globale + vista per conto + ricerca/filtri potenti.
-- Patrimonio totale e storico net worth.
-- Import/export CSV/JSON e backup cifrato.
-
-### P1 - Differenziazione
-
-- Rules engine locale con merchant/category/account/tag.
-- Recurring center: subscriptions, bills, salary, installments, reminders.
-- Cashflow forecast per conto e globale.
-- OCR ricevute/scontrini e allegati.
-- Investimenti manuali con valore corrente, P/L, rendimento %, dividendi/interessi.
-- Goals/sinking funds e budget rollover.
-- Widget/quick actions mobile.
-
-### P2 - App "best in class"
-
-- Sync multi-device E2E opzionale.
-- Bank import PSD2/Plaid opzionale.
-- Notification/SMS parser Android.
-- Natural language entry e AI categorization.
-- Household sharing con permessi.
-- Rebalancing, asset allocation target, fee analyzer.
-- Scenari di lungo periodo: FIRE, acquisto casa, cambio reddito, emergenze.
-
-## Posizionamento consigliato
-
-Claim prodotto: **"Il centro offline-first del tuo patrimonio personale: inserisci movimenti in pochi secondi, sai sempre dove sono i tuoi soldi e vedi come cresceranno nel tempo."**
-
-La feature killer non deve essere "budget piu' bello". Deve essere: **patrimonio + rapid entry + forecast + privacy** in un'unica app mobile/web pulita.
