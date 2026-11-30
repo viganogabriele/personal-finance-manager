@@ -16,7 +16,7 @@ Il PDF riassume i contratti alle pagine 14–15 e illustra rimborsi e pagamenti 
 
 ## Prima sessione
 
-1. Recupera il ramo `docs/quadra-payment-capture` e apri la repo. Se hai già un checkout con modifiche locali, verifica `git status` prima di cambiare ramo.
+1. Parti da `main` aggiornato. In un checkout pulito, esegui `git switch main` e `git pull --ff-only`, poi crea il ramo per la fase 0 con `git switch -c feat/quadra-expo-58`.
 2. Copia il [brief per gli agenti](./AGENT_TUTOR_PROMPT.md) e usa la consegna qui sotto. Assegna una sola consegna iniziale.
 3. Fatti riportare i comandi eseguiti, gli esiti su Web e TypeScript e lo stato della build iPhone. Quando la fase 0 passa, assegna la fase 0.1.1.
 
