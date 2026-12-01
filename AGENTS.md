@@ -45,7 +45,7 @@ Tutti i controlli sotto girano **in locale** (nessuna build EAS, nessun costo): 
 3. Una volta prima di aprire la PR (non a ogni modifica): il test end-to-end del Web, `node .github/scripts/test-web-release.cjs chromium`.
 4. La PR elenca la voce chiusa, gli screenshot e cosa resta da verificare su iPhone reale.
 
-**Non fare build native né EAS** (sono congelate) e **non pushare a ogni piccolo commit**: ogni push su una PR fa ripartire la CI di GitHub, che consuma minuti del piano. Pusha quando la voce è pronta. La CI sulle PR esegue solo i controlli Linux; le build Android e iOS girano su `main` o a mano.
+**Non fare build native né EAS** (sono congelate) e **non pushare a ogni piccolo commit**: ogni push su una PR fa ripartire la CI di GitHub, che consuma minuti del piano. Pusha quando la voce è pronta. La CI esegue solo i controlli Linux (circa 5 minuti); le build Android e iOS partono solo a mano dal proprietario.
 
 Non aggiungere test di infrastruttura per dimostrare una feature di interfaccia: mostra lo screenshot.
 

@@ -96,10 +96,10 @@ jobs:
       - name: Verify the published Web release matches the tested build
         run: diff -qr frontend/dist "$RUNNER_TEMP/quadra-web-download"
 
-  # Native builds are slow (Android ~30 min, iOS on macOS billed 10x): run them on main and on demand, not on every PR push.
+  # Native builds are slow (Android ~30 min, iOS on macOS billed 10x): run them only on demand (Actions > Quadra CI > Run workflow), never on PR pushes or merges.
   android-preview:
     name: Android preview APK
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -143,7 +143,7 @@ jobs:
 
   ios-compile:
     name: iOS simulator compile
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 45
     steps:
