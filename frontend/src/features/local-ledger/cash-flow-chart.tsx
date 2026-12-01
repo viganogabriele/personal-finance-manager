@@ -2,8 +2,7 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { CurrencyCode } from '@/domain/ledger/money';
-import { dashboard } from './dashboard-controls';
-import { controls, LedgerAction } from './ledger-controls';
+import { LedgerAction } from './ledger-controls';
 import { palette } from './presentation';
 import { useLedgerPresentation } from './use-ledger-presentation';
 import type { LedgerSnapshot } from './use-local-snapshot';
@@ -46,53 +45,66 @@ export function CashFlowChart({ entries, month }: { entries: LedgerSnapshot['ent
     : '';
 
   return (
-    <View style={[dashboard.panel, styles.panel]}>
-      <View style={dashboard.sectionHeader}>
-        <Text accessibilityRole="header" style={dashboard.body}>{t('Flusso di cassa')}</Text>
-        {currencies.length > 1 ? (
-          <View style={controls.row}>
-            {currencies.map(code => <LedgerAction key={code} label={code} selected={code === currency} onPress={() => setSelected(code)} />)}
-          </View>
-        ) : currency ? <Text style={dashboard.muted}>{currency}</Text> : null}
+    <View style={styles.panel}>
+      {currencies.length > 1 && (
+        <View style={styles.currencies}>
+          {currencies.map(code => <LedgerAction key={code} label={code} selected={code === currency} onPress={() => setSelected(code)} />)}
+        </View>
+      )}
+      <View accessible={Boolean(values)} accessibilityRole={values ? 'image' : undefined}
+        accessibilityLabel={values ? `${t('Entrate e uscite giornaliere · {0}', currency)}. ${peakLabel}` : undefined}>
+        <View style={styles.chart}>
+          <View aria-hidden style={[styles.guide, styles.guideTop]} />
+          <View aria-hidden style={[styles.guide, styles.guideMiddle]} />
+          <View aria-hidden style={[styles.guide, styles.guideBottom]} />
+          {values && max > 0 ? values.map(({ income, expense }, index) => (
+            <View aria-hidden key={index} style={styles.day}>
+              <View style={[styles.half, styles.topHalf]}>
+                <View style={[styles.bar, styles.income, { height: `${100 * Number(income) / max}%` }]} />
+              </View>
+              <View style={styles.half}>
+                <View style={[styles.bar, styles.expense, { height: `${100 * Number(expense) / max}%` }]} />
+              </View>
+              <View style={styles.tick} />
+            </View>
+          )) : (
+            <Text style={styles.empty}>{t('Nessuna entrata o uscita in questo periodo.')}</Text>
+          )}
+        </View>
+        <View aria-hidden style={styles.axis}>
+          {[1, 7, 14, 21, days].map(day => <Text key={day} style={styles.axisLabel}>{day}</Text>)}
+        </View>
       </View>
-      {values && max > 0 ? (
-        <>
-          <View accessible accessibilityRole="image" accessibilityLabel={`${t('Entrate e uscite giornaliere · {0}', currency)}. ${peakLabel}`}>
-            <View aria-hidden style={styles.chart}>
-              <View style={[styles.guide, styles.guideMiddle]} />
-              {values.map(({ income, expense }, index) => (
-                <View key={index} style={styles.day}>
-                  <View style={[styles.bar, styles.income, { height: `${100 * Number(income) / max}%` }]} />
-                  <View style={[styles.bar, styles.expense, { height: `${100 * Number(expense) / max}%` }]} />
-                </View>
-              ))}
-            </View>
-            <View aria-hidden style={styles.axis}>
-              {[1, 10, 20, days].map(day => <Text key={day} style={styles.axisLabel}>{day}</Text>)}
-            </View>
-          </View>
-          <View style={styles.legend}>
-            <View style={styles.legendItem}><View style={[styles.dot, styles.income]} /><Text style={styles.axisLabel}>{t('Entrate')}</Text></View>
-            <View style={styles.legendItem}><View style={[styles.dot, styles.expense]} /><Text style={styles.axisLabel}>{t('Uscite')}</Text></View>
-          </View>
-        </>
-      ) : <Text style={dashboard.muted}>{t('Il grafico si popola con le entrate e le uscite del mese.')}</Text>}
+      <View style={styles.legend}>
+        <View style={styles.legendItem}><View style={[styles.dot, styles.income]} /><Text style={styles.axisLabel}>{t('Entrate')}</Text></View>
+        <View style={styles.legendItem}><View style={[styles.dot, styles.expense]} /><Text style={styles.axisLabel}>{t('Uscite')}</Text></View>
+        {currency && <Text style={styles.currency}>{currency}</Text>}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: { gap: 12 },
-  chart: { height: 110, flexDirection: 'row', alignItems: 'stretch', gap: 2, borderBottomWidth: 1, borderColor: palette.border },
-  guide: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: palette.border },
-  guideMiddle: { top: '50%' },
-  day: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-end', gap: 1 },
-  bar: { flex: 1, minWidth: 0, borderTopLeftRadius: 2, borderTopRightRadius: 2 },
-  income: { backgroundColor: palette.accent },
-  expense: { backgroundColor: '#b3afff' },
-  axis: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 6 },
-  axisLabel: { color: palette.secondary, fontSize: 12 },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  panel: { padding: 10, borderRadius: 15, backgroundColor: '#101010', gap: 7 },
+  currencies: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap' },
+  chart: { height: 118, flexDirection: 'row', gap: 2, position: 'relative' },
+  guide: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: '#282625' },
+  guideTop: { top: '25%' },
+  guideMiddle: { top: '50%', backgroundColor: '#393633' },
+  guideBottom: { top: '75%' },
+  day: { flex: 1, minWidth: 0, gap: 4, paddingBottom: 4 },
+  half: { flex: 1, alignItems: 'center' },
+  topHalf: { justifyContent: 'flex-end' },
+  bar: { width: '68%', maxWidth: 5, borderRadius: 4 },
+  tick: { position: 'absolute', alignSelf: 'center', bottom: 0, height: 3, width: 1, backgroundColor: '#53504a' },
+  income: { backgroundColor: '#f0e9df' },
+  expense: { backgroundColor: '#969087' },
+  axis: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 5 },
+  axisLabel: { color: palette.secondary, fontSize: 11 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingTop: 3 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   dot: { width: 7, height: 7, borderRadius: 4 },
+  currency: { color: palette.secondary, fontSize: 11, marginLeft: 'auto' },
+  empty: { alignSelf: 'center', marginHorizontal: 'auto', backgroundColor: '#101010', color: palette.secondary,
+    textAlign: 'center', padding: 7, fontSize: 13, flexShrink: 1 },
 });

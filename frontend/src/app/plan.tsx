@@ -1,9 +1,9 @@
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { randomUUID } from 'expo-crypto';
-import { Link, useFocusEffect, useRouter } from 'expo-router';
+import { Link, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { parseMoney } from '@/domain/ledger/money';
@@ -14,7 +14,7 @@ import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { ecbSource, fetchEcbRate } from '@/features/local-ledger/ecb-rate';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
-import { today } from '@/features/local-ledger/presentation';
+import { palette, today } from '@/features/local-ledger/presentation';
 
 type State = {
   store: LedgerArchive;
@@ -31,8 +31,15 @@ async function load(store: LedgerArchive): Promise<State> {
 export default function PlanScreen() {
   const { t, formatDelta, dateFormat, decimalSeparator } = useLedgerPresentation();
   const router = useRouter();
+  const route = useLocalSearchParams<{ month?: string }>();
   const [state, setState] = useState<State | null>();
-  const [month, setMonth] = useState(() => today().slice(0, 7));
+  const [month, setMonth] = useState(() => {
+    try {
+      return route.month ? parseMonth(route.month) : today().slice(0, 7);
+    } catch {
+      return today().slice(0, 7);
+    }
+  });
   const [budgetAmount, setBudgetAmount] = useState('');
   const [budgetCurrency, setBudgetCurrency] = useState<CurrencyCode>('EUR');
   const [budgetCategory, setBudgetCategory] = useState<string | null>(null);
@@ -176,10 +183,21 @@ export default function PlanScreen() {
                 const { spent, remaining } = budgetStatus(budget, monthly);
                 return (
                   <View key={budget.id}>
-                    <Text style={controls.body}>{categories.get(budget.category_id ?? '') ?? t('Tutte le spese')} · {budget.currency}</Text>
-                    <Link href={{ pathname: '/archive', params: { period: month, kind: 'expense', currency: budget.currency,
-                      category: budget.category_id ?? undefined, basis: 'personal' } }} style={controls.link}>{t('Speso')} {formatDelta(spent)}</Link>
-                    <Text style={remaining.minorUnits < 0 ? controls.warning : controls.body}>{t('Residuo')} {formatDelta(remaining)}</Text>
+                    <View style={styles.planInset}>
+                      <Text style={styles.planName}>{categories.get(budget.category_id ?? '') ?? t('Tutte le spese')} · {budget.currency}</Text>
+                      <View aria-hidden style={styles.track}>
+                        <View style={[styles.trackFill, remaining.minorUnits < 0 && styles.overLimit,
+                          { width: `${Math.min(100, 100 * spent.minorUnits / budget.limit_minor)}%` }]} />
+                      </View>
+                      <View style={styles.figures}>
+                        <Link href={{ pathname: '/archive', params: { period: month, kind: 'expense', currency: budget.currency,
+                          category: budget.category_id ?? undefined, basis: 'personal' } }} style={styles.budgetLink}>
+                          {t('Speso')} · {formatDelta(spent)}
+                        </Link>
+                        <Text style={styles.planCaption}>{t('Limite')} · {formatDelta({ currency: budget.currency, minorUnits: budget.limit_minor })}</Text>
+                        <Text style={remaining.minorUnits < 0 ? controls.warning : styles.planCaption}>{t('Residuo')} · {formatDelta(remaining)}</Text>
+                      </View>
+                    </View>
                     <LedgerAction label={t('Rimuovi limite')} disabled={busy} onPress={() => void run(async store => {
                       await store.deleteBudget(budget.id);
                     }, t('Impossibile rimuovere il limite.'))} />
@@ -209,15 +227,30 @@ export default function PlanScreen() {
                 const account = snapshot?.accounts.find(item => item.id === goal.account_id);
                 if (!account) return null;
                 let displayProgress = t('Totale fuori limite');
+                let fraction: number | undefined;
                 try {
                   const progress = savingsProgress(goal, planning.allocations, movementIndex, account.currency);
+                  fraction = progress.minorUnits / goal.target_minor;
                   displayProgress = t('{0} di {1}', formatDelta(progress), formatDelta({ currency: account.currency, minorUnits: goal.target_minor }));
                 } catch (error) {
                   if (!(error instanceof RangeError)) throw error;
                 }
-                return <LedgerAction key={goal.id} selected={expanded === goal.id}
-                  label={`${goal.name} · ${displayProgress}`}
-                  onPress={() => setExpanded(expanded === goal.id ? undefined : goal.id)} />;
+                return (
+                  <Pressable key={goal.id} accessibilityRole="button" accessibilityState={{ expanded: expanded === goal.id }}
+                    accessibilityLabel={`${goal.name} · ${displayProgress}`}
+                    onPress={() => setExpanded(expanded === goal.id ? undefined : goal.id)} style={styles.planInset}>
+                    <View style={styles.figures}>
+                      <View style={styles.goalCopy}>
+                        <Text style={styles.planName}>{goal.name}</Text>
+                        <Text style={styles.planCaption}>{displayProgress}</Text>
+                      </View>
+                      {fraction !== undefined && <Text aria-hidden style={styles.goalPercent}>{Math.round(fraction * 100)}%</Text>}
+                    </View>
+                    {fraction !== undefined && <View aria-hidden style={styles.track}>
+                      <View style={[styles.trackFill, styles.goalFill, { width: `${Math.min(100, fraction * 100)}%` }]} />
+                    </View>}
+                  </Pressable>
+                );
               })}
               {selectedGoal && (
                 <View style={controls.card}>
@@ -264,3 +297,17 @@ export default function PlanScreen() {
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  planInset: { backgroundColor: '#101010', borderRadius: 13, padding: 12, gap: 8 },
+  planName: { color: palette.text, fontSize: 15, fontWeight: '700' },
+  planCaption: { color: palette.secondary, fontSize: 13 },
+  figures: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  budgetLink: { color: palette.lavender, fontSize: 13, paddingVertical: 11 },
+  track: { height: 7, backgroundColor: '#34312e', overflow: 'hidden', borderRadius: 6 },
+  trackFill: { backgroundColor: palette.accent, height: '100%', borderRadius: 6 },
+  overLimit: { backgroundColor: '#ef746d' },
+  goalCopy: { flexShrink: 1, gap: 3 },
+  goalPercent: { color: '#aecaed', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  goalFill: { backgroundColor: '#7797c9' },
+});

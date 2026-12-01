@@ -178,6 +178,16 @@ async function verifyRelease(browser, url) {
   await link('Uscite · 3,50 EUR', clean).waitFor();
   await clean.getByRole('link', { name: /Prima spesa sintetica.*−3,50 EUR/ }).waitFor();
   await clean.getByRole('img', { name: /Entrate e uscite giornaliere · EUR/ }).waitFor();
+  await button('Mese scorso', clean).click();
+  await text('Nessuna entrata o uscita in questo periodo.', clean).waitFor();
+  await button('Questo mese', clean).click();
+  await link('Uscite · 3,50 EUR', clean).waitFor();
+  await link('Analisi e budget', clean).click();
+  await field('Limite mensile', clean).fill('20');
+  await button('Salva limite', clean).click();
+  await text('Residuo · +16,50 EUR', clean).waitFor();
+  await button('‹ Home', clean).click();
+  await clean.waitForURL(target => target.pathname === '/');
   await link('Abbonamenti', clean).click();
   await button('＋ Aggiungi abbonamento', clean).click();
   await field('Nome abbonamento', clean).fill('Abbonamento sintetico');

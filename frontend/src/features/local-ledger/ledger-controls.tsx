@@ -41,7 +41,7 @@ export const controls = StyleSheet.create({
   card: { backgroundColor: palette.panel, borderRadius: 12, padding: 12, gap: 8 },
   action: { minHeight: 44, justifyContent: 'center', padding: 8, borderRadius: 8 },
   primary: { backgroundColor: palette.accent, alignItems: 'center' },
-  selected: { backgroundColor: '#343045' },
+  selected: { backgroundColor: '#39342e' },
   disabled: { opacity: 0.5 },
   primaryText: { color: palette.accentText, fontSize: 16, fontWeight: '700' },
   field: { gap: 4 },
