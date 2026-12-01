@@ -34,7 +34,7 @@ Ogni voce è una consegna piccola, chiusa con screenshot a 390 px e 1280 px. L'o
 | P1.3 Categorie | Fatto su Web | Unione e archiviazione disponibili. Resta la prova su iPhone con Expo Go. |
 | P1.4 Inserimento rapido | Fatto, da misurare | Cronometrare 20 spese su iPhone. |
 | P1.5 Home | Fatto | — |
-| P1.6 Movimenti | Fatto | Pannello dettaglio a destra su desktop; periodo settimana/anno/intervallo. |
+| P1.6 Movimenti | Fatto su Web | Dettaglio a destra su desktop e selettore del periodo. Resta la prova del periodo in Expo Go su iPhone. |
 | P1.7 Analisi | Fatto | Interruttore spesa lorda / quota personale. |
 | P1.8 Budget | Fatto | — |
 | P1.9 Conti | Fatto | Riordino manuale dei conti. |
@@ -50,7 +50,7 @@ Lavora in quest'ordine, una voce per PR. Ogni voce segue la definizione di "fatt
 3. **Backup ed export (P1.10), ridisegno verificato su Web.** Card per esportazione CSV, backup cifrato, ripristino e importazioni con annullamento. Storico e modifica in blocco hanno intestazioni dedicate. Resta la prova in Expo Go su iPhone.
 4. **Previsione e Da rivedere (P1.10), ridisegno verificato su Web.** Calendario per le date, importi con `Amount` e chip dei conti con icona. Verificati scadenza, scenario e conferma della bozza a 390 e 1280 px. Resta la prova in Expo Go su iPhone.
 5. **Unione e archiviazione delle categorie (P1.3), verificato su Web.** L’unione sposta movimenti e budget e somma i limiti dello stesso mese e valuta. Le categorie archiviate si possono riattivare e restano nello storico. Gli archivi con sole categorie attive usano il formato v11. Prima di archiviare una categoria, aggiorna tutti i dispositivi che condividono l’archivio al lettore v12. Resta la prova in Expo Go su iPhone.
-6. **Movimenti su desktop (P1.6).** Pannello dettaglio a destra quando si seleziona un movimento a ≥ 1024 px; selettore del periodo settimana / mese / anno / intervallo.
+6. **Movimenti su desktop (P1.6), verificato su Web.** Pannello dettaglio a destra da 1024 px, con accesso all’editor. Il selettore offre giorno, settimana, mese, anno, intervallo e tutti i periodi. Resta la prova del selettore in Expo Go su iPhone.
 7. **Rifiniture dalla prova personale (P1.11).** Il proprietario annota cosa non va mentre usa Quadra con i suoi dati; le voci entrano qui in cima alla coda.
 
 Quando la coda è vuota e P1.11 è chiusa dal proprietario, si passa a P2 (sotto). Prima no.

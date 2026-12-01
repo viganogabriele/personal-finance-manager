@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import type { Movement } from '@/domain/ledger/ledger';
 import { currencyDecimals } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
@@ -10,15 +11,45 @@ import { today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
 import {
-  Amount, Button, Card, Chip, EmptyState, IconButton, PageHeader, Screen, SearchField, useLayout,
+  Amount, Button, Card, CardHeader, Chip, EmptyState, IconButton, ListRow, PageHeader, Screen, SearchField, useLayout,
 } from '@/ui/components';
-import { dayLabel, monthLabel, shiftMonth } from '@/ui/format';
+import { DatePicker } from '@/ui/date-picker';
+import { dayLabel, monthLabel, numericDate, shiftDay, shiftMonth } from '@/ui/format';
 import { color, font, space, type } from '@/ui/theme';
 
-import { accountAppearance, lookups, MovementRow } from './rows';
-import { flowTotals, primaryCurrency } from './summary';
+import { accountAppearance, lookups, MovementRow, movementVisual } from './rows';
+import type { Lookups } from './rows';
+import { flowTotals, inPeriod, monthPeriod, primaryCurrency } from './summary';
+import type { Period } from './summary';
 
 type Kind = '' | 'expense' | 'income' | 'transfer';
+const periodModes = [
+  ['day', 'Giorno'], ['week', 'Settimana'], ['month', 'Mese'], ['year', 'Anno'],
+  ['range', 'Intervallo'], ['all', 'Tutti i periodi'],
+] as const;
+type PeriodMode = typeof periodModes[number][0];
+const periodNavigation = {
+  day: ['Giorno precedente', 'Giorno successivo'],
+  week: ['Settimana precedente', 'Settimana successiva'],
+  month: ['Mese precedente', 'Mese successivo'],
+  year: ['Anno precedente', 'Anno successivo'],
+} as const;
+
+function visiblePeriod(mode: PeriodMode, date: string, range: Period): Period | null {
+  switch (mode) {
+    case 'day': return { from: date, to: date };
+    case 'week': {
+      const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+      const from = shiftDay(date, -((weekday + 6) % 7));
+      const to = shiftDay(from, 6);
+      return { from: from < '0001-01-01' ? '0001-01-01' : from, to: to.startsWith('+') ? '9999-12-31' : to };
+    }
+    case 'month': return monthPeriod(date.slice(0, 7));
+    case 'year': return { from: `${date.slice(0, 4)}-01-01`, to: `${date.slice(0, 4)}-12-31` };
+    case 'range': return range;
+    case 'all': return null;
+  }
+}
 
 export default function MovementsScreen() {
   const { t } = useLanguage();
@@ -49,7 +80,11 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
   const params = useLocalSearchParams<{ kind?: string; period?: string; currency?: string; category?: string; account?: string }>();
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<Kind>('');
-  const [month, setMonth] = useState<string | null>(today().slice(0, 7));
+  const [periodMode, setPeriodMode] = useState<PeriodMode>('month');
+  const [anchor, setAnchor] = useState(today);
+  const [range, setRange] = useState(() => monthPeriod(today().slice(0, 7)));
+  const [periodOpen, setPeriodOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState<string>();
   const [accountId, setAccountId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [currency, setCurrency] = useState<CurrencyCode | ''>('');
@@ -57,17 +92,25 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
 
   useEffect(() => {
     if (params.kind !== undefined) setKind((['expense', 'income', 'transfer'].includes(params.kind) ? params.kind : '') as Kind);
-    if (params.period !== undefined) setMonth(/^\d{4}-\d{2}$/.test(params.period) ? params.period : null);
+    if (params.period !== undefined) {
+      try {
+        setAnchor(parseAccountingDate(`${params.period}-01`));
+        setPeriodMode('month');
+      } catch {
+        setPeriodMode('all');
+      }
+    }
     if (params.category !== undefined) setCategoryId(params.category);
     if (params.account !== undefined) setAccountId(params.account);
     if (params.currency !== undefined) setCurrency(Object.hasOwn(currencyDecimals, params.currency) ? params.currency as CurrencyCode : '');
   }, [params.kind, params.period, params.category, params.account, params.currency]);
 
   const lookup = useMemo(() => lookups(snapshot), [snapshot]);
+  const period = useMemo(() => visiblePeriod(periodMode, anchor, range), [periodMode, anchor, range]);
   const term = query.trim().toLocaleLowerCase('it-IT');
   const filtered = useMemo(() => snapshot.entries.filter(({ movement, tag }) => {
     if (kind && movement.type !== kind) return false;
-    if (month && !movement.date.startsWith(month)) return false;
+    if (period && !inPeriod(movement.date, period)) return false;
     if (accountId && (movement.type === 'transfer'
       ? movement.fromAccountId !== accountId && movement.toAccountId !== accountId
       : movement.accountId !== accountId)) return false;
@@ -87,9 +130,10 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
       ? [lookup.accounts.get(movement.fromAccountId)?.name, lookup.accounts.get(movement.toAccountId)?.name]
       : [lookup.accounts.get(movement.accountId)?.name];
     return [movement.note, tag, category, ...accounts].some(value => (value ?? '').toLocaleLowerCase('it-IT').includes(term));
-  }).sort((a, b) => b.movement.date.localeCompare(a.movement.date)), [snapshot.entries, kind, month, accountId, categoryId, currency, term, lookup]);
+  }).sort((a, b) => b.movement.date.localeCompare(a.movement.date)), [snapshot.entries, kind, period, accountId, categoryId, currency, term, lookup]);
 
   const selectedAccount = lookup.accounts.get(accountId);
+  const selected = desktop && selectedId ? filtered.find(row => row.movement.id === selectedId) : undefined;
   const currencies = [...new Set([...snapshot.accounts.map(account => account.currency), ...(currency ? [currency] : [])])].sort();
   const movements = useMemo(() => filtered.map(row => row.movement), [filtered]);
   const aggregate = useMemo(() => {
@@ -113,6 +157,63 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
     setKind(''); setAccountId(''); setCategoryId(''); setCurrency(''); setQuery('');
   }
 
+  function movePeriod(delta: number) {
+    try {
+      const date = periodMode === 'day' || periodMode === 'week'
+        ? shiftDay(anchor, delta * (periodMode === 'week' ? 7 : 1))
+        : `${shiftMonth(anchor.slice(0, 7), delta * (periodMode === 'year' ? 12 : 1))}-01`;
+      setAnchor(parseAccountingDate(date));
+    } catch {
+      // The ledger date range ends at years 0001 and 9999.
+    }
+  }
+
+  function selectPeriod(mode: PeriodMode) {
+    if (mode === 'range' && mode !== periodMode) {
+      setRange(period ?? monthPeriod(anchor.slice(0, 7)));
+    }
+    if (periodMode === 'range' && mode !== 'range') setAnchor(range.from);
+    setPeriodMode(mode);
+    if (mode !== 'range' && mode !== 'day') setPeriodOpen(false);
+  }
+
+  const dateLabel = (date: string) => numericDate(new Date(`${date}T00:00:00Z`), language);
+  const periodLabel = !period ? t('Tutti i periodi') : periodMode === 'month' ? monthLabel(anchor.slice(0, 7), language)
+    : periodMode === 'year' ? anchor.slice(0, 4) : period.from === period.to ? dateLabel(period.from)
+      : `${dateLabel(period.from)} – ${dateLabel(period.to)}`;
+  const navigation = periodMode === 'range' || periodMode === 'all' ? undefined : periodNavigation[periodMode];
+
+  const periodPicker = periodOpen && (
+    <Card>
+      <CardHeader icon="calendar" title={t('Periodo')} />
+      <View style={styles.wrap}>
+        {periodModes.map(([mode, label]) => (
+          <Chip key={mode} label={t(label)} selected={mode === periodMode} onPress={() => selectPeriod(mode)} />
+        ))}
+      </View>
+      {periodMode !== 'month' || anchor.slice(0, 7) !== today().slice(0, 7) ? (
+        <Button label={t('Questo mese')} variant="secondary" compact onPress={() => {
+          setAnchor(today());
+          setPeriodMode('month');
+          setPeriodOpen(false);
+        }} />
+      ) : null}
+      {periodMode === 'day' && <DatePicker label={t('Data del periodo')} value={anchor} onChange={setAnchor} />}
+      {periodMode === 'range' && (
+        <>
+          <Text style={type.label}>{t('Data iniziale')}</Text>
+          <DatePicker label={t('Data iniziale')} value={range.from}
+            onChange={from => setRange({ from, to: from > range.to ? from : range.to })} />
+          <Text style={type.label}>{t('Data finale')}</Text>
+          <DatePicker label={t('Data finale')} value={range.to}
+            onChange={to => setRange({ from: to < range.from ? to : range.from, to })} />
+        </>
+      )}
+      {(periodMode === 'day' || periodMode === 'range') &&
+        <Button label={t('Chiudi selettore periodo')} variant="secondary" compact onPress={() => setPeriodOpen(false)} />}
+    </Card>
+  );
+
   const summary = (
     <Card>
       {aggregate.totals.map(({ code, income, expense, net }) => (
@@ -122,7 +223,7 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
           <SummaryItem label={t('Netto')} value={<Amount value={net} size={17} signed tone="auto" />} />
         </View>
       ))}
-      <Text style={type.caption}>{t('{0} movimenti', filtered.length)}</Text>
+      <Text style={type.caption}>{filtered.length === 1 ? t('1 movimento') : t('{0} movimenti', filtered.length)}</Text>
     </Card>
   );
 
@@ -151,11 +252,6 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
 
   const filters = (
     <Card>
-      <Text style={type.label}>{t('Periodo')}</Text>
-      <View style={styles.wrap}>
-        <Chip label={t('Questo mese')} selected={month === today().slice(0, 7)} onPress={() => setMonth(today().slice(0, 7))} />
-        <Chip label={t('Tutti i periodi')} selected={month === null} onPress={() => setMonth(null)} />
-      </View>
       <Text style={type.label}>{t('Tipo')}</Text>
       <View style={styles.wrap}>{typeChips}</View>
       {accountChips.length > 0 && <><Text style={type.label}>{t('Conto')}</Text><View style={styles.wrap}>{accountChips}</View></>}
@@ -173,10 +269,11 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
   );
 
   const header = (
-    <PageHeader title={t('Movimenti')} subtitle={month ? monthLabel(month, language) : t('Tutti i periodi')} actions={(
+    <PageHeader title={t('Movimenti')} subtitle={periodLabel} actions={(
       <>
-        {month && <IconButton icon="back" label={t('Mese precedente')} onPress={() => setMonth(shiftMonth(month, -1))} />}
-        {month && <IconButton icon="forward" label={t('Mese successivo')} onPress={() => setMonth(shiftMonth(month, 1))} />}
+        {navigation && <IconButton icon="back" label={t(navigation[0])} onPress={() => movePeriod(-1)} />}
+        <Chip label={t('Periodo')} icon="calendar" selected={periodOpen} onPress={() => setPeriodOpen(!periodOpen)} />
+        {navigation && <IconButton icon="forward" label={t(navigation[1])} onPress={() => movePeriod(1)} />}
       </>
     )} />
   );
@@ -195,6 +292,7 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
       ListHeaderComponent={desktop ? search : (
         <View style={{ gap: space.md }}>
           {header}
+          {periodPicker}
           {search}
           <View style={styles.wrap}>
             <Chip label={t('Filtri')} selected={filtersOpen} onPress={() => setFiltersOpen(!filtersOpen)} />
@@ -220,7 +318,9 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
               </View>
             </View>
           )}
-          <MovementRow movement={movement} lookup={lookup} showDate={false} accountId={selectedAccount?.id} />
+          <MovementRow movement={movement} lookup={lookup} showDate={false} accountId={selectedAccount?.id}
+            selected={desktop ? selected?.movement.id === movement.id : undefined}
+            onSelect={desktop ? () => setSelectedId(movement.id) : undefined} />
         </View>
       )}
     />
@@ -232,12 +332,54 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
       <View style={{ flex: 1, flexDirection: 'row', gap: space.lg }}>
         {list}
         <ScrollView style={{ flex: 1, minWidth: 0 }} contentContainerStyle={{ gap: space.md, paddingBottom: space.xxl }}>
+          {periodPicker}
+          {selected && <MovementDetail entry={selected} lookup={lookup} onClose={() => setSelectedId(undefined)} />}
           {summary}
           {filters}
           <Button label={t('Modifica in blocco e riconciliazione')} variant="secondary" icon="edit" href="/archive" />
         </ScrollView>
       </View>
     </Screen>
+  );
+}
+
+function MovementDetail({ entry, lookup, onClose }: {
+  entry: LedgerSnapshot['entries'][number]; lookup: Lookups; onClose: () => void;
+}) {
+  const { t, language } = useLanguage();
+  const { movement, tag } = entry;
+  const visual = movementVisual(movement, lookup, t);
+  const balanceEntry = movement.type === 'opening' || movement.type === 'adjustment';
+  return (
+    <Card>
+      <CardHeader icon={visual.icon} title={t('Dettaglio movimento')}
+        right={<IconButton icon="close" label={t('Chiudi dettaglio')} onPress={onClose} />} />
+      <Text style={type.heading}>{visual.title}</Text>
+      <Text style={type.caption}>{dayLabel(movement.date, language)} · {movement.date.slice(0, 4)}</Text>
+      {movement.type === 'transfer' ? (
+        <View style={styles.detailRows}>
+          <ListRow title={lookup.accounts.get(movement.fromAccountId)?.name ?? t('Conto di partenza')}
+            subtitle={t('Conto di partenza')}
+            right={<Amount value={{ ...movement.fromAmount, minorUnits: -movement.fromAmount.minorUnits }} signed />} />
+          <ListRow title={lookup.accounts.get(movement.toAccountId)?.name ?? t('Conto di destinazione')}
+            subtitle={t('Conto di destinazione')} right={<Amount value={movement.toAmount} signed tone="positive" />} />
+        </View>
+      ) : (
+        <>
+          <Amount size={36} signed tone="auto" value={movement.type === 'expense'
+            ? { ...movement.amount, minorUnits: -movement.amount.minorUnits } : movement.amount} />
+          <ListRow title={lookup.accounts.get(movement.accountId)?.name ?? t('Conto')} subtitle={t('Conto')} />
+          {visual.category && <ListRow title={visual.category.name} subtitle={t('Categoria')} icon={visual.icon} tint={visual.tint} />}
+        </>
+      )}
+      {tag.trim() !== '' && <Text style={type.caption}>{t('Tag · {0}', tag)}</Text>}
+      {balanceEntry ? (
+        <Button label={t('Apri conto')} variant="secondary" href={{ pathname: '/account', params: { id: movement.accountId } }} />
+      ) : (
+        <Button label={t('Modifica movimento')} icon="edit" variant="light"
+          href={{ pathname: '/movement', params: { id: movement.id, origin: 'movements' } }} />
+      )}
+    </Card>
   );
 }
 
@@ -256,4 +398,5 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
   dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
   dayLabel: { fontFamily: font.semibold, fontSize: 13, color: color.textSecondary },
+  detailRows: { gap: space.sm },
 });

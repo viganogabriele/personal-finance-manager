@@ -268,7 +268,7 @@ export function ListRow({ icon, tint, title, subtitle, right, rightSub, href, on
     return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={title}>{({ pressed }) => body(pressed)}</Pressable></Link>;
   }
   if (onPress) {
-    return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress}>{({ pressed }) => body(pressed)}</Pressable>;
+    return <Pressable accessibilityRole="button" accessibilityLabel={title} aria-pressed={selected} onPress={onPress}>{({ pressed }) => body(pressed)}</Pressable>;
   }
   return body(false);
 }
