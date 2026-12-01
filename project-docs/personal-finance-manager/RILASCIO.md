@@ -1,5 +1,7 @@
 # Quadra 1.0
 
+> **Congelato fino alla fine di P1.** Questo documento descrive controlli e criteri per la distribuzione (fase P6 del [piano](./PIANO_IMPLEMENTAZIONE.md)). Non aggiungere smoke test, job CI o passi di firma mentre P1 è aperta, salvo per riparare una build rotta.
+
 Il workflow **Quadra CI** gira sulle pull request, su `main` e su richiesta. Controlla i due lockfile, esegue typecheck e test e avvia PostgreSQL e PowerSync con dati sintetici. Prova in Chromium l’archivio Web offline e il percorso di sincronizzazione cifrata. Genera i bundle JavaScript e i progetti iOS e Android con identificativi temporanei. Al termine salva l’export statico `quadra-web` tra gli artefatti del run. [Workflow](../../.github/workflows/quadra-ci.yml)
 
 ## Riprodurre i controlli
@@ -50,6 +52,8 @@ Con `QUADRA_PLAYWRIGHT_PATH`, lo script backend aggiunge la prova del sync da du
 | Android | Su un dispositivo o un emulatore verifica inserimento, import CSV, riapertura offline, riconciliazione e ripristino. Prova testo ingrandito, TalkBack e promemoria. |
 | Sync, quando attivo in release | Con due dispositivi offline conferma la stessa bozza e prova un giroconto. Dopo l’allineamento controlla un solo addebito e un giroconto intero. Prova recupero con chiave e revoca delle credenziali su un dispositivo aggiuntivo. |
 
+Per la prova di inserimento della fase 0.2.1, prepara un conto di test e registra una spesa per impostare la categoria recente. Cronometra 20 inserimenti da **＋ Nuovo movimento** fino al ritorno in **Oggi**, usando il conto e la categoria proposti. Registra la mediana e confrontala con l’obiettivo di 5 secondi. Su iPhone controlla anche che **Salva movimento** sia raggiungibile con la tastiera aperta.
+
 Per ciascuna prova conserva commit, piattaforma, esito e dati sintetici usati. [Fixture e risultati attesi](./fixtures/README.md)
 
 ## Artefatti firmati e dispositivi
@@ -67,4 +71,4 @@ Le etichette dell’azione Wallet seguono la lingua di iOS tramite il catalogo n
 
 Per le prove su telefoni ARM64, la CI compila un APK con l’identificativo `dev.quadra.preview` e la firma di test del progetto. Il job verifica la presenza del bundle JavaScript nell’APK e salva l’artefatto `quadra-android-preview-arm64`. La release per gli utenti usa un identificativo definitivo e una chiave di produzione custodita fuori dal repository. [Formato APK Expo](https://docs.expo.dev/build-reference/apk/)
 
-La CI registra compatibilità JavaScript e generazione dei progetti. La compilazione firmata, le prove di accessibilità native e i flussi su dispositivo restano verifiche del candidato di rilascio. [Piano 1.0](./PIANO_IMPLEMENTAZIONE.md#fase-10-distribuzione-e-decisioni-successive)
+La CI registra compatibilità JavaScript e generazione dei progetti. La compilazione firmata, le prove di accessibilità native e i flussi su dispositivo restano verifiche del candidato di rilascio. [Piano, fase P6](./PIANO_IMPLEMENTAZIONE.md#dopo-p1)

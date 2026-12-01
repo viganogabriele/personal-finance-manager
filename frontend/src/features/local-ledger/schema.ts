@@ -159,4 +159,33 @@ export const migrations = [
     state TEXT NOT NULL
   );
   `,
+  `
+  ALTER TABLE recurrences ADD COLUMN subscription_months INTEGER
+    CHECK (subscription_months IS NULL OR (subscription_months IN (1, 12) AND kind = 'expense' AND frequency = 'monthly'));
+  ALTER TABLE recurrences ADD COLUMN ends_before TEXT
+    CHECK (ends_before IS NULL OR subscription_months IS NOT NULL);
+  `,
+  `
+  ALTER TABLE reference_rates RENAME TO legacy_reference_rates;
+  CREATE TABLE reference_rates (
+    date TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    units_per_eur TEXT NOT NULL,
+    source TEXT NOT NULL CHECK (source IN ('ecb', 'frankfurter')),
+    PRIMARY KEY (date, currency)
+  );
+  INSERT INTO reference_rates (date, currency, units_per_eur, source)
+    SELECT date, 'USD', usd_per_eur, 'ecb' FROM legacy_reference_rates;
+  DROP TABLE legacy_reference_rates;
+  `,
+  `
+  CREATE TABLE personal_loans (
+    account_id TEXT PRIMARY KEY NOT NULL REFERENCES accounts(id),
+    person_id TEXT NOT NULL REFERENCES people(id)
+  );
+  `,
+  `
+  ALTER TABLE categories ADD COLUMN icon TEXT;
+  ALTER TABLE categories ADD COLUMN color TEXT;
+  `,
 ];

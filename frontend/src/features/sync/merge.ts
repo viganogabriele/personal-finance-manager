@@ -4,7 +4,7 @@ import type { BackupRow, BackupTable, BackupTables } from '../local-ledger/backu
 const rowKeys = {
   accounts: ['id'], categories: ['id'], movements: ['id'], movement_links: ['movement_id', 'link_id'],
   import_batches: ['id'], import_rows: ['batch_id', 'line'], reconciliations: ['id'], budgets: ['id'],
-  savings_goals: ['id'], savings_allocations: ['movement_id'], people: ['id'], reimbursement_shares: ['id'],
+  savings_goals: ['id'], savings_allocations: ['movement_id'], people: ['id'], personal_loans: ['account_id'], reimbursement_shares: ['id'],
   reimbursement_receipts: ['payment_id', 'share_id'], payment_drafts: ['id'], merchant_rules: ['merchant_key'],
   recurrences: ['id'], occurrence_exceptions: ['recurrence_id', 'date'],
 } satisfies Record<BackupTable, readonly string[]>;

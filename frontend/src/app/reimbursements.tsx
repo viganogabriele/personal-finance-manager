@@ -15,9 +15,9 @@ import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
 import { today } from '@/features/local-ledger/presentation';
+import { PageHeader, Screen } from '@/ui/components';
 
 type Data = Awaited<ReturnType<LedgerArchive['snapshot']>>;
-const currencies = ['EUR', 'USD'] as const;
 const treatmentLabels: Record<ReimbursementTreatment, string> = {
   shared: 'Spesa condivisa',
   personal: 'Rimborso di una mia spesa',
@@ -128,12 +128,10 @@ export default function ReimbursementsScreen() {
   });
 
   return (
-    <SafeAreaView style={controls.screen}>
-      <StatusBar style="light" />
-      <ScrollView contentContainerStyle={controls.content} keyboardShouldPersistTaps="handled">
-        <LedgerAction label={expense ? t('‹ Dettaglio movimento') : t('‹ Home')} disabled={busy}
-          onPress={() => expense ? router.dismissTo({ pathname: '/movement', params: { id: expense } }) : router.dismissTo('/')} />
-        <Text accessibilityRole="header" style={controls.title}>{expense ? t('Quote da rimborsare') : t('Da ricevere')}</Text>
+    <Screen tabBar={false} maxWidth={900}>
+        <PageHeader title={expense ? t('Quote da rimborsare') : t('Da ricevere')}
+          subtitle={expense ? t('Chi ti deve restituire una parte di questa spesa') : t('Soldi che altre persone ti devono restituire')}
+          back={() => (router.canGoBack() ? router.back() : expense ? router.dismissTo({ pathname: '/movement', params: { id: expense } }) : router.dismissTo('/'))} />
         {context === null && <Text style={controls.secondary}>{t('I rimborsi sono disponibili nell’app mobile.')}</Text>}
         {error && <Text accessibilityRole="alert" style={controls.warning}>{t(error)}</Text>}
         {message && <Text accessibilityLiveRegion="polite" style={controls.body}>{message}</Text>}
@@ -254,7 +252,7 @@ export default function ReimbursementsScreen() {
               <View style={controls.card}>
                 <Text accessibilityRole="header" style={controls.heading}>{t('Registra rimborso ·')} {selectedPerson.name}</Text>
                 <View style={controls.row}>
-                  {currencies.map(code => <LedgerAction key={code} label={code} selected={currency === code}
+                  {[...new Set([currency, ...[...outstanding.values()].map(total => total.currency)])].sort().map(code => <LedgerAction key={code} label={code} selected={currency === code}
                     disabled={busy} onPress={() => {
                       setCurrency(code); setAmounts({}); setAccountId(''); setPaymentId(''); nextPayment.current = undefined;
                     }} />)}
@@ -315,7 +313,6 @@ export default function ReimbursementsScreen() {
             )}
           </>
         )}
-      </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 }

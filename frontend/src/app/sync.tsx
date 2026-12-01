@@ -1,5 +1,4 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
-import { getRandomValues, randomUUID } from 'expo-crypto';
 import { Link, useFocusEffect } from 'expo-router';
 import { useState, useCallback, useRef } from 'react';
 import { Platform, ScrollView, Text, View } from 'react-native';
@@ -10,6 +9,8 @@ import { parseBackup } from '@/features/local-ledger/backup';
 import { refreshReminders } from '@/features/local-ledger/calendar-reminders';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
 import { shareArchiveFile } from '@/features/local-ledger/share-backup';
+import { automaticSyncProblem, clearAutomaticSyncProblem, onAutomaticSync, runSyncOperation,
+  syncAutomatically, syncRandomness as randomness } from '@/features/sync/automatic';
 import { endpointOrigin, syncChannel, SyncHttpError } from '@/features/sync/channel';
 import type { DeviceInfo } from '@/features/sync/channel';
 import { adoptRemoteCopy, cancelUnsentKeyRotation, connectArchive, finishKeyRotation, prepareArchiveProvisioning,
@@ -17,12 +18,10 @@ import { adoptRemoteCopy, cancelUnsentKeyRotation, connectArchive, finishKeyRota
 import type { SyncCheckpoint } from '@/features/sync/checkpoint';
 import { encodeDeviceToken } from '@/features/sync/device-token';
 import { ArchiveMergeConflict, backupsEqual } from '@/features/sync/merge';
-import { readConnection, readPendingClaim, savedConnectionOrigin, saveConnection, savePendingClaim,
+import { readConnection, readPendingClaim, savedAutomaticSync, savedConnectionOrigin, saveConnection, savePendingClaim,
   stageRotationCredential, unlockSavedToken } from '@/features/sync/session';
 import type { SyncConnection } from '@/features/sync/session';
 import { useLanguage } from '@/i18n/use-language';
-
-const randomness = { id: randomUUID, random: (size: number) => getRandomValues(new Uint8Array(size)) };
 
 export default function SyncScreen() {
   const { t } = useLanguage();
@@ -59,6 +58,13 @@ export default function SyncScreen() {
         setConnection(saved && local?.checkpoint?.archiveId === saved.archiveId ? saved : null);
         setRevision(local?.checkpoint?.revision ?? null);
         setRotation(local?.checkpoint?.rotation);
+        const problem = saved && automaticSyncProblem(saved.archiveId);
+        if (problem === 'conflict') {
+          setConflict(true);
+          setError(t('Sincronizzazione automatica in pausa per conflitto.'));
+        } else if (problem === 'revoked') {
+          setError(t('Credenziale o codice non valido, scaduto o revocato.'));
+        }
         setPending(!!local?.checkpoint && (!!local.checkpoint.attempt || !backupsEqual(local.checkpoint.base, local.backup)));
         setSavedOrigin(hint);
         setOrigin(current => current || saved?.origin || hint || '');
@@ -67,6 +73,24 @@ export default function SyncScreen() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [t]));
+
+  useFocusEffect(useCallback(() => {
+    if (!connection) return;
+    return onAutomaticSync(result => {
+      if (result.archiveId !== connection.archiveId || running.current) return;
+      if (result.status === 'done') {
+        setRevision(result.revision);
+        setPending(result.pending);
+        setDeleteRevision(undefined);
+        setConflict(false);
+        setMessage(t('Archivio sincronizzato.'));
+      } else {
+        setConflict(result.status === 'conflict');
+        setError(t(result.status === 'conflict' ? 'Sincronizzazione automatica in pausa per conflitto.'
+          : 'Credenziale o codice non valido, scaduto o revocato.'));
+      }
+    });
+  }, [connection, t]));
 
   async function localArchive() {
     const archive = await getLocalArchive();
@@ -81,7 +105,7 @@ export default function SyncScreen() {
     setError('');
     setMessage('');
     try {
-      await work();
+      await runSyncOperation(work);
     } catch (failure) {
       if (failure instanceof ArchiveMergeConflict) {
         setConflict(true);
@@ -114,9 +138,11 @@ export default function SyncScreen() {
     }
     const result = await connectArchive(archive, syncChannel(endpoint, token), recovery);
     try {
-      const stored = { origin: endpoint, token, archiveId: result.archiveId, keyHex: bytesToHex(result.key) };
+      const stored = { origin: endpoint, token, archiveId: result.archiveId, keyHex: bytesToHex(result.key),
+        automatic: await savedAutomaticSync(endpoint, result.archiveId) };
       await saveConnection(stored, recovery);
       setConnection(stored);
+      clearAutomaticSyncProblem();
       setSavedOrigin(await savedConnectionOrigin());
       await savePendingClaim(null);
       setRecovery('');
@@ -145,6 +171,7 @@ export default function SyncScreen() {
     const key = hexToBytes(saved.keyHex);
     try {
       setRevision(await syncArchive(archive, syncChannel(saved.origin, saved.token), key, saved.archiveId, randomness));
+      clearAutomaticSyncProblem();
       const local = await archive.syncSnapshot();
       setPending(!!local.checkpoint && (!!local.checkpoint.attempt || !backupsEqual(local.checkpoint.base, local.backup)));
       setDeleteRevision(undefined);
@@ -161,6 +188,7 @@ export default function SyncScreen() {
     const local = await archive.syncSnapshot();
     if (local.checkpoint && !await archive.applySyncCheckpoint(local, null)) throw new Error('Archive changed');
     await saveConnection(null);
+    clearAutomaticSyncProblem();
     await savePendingClaim(null);
     setConnection(null);
     setSavedOrigin(null);
@@ -203,6 +231,7 @@ export default function SyncScreen() {
     const key = hexToBytes(saved.keyHex);
     try {
       setRevision(await adoptRemoteCopy(await localArchive(), syncChannel(saved.origin, saved.token), key, preview));
+      clearAutomaticSyncProblem();
       setPending(false);
       setConflict(false);
     } finally {
@@ -268,6 +297,17 @@ export default function SyncScreen() {
           <View style={controls.card}>
             <Text style={controls.secondary}>{connection.origin}</Text>
             <LedgerAction label={t('Sincronizza ora')} primary disabled={busy || !!rotation} onPress={() => void perform(() => synchronize(connection))} />
+            <LedgerAction label={t('Sincronizzazione automatica')} selected={connection.automatic === true}
+              disabled={busy || !!rotation} onPress={() => void (async () => {
+                const next = { ...connection, automatic: !connection.automatic };
+                await perform(async () => {
+                  await saveConnection(next);
+                  setConnection(next);
+                  clearAutomaticSyncProblem();
+                });
+                if (next.automatic) void syncAutomatically().catch(() => undefined);
+              })()} />
+            {connection.automatic && <Text style={controls.secondary}>{t('Quadra sincronizza ogni minuto con l’app aperta.')}</Text>}
             {conflict && !rotation && (
               review && reviewedLocal && reviewedRemote ? <View style={controls.card}>
                 <Text accessibilityRole="header" style={controls.heading}>{t('Confronto delle copie')}</Text>

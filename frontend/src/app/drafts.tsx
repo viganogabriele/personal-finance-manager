@@ -14,9 +14,11 @@ import { matchesExpense } from '@/domain/ledger/payment-draft';
 import type { DraftDetails, PaymentDraft } from '@/domain/ledger/payment-draft';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
+import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
 import { today } from '@/features/local-ledger/presentation';
 import { walletDraftsUpdated } from '@/features/local-ledger/wallet-intake';
+import { PageHeader, Screen } from '@/ui/components';
 
 const states = { pending: 'Da rivedere', confirmed: 'Registrata', matched: 'Abbinata', discarded: 'Scartata' };
 type Data = Awaited<ReturnType<LedgerArchive['snapshot']>>;
@@ -143,11 +145,9 @@ export default function DraftsScreen() {
   }
 
   return (
-    <SafeAreaView style={controls.screen}>
-      <StatusBar style="light" />
-      <ScrollView contentContainerStyle={controls.content} keyboardShouldPersistTaps="handled">
-        <LedgerAction label={t('‹ Home')} onPress={() => router.dismissTo('/')} disabled={busy} />
-        <Text accessibilityRole="header" style={controls.title}>{t('Da rivedere')}</Text>
+    <Screen tabBar={false} maxWidth={900}>
+        <PageHeader title={t('Da rivedere')} subtitle={t('Bozze da confermare prima che cambino i saldi')}
+          back={() => (router.canGoBack() ? router.back() : router.dismissTo('/'))} />
         {archive === null && <Text style={controls.secondary}>{t('La coda locale è disponibile nell’app mobile.')}</Text>}
         {error && <Text accessibilityRole="alert" style={controls.warning}>{t(error)}</Text>}
         {status && <Text accessibilityLiveRegion="polite" style={controls.body}>{status}</Text>}
@@ -175,10 +175,7 @@ export default function DraftsScreen() {
                 <Text accessibilityRole="header" style={controls.heading}>{t('Rivedi spesa')}</Text>
                 <LedgerField label={t('Esercente')} value={merchant} onChangeText={value => { setMerchant(value); setSkipRule(false); }} editable={!busy} />
                 <LedgerField label={t('Importo')} value={amount} inputMode="decimal" onChangeText={setAmount} editable={!busy} />
-                <View style={controls.row}>{(['EUR', 'USD'] as const).map(code => (
-                  <LedgerAction key={code} label={code} selected={currency === code} disabled={busy}
-                    onPress={() => { setCurrency(code); setAccountId(''); }} />
-                ))}</View>
+                <CurrencyPicker value={currency} disabled={busy} onChange={code => { setCurrency(code); setAccountId(''); }} />
                 <LedgerField label={t('Data contabile')} value={date} placeholder={t('AAAA-MM-GG')} onChangeText={setDate} editable={!busy} />
                 {!date && <LedgerAction label={t('Usa la data di oggi')} disabled={busy} onPress={() => setDate(today())} />}
                 <Text style={controls.secondary}>{t('Conto di addebito')}</Text>
@@ -244,7 +241,6 @@ export default function DraftsScreen() {
             )}
           </>
         )}
-      </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 }

@@ -14,6 +14,8 @@ export type Recurrence = {
   starts_on: AccountingDate;
   amount_minor: number;
   estimated: 0 | 1;
+  subscription_months?: 1 | 12 | null;
+  ends_before?: AccountingDate | null;
 };
 
 export type OccurrenceException = {
@@ -52,6 +54,14 @@ export function validateRecurrence(rule: Recurrence, account: LedgerAccount | un
       (rule.frequency !== 'once' && rule.frequency !== 'monthly') ||
       (rule.estimated !== 0 && rule.estimated !== 1)) throw new Error('Invalid recurrence');
   parseAccountingDate(rule.starts_on);
+  if (rule.subscription_months != null &&
+      ((rule.subscription_months !== 1 && rule.subscription_months !== 12) || rule.kind !== 'expense' || rule.frequency !== 'monthly')) {
+    throw new Error('Invalid subscription interval');
+  }
+  if (rule.ends_before != null) {
+    if (!rule.subscription_months) throw new Error('Invalid subscription end date');
+    parseAccountingDate(rule.ends_before);
+  }
   if (moneyFromMinorUnits(rule.amount_minor, account.currency).minorUnits <= 0) throw new Error('Expected a positive amount');
 }
 
@@ -63,6 +73,7 @@ export function canLinkOccurrence(rule: Recurrence, movement: Movement | undefin
 export function validateOccurrenceException(exception: OccurrenceException, rule: Recurrence, movement?: Movement) {
   const date = parseAccountingDate(exception.date);
   if (date < rule.starts_on || (rule.frequency === 'once' ? date !== rule.starts_on : date !== calendarDate(rule, date)) ||
+      (rule.subscription_months === 12 && date.slice(5, 7) !== rule.starts_on.slice(5, 7)) ||
       (exception.skipped !== 0 && exception.skipped !== 1) ||
       (exception.amount_minor !== null && (!Number.isSafeInteger(exception.amount_minor) || exception.amount_minor <= 0)) ||
       (exception.movement_id !== null && (exception.skipped === 1 || !canLinkOccurrence(rule, movement)))) {
@@ -77,15 +88,30 @@ export function calendarOccurrences(
   const overrides = new Map(exceptions.map(item => [id(item.recurrence_id, item.date), item]));
   const occurrences: Occurrence[] = [];
   for (const rule of rules) {
-    for (let date = from; date <= through; date = dayOffset(date, 1)) {
-      if (date < rule.starts_on || date !== (rule.frequency === 'once' ? rule.starts_on : calendarDate(rule, date))) continue;
+    function add(date: AccountingDate) {
+      if (date < from || date > through || date < rule.starts_on) return;
       const key = id(rule.id, date);
       const override = overrides.get(key);
+      if (rule.ends_before && date >= rule.ends_before && !override?.movement_id) return;
       occurrences.push({
         id: key, date, rule, amountMinor: override?.amount_minor ?? rule.amount_minor,
         status: override?.movement_id ? 'linked' : override?.skipped ? 'skipped' : 'pending',
         movementId: override?.movement_id ?? undefined,
       });
+    }
+    if (rule.frequency === 'once') {
+      add(rule.starts_on);
+      continue;
+    }
+    const first = from > rule.starts_on ? from : rule.starts_on;
+    for (const month = new Date(`${first.slice(0, 7)}-01T00:00:00Z`);
+      month.getUTCFullYear() <= 9999 && month.toISOString().slice(0, 7) <= through.slice(0, 7);
+      month.setUTCMonth(month.getUTCMonth() + 1)
+    ) {
+      const firstDay = parseAccountingDate(month.toISOString().slice(0, 10));
+      if (rule.subscription_months !== 12 || firstDay.slice(5, 7) === rule.starts_on.slice(5, 7)) {
+        add(calendarDate(rule, firstDay));
+      }
     }
   }
   return occurrences.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));

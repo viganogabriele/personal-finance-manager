@@ -1,6 +1,6 @@
 import { type AccountingDate, parseAccountingDate } from '../../domain/ledger/accounting-date.ts';
 import { calculateBalances, getMovementPostings, type LedgerAccount, type Movement } from '../../domain/ledger/ledger.ts';
-import { type CurrencyCode, type Money, parseCurrencyCode, parseMoney } from '../../domain/ledger/money.ts';
+import { type CurrencyCode, type Money, currencyDecimals, parseCurrencyCode, parseMoney } from '../../domain/ledger/money.ts';
 import { readCsvRows } from './csv.ts';
 
 import { columns, mappedValues, validMapping } from './column-mapping.ts';
@@ -118,7 +118,12 @@ function readAmount(
 ): Money {
   const currency = readField(rawCurrency, currencyColumn, 'unsupported_currency', parseCurrencyCode);
   return readField(rawAmount, amountColumn, 'invalid_amount', value => {
-    const amount = parseMoney(value, currency);
+    const precision = currencyDecimals[currency];
+    const parts = value.split('.');
+    const padded = parts.length === 2 && /^-?\d+$/.test(parts[0]) && parts[1].length > precision && /^0+$/.test(parts[1].slice(precision));
+    const amount = parseMoney(padded
+      ? [parts[0], parts[1].slice(0, precision)].filter(Boolean).join('.')
+      : value, currency);
     if (requirePositive && amount.minorUnits <= 0) {
       throw new Error('Movement amount must be positive');
     }

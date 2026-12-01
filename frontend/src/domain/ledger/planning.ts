@@ -1,7 +1,7 @@
 import { parseAccountingDate } from './accounting-date.ts';
 import type { AccountingDate } from './accounting-date.ts';
 import type { LedgerAccount, Movement } from './ledger.ts';
-import { moneyFromMinorUnits } from './money.ts';
+import { currencyDecimals, moneyFromMinorUnits, parseCurrencyCode } from './money.ts';
 import type { CurrencyCode, Money } from './money.ts';
 
 export type Budget = {
@@ -13,7 +13,12 @@ export type Budget = {
 };
 export type SavingsGoal = { id: string; name: string; account_id: string; target_minor: number };
 export type SavingsAllocation = { goal_id: string; movement_id: string };
-export type ReferenceRate = { date: AccountingDate; usd_per_eur: string };
+export type ReferenceQuote = {
+  date: AccountingDate;
+  currency: CurrencyCode;
+  unitsPerEuro: string;
+  source: 'ecb' | 'frankfurter';
+};
 type ReportKind = 'income' | 'expense';
 type ReportAmounts = { currency: CurrencyCode; kind: ReportKind; categoryId: string | null; amount: Money };
 
@@ -82,18 +87,31 @@ function rateRatio(rate: string) {
   return { value, scale: 10n ** BigInt(decimals.length) };
 }
 
-export function parseReferenceRate(date: string, value: string): ReferenceRate {
-  rateRatio(value);
-  return { date: parseAccountingDate(date), usd_per_eur: value };
+export function parseReferenceQuote(date: string, code: string, unitsPerEuro: string, source: ReferenceQuote['source']): ReferenceQuote {
+  const currency = parseCurrencyCode(code);
+  if (currency === 'EUR' || (source !== 'ecb' && source !== 'frankfurter')) throw new Error('Invalid reference quote');
+  rateRatio(unitsPerEuro);
+  return { date: parseAccountingDate(date), currency, unitsPerEuro, source };
 }
 
-export function eurReferenceTotal(totals: readonly Money[], rate?: ReferenceRate) {
-  const usd = totals.find(total => total.currency === 'USD')?.minorUnits ?? 0;
-  const eur = totals.find(total => total.currency === 'EUR')?.minorUnits ?? 0;
-  if (usd === 0) return moneyFromMinorUnits(eur, 'EUR');
-  if (!rate) return null;
-  const { value, scale } = rateRatio(rate.usd_per_eur);
-  const positive = BigInt(Math.abs(usd)) * scale;
-  const rounded = (positive + value / 2n) / value;
-  return moneyFromMinorUnits(Number(BigInt(eur) + (usd < 0 ? -rounded : rounded)), 'EUR');
+export function referenceTotal(totals: readonly Money[], quotes: readonly ReferenceQuote[] = [], target: CurrencyCode = 'EUR') {
+  const byCurrency = new Map(quotes.map(quote => [quote.currency, quote.unitsPerEuro]));
+  byCurrency.set('EUR', '1');
+  let total = 0n;
+  for (const { currency, minorUnits } of totals) {
+    if (currency === target) {
+      total += BigInt(minorUnits);
+    } else if (minorUnits !== 0) {
+      const rateText = byCurrency.get(currency);
+      const targetRateText = byCurrency.get(target);
+      if (!rateText || !targetRateText) return null;
+      const rate = rateRatio(rateText);
+      const targetRate = rateRatio(targetRateText);
+      const divisor = rate.value * targetRate.scale * 10n ** BigInt(currencyDecimals[currency]);
+      const units = BigInt(Math.abs(minorUnits)) * rate.scale * targetRate.value * 10n ** BigInt(currencyDecimals[target]);
+      const rounded = (units + divisor / 2n) / divisor;
+      total += minorUnits < 0 ? -rounded : rounded;
+    }
+  }
+  return moneyFromMinorUnits(Number(total), target);
 }

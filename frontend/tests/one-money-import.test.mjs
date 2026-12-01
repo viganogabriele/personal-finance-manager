@@ -32,6 +32,12 @@ function deltasByAccount(preview) {
   ]));
 }
 
+test('imports zero- and three-decimal currencies without changing their precision', () => {
+  const data = [header, expense({ 4: '123.00', 5: 'JPY' }), expense({ 4: '1.234', 5: 'KWD' })].join('\n');
+  const preview = previewOneMoneyImport(data);
+  assert.deepEqual(deltasByAccount(preview), { 'Banca JPY': -123, 'Banca KWD': -1234 });
+});
+
 test('reads all fixture movements and computes all seven deltas from zero', () => {
   const preview = getPreview(csv);
   assert.equal(preview.rows.length, 12);
