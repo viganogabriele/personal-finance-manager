@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { parseBackup } from '@/features/local-ledger/backup';
+import { refreshReminders } from '@/features/local-ledger/calendar-reminders';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
 import { shareArchiveFile } from '@/features/local-ledger/share-backup';
 import { endpointOrigin, syncChannel, SyncHttpError } from '@/features/sync/channel';
@@ -124,9 +125,18 @@ export default function SyncScreen() {
       const local = await archive.syncSnapshot();
       setRevision(local.checkpoint?.revision ?? null);
       setPending(!!local.checkpoint && (!!local.checkpoint.attempt || !backupsEqual(local.checkpoint.base, local.backup)));
-      setMessage(t('Dispositivo collegato.'));
     } finally {
       result.key.fill(0);
+    }
+    await reportArchiveUpdate(t('Dispositivo collegato.'));
+  }
+
+  async function reportArchiveUpdate(message: string) {
+    setMessage(message);
+    try {
+      await refreshReminders();
+    } catch {
+      setError(t('Impossibile aggiornare i promemoria.'));
     }
   }
 
@@ -140,10 +150,10 @@ export default function SyncScreen() {
       setDeleteRevision(undefined);
       setConflict(false);
       setReview(undefined);
-      setMessage(t('Archivio sincronizzato.'));
     } finally {
       key.fill(0);
     }
+    await reportArchiveUpdate(t('Archivio sincronizzato.'));
   }
 
   async function disconnect() {
@@ -195,11 +205,11 @@ export default function SyncScreen() {
       setRevision(await adoptRemoteCopy(await localArchive(), syncChannel(saved.origin, saved.token), key, preview));
       setPending(false);
       setConflict(false);
-      setMessage(t('Copia del server adottata. La copia precedente è disponibile da Conti e storico.'));
     } finally {
       setReview(undefined);
       key.fill(0);
     }
+    await reportArchiveUpdate(t('Copia del server adottata. La copia precedente è disponibile da Conti e storico.'));
   }
 
   async function beginRotation(saved: SyncConnection) {

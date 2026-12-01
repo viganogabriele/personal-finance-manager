@@ -54,11 +54,13 @@ Da **Calendario e previsione**, scegli un conto e aggiungi un’entrata o un’u
 
 Per riprodurre il caso del mockup, registra 530 € sul conto di prova. Programma 420 € di bollette e poi uno stipendio entro 30 giorni. In **Previsione a 30 giorni** il minimo di fine giornata è 110 €. Aggiungi un’uscita simulata di 180 € prima dello stipendio e calcola lo scenario. Il minimo simulato è −70 €. **Chiudi scenario** riporta alla previsione di base.
 
-Su iPhone e Android, **Attiva promemoria** chiede il permesso di inviare notifiche locali. L’app pianifica un avviso generico alle 09:00 locali per ciascun giorno con scadenze aperte nei 30 giorni successivi. La pianificazione si aggiorna quando riapri l’app e quando cambi il calendario. L’orario effettivo di consegna dipende anche dalle impostazioni del dispositivo.
+Su iPhone e Android, **Attiva promemoria** chiede il permesso di inviare notifiche locali. L’app pianifica un avviso generico alle 09:00 locali per ciascun giorno con scadenze aperte nei 30 giorni successivi. La pianificazione si aggiorna quando riapri l’app, cambi il calendario, sincronizzi o ripristini l’archivio. L’orario effettivo di consegna dipende anche dalle impostazioni del dispositivo.
 
 ### Verifiche prima della distribuzione
 
 Su un dispositivo di prova, parti da un archivio vuoto. Crea un movimento, prova la demo e importa la fixture. Riapri in modalità aereo e controlla che saldi e movimenti siano ancora visibili. Esporta un backup cifrato, ripristinalo in una copia pulita e verifica il saldo. Su iPhone prova le azioni principali con VoiceOver e testo ingrandito. Sul Web prova gli stessi passaggi con la tastiera.
+
+Su un dispositivo con promemoria attivi, sincronizza una scadenza sintetica prevista per domani creata da una seconda copia. Verifica che il promemoria locale compaia senza riavviare l’app. Salta poi la stessa scadenza sulla seconda copia, sincronizza e verifica che il promemoria venga rimosso.
 
 `pnpm exec expo export --platform android --no-bytecode` e `pnpm exec expo export --platform ios --no-bytecode` verificano i bundle JavaScript. La CI genera un APK di anteprima con ID `dev.quadra.preview` e compila per il simulatore iOS.
 
