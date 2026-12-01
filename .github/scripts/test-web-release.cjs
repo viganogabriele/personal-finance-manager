@@ -284,10 +284,10 @@ async function verifyRelease(browser, url) {
   await link('Prossimo rinnovo', clean).filter({ hasText: money('5,90 €') }).waitFor();
   await button('Indietro', clean).click();
   await link('Abbonamento sintetico', clean).filter({ hasText: money('5,90 €') }).click();
-  await button(/Abbonamento sintetico.*−5,90 EUR/, clean).waitFor();
+  await button('Abbonamento sintetico', clean).filter({ hasText: money('−5,90 €') }).waitFor();
   await button('Previsione a 30 giorni', clean).click();
   await text('Saldo minimo previsto', clean).waitFor();
-  await text('+16,00 EUR', clean).last().waitFor();
+  await clean.getByLabel('+16,00 €', { exact: true }).last().waitFor();
   await button('Indietro', clean).click();
   await clean.waitForURL(target => target.pathname === '/');
   await link('Abbonamenti', clean).filter({ visible: true }).click();

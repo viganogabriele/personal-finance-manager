@@ -1,13 +1,11 @@
 import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
 import { DatePicker } from '@/ui/date-picker';
-import { space } from '@/ui/theme';
-import { normalizeAmountInput } from '@/ui/format';
+import { color, space, type as typography } from '@/ui/theme';
+import { normalizeAmountInput, shortDate } from '@/ui/format';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
-import { Link, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { DeviceEventEmitter, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { DeviceEventEmitter, StyleSheet, Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import { parseMoney } from '@/domain/ledger/money';
@@ -19,10 +17,11 @@ import type { DraftDetails, PaymentDraft } from '@/domain/ledger/payment-draft';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
-import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
+import { accountAppearance } from '@/features/insights/rows';
+import { categoryLook } from '@/features/categories/appearance';
 import { today } from '@/features/local-ledger/presentation';
 import { walletDraftsUpdated } from '@/features/local-ledger/wallet-intake';
-import { Amount, Columns, PageHeader, Screen } from '@/ui/components';
+import { Amount, Button, Card, CardHeader, Chip, Columns, Field, Inset, PageHeader, Screen } from '@/ui/components';
 
 const states = { pending: 'Da rivedere', confirmed: 'Registrata', matched: 'Abbinata', discarded: 'Scartata' };
 type Data = Awaited<ReturnType<LedgerArchive['snapshot']>>;
@@ -154,100 +153,115 @@ export default function DraftsScreen() {
     <Screen tabBar={false} maxWidth={900}>
         <PageHeader title={t('Da rivedere')} subtitle={t('Bozze da confermare prima che cambino i saldi')}
           back={() => (router.canGoBack() ? router.back() : router.dismissTo('/'))} />
-        {archive === null && <Text style={controls.secondary}>{t('La coda locale è disponibile nell’app mobile.')}</Text>}
-        {error && <Text accessibilityRole="alert" style={controls.warning}>{t(error)}</Text>}
-        {status && <Text accessibilityLiveRegion="polite" style={controls.body}>{status}</Text>}
+        {archive === null && <Text style={typography.caption}>{t('La coda locale è disponibile nell’app mobile.')}</Text>}
+        {error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
+        {status && <Text accessibilityLiveRegion="polite" style={typography.body}>{status}</Text>}
         {archive && (
           <Columns ratios={[1, 1.3]}>{[
-            <View key="drafts" style={{ gap: space.md }}>
-            {drafts.length === 0 && <Text style={controls.body}>{t('Nessuna bozza. Puoi salvarne una da Nuovo movimento.')}</Text>}
+            <View key="drafts" style={styles.stack}>
+            {drafts.length === 0 && <Card><Text style={typography.body}>{t('Nessuna bozza. Puoi salvarne una da Nuovo movimento.')}</Text></Card>}
             {drafts.map(draft => (
-              <View key={draft.id} style={controls.card}>
-                <Text style={controls.secondary}>{draft.source === 'wallet' ? 'Wallet' : t('Inserimento manuale')} · {t(states[draft.status])}</Text>
-                <Text style={controls.body}>{draft.details.merchant || draft.details.note || t('Spesa')}</Text>
-                {draft.details.cardAlias && <Text style={controls.secondary}>{t('Carta ·')} {draft.details.cardAlias}</Text>}
-                {draft.details.amount ? <Amount value={draft.details.amount} /> : <Text style={controls.body}>{t('Importo da completare')}</Text>}
+              <Card key={draft.id} style={selected === draft.id && styles.selected}>
+                <CardHeader icon="inbox" title={draft.details.merchant || draft.details.note || t('Spesa')} />
+                <Text style={typography.caption}>{draft.source === 'wallet' ? 'Wallet' : t('Inserimento manuale')} · {t(states[draft.status])}</Text>
+                {draft.details.date && <Text style={typography.caption}>{shortDate(draft.details.date, language)}</Text>}
+                {draft.details.cardAlias && <Text style={typography.caption}>{t('Carta ·')} {draft.details.cardAlias}</Text>}
+                {draft.details.amount ? <Amount value={draft.details.amount} size={26} /> : <Text style={typography.body}>{t('Importo da completare')}</Text>}
                 {!draft.details.amount && draft.original.reportedAmount && (
-                  <Text style={controls.secondary}>{t('Dati ricevuti ·')} {draft.original.reportedAmount} {draft.original.reportedCurrency}</Text>
+                  <Text style={typography.caption}>{t('Dati ricevuti ·')} {draft.original.reportedAmount} {draft.original.reportedCurrency}</Text>
                 )}
-                {draft.status === 'pending' && <LedgerAction label={t('Rivedi bozza')} selected={selected === draft.id}
+                {draft.status === 'pending' && <Button variant="secondary" compact label={t('Rivedi bozza')}
                   disabled={busy} onPress={() => open(draft)} />}
                 {draft.movementId && (
-                  <Link href={{ pathname: '/movement', params: { id: draft.movementId } }} style={controls.link}>{t('Apri spesa collegata')}</Link>
+                  <Button href={{ pathname: '/movement', params: { id: draft.movementId } }} variant="secondary" compact label={t('Apri spesa collegata')} />
                 )}
-              </View>
+              </Card>
             ))}
             </View>,
             selection && (
-              <View key="review" style={controls.card}>
-                <Text accessibilityRole="header" style={controls.heading}>{t('Rivedi spesa')}</Text>
-                <LedgerField label={t('Esercente')} value={merchant} onChangeText={value => { setMerchant(value); setSkipRule(false); }} editable={!busy} />
-                <LedgerField label={t('Importo')} value={amount} inputMode="decimal" onChangeText={setAmount} editable={!busy} />
+              <Card key="review">
+                <CardHeader icon="edit" title={t('Rivedi spesa')} />
+                <Field label={t('Esercente')} value={merchant} onChangeText={value => { setMerchant(value); setSkipRule(false); }} editable={!busy} />
+                <Field label={t('Importo')} value={amount} inputMode="decimal" onChangeText={setAmount} editable={!busy} />
                 <CurrencyPicker value={currency} disabled={busy} onChange={code => { setCurrency(code); setAccountId(''); }} />
+                <Text style={typography.label}>{t('Data contabile')}</Text>
                 <DatePicker label={t('Data contabile')} value={date} onChange={setDate} />
-                <Text style={controls.secondary}>{t('Conto di addebito')}</Text>
-                <View style={controls.row}>
-                  {eligibleAccounts.map(account => (
-                    <LedgerAction key={account.id} label={account.name} selected={accountId === account.id} disabled={busy}
-                      onPress={() => { setAccountId(account.id); setMatchId(''); }} />
-                  ))}
+                <Text style={typography.caption}>{t('Conto di addebito')}</Text>
+                <View style={styles.chips}>
+                  {eligibleAccounts.map(account => {
+                    const look = accountAppearance(account);
+                    return (
+                      <Chip key={account.id} label={account.name} icon={look.icon} tint={look.color} selected={accountId === account.id}
+                        onPress={() => { if (!busy) { setAccountId(account.id); setMatchId(''); } }} />
+                    );
+                  })}
                 </View>
-                {eligibleAccounts.length === 0 && <Link href="/movement" style={controls.link}>{t('Apri Nuovo movimento per creare un conto')}</Link>}
-                <LedgerField label={t('Categoria')} value={effectiveCategory} onChangeText={value => {
+                {eligibleAccounts.length === 0 && <Button href="/movement" variant="secondary" compact label={t('Apri Nuovo movimento per creare un conto')} />}
+                <Field label={t('Categoria')} value={effectiveCategory} onChangeText={value => {
                   setCategory(value); setSkipRule(true);
                 }} editable={!busy} />
                 {suggested && (
-                  <View>
-                    <Text style={controls.secondary}>{t('Regola locale ·')} {suggested.label} → {suggested.categoryName}</Text>
-                    <LedgerAction label={t('Ignora suggerimento')} disabled={busy} onPress={() => setSkipRule(true)} />
-                  </View>
+                  <Inset>
+                    <Text style={typography.caption}>{t('Regola locale ·')} {suggested.label} → {suggested.categoryName}</Text>
+                    <Button variant="secondary" compact label={t('Ignora suggerimento')} disabled={busy} onPress={() => setSkipRule(true)} />
+                  </Inset>
                 )}
                 {expenseCategories.length > 0 && (
-                  <View style={controls.row}>{expenseCategories.map(item => (
-                    <LedgerAction key={item.id} label={item.name} selected={item.id === selectedCategory?.id}
-                      disabled={busy} onPress={() => { setCategory(item.name); setSkipRule(true); }} />
-                  ))}</View>
+                  <View style={styles.chips}>
+                    {expenseCategories.map(item => {
+                      const look = categoryLook(item, 'expense');
+                      return <Chip key={item.id} label={item.name} icon={look.icon} tint={look.color} selected={item.id === selectedCategory?.id}
+                        onPress={() => { if (!busy) { setCategory(item.name); setSkipRule(true); } }} />;
+                    })}
+                  </View>
                 )}
                 {selectedCategory && merchantKey(merchant) && localRule?.category_id !== selectedCategory.id && (
-                  <LedgerAction label={t('Ricorda per questo esercente o alias')} disabled={busy} onPress={() => void run(async store => {
+                  <Button variant="secondary" compact label={t('Ricorda per questo esercente o alias')} disabled={busy} onPress={() => void run(async store => {
                     await store.saveMerchantRule(merchant, selectedCategory.id);
                     setStatus(t('Regola locale salvata.'));
                   }, t('Scegli una categoria di spesa già presente nel registro.'))} />
                 )}
                 {localRule && (
-                  <LedgerAction label={t('Rimuovi regola locale')} disabled={busy} onPress={() => void run(async store => {
+                  <Button variant="secondary" compact label={t('Rimuovi regola locale')} disabled={busy} onPress={() => void run(async store => {
                     await store.removeMerchantRule(merchant);
                     setStatus(t('Regola locale rimossa.'));
                   }, t('Impossibile rimuovere la regola.'))} />
                 )}
-                <LedgerField label={t('Nota')} value={note} onChangeText={setNote} editable={!busy} multiline />
+                <Field label={t('Nota')} value={note} onChangeText={setNote} editable={!busy} multiline />
                 {candidates.length > 0 && (
-                  <View>
-                    <Text style={controls.secondary}>{t('Spese già registrate compatibili')}</Text>
+                  <Inset>
+                    <Text style={typography.caption}>{t('Spese già registrate compatibili')}</Text>
                     {candidates.map(({ movement }) => movement.type === 'expense' && (
-                      <LedgerAction key={movement.id} selected={matchId === movement.id} disabled={busy}
-                        label={`${movement.date} · ${data?.accounts.find(account => account.id === movement.accountId)?.name} · ${movement.note || t('Spesa')}`}
-                        onPress={() => setMatchId(movement.id)} />
+                      <Chip key={movement.id} selected={matchId === movement.id}
+                        label={`${shortDate(movement.date, language)} · ${data?.accounts.find(account => account.id === movement.accountId)?.name} · ${movement.note || t('Spesa')}`}
+                        onPress={() => { if (!busy) setMatchId(movement.id); }} />
                     ))}
-                    <LedgerAction label={t('Abbina alla spesa selezionata')} disabled={busy || !candidates.some(item => item.movement.id === matchId)}
+                    <Button variant="secondary" compact label={t('Abbina alla spesa selezionata')} disabled={busy || !candidates.some(item => item.movement.id === matchId)}
                       onPress={() => resolve(matchId)} />
-                  </View>
+                  </Inset>
                 )}
-                <LedgerAction label={t('Salva correzioni')} disabled={busy} onPress={() => void run(async store => {
+                <Button variant="secondary" compact label={t('Salva correzioni')} disabled={busy} onPress={() => void run(async store => {
                   await store.saveDraft(selection.id, toDetails());
                   setStatus(t('Bozza aggiornata.'));
                 }, t('Controlla la data e l’importo.'))} />
-                <LedgerAction label={t('Conferma spesa')} primary disabled={busy || !accountId || !amount || !date}
+                <Button label={t('Conferma spesa')} disabled={busy || !accountId || !amount || !date}
                   onPress={() => resolve()} />
-                <LedgerAction label={t('Scarta bozza')} disabled={busy} onPress={() => void run(async store => {
+                <Button variant="ghost" compact label={t('Scarta bozza')} disabled={busy} onPress={() => void run(async store => {
                   await store.discardDraft(selection.id);
                   setSelected(undefined);
                   setStatus(t('Bozza scartata.'));
                 }, t('Impossibile scartare la bozza.'))} />
-              </View>
+              </Card>
             ),
           ]}</Columns>
         )}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  stack: { gap: space.lg },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  selected: { borderColor: color.textSecondary },
+  warning: { ...typography.caption, color: color.warning },
+});
