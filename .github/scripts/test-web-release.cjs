@@ -168,12 +168,14 @@ async function verifyRelease(browser, url) {
   await context.setOffline(false);
   await context.close();
 
-  const languageContext = await browser.newContext();
+  const languageContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const languageErrors = [];
   languageContext.on('page', target => target.on('pageerror', error => languageErrors.push(`${target.url()}: ${error.message}`)));
   languageContext.setDefaultTimeout(20000);
   const settings = await languageContext.newPage();
   await settings.goto(url + '/explore');
+  // The desktop sidebar appears after hydration, when the language tabs can handle clicks.
+  await link('Impostazioni', settings).waitFor();
   await tab('English', settings).click();
   await settings.getByRole('heading', { name: 'Settings' }).waitFor();
   await settings.reload();

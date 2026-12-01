@@ -31,7 +31,7 @@ function recentCategory(snapshot: ArchiveSnapshot | undefined, type: 'expense' |
     movement.type === type && movement.accountId === accountId,
   )?.movement;
   if (!match || (match.type !== 'expense' && match.type !== 'income')) return '';
-  return snapshot?.categories.find(item => item.id === match.categoryId)?.name ?? '';
+  return snapshot?.categories.find(item => item.id === match.categoryId && !item.archived)?.name ?? '';
 }
 
 /** Categories of a kind, most used first, so the grid shows the likely ones on top. */
@@ -41,7 +41,7 @@ function rankedCategories(snapshot: ArchiveSnapshot | undefined, kind: 'expense'
   for (const { movement } of snapshot.entries) {
     if (movement.type === kind && movement.categoryId) usage.set(movement.categoryId, (usage.get(movement.categoryId) ?? 0) + 1);
   }
-  return snapshot.categories.filter(item => item.type === kind)
+  return snapshot.categories.filter(item => item.type === kind && !item.archived)
     .sort((a, b) => (usage.get(b.id) ?? 0) - (usage.get(a.id) ?? 0) || a.name.localeCompare(b.name));
 }
 
@@ -117,7 +117,7 @@ export default function MovementScreen() {
             setType(movement.type);
             setAccountId(movement.accountId);
             setAmount(amountInput(movement.amount));
-            setCategory(snapshot.categories.find(item => item.id === movement.categoryId)?.name ?? '');
+            setCategory(snapshot.categories.find(item => item.id === movement.categoryId && (!duplicateMode || !item.archived))?.name ?? '');
           }
         } else {
           const selected = snapshot.accounts.find(item => item.id === account && !item.archived);
@@ -345,6 +345,9 @@ export default function MovementScreen() {
   const categoryBlock = type !== 'transfer' && (
     <View style={{ gap: 10 }}>
       <Text style={typography.label}>{t('Categoria')}</Text>
+      {editing && data?.categories.some(item => item.archived && item.name === category && item.type === type) && (
+        <Text style={typography.caption}>{t('Categoria archiviata · {0}', category)}</Text>
+      )}
       <View style={styles.grid}>
         {categories.map(item => {
           const look = categoryLook(item);
