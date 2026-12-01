@@ -82,8 +82,19 @@ jobs:
         with:
           name: quadra-web
           path: frontend/dist
+          # Metro puts SQLite's WebAssembly under assets/node_modules/.pnpm.
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
+
+      - name: Download the published Web release
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: quadra-web
+          path: ${{ runner.temp }}/quadra-web-download
+
+      - name: Verify the published Web release matches the tested build
+        run: diff -qr frontend/dist "$RUNNER_TEMP/quadra-web-download"
 
   android-preview:
     name: Android preview APK
