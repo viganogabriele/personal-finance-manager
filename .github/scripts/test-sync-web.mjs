@@ -67,6 +67,7 @@ try {
   const field = (p, label) => p.getByLabel(label, { exact: true }).filter({ visible: true });
   const text = (p, label) => p.getByText(label, { exact: true }).filter({ visible: true });
   const link = (p, label) => p.getByRole('link', { name: label, exact: true }).filter({ visible: true });
+  const pending = p => text(p, 'Modifiche locali in attesa di sincronizzazione.').waitFor();
 
   const a = await open();
   await button(a, 'Prepara questa copia per il sync').click();
@@ -138,12 +139,20 @@ try {
   await field(a, 'Importo · EUR').fill('8,40');
   await field(a, 'Nota').fill('Bozza offline sintetica');
   await button(a, 'Salva come bozza').click();
+  // The same note is still visible in the movement form during navigation.
+  // Wait for the saved draft, then reopen the list without a preselected draft.
+  await a.waitForURL(url => url.pathname === '/drafts');
+  await button(a, 'Rivedi bozza').waitFor();
+  await a.goto(origin + '/drafts');
   await text(a, 'Bozza offline sintetica').waitFor();
+  await button(a, 'Rivedi bozza').waitFor();
   await Promise.all([resume(a), resume(b)]);
+  await pending(a);
   await button(a, 'Sincronizza ora').click();
   await text(a, 'Revisione verificata 2').waitFor().catch(async error => {
     const alert = await a.getByRole('alert').allTextContents();
-    throw new Error(`The offline draft did not sync. HTTP ${syncResponses.join(', ')}. UI ${alert.join(' ')}.`, { cause: error });
+    const status = await a.getByText(/^Revisione verificata |^Archivio sincronizzato\.$/).allTextContents();
+    throw new Error(`The offline draft did not sync. HTTP ${syncResponses.join(', ')}. UI ${[...status, ...alert].join(' ')}.`, { cause: error });
   });
   await button(b, 'Sincronizza ora').click();
   await text(b, 'Revisione verificata 2').waitFor();
@@ -158,6 +167,7 @@ try {
   }));
   await Promise.all([a, b].map(target => target.context().setOffline(false)));
   await Promise.all([resume(a), resume(b)]);
+  await Promise.all([pending(a), pending(b)]);
   await button(a, 'Sincronizza ora').click();
   await text(a, 'Revisione verificata 3').waitFor();
   await button(b, 'Sincronizza ora').click();
