@@ -49,7 +49,9 @@ export function movementVisual(movement: Movement, { accounts, categories }: Loo
     subtitle: movement.note?.trim() && category ? `${category.name} · ${account}` : account, category };
 }
 
-export function MovementRow({ movement, lookup, showDate = true, accountId }: { movement: Movement; lookup: Lookups; showDate?: boolean; accountId?: string }) {
+export function MovementRow({ movement, lookup, showDate = true, accountId, selected, onSelect }: {
+  movement: Movement; lookup: Lookups; showDate?: boolean; accountId?: string; selected?: boolean; onSelect?: () => void;
+}) {
   const { t, language } = useLanguage();
   const visual = movementVisual(movement, lookup, t);
   const editable = movement.type !== 'opening' && movement.type !== 'adjustment';
@@ -70,7 +72,8 @@ export function MovementRow({ movement, lookup, showDate = true, accountId }: { 
     right = <Amount value={value} signed tone={value.minorUnits > 0 ? 'positive' : undefined} />;
   }
   return (
-    <ListRow icon={visual.icon} tint={visual.tint} title={visual.title} subtitle={visual.subtitle} href={href}
+    <ListRow icon={visual.icon} tint={visual.tint} title={visual.title} subtitle={visual.subtitle}
+      href={onSelect ? undefined : href} onPress={onSelect} selected={selected}
       right={right} rightSub={showDate ? shortDate(movement.date, language) : undefined} />
   );
 }
