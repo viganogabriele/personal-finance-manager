@@ -20,9 +20,9 @@ Frontend stack:
 - Expo Router.
 - TypeScript, already configured in the starter.
 
-The checked-in project is an Expo SDK 57 starter. SDK 58 is the proposed upgrade before building the app. The backend is a package skeleton.
+The app runs on Expo SDK 58 with a tested local ledger, 1Money import, encrypted backup and an optional self-hosted sync backend. The current phase is P1 in the [implementation plan](./PIANO_IMPLEMENTAZIONE.md): 1Money parity with a polished interface, developed for iPhone and desktop Web together. Android comes last.
 
-Develop iOS first and deliver the shared product on iOS, Web, and Android. Keep a local mode usable without sign-up or a subscription and plan optional sync for a shared archive. Share the ledger, draft review and categorization logic across platforms. Keep the dark-first Quadra design original.
+Deliver the shared product on iOS, Web, and Android. Keep a local mode usable without sign-up or a subscription and plan optional sync for a shared archive. Share the ledger, draft review and categorization logic across platforms. Follow [DESIGN.md](./DESIGN.md), derived from the Behance reference chosen by the owner.
 
 ## Payment capture and categorization
 
@@ -34,7 +34,7 @@ Develop iOS first and deliver the shared product on iOS, Web, and Android. Keep 
 
 The project owner has an Apple Developer account and no Mac. Use Expo Go on iPhone and the Web for routine previews. Use EAS cloud and TestFlight for the late iOS release candidate and for device-only checks such as the Wallet App Intent and standalone cold launch offline.
 
-The user has chosen agent-led implementation. Use the [implementation plan](./PIANO_IMPLEMENTAZIONE.md) to pick and verify one usable increment at a time. The [product proposal](./QUADRA_PROPOSTA.pdf) covers the experience and scope options. Explain design and engineering choices in plain Italian.
+The user has chosen agent-led implementation and was unhappy that agents prioritised infrastructure (sync, Wallet, release) over the daily-use app and its look. Use the [implementation plan](./PIANO_IMPLEMENTAZIONE.md) to pick one visible P1 increment at a time and show screenshots at phone and desktop width. The [product proposal](./QUADRA_PROPOSTA.pdf) covers the experience and scope options. Explain design and engineering choices in plain Italian.
 
 ## Privacy
 
@@ -91,7 +91,7 @@ The user has since confirmed that basic 1Money feature parity is the foundation.
 
 ## Implementation Sequence
 
-Start with Expo SDK 58. Build and test the ledger and the 1Money import on synthetic data, then establish the first complete iPhone release. The [implementation plan](./PIANO_IMPLEMENTAZIONE.md) contains the task order and acceptance checks. The [agent prompt](./AGENT_TUTOR_PROMPT.md) is the reusable starting brief.
+The order is binding and lives in the [implementation plan](./PIANO_IMPLEMENTAZIONE.md): first P1 (1Money parity, polished UI, iPhone and desktop together), then recurrences, Wallet, sync, Android and release. Sync, Wallet and release work is frozen until P1 is done. The [root AGENTS.md](../../AGENTS.md) and the [agent prompt](./AGENT_TUTOR_PROMPT.md) enforce this.
 
 ## Backend Direction
 

@@ -1,5 +1,7 @@
 # Quadra 1.0
 
+> **Congelato fino alla fine di P1.** Questo documento descrive controlli e criteri per la distribuzione (fase P6 del [piano](./PIANO_IMPLEMENTAZIONE.md)). Non aggiungere smoke test, job CI o passi di firma mentre P1 è aperta, salvo per riparare una build rotta.
+
 Il workflow **Quadra CI** gira sulle pull request, su `main` e su richiesta. Controlla i due lockfile, esegue typecheck e test e avvia PostgreSQL e PowerSync con dati sintetici. Prova in Chromium l’archivio Web offline e il percorso di sincronizzazione cifrata. Genera i bundle JavaScript e i progetti iOS e Android con identificativi temporanei. Al termine salva l’export statico `quadra-web` tra gli artefatti del run. [Workflow](../../.github/workflows/quadra-ci.yml)
 
 ## Riprodurre i controlli

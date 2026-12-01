@@ -1,16 +1,16 @@
 # Personal Finance Manager — Roadmap prodotto
 
-Aggiornata il 30 novembre 2026 · Proposta operativa v4 · [Ricerca competitiva](./COMPETITIVE_RESEARCH.md)
+Aggiornata il 1 dicembre 2026 · Proposta operativa v5 · [Ricerca competitiva](./COMPETITIVE_RESEARCH.md)
 
-Le consegne, le dipendenze e i singoli criteri di accettazione sono nel [piano di implementazione](./PIANO_IMPLEMENTAZIONE.md).
+Le consegne, l'ordine vincolante e i criteri di accettazione sono nel [piano di implementazione](./PIANO_IMPLEMENTAZIONE.md). **La fase attiva è P1: parità con 1Money con un'interfaccia curata, su iPhone e desktop insieme.** Sync, Wallet e rilascio sono già prototipati e restano congelati fino alla fine di P1. L'aspetto grafico segue [DESIGN.md](./DESIGN.md).
 
 ## Il prodotto
 
 Un’app personale per passare da 1Money all’iPhone, conservare lo storico e registrare le spese anche senza connessione. Il primo risultato utile è poter importare un archivio, capire se i saldi tornano, continuare a usarlo ogni giorno e ripristinarlo su una nuova installazione. Dopo il primo rilascio personale, il prodotto può distinguersi mostrando **quanto resta sul singolo conto prima del prossimo stipendio**, con il dettaglio dei movimenti che cambiano la previsione.
 
-Ordine delle piattaforme: **iOS → Web → Android**. iOS serve all’inserimento quotidiano e alla consultazione. Il Web serve a revisionare import, correggere più movimenti e analizzare lo storico con mouse e tastiera. Android riusa il percorso mobile quando la base iOS è stabile. La modalità locale resta disponibile come scelta di prodotto anche quando viene introdotta la sincronizzazione.
+Ordine delle piattaforme: **iOS e Web desktop insieme → Android**. iOS serve all’inserimento quotidiano e alla consultazione. Il Web desktop, sviluppato di pari passo, serve a revisionare import, correggere più movimenti e analizzare lo storico con mouse e tastiera. Android riusa il percorso mobile quando la base iOS è stabile. La modalità locale resta disponibile come scelta di prodotto anche quando viene introdotta la sincronizzazione.
 
-Quadra è un’app propria, con design originale e tema scuro come base. Il registro, le regole locali e il backup devono essere usabili senza abbonamento o account. L’obiettivo multipiattaforma comprende lo stesso archivio via sync opzionale. Il backend di sync è self-hosted sull’homelab dell’utente, senza servizi a pagamento, e serve più utenti (inizialmente la famiglia). Vedi [Sync](#sync-quando-i-flussi-locali-reggono).
+Quadra è un’app propria, con tema scuro come base e linguaggio visivo descritto in [DESIGN.md](./DESIGN.md). Il registro, le regole locali e il backup devono essere usabili senza abbonamento o account. L’obiettivo multipiattaforma comprende lo stesso archivio via sync opzionale. Il backend di sync è self-hosted sull’homelab dell’utente, senza servizi a pagamento, e serve più utenti (inizialmente la famiglia). Vedi [Sync](#sync-quando-i-flussi-locali-reggono).
 
 ### Superfici del primo prodotto
 
@@ -22,22 +22,9 @@ Quadra è un’app propria, con design originale e tema scuro come base. Il regi
 | Aggiungi | Aprire il tastierino, inserire l’importo e salvare. Il conto e la categoria recenti sono suggeriti e visibili prima di confermare. Tipo di movimento, data e nota sono modificabili. |
 | Impostazioni | Importare, verificare l’esito, annullare un import ed esportare o ripristinare un archivio. |
 
-## Stato verificato della repo e versioni
+## Stato della repo
 
-L’analisi parte da `0627c19`, del 8 luglio 2026. Il frontend ha due route dimostrative (Home ed Explore), navigazione nativa e Web separate, tema chiaro/scuro e output Web statico. Il backend contiene manifest, lockfile e configurazione TypeScript, con uno script test segnaposto. Nel repository versionato mancano modello dati, storage, importer, API e test di dominio. La fixture CSV sintetica è il primo dato su cui costruire. [Home](../../frontend/src/app/index.tsx) · [Explore](../../frontend/src/app/explore.tsx) · [Config Expo](../../frontend/app.json) · [Backend](../../backend/package.json) · [Fixture](./fixtures/README.md)
-
-| Componente | Repo | Riferimento al 30 novembre | Decisione proposta |
-| --- | --- | --- | --- |
-| Expo | SDK 57, pacchetto `57.0.2` | SDK 58 stabile, pacchetto `58.1.0` su npm. La linea 57 arriva a `57.0.34`. | Migrare il template al 58 nella prima attività tecnica e riallineare le dipendenze con Expo. [Release SDK 58](https://expo.dev/changelog/sdk-58) · [Versioni npm](https://www.npmjs.com/package/expo?activeTab=versions) |
-| React Native, React, Web | `0.86.0`, `19.2.3`, `0.21.2` nel lockfile | SDK 58 abbina RN 0.88, React 19.3.0 e RN Web 0.21.x. Expo ha risolto `0.88.1`, `19.3.0` e `0.21.4` nella prova. | Usare il set di versioni indicato da Expo. [Matrice Expo](https://docs.expo.dev/versions/v58.0.0/) |
-| Expo Router | `57.0.3`, import nativo da `expo-router/unstable-native-tabs` | La prova risolve Router `58.0.33`. Native Tabs stabili in SDK 58, con nuovo percorso `expo-router/native-tabs`. | Controllare import, route tipizzate, avvio e navigazione su iPhone e Web. [Migrazione Router](https://docs.expo.dev/router/migrate/sdk-57-to-58/) |
-| Node e TypeScript | Node `22.23.2` nel controllo locale, TypeScript `6.0.3` nel lockfile. Il backend dichiara tipi Node 26. | SDK 58 richiede Node almeno 22.13.x. Node 22, 24 e 26 sono LTS. TypeScript 7 è stabile, con `7.0.2` marcata `latest` al controllo npm. | Fissare una linea LTS per il progetto quando si aggiorna il template. Migrare il compilatore solo dopo aver verificato tipi, strumenti e istruzioni Expo. [Matrice Expo](https://docs.expo.dev/versions/latest/) · [Node.js](https://nodejs.org/en/about/previous-releases) · [TypeScript 7](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) |
-
-In una copia temporanea della revisione, l’installazione dal lockfile con pnpm e l’export Web sono riusciti. Il typecheck iniziale falliva sugli import CSS e passa dopo la generazione di `expo-env.d.ts` con Expo. Il controllo `expo install --check` segnala dipendenze da riallineare anche restando sulla 57, tra cui Expo 57.0.34 e RN 0.86.3. Il changelog della 57 documenta un fix di regressione Hermes con RN 0.86.3. [Manifest frontend](../../frontend/package.json) · [Generazione tipi Expo](https://docs.expo.dev/router/reference/typed-routes/) · [Changelog Expo 57](https://expo.dev/changelog/sdk-57)
-
-Una seconda copia con Expo `58.1.0` supera controllo delle dipendenze, typecheck ed export statico Web. Dopo l’allineamento con `expo install --fix`, il template ha richiesto il nuovo import delle Native Tabs, il fallback del tema su `null` e il riallineamento del tipo del riferimento a `Pressable` nella tab Web. La verifica su un iPhone resta da fare insieme alla migrazione della repo. [Guida di aggiornamento](https://expo.dev/blog/how-to-upgrade-to-sdk-58) · [Migrazione Router](https://docs.expo.dev/router/migrate/sdk-57-to-58/)
-
-Quando si applica la migrazione, aggiornare l’istruzione versionata in `frontend/AGENTS.md` insieme a manifest e lockfile. Allineare il README del template all’uso di pnpm e rendere ripetibili i tre controlli da una installazione pulita. Il requisito Apple annunciato per aprile 2027 è compilare con l’SDK iOS/iPadOS 27 o successivo. Il target minimo gestito da Expo è un dato distinto. [Istruzione nel template](../../frontend/AGENTS.md) · [README frontend](../../frontend/README.md) · [Requisiti Apple](https://developer.apple.com/app-store/submitting/)
+Lo stato aggiornato, cosa è fatto e cosa è congelato sono nel [piano](./PIANO_IMPLEMENTAZIONE.md#stato-al-1-dicembre-2026). In breve: Expo SDK 58, registro locale testato, import 1Money, valute ISO, budget, risparmi, debiti, rimborsi, backup cifrato, sync self-hosted e App Intent sono presenti; manca l'interfaccia curata e completa che renda l'app usabile al posto di 1Money. L'audit delle versioni del 30 novembre è nella cronologia Git.
 
 ## Parità di base con 1Money
 
@@ -47,7 +34,8 @@ La prima versione completa su iPhone deve coprire tutte le aree di base qui sott
 | --- | --- |
 | Inserimento e registro | Spese, entrate e trasferimenti. Aggiunta rapida per importo, modifica, ricerca, filtri, categorie anche personalizzate, note e tag. |
 | Conti | Più conti, saldi e storico per conto, saldi iniziali e trasferimenti senza doppio conteggio. |
-| Analisi | Riepilogo e grafici di entrate e uscite per periodo e categoria, con accesso ai movimenti sottostanti. |
+| Categorie | Icona e colore per categoria, categorie personalizzate per spese ed entrate, rinomina, unione e archiviazione. |
+| Analisi | Riepilogo e grafici (ciambella per categoria, andamento per periodo) di entrate e uscite, con accesso ai movimenti sottostanti. |
 | Budget | Budget mensile semplice con limiti per categoria e spesa residua. |
 | Risparmi e debiti | Obiettivi e accantonamenti di base, crediti e debiti per persona con residuo e storico. |
 | Valute | Conti in più valute, trasferimenti con due importi, aggiornamento dei cambi di riferimento quando online, cache e provenienza del cambio. I movimenti mantengono i valori storici. |
@@ -91,6 +79,8 @@ Con una spesa fittizia di 60 €, una quota da ricevere di 40 € e un versament
 Con il sync attivo, la bozza acquisita su iPhone deve poter essere rivista anche su Web e Android. Stabilire l’identità del record prima del sync e rendere atomica la conferma, così la revisione concorrente produce un solo movimento. Quando il sync è disattivo, ogni dispositivo usa il proprio archivio.
 
 ## Sequenza di rilascio e criteri di uscita
+
+Questa tabella descrive le fasi originali. L'ordine operativo in vigore è quello del [piano](./PIANO_IMPLEMENTAZIONE.md): P1 (parità e interfaccia, iPhone + desktop) prima di tutto il resto, anche se parti di 0.3–0.5 sono già state prototipate.
 
 | Fase | Da consegnare | Passa quando |
 | --- | --- | --- |

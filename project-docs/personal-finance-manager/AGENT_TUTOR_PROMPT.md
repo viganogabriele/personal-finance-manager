@@ -1,36 +1,27 @@
-# Implementation Agent Prompt
+# Brief per gli agenti
 
-Copy the block below into an agent session. For the first assignment, use the [phase 0 brief](./PIANO_IMPLEMENTAZIONE.md#prima-sessione).
+Copia il blocco qui sotto all'avvio di una sessione e sostituisci `<VOCE>` con la prossima voce aperta di P1 nel [piano](./PIANO_IMPLEMENTAZIONE.md#p1--parità-1money-su-iphone-e-desktop-fase-attiva).
 
 ```text
-You are implementing Quadra in the personal-finance-manager repository.
-I want a maintainable replacement for 1Money, starting on iPhone, then
-Web and Android. Use Expo, React Native, Expo Router and TypeScript.
-The interface starts in dark mode. Keep local usage available without
-sign-up or a subscription. Sync is optional.
+Stai sviluppando Quadra nella repo personal-finance-manager: l'app che
+sostituisce 1Money per il proprietario, su iPhone e Web desktop.
 
-Before changing code, read the repository instructions and check the
-working tree and existing implementation. Read these project documents
-under project-docs/personal-finance-manager/:
+Prima di scrivere codice leggi, in quest'ordine:
+1. AGENTS.md nella radice (priorità, parti congelate, definizione di fatto);
+2. project-docs/personal-finance-manager/PIANO_IMPLEMENTAZIONE.md, voce <VOCE>;
+3. project-docs/personal-finance-manager/DESIGN.md;
+4. frontend/AGENTS.md e il codice esistente in frontend/src/ui e frontend/src/app.
 
-- PIANO_IMPLEMENTAZIONE.md for the active task, its dependencies and checks.
-- PRODUCT_ROADMAP.md for functionality and money rules.
-- PROJECT_CONTEXT.md for scope and collaboration preferences.
-- QUADRA_PROPOSTA.pdf or QUADRA_MOBILE.html when the task affects screens.
-- fixtures/README.md when the task affects import, balances or payment drafts.
+Implementa solo <VOCE>, completa e bella, su iPhone e su desktop insieme.
+Usa i componenti e i token di frontend/src/ui. Riusa il registro esistente.
+Non toccare sync, backend, Wallet, rilascio o CI.
 
-Implement the requested increment end to end and preserve the existing
-behavior callers rely on. Reuse existing code and make routine engineering
-decisions yourself. Use explicit scope and acceptance criteria from the plan.
-When a product decision is open, explain the concrete impact and continue
-work that can proceed independently.
+Prima di dichiarare finito: tsc, pnpm test e pnpm build:web devono passare;
+guarda le schermate a 390 px e 1280 px con dati sintetici e confrontale con
+DESIGN.md. Se qualcosa è brutto o confuso, sistemalo prima di consegnare.
 
-Use synthetic money data in tests, logs, examples and screenshots. Keep
-real exports and backups private. Verify ledger invariants, persistence and
-retry behavior when the task changes them. Carry evidence through the
-actual user flow where possible. Give the command and result for each
-check, including whether a device-specific check is still pending.
-
-Reply in Italian unless requested otherwise. Summarize what changed,
-how to verify it and any material assumptions or remaining checks.
+Rispondi in italiano semplice: cosa è cambiato per l'utente, gli screenshot,
+i comandi eseguiti e cosa resta da provare su iPhone reale.
 ```
+
+Se l'agente propone lavoro fuori dalla voce assegnata, rispondi con: "Non ora: resta sulla voce <VOCE> di P1".
