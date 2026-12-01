@@ -17,7 +17,7 @@ import {
   Amount, Button, Card, CardHeader, Columns, EmptyState, Field, IconButton, Inset, PageHeader, Screen, Segmented, useLayout,
 } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
-import { dayLabel, shiftDay } from '@/ui/format';
+import { dayLabel, normalizeAmountInput, shiftDay } from '@/ui/format';
 import { color, font, type } from '@/ui/theme';
 
 const PAGE = 60;
@@ -217,7 +217,7 @@ function BalanceForm({ kind, account, archive, onDone }: {
   archive: LedgerArchive;
   onDone: () => Promise<void>;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [date, setDate] = useState(today());
   const [amount, setAmount] = useState('');
   const [sign, setSign] = useState<'positive' | 'negative'>(account.type === 'liability' ? 'negative' : 'positive');
@@ -265,7 +265,7 @@ function BalanceForm({ kind, account, archive, onDone }: {
       <View style={styles.panelActions}>
         {!check ? (
           <Button label={t('Calcola variazione')} variant="light" compact disabled={busy || !amount.trim()} onPress={() => void run(async () => {
-            const value = parseMoney(amount.trim().replace(/\./g, '').replace(',', '.'), account.currency);
+            const value = parseMoney(normalizeAmountInput(amount, language), account.currency);
             const reported = { ...value, minorUnits: sign === 'negative' ? -value.minorUnits : value.minorUnits };
             setCheck(await archive.prepareBalanceCheck(account.id, parseAccountingDate(date), reported, kind));
           }, t('Controlla data e importo. Il saldo iniziale va registrato una sola volta, entro la data del primo movimento.'))} />

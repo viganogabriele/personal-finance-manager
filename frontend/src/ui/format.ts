@@ -78,3 +78,9 @@ export function shiftDay(date: string, delta: number) {
   value.setUTCDate(value.getUTCDate() + delta);
   return value.toISOString().slice(0, 10);
 }
+
+/** Turns what the person typed ("1.234,50" in Italian, "1,234.50" in English) into "1234.50" for parseMoney. */
+export function normalizeAmountInput(text: string, language: Language = 'it') {
+  const compact = text.trim().replace(/\s/g, '');
+  return (language === 'it' ? compact.replace(/\./g, '').replace(',', '.') : compact.replace(/,/g, '')).replace(/\.$/, '');
+}

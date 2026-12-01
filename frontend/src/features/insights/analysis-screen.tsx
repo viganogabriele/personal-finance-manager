@@ -17,7 +17,7 @@ import {
   Amount, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, IconBadge, IconButton, ListRow, PageHeader, ProgressBar, Screen,
   Segmented, useLayout,
 } from '@/ui/components';
-import { formatCompact, monthLabel, shiftMonth } from '@/ui/format';
+import { formatCompact, monthLabel, normalizeAmountInput, shiftMonth } from '@/ui/format';
 import { color, font, type } from '@/ui/theme';
 
 import { flowTotals, monthlyHistory, monthPeriod, primaryCurrency, totalsByCategory } from './summary';
@@ -234,7 +234,7 @@ function BudgetForm({ snapshot, currency, onSave, onCancel }: {
   onSave: (limit: Money, category: string | null) => Promise<void>;
   onCancel: () => void;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -257,7 +257,7 @@ function BudgetForm({ snapshot, currency, onSave, onCancel }: {
           setBusy(true);
           setFailed(false);
           try {
-            await onSave(parseMoney(amount.trim().replace(/\./g, '').replace(',', '.'), currency), category);
+            await onSave(parseMoney(normalizeAmountInput(amount, language), currency), category);
           } catch {
             setFailed(true);
           } finally {
