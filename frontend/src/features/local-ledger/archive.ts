@@ -321,6 +321,37 @@ export class LedgerArchive {
     return stored.id;
   }
 
+  createCategory(name: string, type: 'expense' | 'income') {
+    return this.atomic(async () => {
+      const trimmed = name.trim();
+      if (!trimmed) throw new Error('Category name is required');
+      return this.ensureCategory(trimmed, type);
+    });
+  }
+
+  renameCategory(id: string, name: string) {
+    return this.atomic(async () => {
+      const trimmed = name.trim();
+      if (!trimmed) throw new Error('Category name is required');
+      const [current] = await this.db.getAllAsync<{ type: string }>('SELECT type FROM categories WHERE id = ?', id);
+      if (!current) throw new Error('Category is no longer available');
+      const [clash] = await this.db.getAllAsync('SELECT 1 FROM categories WHERE type = ? AND name = ? AND id <> ?', current.type, trimmed, id);
+      if (clash) throw new Error('Category name already used');
+      await this.db.runAsync('UPDATE categories SET name = ? WHERE id = ?', trimmed, id);
+    });
+  }
+
+  /** Removes a category that no movement or budget uses. */
+  deleteCategory(id: string) {
+    return this.atomic(async () => {
+      const [used] = await this.db.getAllAsync(
+        'SELECT 1 FROM movements WHERE category_id = ? UNION ALL SELECT 1 FROM budgets WHERE category_id = ? LIMIT 1', id, id,
+      );
+      if (used) throw new Error('Category is in use');
+      await this.db.runAsync('DELETE FROM categories WHERE id = ?', id);
+    });
+  }
+
   saveAccount(input: Pick<LedgerAccount, 'id' | 'name' | 'currency' | 'type'>) {
     return this.atomic(async () => {
       const name = input.name.trim();

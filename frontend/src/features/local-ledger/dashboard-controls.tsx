@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 
 import { palette } from './presentation';
+import { color, font } from '@/ui/theme';
 
 export function DashboardLink({ href, children, label, style }: {
   href: Href;
@@ -41,22 +42,22 @@ export function DashboardSection({ title, action, href, children }: {
 }
 
 export const dashboard = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: palette.background },
-  content: { alignSelf: 'center', width: '100%', maxWidth: 620, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 36, gap: 22 },
-  title: { color: palette.text, fontSize: 32, fontWeight: '700', letterSpacing: -1 },
+  screen: { flex: 1, backgroundColor: color.bg },
+  content: { alignSelf: 'center', width: '100%', maxWidth: 760, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 120, gap: 18 },
+  title: { color: color.text, fontSize: 28, fontFamily: font.bold, letterSpacing: -0.8 },
   section: { gap: 8 },
   sectionHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
-  heading: { color: palette.text, fontSize: 20, fontWeight: '700', letterSpacing: -0.3 },
-  sectionLink: { color: palette.lavender, fontSize: 14, fontWeight: '600', minHeight: 44, paddingVertical: 12 },
-  panel: { backgroundColor: palette.panel, borderWidth: 1, borderColor: palette.border, borderRadius: 20, padding: 16, gap: 10 },
+  heading: { color: color.text, fontSize: 17, fontFamily: font.semibold },
+  sectionLink: { color: color.textSecondary, fontSize: 13, fontFamily: font.medium, minHeight: 44, paddingVertical: 12 },
+  panel: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.border, borderRadius: 22, padding: 14, gap: 10 },
   row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 12, rowGap: 4, paddingVertical: 8 },
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
-  glyph: { width: 36, minHeight: 36, borderRadius: 12, backgroundColor: palette.border, alignItems: 'center', justifyContent: 'center' },
-  glyphText: { color: palette.lavender, fontSize: 18, fontWeight: '600' },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border },
+  glyph: { width: 36, minHeight: 36, borderRadius: 12, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  glyphText: { color: palette.lavender, fontSize: 18, fontFamily: font.semibold },
   rowCopy: { flexBasis: 105, flexGrow: 1, gap: 3 },
-  body: { color: palette.text, fontSize: 15, fontWeight: '600' },
-  muted: { color: palette.secondary, fontSize: 14 },
-  amount: { color: palette.text, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  primary: { backgroundColor: palette.accent, borderRadius: 15, paddingHorizontal: 14, paddingVertical: 12, minHeight: 48, justifyContent: 'center', alignItems: 'center' },
-  primaryText: { color: palette.accentText, fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  body: { color: color.text, fontSize: 15, fontFamily: font.medium },
+  muted: { color: color.textSecondary, fontSize: 13, fontFamily: font.regular },
+  amount: { color: color.text, fontSize: 15, fontFamily: font.semibold, fontVariant: ['tabular-nums'] },
+  primary: { backgroundColor: color.white, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, minHeight: 48, justifyContent: 'center', alignItems: 'center' },
+  primaryText: { color: color.black, fontSize: 15, fontFamily: font.semibold, textAlign: 'center' },
 });

@@ -1,43 +1,62 @@
-import { Link } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import type { Href } from 'expo-router';
+import { View } from 'react-native';
 
-import { controls, LedgerAction } from '@/features/local-ledger/ledger-controls';
 import { changeLanguage, useLanguage } from '@/i18n/use-language';
+import { Card, CardHeader, Columns, ListRow, PageHeader, Screen, Segmented } from '@/ui/components';
+import type { IconName } from '@/ui/icon';
+import { color } from '@/ui/theme';
+
+type Item = { title: string; subtitle: string; icon: IconName; tint: string; href: Href };
+
+const money: Item[] = [
+  { title: 'Categorie', subtitle: 'Crea, rinomina ed elimina', icon: 'other', tint: color.orange, href: '/categories' },
+  { title: 'Budget e obiettivi', subtitle: 'Limiti mensili e risparmi', icon: 'target', tint: color.positive, href: '/plan' },
+  { title: 'Abbonamenti', subtitle: 'Pagamenti ricorrenti', icon: 'subscription', tint: color.purple, href: '/subscriptions' },
+  { title: 'Calendario e previsione', subtitle: 'Saldo dei prossimi 30 giorni', icon: 'calendar', tint: color.blue, href: '/forecast' },
+];
+const people: Item[] = [
+  { title: 'Da ricevere', subtitle: 'Rimborsi che ti devono', icon: 'arrowDown', tint: color.positive, href: '/reimbursements' },
+  { title: 'Da pagare', subtitle: 'Debiti verso altre persone', icon: 'arrowUp', tint: color.negative, href: '/debts' },
+  { title: 'Prestiti concessi', subtitle: 'Soldi che hai prestato', icon: 'people', tint: color.warning,
+    href: { pathname: '/debts', params: { direction: 'receivable' } } },
+  { title: 'Da rivedere', subtitle: 'Bozze da confermare', icon: 'inbox', tint: color.textSecondary, href: '/drafts' },
+];
+const data: Item[] = [
+  { title: 'Importa da 1Money', subtitle: 'CSV esportato dall’app', icon: 'download', tint: color.orange, href: '/import' },
+  { title: 'Backup, export e riconciliazione', subtitle: 'Copia cifrata, CSV, storico', icon: 'upload', tint: color.blue, href: '/archive' },
+  { title: 'Sincronizzazione cifrata', subtitle: 'Facoltativa, sul tuo server', icon: 'sync', tint: color.purple, href: '/sync' },
+  { title: 'Prova la demo', subtitle: 'Dati di esempio separati', icon: 'beauty', tint: color.warning, href: '/demo' },
+];
 
 export default function SettingsScreen() {
   const { language, t } = useLanguage();
+  const section = (title: string, icon: IconName, items: Item[]) => (
+    <Card>
+      <CardHeader icon={icon} title={t(title)} />
+      <View style={{ gap: 6 }}>
+        {items.map(item => <ListRow key={item.title} icon={item.icon} tint={item.tint} title={t(item.title)} subtitle={t(item.subtitle)} href={item.href} />)}
+      </View>
+    </Card>
+  );
   return (
-    <SafeAreaView style={controls.screen} edges={['top', 'left', 'right']}>
-      <StatusBar style="light" />
-      <ScrollView contentContainerStyle={[controls.content, { paddingBottom: 96 }]}>
-        <Text accessibilityRole="header" style={controls.title}>{t('Impostazioni')}</Text>
-        <View style={controls.card}>
-          <Text accessibilityRole="header" style={controls.heading}>{t('Lingua')}</Text>
-          <View style={controls.row}>
-            <LedgerAction label="Italiano" selected={language === 'it'} onPress={() => changeLanguage('it')} />
-            <LedgerAction label="English" selected={language === 'en'} onPress={() => changeLanguage('en')} />
-          </View>
-        </View>
-        <View style={controls.card}>
-          <Text accessibilityRole="header" style={controls.heading}>{t('Strumenti')}</Text>
-          <Link href="/plan" style={controls.link}>{t('Analisi e budget')}</Link>
-          <Link href="/subscriptions" style={controls.link}>{t('Abbonamenti')}</Link>
-          <Link href="/forecast" style={controls.link}>{t('Calendario e previsione')}</Link>
-          <Link href="/reimbursements" style={controls.link}>{t('Da ricevere')}</Link>
-          <Link href="/debts" style={controls.link}>{t('Da pagare')}</Link>
-          <Link href={{ pathname: '/debts', params: { direction: 'receivable' } }} style={controls.link}>{t('Prestiti concessi')}</Link>
-          <Link href="/drafts" style={controls.link}>{t('Da rivedere')}</Link>
-        </View>
-        <View style={controls.card}>
-          <Text accessibilityRole="header" style={controls.heading}>{t('Archivio')}</Text>
-          <Link href="/archive" style={controls.link}>{t('Conti e storico')}</Link>
-          <Link href="/import" style={controls.link}>{t('Importa storico da 1Money')}</Link>
-          <Link href="/sync" style={controls.link}>{t('Sincronizzazione cifrata')}</Link>
-          <Link href="/demo" style={controls.link}>{t('Prova la demo')}</Link>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+    <Screen>
+      <PageHeader title={t('Impostazioni')} />
+      <Columns>
+        {[
+          <View key="l" style={{ gap: 16 }}>
+            {section('Gestione dei soldi', 'wallet', money)}
+            {section('Persone e bozze', 'people', people)}
+          </View>,
+          <View key="r" style={{ gap: 16 }}>
+            {section('Dati', 'inbox', data)}
+            <Card>
+              <CardHeader icon="language" title={t('Lingua')} />
+              <Segmented value={language} onChange={changeLanguage}
+                options={[{ value: 'it', label: 'Italiano' }, { value: 'en', label: 'English' }]} />
+            </Card>
+          </View>,
+        ]}
+      </Columns>
+    </Screen>
   );
 }

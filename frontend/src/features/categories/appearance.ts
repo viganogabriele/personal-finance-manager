@@ -1,5 +1,5 @@
 import type { IconName } from '@/ui/icon';
-import { categoryPalette } from '@/ui/theme';
+import { categoryPalette } from '../../ui/theme.ts';
 
 export type CategoryAppearance = { icon: IconName; color: string };
 

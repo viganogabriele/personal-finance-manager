@@ -516,7 +516,7 @@ const styles = StyleSheet.create({
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   dateStepper: { flex: 1, minWidth: 180, minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12,
     borderRadius: 17, backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
-  dateText: { flex: 1, fontFamily: font.medium, fontSize: 13, color: color.text, textTransform: 'capitalize' },
+  dateText: { flex: 1, fontFamily: font.medium, fontSize: 13, color: color.text },
   extra: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   footer: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, gap: 10, borderTopWidth: 1, borderTopColor: color.border,
     backgroundColor: color.bg },

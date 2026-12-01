@@ -50,14 +50,16 @@ export function formatCompact(value: number, language: Language = 'it') {
   return new Intl.NumberFormat(locales[language], { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 }
 
+const capitalize = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+
 export function monthLabel(month: string, language: Language = 'it', withYear = true) {
-  return new Intl.DateTimeFormat(locales[language], { month: 'long', ...(withYear ? { year: 'numeric' } : {}), timeZone: 'UTC' })
-    .format(new Date(`${month}-01T00:00:00Z`));
+  return capitalize(new Intl.DateTimeFormat(locales[language], { month: 'long', ...(withYear ? { year: 'numeric' } : {}), timeZone: 'UTC' })
+    .format(new Date(`${month}-01T00:00:00Z`)));
 }
 
 export function dayLabel(date: string, language: Language = 'it') {
-  return new Intl.DateTimeFormat(locales[language], { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
-    .format(new Date(`${date}T00:00:00Z`));
+  return capitalize(new Intl.DateTimeFormat(locales[language], { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+    .format(new Date(`${date}T00:00:00Z`)));
 }
 
 export function shortDate(date: string, language: Language = 'it') {

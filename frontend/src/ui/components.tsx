@@ -3,7 +3,7 @@ import { Link } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { StyleProp, TextInputProps, TextStyle, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -14,7 +14,9 @@ import { useLanguage } from '@/i18n/use-language';
 import { amountParts } from './format';
 import { Icon } from './icon';
 import type { IconName } from './icon';
-import { color, desktopBreakpoint, font, isWeb, radius, space, type, withAlpha } from './theme';
+import { color, desktopBreakpoint, font, radius, space, type, withAlpha } from './theme';
+
+const isWeb = Platform.OS === 'web';
 
 let hydrated = !isWeb;
 
@@ -338,7 +340,7 @@ const styles = StyleSheet.create({
   glowWrap: { position: 'absolute', top: 0, right: 0, width: '100%', height: 420 },
   pageHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, paddingTop: space.sm, minHeight: 52 },
   pageHeaderCopy: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexShrink: 1 },
-  subtitle: { marginTop: 2, textTransform: 'capitalize' },
+  subtitle: { marginTop: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   card: { backgroundColor: color.surface, borderRadius: radius.card, borderWidth: 1, borderColor: color.border, gap: space.md },
   cardPadded: { padding: 14 },

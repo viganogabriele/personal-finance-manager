@@ -1,5 +1,3 @@
-import { Platform } from 'react-native';
-
 /** Design tokens. See project-docs/personal-finance-manager/DESIGN.md. */
 export const color = {
   bg: '#0A0A0A',
@@ -54,8 +52,6 @@ export const type = {
 
 /** Width at which the web/desktop layout switches to a sidebar and multi-column content. */
 export const desktopBreakpoint = 1024;
-
-export const isWeb = Platform.OS === 'web';
 
 export function withAlpha(hex: string, alpha: number) {
   const value = Math.round(Math.min(1, Math.max(0, alpha)) * 255).toString(16).padStart(2, '0');

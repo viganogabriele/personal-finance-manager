@@ -244,5 +244,5 @@ const styles = StyleSheet.create({
   chipScroll: { marginHorizontal: -16, paddingHorizontal: 16, flexGrow: 0 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
   dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
-  dayLabel: { fontFamily: font.semibold, fontSize: 13, color: color.textSecondary, textTransform: 'capitalize' },
+  dayLabel: { fontFamily: font.semibold, fontSize: 13, color: color.textSecondary },
 });
