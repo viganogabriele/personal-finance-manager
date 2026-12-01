@@ -45,7 +45,11 @@ Tutti i controlli sotto girano **in locale** (nessuna build EAS, nessun costo): 
 3. Una volta prima di aprire la PR (non a ogni modifica): il test end-to-end del Web, `node .github/scripts/test-web-release.cjs chromium`.
 4. La PR elenca la voce chiusa, gli screenshot e cosa resta da verificare su iPhone reale.
 
-**Non fare build native né EAS** (sono congelate) e **non pushare a ogni piccolo commit**: ogni push su una PR fa ripartire la CI di GitHub, che consuma minuti del piano. Pusha quando la voce è pronta. La CI esegue solo i controlli Linux (circa 5 minuti); le build Android e iOS partono solo a mano dal proprietario.
+**Non fare build native né EAS** (sono congelate). La CI di GitHub **non parte da sola sulle PR**: puoi pushare quando vuoi, senza costi. Avviala tu **una volta**, quando la voce è pronta o quando devi verificare qualcosa che in locale non puoi (per esempio il test del sync, che richiede Docker):
+```bash
+gh workflow run quadra-ci.yml --ref <tuo-ramo>      # controlli Linux, circa 5 minuti
+```
+Poi controlla l'esito con `gh run list --branch <tuo-ramo>`. Non usare `-f native=true`: le build Android e iOS costano molto e le avvia solo il proprietario. Se la CI fallisce, correggi in locale e rilancia solo quando sei sicuro: ogni lancio consuma minuti.
 
 Non aggiungere test di infrastruttura per dimostrare una feature di interfaccia: mostra lo screenshot.
 
