@@ -30,18 +30,18 @@ Ogni voce è una consegna piccola, chiusa con screenshot a 390 px e 1280 px. L'o
 | Voce | Stato | Cosa manca |
 | --- | --- | --- |
 | P1.1 Design system | Fatto | — |
-| P1.2 Navigazione | Fatto | Prova su iPhone reale (Expo Go) |
-| P1.3 Categorie | Parziale | Icona/colore scelti a mano e salvati, unione, archiviazione. Oggi icona e colore derivano dal nome; creare, rinominare ed eliminare funziona. |
-| P1.4 Inserimento rapido | Fatto, da misurare | Cronometrare 20 spese su iPhone; selettore calendario completo oltre a Oggi/Ieri/‹ › |
+| P1.2 Navigazione | Fatto | Prova su iPhone reale (Expo Go). Su desktop la barra laterale è presente in tutte le schermate. |
+| P1.3 Categorie | Fatto | Unione di due categorie e archiviazione (oggi si elimina solo una categoria non usata). |
+| P1.4 Inserimento rapido | Fatto, da misurare | Cronometrare 20 spese su iPhone. |
 | P1.5 Home | Fatto | — |
-| P1.6 Movimenti | Fatto | Pannello dettaglio a destra su desktop; selettore settimana/anno/intervallo |
-| P1.7 Analisi | Fatto | Interruttore spesa lorda / quota personale |
-| P1.8 Budget | Fatto | — (creazione, rimozione e copia dal mese precedente sono in Analisi) |
-| P1.9 Conti | Parziale | Nuovo dettaglio conto (oggi apre la vecchia schermata Archivio), modifica/archiviazione/riordino dalla lista |
-| P1.10 Schermate secondarie | Parziale | Prendono i nuovi colori e font, ma Archivio, Budget e obiettivi, Debiti, Rimborsi, Abbonamenti, Previsione, Import e Sync vanno ridisegnate con i componenti `src/ui` |
-| P1.11 Prova personale | Da fare | — |
+| P1.6 Movimenti | Fatto | Pannello dettaglio a destra su desktop; periodo settimana/anno/intervallo. |
+| P1.7 Analisi | Fatto | Interruttore spesa lorda / quota personale. |
+| P1.8 Budget | Fatto | — |
+| P1.9 Conti | Fatto | Riordino manuale dei conti. |
+| P1.10 Schermate secondarie | Quasi fatto | Debiti, Abbonamenti, Obiettivi e valute ridisegnati; Import, Da ricevere, Previsione, Da rivedere, Demo e Backup hanno intestazione e layout nuovi ma il contenuto usa ancora i controlli vecchi (ricolorati). Sync resta congelato. |
+| P1.11 Prova personale | Da fare | Importare il proprio export 1Money e usare Quadra al posto di 1Money per due settimane. |
 
-La prossima voce da assegnare è **P1.9** (dettaglio conto), poi **P1.10** partendo da Archivio e Budget e obiettivi, poi il resto di **P1.3**.
+La prossima voce è **P1.11**: è il proprietario a provare l'app. Gli agenti nel frattempo completano il contenuto di Import e Da ricevere (P1.10), poi i punti residui della tabella.
 
 | # | Consegna | Accettazione |
 | --- | --- | --- |
