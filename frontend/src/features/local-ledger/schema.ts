@@ -184,4 +184,8 @@ export const migrations = [
     person_id TEXT NOT NULL REFERENCES people(id)
   );
   `,
+  `
+  ALTER TABLE categories ADD COLUMN icon TEXT;
+  ALTER TABLE categories ADD COLUMN color TEXT;
+  `,
 ];

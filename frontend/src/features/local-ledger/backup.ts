@@ -11,7 +11,7 @@ import { assertReimbursements, parseReimbursementTreatment } from '../../domain/
 
 export const backupColumns = {
   accounts: ['id', 'name', 'currency', 'type', 'archived', 'opened_on'],
-  categories: ['id', 'name', 'type'],
+  categories: ['id', 'name', 'type', 'icon', 'color'],
   movements: ['id', 'account_id', 'other_account_id', 'category_id', 'payload', 'tag', 'revision'],
   movement_links: ['movement_id', 'link_id'],
   import_batches: ['id', 'filename', 'created_at'],
@@ -37,7 +37,7 @@ export type BackupRow = Record<string, BackupValue>;
 export type BackupTables = Record<BackupTable, BackupRow[]>;
 
 export function serializeBackup(tables: BackupTables) {
-  return JSON.stringify({ format: 'quadra-local-archive', version: 9, tables }, null, 2);
+  return JSON.stringify({ format: 'quadra-local-archive', version: 10, tables }, null, 2);
 }
 
 function fail(): never {
@@ -90,6 +90,7 @@ function readBackupTables(value: unknown, version: number) {
       return Object.fromEntries(backupColumns[table].map(column => {
         if (version < 5 && (column === 'preferred_treatment' || column === 'treatment')) return [column, 'shared'];
         if (version < 8 && (column === 'subscription_months' || column === 'ends_before')) return [column, null];
+        if (version < 10 && table === 'categories' && (column === 'icon' || column === 'color')) return [column, null];
         const field = parsed[column];
         if (field !== null && typeof field !== 'string' && typeof field !== 'number') fail();
         return [column, field];
@@ -118,6 +119,8 @@ function validateRows(tables: BackupTables) {
   for (const row of tables.categories) {
     const id = identifier(row.id);
     if (categories.has(id) || (row.type !== 'expense' && row.type !== 'income')) fail();
+    if (row.icon !== null && (typeof row.icon !== 'string' || !/^[A-Za-z_]{1,40}$/.test(row.icon))) fail();
+    if (row.color !== null && (typeof row.color !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(row.color))) fail();
     assertUnique(categoryNames, JSON.stringify([row.type, identifier(row.name)]));
     categories.set(id, row.type);
   }
@@ -314,7 +317,7 @@ function validateRows(tables: BackupTables) {
 export function parseBackup(textValue: string): BackupTables {
   const value = object(JSON.parse(textValue.replace(/^\uFEFF/, '')));
   if (value.format !== 'quadra-local-archive' || typeof value.version !== 'number' ||
-      !Number.isInteger(value.version) || value.version < 1 || value.version > 9) {
+      !Number.isInteger(value.version) || value.version < 1 || value.version > 10) {
     throw new Error('Unsupported backup version');
   }
   const tables = readBackupTables(value.tables, value.version);

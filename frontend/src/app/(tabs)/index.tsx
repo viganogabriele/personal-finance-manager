@@ -7,7 +7,7 @@ import { calendarOccurrences, dayOffset } from '@/domain/ledger/forecast';
 import { getMovementPostings } from '@/domain/ledger/ledger';
 import type { CurrencyCode } from '@/domain/ledger/money';
 import { totalsByCurrency } from '@/domain/ledger/planning';
-import { categoryAppearance } from '@/features/categories/appearance';
+import { categoryAppearance, categoryLook } from '@/features/categories/appearance';
 import { accountAppearance, lookups, MovementRow } from '@/features/insights/rows';
 import { dailyFlow, flowTotals, monthPeriod, primaryCurrency, totalsByCategory } from '@/features/insights/summary';
 import { today as todayText } from '@/features/local-ledger/presentation';
@@ -217,7 +217,7 @@ function TopCategories({ snapshot, currency }: { snapshot: LedgerSnapshot; curre
       <View style={{ gap: 14 }}>
         {rows.map(row => {
           const name = row.categoryId ? names.get(row.categoryId) : undefined;
-          const look = categoryAppearance(name);
+          const look = categoryLook(row.categoryId ? snapshot.categories.find(category => category.id === row.categoryId) : undefined);
           return (
             <View key={row.categoryId ?? 'none'} style={{ gap: 8 }}>
               <View style={styles.categoryLine}>

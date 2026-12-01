@@ -8,7 +8,7 @@ import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { budgetStatus, cashFlow } from '@/domain/ledger/planning';
 import type { Budget } from '@/domain/ledger/planning';
 import { personalCashFlowMovements } from '@/domain/ledger/reimbursements';
-import { categoryAppearance } from '@/features/categories/appearance';
+import { categoryAppearance, categoryLook } from '@/features/categories/appearance';
 import { today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
@@ -71,7 +71,8 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   const totals = flowTotals(movements, period, currency);
   const rows = totalsByCategory(movements, period, currency, flow);
   const names = new Map(snapshot.categories.map(category => [category.id, category.name]));
-  const looks = rows.map(row => categoryAppearance(row.categoryId ? names.get(row.categoryId) : undefined, flow));
+  const byId = new Map(snapshot.categories.map(category => [category.id, category]));
+  const looks = rows.map(row => categoryLook(row.categoryId ? byId.get(row.categoryId) : undefined, flow));
   const total = flow === 'expense' ? totals.expense : totals.income;
   const selectedRow = rows.find(row => (row.categoryId ?? 'none') === selected);
   const history = monthlyHistory(movements, month, 6, currency);
@@ -177,7 +178,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
       {monthBudgets.map(budget => {
         const { spent, remaining } = budgetStatus(budget, personal);
         const name = budget.category_id ? names.get(budget.category_id) : undefined;
-        const look = categoryAppearance(name);
+        const look = categoryLook(budget.category_id ? byId.get(budget.category_id) : undefined);
         const ratio = spent.minorUnits / budget.limit_minor;
         return (
           <View key={budget.id} style={styles.budget}>
@@ -245,7 +246,7 @@ function BudgetForm({ snapshot, currency, onSave, onCancel }: {
       <View style={styles.chips}>
         <Chip label={t('Tutte le spese')} icon="target" selected={category === null} onPress={() => setCategory(null)} />
         {snapshot.categories.filter(item => item.type === 'expense').map(item => {
-          const look = categoryAppearance(item.name);
+          const look = categoryLook(item);
           return <Chip key={item.id} label={item.name} icon={look.icon} tint={look.color} selected={category === item.id} onPress={() => setCategory(item.id)} />;
         })}
       </View>

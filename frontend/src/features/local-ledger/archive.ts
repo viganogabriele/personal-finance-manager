@@ -166,8 +166,8 @@ export class LedgerArchive {
       const batches = await this.db.getAllAsync<{ id: string; filename: string; created_at: string }>(
         'SELECT id, filename, created_at FROM import_batches ORDER BY created_at DESC, id',
       );
-      const categories = await this.db.getAllAsync<{ id: string; name: string; type: 'expense' | 'income' }>(
-        'SELECT id, name, type FROM categories ORDER BY name',
+      const categories = await this.db.getAllAsync<{ id: string; name: string; type: 'expense' | 'income'; icon: string | null; color: string | null }>(
+        'SELECT id, name, type, icon, color FROM categories ORDER BY name',
       );
       const balances = calculateBalances(accounts, entries.map(({ movement }) => movement));
       const previous = await this.db.getAllAsync('SELECT 1 FROM restore_history WHERE id = 1');
@@ -338,6 +338,17 @@ export class LedgerArchive {
       const [clash] = await this.db.getAllAsync('SELECT 1 FROM categories WHERE type = ? AND name = ? AND id <> ?', current.type, trimmed, id);
       if (clash) throw new Error('Category name already used');
       await this.db.runAsync('UPDATE categories SET name = ? WHERE id = ?', trimmed, id);
+    });
+  }
+
+  /** Stores the icon and colour chosen for a category; null falls back to the ones derived from the name. */
+  setCategoryStyle(id: string, icon: string | null, color: string | null) {
+    return this.atomic(async () => {
+      if (icon !== null && !/^[A-Za-z_]{1,40}$/.test(icon)) throw new Error('Invalid icon');
+      if (color !== null && !/^#[0-9A-Fa-f]{6}$/.test(color)) throw new Error('Invalid colour');
+      const [current] = await this.db.getAllAsync('SELECT 1 FROM categories WHERE id = ?', id);
+      if (!current) throw new Error('Category is no longer available');
+      await this.db.runAsync('UPDATE categories SET icon = ?, color = ? WHERE id = ?', icon, color, id);
     });
   }
 

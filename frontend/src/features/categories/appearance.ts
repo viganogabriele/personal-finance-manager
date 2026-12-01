@@ -50,9 +50,23 @@ function hash(value: string) {
  * Icon and colour for a category. Derived from the name so imported 1Money categories
  * look right immediately; user overrides arrive with P1.3 persistence.
  */
-export function categoryAppearance(name: string | undefined, kind: 'expense' | 'income' = 'expense'): CategoryAppearance {
+export function categoryAppearance(name: string | undefined, kind: 'expense' | 'income' = 'expense',
+  chosen?: { icon?: string | null; color?: string | null }): CategoryAppearance {
   const key = (name ?? '').trim().toLocaleLowerCase('it');
   const icon = rules.find(([pattern]) => pattern.test(key))?.[1] ?? (kind === 'income' ? 'money' : 'other');
   const color = key ? categoryPalette[hash(key) % categoryPalette.length] : '#8E8E93';
-  return { icon, color };
+  return { icon: (chosen?.icon as IconName | null | undefined) ?? icon, color: chosen?.color ?? color };
 }
+
+/** Icon and colour of a stored category, honouring the person's choice. */
+export function categoryLook(category: { name: string; type: 'expense' | 'income'; icon?: string | null; color?: string | null } | undefined,
+  kind: 'expense' | 'income' = 'expense') {
+  return categoryAppearance(category?.name, category?.type ?? kind, category);
+}
+
+/** Icons offered when choosing one by hand. */
+export const categoryIcons: IconName[] = [
+  'cart', 'food', 'coffee', 'car', 'fuel', 'bus', 'plane', 'house', 'bolt', 'phone', 'wifi', 'subscription', 'health', 'sport',
+  'shirt', 'bag', 'gift', 'ticket', 'game', 'music', 'book', 'school', 'pet', 'child', 'beauty', 'tools', 'tax', 'insurance',
+  'bank', 'salary', 'money', 'savings', 'chartUp', 'other',
+];

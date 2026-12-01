@@ -89,3 +89,30 @@ test('archives and restores an account while keeping its history', async () => {
   assert.equal(snapshot.accounts[0].archived, false);
   await assert.rejects(archive.setAccountArchived('missing', true));
 });
+
+test('keeps a chosen category icon and colour through backup and restore, and reads older backups', async () => {
+  const archive = open();
+  await archive.initialize();
+  const id = await archive.createCategory('Palestra', 'expense');
+  await archive.setCategoryStyle(id, 'sport', '#3DD68C');
+  await assert.rejects(archive.setCategoryStyle(id, 'not an icon!', null));
+  await assert.rejects(archive.setCategoryStyle(id, null, 'red'));
+  const backup = await archive.exportBackup();
+  assert.equal(JSON.parse(backup).version, 10);
+
+  const copy = open();
+  await copy.initialize();
+  await copy.restoreBackup(backup);
+  let [restored] = (await copy.snapshot()).categories;
+  assert.deepEqual([restored.icon, restored.color], ['sport', '#3DD68C']);
+  assert.equal(categoryAppearance(restored.name, restored.type, restored).icon, 'sport');
+
+  const legacy = JSON.parse(backup);
+  legacy.version = 9;
+  for (const row of legacy.tables.categories) { delete row.icon; delete row.color; }
+  const older = open();
+  await older.initialize();
+  await older.restoreBackup(JSON.stringify(legacy));
+  [restored] = (await older.snapshot()).categories;
+  assert.deepEqual([restored.icon, restored.color], [null, null]);
+});

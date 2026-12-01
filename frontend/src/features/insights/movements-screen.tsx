@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { Movement } from '@/domain/ledger/ledger';
 import type { CurrencyCode } from '@/domain/ledger/money';
-import { categoryAppearance } from '@/features/categories/appearance';
+import { categoryAppearance, categoryLook } from '@/features/categories/appearance';
 import { today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
@@ -134,7 +134,7 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
       onPress={() => setAccountId(accountId === account.id ? '' : account.id)} />;
   });
   const categoryChips = snapshot.categories.filter(item => !kind || kind === item.type).map(item => {
-    const look = categoryAppearance(item.name, item.type);
+    const look = categoryLook(item);
     return <Chip key={item.id} label={item.name} icon={look.icon} tint={look.color} selected={categoryId === item.id}
       onPress={() => setCategoryId(categoryId === item.id ? '' : item.id)} />;
   });

@@ -1,7 +1,7 @@
 import { Text } from 'react-native';
 
 import type { LedgerAccount, Movement } from '@/domain/ledger/ledger';
-import { categoryAppearance } from '@/features/categories/appearance';
+import { categoryAppearance, categoryLook } from '@/features/categories/appearance';
 import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
 import { Amount, ListRow } from '@/ui/components';
@@ -44,7 +44,7 @@ export function movementVisual(movement: Movement, { accounts, categories }: Loo
   }
   const flow = movement as Extract<Movement, { type: 'expense' | 'income' }>;
   const category = flow.categoryId ? categories.get(flow.categoryId) : undefined;
-  const look = categoryAppearance(category?.name, flow.type);
+  const look = categoryLook(category, flow.type);
   return { icon: look.icon, tint: look.color, title: movement.note?.trim() || category?.name || t(flow.type === 'income' ? 'Entrata' : 'Spesa'),
     subtitle: movement.note?.trim() && category ? `${category.name} · ${account}` : account, category };
 }

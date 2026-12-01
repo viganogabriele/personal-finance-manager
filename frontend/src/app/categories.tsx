@@ -1,12 +1,14 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { categoryAppearance } from '@/features/categories/appearance';
+import { categoryAppearance, categoryIcons, categoryLook } from '@/features/categories/appearance';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
 import { Button, Card, EmptyState, Field, IconBadge, ListRow, PageHeader, Screen, Segmented } from '@/ui/components';
-import { color, type } from '@/ui/theme';
+import { Icon } from '@/ui/icon';
+import type { IconName } from '@/ui/icon';
+import { categoryPalette, color, type } from '@/ui/theme';
 
 export default function CategoriesScreen() {
   const { t } = useLanguage();
@@ -15,6 +17,7 @@ export default function CategoriesScreen() {
   const [kind, setKind] = useState<'expense' | 'income'>('expense');
   const [editing, setEditing] = useState<string>();
   const [name, setName] = useState('');
+  const [style, setStyle] = useState<{ icon: IconName | null; color: string | null }>({ icon: null, color: null });
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -57,7 +60,7 @@ export default function CategoriesScreen() {
 
   return (
     <Screen tabBar={false} maxWidth={760}>
-      <PageHeader title={t('Categorie')} subtitle={t('Icone e colori seguono il nome della categoria.')} back={back} />
+      <PageHeader title={t('Categorie')} subtitle={t('Tocca una categoria per cambiarne nome, icona o colore.')} back={back} />
       <Segmented value={kind} onChange={value => { setKind(value); setEditing(undefined); }}
         options={[{ value: 'expense', label: t('Spese') }, { value: 'income', label: t('Entrate') }]} />
       <Card>
@@ -82,7 +85,9 @@ export default function CategoriesScreen() {
       <View style={{ gap: 6 }}>
         {categories.length === 0 && <Card><EmptyState icon="other" title={t('Nessuna categoria')} /></Card>}
         {categories.map(item => {
-          const look = categoryAppearance(name && editing === item.id ? name : item.name, item.type);
+          const look = editing === item.id
+            ? categoryAppearance(name || item.name, item.type, style)
+            : categoryLook(item);
           const count = usage.get(item.id) ?? 0;
           if (editing === item.id) {
             return (
@@ -93,13 +98,37 @@ export default function CategoriesScreen() {
                     <Field value={name} onChangeText={setName} autoFocus accessibilityLabel={t('Nome categoria')} editable={!busy} />
                   </View>
                 </View>
+                <Text style={type.label}>{t('Icona')}</Text>
+                <View style={styles.swatches}>
+                  {categoryIcons.map(icon => (
+                    <Pressable key={icon} accessibilityRole="button" accessibilityLabel={icon} aria-selected={look.icon === icon}
+                      onPress={() => setStyle({ ...style, icon })}
+                      style={[styles.iconChoice, look.icon === icon && { backgroundColor: look.color }]}>
+                      <Icon name={icon} size={18} tint={look.icon === icon ? color.white : color.textSecondary} />
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={type.label}>{t('Colore')}</Text>
+                <View style={styles.swatches}>
+                  {categoryPalette.map(swatch => (
+                    <Pressable key={swatch} accessibilityRole="button" accessibilityLabel={swatch} aria-selected={look.color === swatch}
+                      onPress={() => setStyle({ ...style, color: swatch })}
+                      style={[styles.colorChoice, { backgroundColor: swatch }, look.color === swatch && styles.colorSelected]} />
+                  ))}
+                </View>
+                {(style.icon || style.color) && (
+                  <Button label={t('Torna a icona e colore automatici')} variant="ghost" compact onPress={() => setStyle({ icon: null, color: null })} />
+                )}
                 <View style={styles.actions}>
                   {count === 0 && <Button label={t('Elimina')} icon="trash" variant="danger" compact disabled={busy}
                     onPress={() => void perform(() => archive.deleteCategory(item.id), t('La categoria è in uso e non può essere eliminata.'))} />}
                   <View style={{ flex: 1 }} />
                   <Button label={t('Annulla')} variant="ghost" compact onPress={() => setEditing(undefined)} />
                   <Button label={t('Salva')} variant="light" compact disabled={busy || !name.trim()}
-                    onPress={() => void perform(() => archive.renameCategory(item.id, name), t('Nome già usato o non valido.'))} />
+                    onPress={() => void perform(async () => {
+                      if (name.trim() !== item.name) await archive.renameCategory(item.id, name);
+                      await archive.setCategoryStyle(item.id, style.icon, style.color);
+                    }, t('Nome già usato o non valido.'))} />
                 </View>
               </Card>
             );
@@ -107,7 +136,7 @@ export default function CategoriesScreen() {
           return (
             <ListRow key={item.id} icon={look.icon} tint={look.color} title={item.name}
               subtitle={count ? `${count} ${t(count === 1 ? 'movimento' : 'movimenti')}` : t('Non usata')}
-              onPress={() => { setEditing(item.id); setName(item.name); }}
+              onPress={() => { setEditing(item.id); setName(item.name); setStyle({ icon: (item.icon as IconName | null) ?? null, color: item.color ?? null }); }}
               right={<Text style={type.caption}>{t('Modifica')}</Text>} />
           );
         })}
@@ -120,4 +149,8 @@ const styles = StyleSheet.create({
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   preview: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  iconChoice: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: color.surfaceRaised },
+  colorChoice: { width: 32, height: 32, borderRadius: 16 },
+  colorSelected: { borderWidth: 3, borderColor: color.white },
 });

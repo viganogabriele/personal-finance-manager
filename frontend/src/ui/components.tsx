@@ -78,7 +78,7 @@ export function PageHeader({ title, subtitle, actions, back }: {
       <View style={styles.pageHeaderCopy}>
         {back && <IconButton icon="back" label="Indietro" onPress={back} />}
         <View style={{ flexShrink: 1 }}>
-          <Text accessibilityRole="header" style={type.title} numberOfLines={1}>{title}</Text>
+          <Text accessibilityRole="header" style={type.title} numberOfLines={2}>{title}</Text>
           {subtitle && <Text style={[type.caption, styles.subtitle]}>{subtitle}</Text>}
         </View>
       </View>
@@ -338,8 +338,9 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1 },
   content: { width: '100%', alignSelf: 'center', paddingTop: space.md, gap: space.lg },
   glowWrap: { position: 'absolute', top: 0, right: 0, width: '100%', height: 420 },
-  pageHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, paddingTop: space.sm, minHeight: 52 },
-  pageHeaderCopy: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexShrink: 1 },
+  pageHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: space.md,
+    paddingTop: space.sm, minHeight: 52 },
+  pageHeaderCopy: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexShrink: 1, flexGrow: 1, flexBasis: 220 },
   subtitle: { marginTop: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   card: { backgroundColor: color.surface, borderRadius: radius.card, borderWidth: 1, borderColor: color.border, gap: space.md },

@@ -9,7 +9,7 @@ import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import type { LedgerAccount } from '@/domain/ledger/ledger';
 import { currencyDecimals, parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
-import { categoryAppearance } from '@/features/categories/appearance';
+import { categoryAppearance, categoryLook } from '@/features/categories/appearance';
 import { accountAppearance } from '@/features/insights/rows';
 import type { LedgerArchive, ManualMovement } from '@/features/local-ledger/archive';
 import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
@@ -333,7 +333,7 @@ export default function MovementScreen() {
       <Text style={typography.label}>{t('Categoria')}</Text>
       <View style={styles.grid}>
         {categories.map(item => {
-          const look = categoryAppearance(item.name, item.type);
+          const look = categoryLook(item);
           const selected = item.name === category && !newCategory;
           return (
             <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.name} accessibilityState={{ selected }} aria-selected={selected}

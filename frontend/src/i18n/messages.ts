@@ -2,6 +2,10 @@ export type Language = 'it' | 'en';
 
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
+  "Icona": "Icon",
+  "Colore": "Colour",
+  "Torna a icona e colore automatici": "Use automatic icon and colour",
+  "Tocca una categoria per cambiarne nome, icona o colore.": "Tap a category to change its name, icon or colour.",
   "Porta qui lo storico esportato da 1Money in formato CSV": "Bring in the history exported from 1Money as CSV",
   "Chi ti deve restituire una parte di questa spesa": "Who owes you part of this expense",
   "Soldi che altre persone ti devono restituire": "Money other people owe you",
