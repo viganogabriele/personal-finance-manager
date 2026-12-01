@@ -1,8 +1,10 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { CurrencyCode } from '@/domain/ledger/money';
+import { parseMoney } from '@/domain/ledger/money';
+import type { CurrencyCode, Money } from '@/domain/ledger/money';
+import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { budgetStatus, cashFlow } from '@/domain/ledger/planning';
 import type { Budget } from '@/domain/ledger/planning';
 import { personalCashFlowMovements } from '@/domain/ledger/reimbursements';
@@ -12,7 +14,7 @@ import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/u
 import { useLanguage } from '@/i18n/use-language';
 import { Bars, Donut } from '@/ui/charts';
 import {
-  Amount, Button, Card, CardHeader, Chip, Columns, EmptyState, IconBadge, IconButton, ListRow, PageHeader, ProgressBar, Screen,
+  Amount, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, IconBadge, IconButton, ListRow, PageHeader, ProgressBar, Screen,
   Segmented, useLayout,
 } from '@/ui/components';
 import { formatCompact, monthLabel, shiftMonth } from '@/ui/format';
@@ -25,6 +27,7 @@ export default function AnalysisScreen() {
   const { t } = useLanguage();
   const { state } = useLocalSnapshot();
   const [budgets, setBudgets] = useState<Budget[]>([]);
+  const [revision, setRevision] = useState(0);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -32,7 +35,7 @@ export default function AnalysisScreen() {
       void state.archive.planning().then(planning => { if (active) setBudgets(planning.budgets); }).catch(() => undefined);
     }
     return () => { active = false; };
-  }, [state]));
+  }, [state, revision]));
 
   if (state.status !== 'ready') {
     return (
@@ -42,15 +45,21 @@ export default function AnalysisScreen() {
       </Screen>
     );
   }
-  return <Analysis snapshot={state.snapshot} budgets={budgets} />;
+  return <Analysis snapshot={state.snapshot} budgets={budgets} archive={state.archive} onBudgetsChanged={() => setRevision(value => value + 1)} />;
 }
 
-function Analysis({ snapshot, budgets }: { snapshot: LedgerSnapshot; budgets: Budget[] }) {
+function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
+  snapshot: LedgerSnapshot;
+  budgets: Budget[];
+  archive: LedgerArchive;
+  onBudgetsChanged: () => void;
+}) {
   const { t, language } = useLanguage();
   const { desktop } = useLayout();
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [flow, setFlow] = useState<Flow>('expense');
   const [selected, setSelected] = useState<string>();
+  const [budgetForm, setBudgetForm] = useState(false);
   const currencies = useMemo(() => {
     const set = new Set(snapshot.accounts.filter(account => !account.archived).map(account => account.currency));
     return [...set].sort();
@@ -130,6 +139,7 @@ function Analysis({ snapshot, budgets }: { snapshot: LedgerSnapshot; budgets: Bu
   );
 
   const monthBudgets = budgets.filter(budget => budget.month === month);
+  const previousBudgets = budgets.filter(budget => budget.month === shiftMonth(month, -1));
   let personal: ReturnType<typeof cashFlow> = [];
   try {
     personal = cashFlow(personalCashFlowMovements(movements, snapshot.reimbursements), month);
@@ -138,11 +148,33 @@ function Analysis({ snapshot, budgets }: { snapshot: LedgerSnapshot; budgets: Bu
   }
   const budgetCard = (
     <Card>
-      <CardHeader icon="target" title={t('Budget del mese')} action={t('Gestisci')} href={{ pathname: '/plan', params: { month } }} />
-      {monthBudgets.length === 0 ? (
+      <CardHeader icon="target" title={t('Budget del mese')} action={budgetForm ? undefined : t('Aggiungi')}
+        onAction={() => setBudgetForm(true)} />
+      {budgetForm && (
+        <BudgetForm snapshot={snapshot} currency={currency} onCancel={() => setBudgetForm(false)} onSave={async (limit, category) => {
+          await archive.saveBudget(month, limit, category);
+          setBudgetForm(false);
+          onBudgetsChanged();
+        }} />
+      )}
+      {monthBudgets.length === 0 && !budgetForm && (
         <EmptyState icon="target" title={t('Nessun budget per questo mese')} body={t('Imposta un limite per categoria e vedi quanto ti resta.')}
-          action={<Button label={t('Crea budget')} variant="secondary" compact href={{ pathname: '/plan', params: { month } }} />} />
-      ) : monthBudgets.map(budget => {
+          action={(
+            <View style={{ gap: 8, alignItems: 'center' }}>
+              <Button label={t('Crea budget')} variant="secondary" compact onPress={() => setBudgetForm(true)} />
+              {previousBudgets.length > 0 && (
+                <Button label={t('Copia i budget di {0}', monthLabel(shiftMonth(month, -1), language, false))} variant="ghost" compact
+                  onPress={async () => {
+                    for (const budget of previousBudgets) {
+                      await archive.saveBudget(month, { currency: budget.currency, minorUnits: budget.limit_minor }, budget.category_id);
+                    }
+                    onBudgetsChanged();
+                  }} />
+              )}
+            </View>
+          )} />
+      )}
+      {monthBudgets.map(budget => {
         const { spent, remaining } = budgetStatus(budget, personal);
         const name = budget.category_id ? names.get(budget.category_id) : undefined;
         const look = categoryAppearance(name);
@@ -163,6 +195,10 @@ function Analysis({ snapshot, budgets }: { snapshot: LedgerSnapshot; budgets: Bu
               </View>
             </View>
             <ProgressBar value={ratio} />
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Rimuovi limite')} hitSlop={6} style={{ alignSelf: 'flex-end' }}
+              onPress={async () => { await archive.deleteBudget(budget.id); onBudgetsChanged(); }}>
+              <Text style={type.caption}>{t('Rimuovi')}</Text>
+            </Pressable>
           </View>
         );
       })}
@@ -192,6 +228,47 @@ function Analysis({ snapshot, budgets }: { snapshot: LedgerSnapshot; budgets: Bu
   );
 }
 
+function BudgetForm({ snapshot, currency, onSave, onCancel }: {
+  snapshot: LedgerSnapshot;
+  currency: CurrencyCode;
+  onSave: (limit: Money, category: string | null) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const { t } = useLanguage();
+  const [amount, setAmount] = useState('');
+  const [category, setCategory] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return (
+    <View style={styles.form}>
+      <Text style={type.label}>{t('Categoria')}</Text>
+      <View style={styles.chips}>
+        <Chip label={t('Tutte le spese')} icon="target" selected={category === null} onPress={() => setCategory(null)} />
+        {snapshot.categories.filter(item => item.type === 'expense').map(item => {
+          const look = categoryAppearance(item.name);
+          return <Chip key={item.id} label={item.name} icon={look.icon} tint={look.color} selected={category === item.id} onPress={() => setCategory(item.id)} />;
+        })}
+      </View>
+      <Field label={t('Limite mensile · {0}', currency)} value={amount} onChangeText={setAmount} inputMode="decimal" placeholder="0" />
+      {failed && <Text style={{ color: color.negative }}>{t('Inserisci un limite positivo.')}</Text>}
+      <View style={styles.formActions}>
+        <Button label={t('Annulla')} variant="ghost" compact onPress={onCancel} />
+        <Button label={t('Salva limite')} variant="light" compact disabled={busy || !amount.trim()} onPress={async () => {
+          setBusy(true);
+          setFailed(false);
+          try {
+            await onSave(parseMoney(amount.trim().replace(/\./g, '').replace(',', '.'), currency), category);
+          } catch {
+            setFailed(true);
+          } finally {
+            setBusy(false);
+          }
+        }} />
+      </View>
+    </View>
+  );
+}
+
 function Tile({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <View style={styles.tile}>
@@ -209,6 +286,8 @@ const styles = StyleSheet.create({
   donutWrap: { alignItems: 'center', paddingVertical: 8 },
   list: { gap: 6 },
   budget: { gap: 10, paddingVertical: 4 },
+  form: { gap: 10, padding: 12, borderRadius: 16, backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.border },
+  formActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
   budgetLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   legend: { flexDirection: 'row', gap: 16 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },

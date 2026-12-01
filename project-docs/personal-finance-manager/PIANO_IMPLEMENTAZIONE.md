@@ -25,6 +25,24 @@ Il piano precedente metteva la parità con 1Money (fase 0.2) prima di Wallet, sy
 
 Ogni voce è una consegna piccola, chiusa con screenshot a 390 px e 1280 px. L'ordine conta: le prime tre sono fondamenta per le altre.
 
+### Avanzamento (ramo `feat/p1-design-ui`, 1 dicembre 2026)
+
+| Voce | Stato | Cosa manca |
+| --- | --- | --- |
+| P1.1 Design system | Fatto | — |
+| P1.2 Navigazione | Fatto | Prova su iPhone reale (Expo Go) |
+| P1.3 Categorie | Parziale | Icona/colore scelti a mano e salvati, unione, archiviazione. Oggi icona e colore derivano dal nome; creare, rinominare ed eliminare funziona. |
+| P1.4 Inserimento rapido | Fatto, da misurare | Cronometrare 20 spese su iPhone; selettore calendario completo oltre a Oggi/Ieri/‹ › |
+| P1.5 Home | Fatto | — |
+| P1.6 Movimenti | Fatto | Pannello dettaglio a destra su desktop; selettore settimana/anno/intervallo |
+| P1.7 Analisi | Fatto | Interruttore spesa lorda / quota personale |
+| P1.8 Budget | Fatto | — (creazione, rimozione e copia dal mese precedente sono in Analisi) |
+| P1.9 Conti | Parziale | Nuovo dettaglio conto (oggi apre la vecchia schermata Archivio), modifica/archiviazione/riordino dalla lista |
+| P1.10 Schermate secondarie | Parziale | Prendono i nuovi colori e font, ma Archivio, Budget e obiettivi, Debiti, Rimborsi, Abbonamenti, Previsione, Import e Sync vanno ridisegnate con i componenti `src/ui` |
+| P1.11 Prova personale | Da fare | — |
+
+La prossima voce da assegnare è **P1.9** (dettaglio conto), poi **P1.10** partendo da Archivio e Budget e obiettivi, poi il resto di **P1.3**.
+
 | # | Consegna | Accettazione |
 | --- | --- | --- |
 | P1.1 | **Sistema di design** in `frontend/src/ui/`: token di [DESIGN.md](./DESIGN.md), font Inter, `Screen`, `Card`, `CardHeader`, `Amount` (decimali attenuati), `Button`, `Chip`, `Segmented`, `ListRow`, `CategoryIcon`, `ProgressBar`. | Le schermate esistenti possono importarli. Una pagina di prova o screenshot mostra tutti i componenti in tema scuro. |

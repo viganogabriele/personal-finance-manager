@@ -2,6 +2,10 @@ export type Language = 'it' | 'en';
 
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
+  "Copia i budget di {0}": "Copy the budgets from {0}",
+  "Limite mensile · {0}": "Monthly limit · {0}",
+  "Inserisci un limite positivo.": "Enter a positive limit.",
+  "Rimuovi": "Remove",
   "A": "To",
   "Aggiungi": "Add",
   "Aggiungi abbonamento": "Add subscription",
