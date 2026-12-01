@@ -183,7 +183,7 @@ export default function ForecastScreen() {
         <PageHeader title={t('Calendario e previsione')} subtitle={t('Scadenze future e saldo dei prossimi 30 giorni')}
           back={() => (router.canGoBack() ? router.back() : router.replace('/'))}
           actions={<Button label={t('Abbonamenti')} icon="subscription" variant="secondary" compact href="/subscriptions" />} />
-        {error && <Text accessibilityRole="alert" style={controls.warning}>{t(error)}</Text>}
+        {!!error && <Text accessibilityRole="alert" style={controls.warning}>{t(error)}</Text>}
         {data && !account && <Text style={controls.body}>{t('Aggiungi un conto per pianificare le scadenze.')}</Text>}
         {account && (
           <>

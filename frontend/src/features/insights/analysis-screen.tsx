@@ -184,7 +184,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
             </View>
           )} />
       )}
-      {budgetError && <Text accessibilityRole="alert" style={{ color: color.negative }}>{budgetError}</Text>}
+      {!!budgetError && <Text accessibilityRole="alert" style={{ color: color.negative }}>{budgetError}</Text>}
       {monthBudgets.map(budget => {
         const { spent, remaining } = budgetStatus(budget, personal);
         const name = budget.category_id ? names.get(budget.category_id) : undefined;

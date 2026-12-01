@@ -228,7 +228,7 @@ function SubscriptionManager({ snapshot, save }: {
 
   return (
     <>
-      {error && <Text accessibilityRole="alert" style={{ color: color.negative }}>{error}</Text>}
+      {!!error && <Text accessibilityRole="alert" style={{ color: color.negative }}>{error}</Text>}
       <Columns ratios={[1.3, 1]}>
         {[
           <View key="l" style={{ gap: 12 }}>

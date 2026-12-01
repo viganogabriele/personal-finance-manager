@@ -66,7 +66,7 @@ export default function CsvMappingForm({ filename, header, busy, onApply }: CsvM
           setStatus(t('Il browser non ha salvato le associazioni. Puoi usarle per questo file.'));
         }
       }} />
-      {status && <Text accessibilityLiveRegion="polite" style={controls.body}>{status}</Text>}
+      {!!status && <Text accessibilityLiveRegion="polite" style={controls.body}>{status}</Text>}
     </View>
   );
 }

@@ -78,7 +78,7 @@ export function PageHeader({ title, subtitle, actions, back }: {
         {back && <IconButton icon="back" label={t('Indietro')} onPress={back} />}
         <View style={{ flexShrink: 1 }}>
           <Text accessibilityRole="header" style={type.title} numberOfLines={2}>{title}</Text>
-          {subtitle && <Text style={[type.caption, styles.subtitle]}>{subtitle}</Text>}
+          {!!subtitle && <Text style={[type.caption, styles.subtitle]}>{subtitle}</Text>}
         </View>
       </View>
       {actions && <View style={styles.row}>{actions}</View>}
@@ -105,8 +105,8 @@ export function CardHeader({ icon, title, action, href, onAction, right }: {
         <Text accessibilityRole="header" style={type.cardTitle} numberOfLines={1}>{title}</Text>
       </View>
       {right}
-      {action && href && <Link href={href} style={styles.cardAction}>{action}</Link>}
-      {action && onAction && !href && (
+      {!!action && href && <Link href={href} style={styles.cardAction}>{action}</Link>}
+      {!!action && onAction && !href && (
         <Pressable accessibilityRole="button" onPress={onAction} hitSlop={8}><Text style={styles.cardAction}>{action}</Text></Pressable>
       )}
     </View>
@@ -256,11 +256,11 @@ export function ListRow({ icon, tint, title, subtitle, right, rightSub, href, on
       {icon && <IconBadge icon={icon} tint={tint ?? color.text} background={tint ? undefined : color.surfacePressed} />}
       <View style={styles.listRowCopy}>
         <Text numberOfLines={1} style={type.bodyStrong}>{title}</Text>
-        {subtitle && <Text numberOfLines={1} style={type.caption}>{subtitle}</Text>}
+        {!!subtitle && <Text numberOfLines={1} style={type.caption}>{subtitle}</Text>}
       </View>
       <View style={styles.listRowRight}>
         {right}
-        {rightSub && <Text numberOfLines={1} style={type.caption}>{rightSub}</Text>}
+        {!!rightSub && <Text numberOfLines={1} style={type.caption}>{rightSub}</Text>}
       </View>
     </View>
   );
@@ -286,7 +286,7 @@ export function ProgressBar({ value, tint }: { value: number; tint?: string }) {
 export function Field({ label, style, ...props }: TextInputProps & { label?: string; style?: StyleProp<TextStyle> }) {
   return (
     <View style={{ gap: 6 }}>
-      {label && <Text style={type.label}>{label}</Text>}
+      {!!label && <Text style={type.label}>{label}</Text>}
       <TextInput placeholderTextColor={color.textMuted} accessibilityLabel={label} {...props} style={[styles.field, style]} />
     </View>
   );
@@ -306,7 +306,7 @@ export function EmptyState({ icon, title, body, action }: { icon: IconName; titl
     <View style={styles.empty}>
       <IconBadge icon={icon} tint={color.textSecondary} size={46} background={color.surfaceRaised} />
       <Text style={[type.bodyStrong, { textAlign: 'center' }]}>{title}</Text>
-      {body && <Text style={[type.caption, { textAlign: 'center', maxWidth: 300 }]}>{body}</Text>}
+      {!!body && <Text style={[type.caption, { textAlign: 'center', maxWidth: 300 }]}>{body}</Text>}
       {action}
     </View>
   );
