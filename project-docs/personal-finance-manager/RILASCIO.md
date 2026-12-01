@@ -50,6 +50,8 @@ Con `QUADRA_PLAYWRIGHT_PATH`, lo script backend aggiunge la prova del sync da du
 | Android | Su un dispositivo o un emulatore verifica inserimento, import CSV, riapertura offline, riconciliazione e ripristino. Prova testo ingrandito, TalkBack e promemoria. |
 | Sync, quando attivo in release | Con due dispositivi offline conferma la stessa bozza e prova un giroconto. Dopo l’allineamento controlla un solo addebito e un giroconto intero. Prova recupero con chiave e revoca delle credenziali su un dispositivo aggiuntivo. |
 
+Per la prova di inserimento della fase 0.2.1, prepara un conto di test e registra una spesa per impostare la categoria recente. Cronometra 20 inserimenti da **＋ Nuovo movimento** fino al ritorno in **Oggi**, usando il conto e la categoria proposti. Registra la mediana e confrontala con l’obiettivo di 5 secondi. Su iPhone controlla anche che **Salva movimento** sia raggiungibile con la tastiera aperta.
+
 Per ciascuna prova conserva commit, piattaforma, esito e dati sintetici usati. [Fixture e risultati attesi](./fixtures/README.md)
 
 ## Artefatti firmati e dispositivi

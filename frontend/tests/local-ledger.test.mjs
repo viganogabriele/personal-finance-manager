@@ -68,6 +68,31 @@ test('migrates an empty database, saves the fixture and reopens it with all seve
   }
 });
 
+test('renaming an account preserves its balance, movements and stable ID across backup', async () => {
+  const { db, archive } = open();
+  const restored = open();
+  try {
+    await archive.initialize();
+    await restored.archive.initialize();
+    await archive.confirmImport(importFile());
+    const before = await archive.snapshot();
+    const account = before.accounts.find(row => row.name === 'Revolut USD');
+    await archive.renameAccount(account.id, account.name, '  Conto viaggi  ');
+    await archive.renameAccount(account.id, account.name, 'Conto viaggi');
+    await assert.rejects(archive.renameAccount(account.id, account.name, 'Nome concorrente'), /Account changed/);
+    await assert.rejects(archive.renameAccount(account.id, 'Conto viaggi', '  '), /requires a name/);
+    await restored.archive.restoreBackup(await archive.exportBackup());
+    const after = await restored.archive.snapshot();
+    assert.deepEqual(after.accounts.find(row => row.id === account.id), { ...account, name: 'Conto viaggi' });
+    assert.deepEqual(after.entries, before.entries);
+    assert.deepEqual(after.balances, before.balances);
+    assert.deepEqual(await restored.archive.confirmImport(importFile()), { written: 0, skipped: 12, invalid: 0, review: 0 });
+  } finally {
+    restored.db.close();
+    db.close();
+  }
+});
+
 test('serializes concurrent confirmation and distinguishes legitimate identical purchases from overlapping files', async () => {
   const { db, archive } = open();
   await archive.initialize();

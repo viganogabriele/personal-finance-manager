@@ -335,6 +335,17 @@ export class LedgerArchive {
     });
   }
 
+  renameAccount(id: string, previousName: string, newName: string) {
+    return this.atomic(async () => {
+      const name = newName.trim();
+      if (!name) throw new Error('Account requires a name');
+      const [current] = await this.db.getAllAsync<{ name: string }>('SELECT name FROM accounts WHERE id = ?', id);
+      if (current?.name === name) return;
+      if (!current || current.name !== previousName) throw new Error('Account changed since it was opened');
+      await this.db.runAsync('UPDATE accounts SET name = ? WHERE id = ?', name, id);
+    });
+  }
+
   saveMovement(input: ManualMovement, tag: string, categoryName: string, expectedRevision?: number) {
     return this.atomic(async () => {
       const [current] = await this.db.getAllAsync<StoredMovement>(

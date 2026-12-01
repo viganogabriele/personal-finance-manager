@@ -19,11 +19,11 @@ export function LedgerAction({ label, onPress, selected, primary, disabled }: {
   );
 }
 
-export function LedgerField({ label, ...props }: TextInputProps & { label: string }) {
+export function LedgerField({ label, style, ...props }: TextInputProps & { label: string }) {
   return (
     <View style={controls.field}>
       <Text style={controls.secondary}>{label}</Text>
-      <TextInput {...props} accessibilityLabel={label} placeholderTextColor={palette.secondary} style={controls.input} />
+      <TextInput {...props} accessibilityLabel={label} placeholderTextColor={palette.secondary} style={[controls.input, style]} />
     </View>
   );
 }

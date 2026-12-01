@@ -44,7 +44,7 @@ async function verifyRelease(browser, url) {
 
   const button = (label, target = page) => target.getByRole('button', { name: label, exact: true });
   const link = (label, target = page) => target.getByRole('link', { name: label, exact: true });
-  const field = (label, target = page) => target.getByLabel(label, { exact: true });
+  const field = (label, target = page) => target.getByLabel(label, { exact: true }).filter({ visible: true });
   const text = (label, target = page) => target.getByText(label, { exact: true }).filter({ visible: true });
   const chooseFixture = async target => {
     const file = target.waitForEvent('filechooser');
@@ -101,6 +101,30 @@ async function verifyRelease(browser, url) {
     await text('−100,00 EUR', target).waitFor();
   }));
   await concurrentTab.close();
+  await page.goto(url + '/movements');
+  await text('Movimenti visibili · 12').waitFor();
+  await button('Mostra filtri').click();
+  await button('Revolut USD · USD').click();
+  await page.waitForURL(target => target.searchParams.has('account'));
+  await text('Movimenti visibili · 2').waitFor();
+  await page.getByRole('heading', { name: /0?6\/0?7\/26/ }).waitFor();
+  await text('Cambio valuta per viaggio').waitFor();
+  await text('Pagamento in valuta estera').waitFor();
+  await page.reload();
+  await text('Movimenti visibili · 2').waitFor();
+  await button('Seleziona movimenti').click();
+  await button('Seleziona tutti i visibili').click();
+  await button('Cambia tag').click();
+  await field('Nuovo tag').fill('collaudo-conti');
+  await button('Anteprima modifiche').click();
+  await text('Movimenti da aggiornare · 2').waitFor();
+  await button('Applica modifiche').click();
+  await text('Movimenti aggiornati.').waitFor();
+  await button('Tutti i conti').click();
+  await text('Movimenti visibili · 12').waitFor();
+  await field('Cerca movimenti').fill('collaudo-conti');
+  await text('Movimenti visibili · 2').waitFor();
+  await page.goto(url + '/archive');
 
   const password = 'quadra-test-sintetico';
   await button('Esporta backup cifrato').click();
@@ -161,6 +185,7 @@ async function verifyRelease(browser, url) {
   await link('＋ Nuovo movimento', clean).click();
   await button('Entrata', clean).click();
   await field('Importo · EUR', clean).fill('25,40');
+  await button('Aggiungi dettagli', clean).click();
   await field('Nota', clean).fill('Prima entrata sintetica');
   await button('Salva movimento', clean).click();
   await clean.waitForURL(target => target.pathname === '/');
@@ -171,12 +196,49 @@ async function verifyRelease(browser, url) {
   assert.equal(await button('Apri backup JSON', clean).count(), 0);
   await link('＋ Nuovo movimento', clean).click();
   await field('Importo · EUR', clean).fill('3,50');
+  await field('Categoria', clean).fill('Spesa di prova');
+  await button('Aggiungi dettagli', clean).click();
   await field('Nota', clean).fill('Prima spesa sintetica');
   await button('Salva movimento', clean).click();
   await clean.waitForURL(target => target.pathname === '/movements');
   await link('Oggi', clean).click();
   await link('Uscite · 3,50 EUR', clean).waitFor();
   await clean.getByRole('link', { name: /Prima spesa sintetica.*−3,50 EUR/ }).waitFor();
+  await clean.waitForFunction(() => !!navigator.serviceWorker?.controller);
+  await cleanContext.setOffline(true);
+  await link('＋ Nuovo movimento', clean).click();
+  assert.equal(await field('Nota', clean).count(), 0);
+  assert.equal(await field('Categoria', clean).inputValue(), 'Spesa di prova');
+  await field('Importo · EUR', clean).fill('2');
+  await button('Salva movimento', clean).click();
+  await clean.waitForURL(target => target.pathname === '/');
+  await clean.getByRole('link', { name: /Spesa di prova.*−2,00 EUR/ }).click();
+  await field('Importo · EUR', clean).fill('4');
+  await button('Salva modifiche', clean).click();
+  await clean.waitForURL(target => target.pathname === '/');
+  await clean.getByRole('link', { name: /Spesa di prova.*−4,00 EUR/ }).click();
+  await button('Duplica', clean).click();
+  await clean.waitForURL(target => target.searchParams.get('duplicate') === '1');
+  await clean.getByRole('heading', { name: 'Duplica movimento' }).waitFor();
+  assert.equal(await field('Categoria', clean).inputValue(), 'Spesa di prova');
+  await field('Importo · EUR', clean).fill('5');
+  await button('Salva movimento', clean).click();
+  await clean.waitForURL(target => target.pathname === '/archive');
+  await clean.goto(url);
+  const original = clean.getByRole('link', { name: /Spesa di prova.*−4,00 EUR/ });
+  await original.waitFor();
+  await clean.getByRole('link', { name: /Spesa di prova.*−5,00 EUR/ }).click();
+  await button('Elimina movimento', clean).click();
+  await button('Conferma eliminazione', clean).click();
+  await clean.waitForURL(target => target.pathname === '/');
+  await original.click();
+  await button('Elimina movimento', clean).click();
+  await button('Conferma eliminazione', clean).click();
+  await clean.waitForURL(target => target.pathname === '/');
+  await clean.reload();
+  await link('Uscite · 3,50 EUR', clean).waitFor();
+  assert.equal(await original.count(), 0);
+  await cleanContext.setOffline(false);
   await clean.getByRole('img', { name: /Entrate e uscite giornaliere · EUR/ }).waitFor();
   await button('Mese scorso', clean).click();
   await text('Nessuna entrata o uscita in questo periodo.', clean).waitFor();
@@ -216,10 +278,22 @@ async function verifyRelease(browser, url) {
   await link('Conti', clean).click();
   await link('Conto sintetico · 21,90 EUR', clean).click();
   await text('Saldo registrato', clean).waitFor();
+  await button('Rinomina conto', clean).click();
+  await field('Nome conto', clean).fill('Conto di test');
+  await button('Salva nome', clean).click();
+  await clean.getByRole('heading', { name: 'Conto di test' }).waitFor();
+  await text('Prima spesa sintetica', clean).waitFor();
   await button('‹ Indietro', clean).click();
   await clean.waitForURL(target => target.pathname === '/accounts');
+  await link('Conto di test · 21,90 EUR', clean).waitFor();
   await clean.goto(url + '/archive');
-  const firstBalance = button('Conto sintetico +21,90 EUR', clean);
+  const firstBalance = button('Conto di test +21,90 EUR', clean);
+  await firstBalance.waitFor();
+
+  const corruptFile = clean.waitForEvent('filechooser');
+  await button('Apri backup JSON', clean).click();
+  await (await corruptFile).setFiles({ name: 'quadra-danneggiato.json', mimeType: 'application/json', buffer: Buffer.from('{') });
+  await text('Il backup non è leggibile o non è compatibile.', clean).waitFor();
   await firstBalance.waitFor();
 
   const backupFile = clean.waitForEvent('filechooser');
@@ -259,7 +333,7 @@ async function main() {
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
-  console.log(`${engine}: Home, conti, movimenti, abbonamenti, demo da tastiera, import concorrente, ricarica offline, reimport, ripristino cifrato e lingua persistente riusciti.`);
+  console.log(`${engine}: Home, conti, filtri e revisione, movimenti offline, abbonamenti, demo da tastiera, import concorrente, ricarica offline, reimport, ripristino cifrato e lingua persistente riusciti.`);
 }
 
 main().catch(error => {
