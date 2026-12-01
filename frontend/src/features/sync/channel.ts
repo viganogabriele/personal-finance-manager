@@ -65,6 +65,7 @@ export function syncChannel(origin: string, token: string, request: typeof fetch
     },
     push: (write: SealedWrite) => send<{ revision: number }>('/sealed', write),
     rotate: (write: SealedRotation) => send<{ revision: number }>('/sealed/rotate', write),
+    deleteCopy: (expected: number) => send<{ deleted: true }>('/sealed/delete', { expected }),
     devices: () => send<{ currentDeviceId: string; devices: DeviceInfo[] }>('/sealed/devices'),
     invitation: () => send<{ code: string; expiresAt: string }>('/sealed/devices/pairing', {}),
     claim: (code: string, clientToken: string) =>

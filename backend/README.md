@@ -31,6 +31,7 @@ L’app sincronizza l’archivio completo usando Node/PostgreSQL. Le modifiche i
 4. Nell’app inserisci l’origine, la credenziale e la chiave di recupero. Da **Mostra dispositivi** puoi generare un invito monouso. Sul secondo dispositivo usa **Abbinamento** con l’invito e inserisci la chiave di recupero separatamente.
 5. Usa **Sincronizza ora** per inviare modifiche e ricevere l’ultima revisione. Sul Web le credenziali rimangono in memoria fino alla ricarica. I dati e la scrittura in attesa restano nell’archivio locale.
 6. Dal dispositivo amministratore, sincronizza la copia e scegli **Mostra dispositivi** → **Prepara rotazione della chiave**. Conserva la nuova chiave, poi conferma. La transazione aggiorna entrambe le buste e revoca gli altri dispositivi e inviti. Riabbina i dispositivi rimasti con la nuova chiave. La credenziale del dispositivo che esegue la rotazione conserva l’accesso per completare il retry. Se anche quella credenziale è compromessa, il gestore deve autorizzare un nuovo amministratore prima della rotazione.
+7. Da **Mostra dispositivi**, un amministratore può preparare e confermare l’eliminazione della copia sul server. L’eliminazione riguarda l’archivio sincronizzato attivo, i dispositivi, gli inviti e le ricevute. Le copie locali restano a disposizione sui dispositivi. La conservazione degli eventuali backup esterni del gestore segue la sua politica di backup.
 
 ## Verifiche
 

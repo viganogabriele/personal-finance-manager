@@ -142,6 +142,26 @@ export class SyncStore {
     return this.writeSealed(token, operationId, expected, content, { recovery });
   }
 
+  deleteSealedArchive(token: string, expected: unknown) {
+    if (typeof expected !== 'number' || !Number.isSafeInteger(expected) || expected < 0) {
+      throw new SyncError(400, 'invalid_revision');
+    }
+    return this.withArchive(token, async (client, archive, device) => {
+      if (archive.mode !== 'sealed') throw new SyncError(409, 'sealed_archive_required');
+      if (!device.can_manage) throw new SyncError(401, 'device_manager_required');
+      if (expected !== archive.revision) throw new SyncError(409, 'archive_changed');
+      await client.query('DELETE FROM quadra_sync_pairing WHERE archive_id = $1', [archive.id]);
+      await client.query(
+        `DELETE FROM quadra_sync_operations AS operation USING quadra_sync_devices AS device
+         WHERE operation.device_id = device.id AND device.archive_id = $1`,
+        [archive.id],
+      );
+      await client.query('DELETE FROM quadra_sync_devices WHERE archive_id = $1', [archive.id]);
+      await client.query('DELETE FROM quadra_sync_archives WHERE id = $1', [archive.id]);
+      return { deleted: true as const };
+    });
+  }
+
   private writeSealed(token: string, operationId: string, expected: number, content: unknown, rotation?: { recovery: unknown }) {
     if (!validId(operationId)) throw new SyncError(400, 'invalid_operation_id');
     if (!Number.isSafeInteger(expected) || expected < 0) throw new SyncError(400, 'invalid_revision');

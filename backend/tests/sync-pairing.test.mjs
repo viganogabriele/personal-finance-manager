@@ -44,7 +44,8 @@ async function setup(t) {
   const devices = token => call('/sealed/devices', { token });
   const revoke = (token, id) => call('/sealed/devices/revoke', { method: 'POST', token, body: { id } });
   const rotate = (token, body) => call('/sealed/rotate', { method: 'POST', token, body });
-  return { pool, store, call, invite, claim, devices, revoke, rotate };
+  const remove = (token, expected) => call('/sealed/delete', { method: 'POST', token, body: { expected } });
+  return { pool, store, call, invite, claim, devices, revoke, rotate, remove };
 }
 
 test('sealed HTTP pairing is single-use, retryable, isolated, expiring, and revocable', { skip: !databaseUrl }, async t => {
@@ -182,4 +183,63 @@ test('key rotation atomically replaces sealed state, revokes peer tokens and inv
   const newToken = credential();
   assert.equal((await claim(newInvitation.code, newToken))[0], 200);
   assert.equal((await call('/sealed', { token: newToken }))[1].revision, 1);
+});
+
+test('only the current manager can delete a sealed archive and all its server records', { skip: !databaseUrl }, async t => {
+  const { pool, store, call, invite, claim, devices, remove } = await setup(t);
+  const archiveId = randomUUID();
+  const manager = await store.provisionSealedArchive(archiveId, { envelope: envelope(), recovery: envelope() });
+  const otherId = randomUUID();
+  const other = await store.provisionSealedArchive(otherId, { envelope: envelope(), recovery: envelope() });
+  const plain = await store.issueDevice(await store.createArchive(sampleArchive));
+  const [, usedInvite] = await invite(manager.token);
+  const pairedToken = credential();
+  const [pairedStatus, paired] = await claim(usedInvite.code, pairedToken);
+  assert.equal(pairedStatus, 200);
+  const [, pendingInvite] = await invite(manager.token);
+  const [, otherInvite] = await invite(other.token);
+  const write = (token, id, expected) => call('/sealed', { method: 'POST', token, body: { id, expected, envelope: envelope() } });
+  assert.equal((await write(manager.token, 'first-operation', 0))[0], 200);
+  assert.equal((await write(pairedToken, 'peer-operation', 1))[0], 200);
+  assert.equal((await write(other.token, 'first-operation', 0))[0], 200);
+
+  assert.deepEqual(await remove(undefined, 2), [401, { code: 'invalid_device' }]);
+  assert.deepEqual(await remove(plain.token, 0), [409, { code: 'sealed_archive_required' }]);
+  assert.deepEqual(await remove(manager.token, '2'), [400, { code: 'invalid_revision' }]);
+  assert.deepEqual(await remove(pairedToken, 2), [401, { code: 'device_manager_required' }]);
+  assert.deepEqual(await remove(manager.token, 1), [409, { code: 'archive_changed' }]);
+  assert.deepEqual(await call('/sealed/delete', { method: 'POST', token: other.token, body: { expected: 1, archiveId } }),
+    [400, { code: 'invalid_operation' }]);
+  assert.equal((await call('/sealed', { token: manager.token }))[1].revision, 2);
+  assert.equal((await devices(manager.token))[1].devices.length, 2);
+
+  const [written, removed] = await Promise.all([write(pairedToken, 'racing-operation', 2), remove(manager.token, 2)]);
+  if (removed[0] === 200) {
+    assert.deepEqual(removed, [200, { deleted: true }]);
+    assert.deepEqual(written, [401, { code: 'invalid_device' }]);
+  } else {
+    assert.deepEqual(removed, [409, { code: 'archive_changed' }]);
+    assert.equal(written[0], 200);
+    assert.deepEqual(await remove(manager.token, 3), [200, { deleted: true }]);
+  }
+  assert.deepEqual(await remove(manager.token, 2), [401, { code: 'invalid_device' }]);
+  assert.deepEqual(await call('/sealed', { token: pairedToken }), [401, { code: 'invalid_device' }]);
+  assert.deepEqual(await claim(usedInvite.code, pairedToken), [401, { code: 'invalid_pairing' }]);
+  assert.deepEqual(await claim(pendingInvite.code, credential()), [401, { code: 'invalid_pairing' }]);
+
+  const residual = await pool.query(
+    `SELECT
+      EXISTS (SELECT 1 FROM quadra_sync_archives WHERE id = $1) AS archive,
+      EXISTS (SELECT 1 FROM quadra_sync_devices WHERE archive_id = $1) AS devices,
+      EXISTS (SELECT 1 FROM quadra_sync_pairing WHERE archive_id = $1) AS pairing,
+      EXISTS (SELECT 1 FROM quadra_sync_operations WHERE device_id = ANY($2::uuid[])) AS operations`,
+    [archiveId, [manager.id, paired.id]],
+  );
+  assert.deepEqual(residual.rows[0], { archive: false, devices: false, pairing: false, operations: false });
+  const [otherStatus, otherState] = await call('/sealed', { token: other.token });
+  assert.equal(otherStatus, 200);
+  assert.equal(otherState.id, otherId);
+  assert.equal(otherState.revision, 1);
+  assert.equal((await claim(otherInvite.code, credential()))[1].archiveId, otherId);
+  assert.equal((await pool.query('SELECT 1 FROM quadra_sync_operations WHERE device_id = $1', [other.id])).rowCount, 1);
 });

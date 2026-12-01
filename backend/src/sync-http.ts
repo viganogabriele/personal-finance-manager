@@ -55,6 +55,10 @@ export function createSyncServer(store: SyncStore, { allowPlaintext = true } = {
           id: string; expected: number; envelope: unknown; recovery: unknown;
         };
         reply(response, 200, await store.rotateSealed(token, input.id, input.expected, input.envelope, input.recovery));
+      } else if (request.method === 'POST' && request.url === '/sealed/delete') {
+        const input = await readObject(request, 1024) as { expected?: unknown };
+        if (Object.keys(input).some(key => key !== 'expected')) throw new SyncError(400, 'invalid_operation');
+        reply(response, 200, await store.deleteSealedArchive(token, input.expected));
       } else if (request.method === 'GET' && request.url === '/sealed/devices') {
         reply(response, 200, await store.listSealedDevices(token));
       } else if (request.method === 'POST' && request.url === '/sealed/devices/pairing') {

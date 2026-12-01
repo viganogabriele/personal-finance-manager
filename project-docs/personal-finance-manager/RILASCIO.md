@@ -58,6 +58,8 @@ Per ciascuna prova conserva commit, piattaforma, esito e dati sintetici usati. [
 
 **TestFlight.** Servono macOS con Xcode, accesso al team Apple Developer, un identificativo definitivo e una scheda app in App Store Connect. Usa l’identità di produzione in una copia di rilascio. Genera il progetto con `pnpm exec expo prebuild --platform ios`, firma e archivia con Xcode, carica la build e registra la prova sul dispositivo. [TestFlight](https://developer.apple.com/testflight/)
 
+Il job **iOS simulator compile** genera il progetto con un identificativo temporaneo e compila l’app e l’App Intent Swift per il simulatore. È una prova di compilazione senza firma.
+
 **Android.** Servono Android SDK e JDK compatibili, un identificativo di produzione e un keystore di rilascio. Genera il progetto con `pnpm exec expo prebuild --platform android`. Configura la firma fuori dal repository, poi crea l’APK di rilascio e verifica installazione e aggiornamento con la stessa chiave. [Firma Android](https://developer.android.com/studio/publish/app-signing)
 
 Per le prove su telefoni ARM64, la CI compila un APK con l’identificativo `dev.quadra.preview` e la firma di test del progetto. Il job verifica la presenza del bundle JavaScript nell’APK e salva l’artefatto `quadra-android-preview-arm64`. La release per gli utenti usa un identificativo definitivo e una chiave di produzione custodita fuori dal repository. [Formato APK Expo](https://docs.expo.dev/build-reference/apk/)

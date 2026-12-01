@@ -183,8 +183,22 @@ try {
 
   const persisted = await pool.query('SELECT state::text FROM quadra_sync_archives WHERE id = $1', [provisioning.id]);
   assert.equal(persisted.rows[0].state.includes('Revolut'), false);
+
+  await button(a, 'Mostra dispositivi').click();
+  await button(a, 'Prepara eliminazione della copia sul server').click();
+  await text(a, 'Elimina copia sincronizzata').waitFor();
+  await button(a, 'Conferma eliminazione dal server').click();
+  await text(a, 'Copia sincronizzata eliminata. Puoi continuare con il registro locale.').waitFor();
+  await link(a, 'Conti e storico').click();
+  await text(a, '+83,51 USD').waitFor();
+  await d.goBack();
+  await button(d, 'Sincronizza ora').click();
+  await text(d, 'Credenziale o codice non valido, scaduto o revocato.').waitFor();
+  const removed = await pool.query('SELECT 1 FROM quadra_sync_archives WHERE id = $1', [provisioning.id]);
+  assert.equal(removed.rowCount, 0);
+
   assert.deepEqual(errors, []);
-  console.log(`${engine}: abbinamento, import cifrato, revoca, rotazione e risoluzione di un conflitto verificati.`);
+  console.log(`${engine}: pairing, import cifrato, revoca, rotazione, conflitto ed eliminazione della copia verificati.`);
 } finally {
   await browser.close();
   if (server.listening) await new Promise(resolve => server.close(resolve));

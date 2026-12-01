@@ -42,6 +42,7 @@ export default function SyncScreen() {
   const [currentDevice, setCurrentDevice] = useState('');
   const [invitation, setInvitation] = useState<{ code: string; expiresAt: string } | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState('');
+  const [deleteRevision, setDeleteRevision] = useState<number>();
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -130,6 +131,7 @@ export default function SyncScreen() {
       setRevision(await syncArchive(archive, syncChannel(saved.origin, saved.token), key, saved.archiveId, randomness));
       const local = await archive.syncSnapshot();
       setPending(!!local.checkpoint && (!!local.checkpoint.attempt || !backupsEqual(local.checkpoint.base, local.backup)));
+      setDeleteRevision(undefined);
       setConflict(false);
       setReview(undefined);
       setMessage(t('Archivio sincronizzato.'));
@@ -151,6 +153,7 @@ export default function SyncScreen() {
     setReview(undefined);
     setDevices([]);
     setInvitation(null);
+    setDeleteRevision(undefined);
     setMessage(t('Dispositivo scollegato da questa copia. I dati locali sono disponibili.'));
   }
 
@@ -158,6 +161,19 @@ export default function SyncScreen() {
     const result = await syncChannel(saved.origin, saved.token).devices();
     setCurrentDevice(result.currentDeviceId);
     setDevices(result.devices);
+  }
+
+  async function reviewServerDeletion(saved: SyncConnection) {
+    const snapshot = await syncChannel(saved.origin, saved.token).pull();
+    if (snapshot.id !== saved.archiveId) throw new Error('Unexpected archive');
+    setDeleteRevision(snapshot.revision);
+  }
+
+  async function deleteServerCopy(saved: SyncConnection, expected: number) {
+    const { deleted } = await syncChannel(saved.origin, saved.token).deleteCopy(expected);
+    if (deleted !== true) throw new Error('Invalid deletion receipt');
+    await disconnect();
+    setMessage(t('Copia sincronizzata eliminata. Puoi continuare con il registro locale.'));
   }
 
   async function inspectRemote(saved: SyncConnection) {
@@ -250,6 +266,16 @@ export default function SyncScreen() {
                 setInvitation(await syncChannel(connection.origin, connection.token).invitation());
               })} />
               <LedgerAction label={t('Prepara rotazione della chiave')} disabled={busy} onPress={() => void perform(() => beginRotation(connection))} />
+              {deleteRevision === undefined ? (
+                <LedgerAction label={t('Prepara eliminazione della copia sul server')} disabled={busy}
+                  onPress={() => void perform(() => reviewServerDeletion(connection))} />
+              ) : <View style={controls.card}>
+                <Text accessibilityRole="header" style={controls.heading}>{t('Elimina copia sincronizzata')}</Text>
+                <Text style={controls.warning}>{t('Questa azione elimina la revisione {0} dal server e revoca i dispositivi. Potrai continuare con il registro locale.', deleteRevision)}</Text>
+                <LedgerAction label={t('Conferma eliminazione dal server')} disabled={busy}
+                  onPress={() => void perform(() => deleteServerCopy(connection, deleteRevision))} />
+                <LedgerAction label={t('Annulla eliminazione')} disabled={busy} onPress={() => setDeleteRevision(undefined)} />
+              </View>}
             </>}
             {rotation && <View style={controls.card}>
               <Text accessibilityRole="header" style={controls.heading}>{t('Rotazione della chiave')}</Text>

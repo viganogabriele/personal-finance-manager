@@ -2,6 +2,12 @@ export type Language = 'it' | 'en';
 
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
+  "Copia sincronizzata eliminata. Puoi continuare con il registro locale.": "Synced copy deleted. You can continue with the local ledger.",
+  "Prepara eliminazione della copia sul server": "Review deletion of the server copy",
+  "Elimina copia sincronizzata": "Delete synced copy",
+  "Questa azione elimina la revisione {0} dal server e revoca i dispositivi. Potrai continuare con il registro locale.": "This deletes revision {0} from the server and revokes devices. You can continue with the local ledger.",
+  "Conferma eliminazione dal server": "Confirm server deletion",
+  "Annulla eliminazione": "Cancel deletion",
   "Copia del server adottata. La copia precedente è disponibile da Conti e storico.": "Server copy adopted. The previous copy is available from Accounts and history.",
   "Confronto delle copie": "Compare copies",
   "Copia locale · {0} conti · {1} movimenti": "Local copy · {0} accounts · {1} transactions",
