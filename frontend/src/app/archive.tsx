@@ -4,7 +4,7 @@ import { space } from '@/ui/theme';
 import { normalizeAmountInput } from '@/ui/format';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { getRandomBytesAsync } from 'expo-crypto';
-import { Button, Card, CardHeader, Columns, PageHeader, useLayout } from '@/ui/components';
+import { Button, Card, CardHeader, Columns, Field, Inset, PageHeader, useLayout } from '@/ui/components';
 import { Link, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -303,29 +303,103 @@ export default function ArchiveScreen() {
                 )}
               </>
             ) : (
-              <Columns ratios={[1.1, 1]}>{[
-                <View key="accounts" style={{ gap: space.md }}>
-                <Card>
-                  <CardHeader icon="wallet" title={t('Conti')} />
-                  {data.accounts.length === 0 && <Text style={styles.secondary}>{t('Nessun conto ancora registrato.')}</Text>}
-                  {data.accounts.map(entry => (
-                    <Pressable key={entry.id} accessibilityRole="button" disabled={busy} onPress={() => showAccount(entry.id)} style={styles.row}>
-                      <Text style={[styles.body, styles.wrap]}>{entry.name}</Text>
-                      <Text style={styles.body}>{formatDelta(data.balances.get(entry.id)!)}</Text>
-                    </Pressable>
-                  ))}
-                </Card>
-                <Button href="/import" icon="download" variant="secondary" compact label={t('Importa storico da 1Money')} />
-                {data.batches.length > 0 && (
-                  <View style={styles.card}>
-                    <Text accessibilityRole="header" style={styles.heading}>{t('Importazioni')}</Text>
+              <>
+                <Columns>{[
+                  <Card key="csv">
+                    <CardHeader icon="list" title={t('Esportazione CSV')} />
+                    <Button variant="secondary" compact icon="download" label={t('Esporta registro CSV')} disabled={busy} onPress={() => void perform(async store => {
+                      const snapshot = await store.snapshot();
+                      await shareArchiveFile(exportLedgerCsv(snapshot.accounts, snapshot.categories, snapshot.entries), 'csv');
+                    }, t('Impossibile esportare il registro.'))} />
+                  </Card>,
+                  <Card key="backup">
+                    <CardHeader icon="insurance" title={t('Backup cifrato')} />
+                    <Button compact variant={exportingBackup || encryptedFile || backup || undo ? 'secondary' : 'light'}
+                      icon="insurance" label={t('Esporta backup cifrato')} disabled={busy} onPress={() => {
+                      setEncryptedFile(undefined); setBackup(undefined);
+                      setPassword(''); setPasswordAgain(''); setExportingBackup(!exportingBackup);
+                    }} />
+                    {exportingBackup && (
+                      <>
+                        <Field label={t('Password del backup')} secureTextEntry autoCapitalize="none"
+                          value={password} onChangeText={setPassword} editable={!busy} />
+                        <Field label={t('Ripeti password')} secureTextEntry autoCapitalize="none"
+                          value={passwordAgain} onChangeText={setPasswordAgain} editable={!busy} />
+                        <Text style={styles.secondary}>{t('Usa almeno 12 caratteri. La password serve per riaprire il file.')}</Text>
+                        <Button label={Platform.OS === 'web' ? t('Cifra e scarica') : t('Cifra e condividi')}
+                          disabled={busy || password !== passwordAgain || [...password].length < 12}
+                          onPress={() => void perform(async store => {
+                            const encrypted = await encryptBackup(await store.exportBackup(), password, await getRandomBytesAsync(28));
+                            await shareArchiveFile(encrypted, 'json');
+                            setPassword(''); setPasswordAgain(''); setExportingBackup(false);
+                          }, t('Impossibile creare o condividere il backup cifrato.'))} />
+                      </>
+                    )}
+                  </Card>,
+                ]}</Columns>
+                <Columns>{[
+                  <Card key="restore">
+                    <CardHeader icon="upload" title={t('Ripristino')} />
+                    <Button compact variant="secondary" label={t('Apri backup JSON')} disabled={busy} onPress={() => void perform(async () => {
+                      setBackup(undefined); setExportingBackup(false); setEncryptedFile(undefined); setPassword(''); setPasswordAgain('');
+                      const input = await pickLocalTextFile();
+                      if (!input) return;
+                      if (isEncryptedBackup(input.text)) setEncryptedFile(input);
+                      else showBackup(input.text, input.name);
+                    }, t('Il backup non è leggibile o non è compatibile.'))} />
+                    {encryptedFile && (
+                      <>
+                        <Text style={styles.body}>{encryptedFile.name}</Text>
+                        <Field label={t('Password del backup')} secureTextEntry autoCapitalize="none"
+                          value={password} onChangeText={setPassword} editable={!busy} />
+                        <Button variant="secondary" compact label={t('Sblocca anteprima')} disabled={busy || !password}
+                          onPress={() => void perform(async () => {
+                            showBackup(await decryptBackup(encryptedFile.text, password), encryptedFile.name);
+                            setPassword(''); setEncryptedFile(undefined);
+                          }, t('Password errata oppure backup cifrato danneggiato.'))} />
+                      </>
+                    )}
+                    {data.hasPreviousBackup && (
+                      <Button variant="secondary" compact label={t('Rivedi l’archivio precedente')} disabled={busy} onPress={() => void perform(async store => {
+                        setEncryptedFile(undefined); setExportingBackup(false); setPassword(''); setPasswordAgain('');
+                        const previous = await store.previousBackup();
+                        if (previous) showBackup(previous, t('Archivio precedente'));
+                      }, t('Impossibile aprire l’archivio precedente.'))} />
+                    )}
+                    {backup && (
+                      <Inset>
+                        <Text style={styles.body}>{backup.title}</Text>
+                        <Text style={styles.body}>
+                          {t('Conti')} {backup.accounts} {t('· Movimenti')} {backup.movements} {t('· Importazioni')} {backup.imports}
+                        </Text>
+                        {backup.people > 0 && (
+                          <Text style={styles.body}>{t('Persone')} {backup.people} {t('· Quote da rimborsare')} {backup.shares}</Text>
+                        )}
+                        {backup.recurrences > 0 && <Text style={styles.body}>{t('Scadenze programmate')} {backup.recurrences}</Text>}
+                        <Text style={styles.warning}>{t('Il ripristino sostituirà l’archivio corrente e ne conserverà una copia locale.')}</Text>
+                        <Button variant="danger" label={t('Sostituisci archivio')} disabled={busy} onPress={() => void perform(async store => {
+                          await store.restoreBackup(backup.text);
+                          setBackup(undefined);
+                          setUndo(undefined);
+                          setData(await store.snapshot());
+                          setMessage(t('Archivio ripristinato.'));
+                          void refreshReminders().catch(() => setError(t('Archivio ripristinato. Impossibile aggiornare i promemoria.')));
+                        }, t('Il ripristino non è riuscito. L’archivio corrente è rimasto intatto.'))} />
+                        <Button variant="secondary" compact label={t('Chiudi backup')} disabled={busy} onPress={() => setBackup(undefined)} />
+                      </Inset>
+                    )}
+                  </Card>,
+                  <Card key="imports">
+                    <CardHeader icon="download" title={t('Importazioni')} />
+                    <Button href="/import" icon="download" variant="secondary" compact label={t('Importa storico da 1Money')} />
+                    {data.batches.length === 0 && <Text style={styles.secondary}>{t('Nessuna importazione registrata.')}</Text>}
                     {data.batches.map(batch => (
-                      <Action key={batch.id} label={t('Rivedi annullamento · {0} · {1}', batch.filename, dateFormat.format(new Date(batch.created_at)))}
+                      <Button variant="secondary" compact key={batch.id} label={t('Rivedi annullamento · {0} · {1}', batch.filename, dateFormat.format(new Date(batch.created_at)))}
                         disabled={busy} onPress={() => void perform(async store => setUndo(await store.prepareUndo(batch.id)),
                           t('Impossibile calcolare gli effetti dell’annullamento.'))} />
                     ))}
                     {undo && (
-                      <>
+                      <Inset>
                         <Text style={styles.body}>{undo.removable} {t('movimenti da rimuovere ·')} {undo.protected} {t('modificati o collegati da conservare')}</Text>
                         {undo.protectedRows.map(row => (
                           <Text key={row.line} style={styles.warning}>
@@ -335,130 +409,67 @@ export default function ArchiveScreen() {
                         {undo.changes.map(change => (
                           <Text key={change.account.id} style={styles.secondary}>{change.account.name} · {formatDelta(change.amount)}</Text>
                         ))}
-                        <Action label={t('Conferma annullamento')} disabled={busy || undo.removable === 0}
+                        <Button variant="danger" label={t('Conferma annullamento')} disabled={busy || undo.removable === 0}
                           onPress={() => void perform(async store => {
                             const removed = await store.undo(undo);
                             setUndo(undefined);
                             setData(await store.snapshot());
                             setMessage(t('{0} movimenti rimossi.', removed));
                           }, t('L’annullamento non è riuscito. Rivedi gli effetti prima di riprovare.'))} />
-                        <Action label={t('Chiudi riepilogo')} disabled={busy} onPress={() => setUndo(undefined)} />
-                      </>
+                        <Button variant="secondary" compact label={t('Chiudi riepilogo')} disabled={busy} onPress={() => setUndo(undefined)} />
+                      </Inset>
                     )}
-                  </View>
-                )}
-                </View>,
-                <Card key="backup">
-                  <CardHeader icon="upload" title={t('Backup')} />
-                  <Button variant="secondary" compact label={t('Esporta registro CSV')} disabled={busy} onPress={() => void perform(async store => {
-                    const snapshot = await store.snapshot();
-                    await shareArchiveFile(exportLedgerCsv(snapshot.accounts, snapshot.categories, snapshot.entries), 'csv');
-                  }, t('Impossibile esportare il registro.'))} />
-                  <Button compact variant="secondary" label={t('Esporta backup cifrato')} disabled={busy} onPress={() => {
-                    setEncryptedFile(undefined); setBackup(undefined);
-                    setPassword(''); setPasswordAgain(''); setExportingBackup(!exportingBackup);
-                  }} />
-                  {exportingBackup && (
-                    <>
-                      <LedgerField label={t('Password del backup')} secureTextEntry autoCapitalize="none"
-                        value={password} onChangeText={setPassword} editable={!busy} />
-                      <LedgerField label={t('Ripeti password')} secureTextEntry autoCapitalize="none"
-                        value={passwordAgain} onChangeText={setPasswordAgain} editable={!busy} />
-                      <Text style={styles.secondary}>{t('Usa almeno 12 caratteri. La password serve per riaprire il file.')}</Text>
-                      <Action label={Platform.OS === 'web' ? t('Cifra e scarica') : t('Cifra e condividi')}
-                        disabled={busy || password !== passwordAgain || [...password].length < 12}
-                        onPress={() => void perform(async store => {
-                          const encrypted = await encryptBackup(await store.exportBackup(), password, await getRandomBytesAsync(28));
-                          await shareArchiveFile(encrypted, 'json');
-                          setPassword(''); setPasswordAgain(''); setExportingBackup(false);
-                        }, t('Impossibile creare o condividere il backup cifrato.'))} />
-                    </>
-                  )}
-                  <Button compact variant="secondary" label={t('Apri backup JSON')} disabled={busy} onPress={() => void perform(async () => {
-                    setBackup(undefined); setExportingBackup(false); setEncryptedFile(undefined); setPassword(''); setPasswordAgain('');
-                    const input = await pickLocalTextFile();
-                    if (!input) return;
-                    if (isEncryptedBackup(input.text)) setEncryptedFile(input);
-                    else showBackup(input.text, input.name);
-                  }, t('Il backup non è leggibile o non è compatibile.'))} />
-                  {encryptedFile && (
-                    <>
-                      <Text style={styles.body}>{encryptedFile.name}</Text>
-                      <LedgerField label={t('Password del backup')} secureTextEntry autoCapitalize="none"
-                        value={password} onChangeText={setPassword} editable={!busy} />
-                      <Action label={t('Sblocca anteprima')} disabled={busy || !password}
-                        onPress={() => void perform(async () => {
-                          showBackup(await decryptBackup(encryptedFile.text, password), encryptedFile.name);
-                          setPassword(''); setEncryptedFile(undefined);
-                        }, t('Password errata oppure backup cifrato danneggiato.'))} />
-                    </>
-                  )}
-                  {data.hasPreviousBackup && (
-                    <Action label={t('Rivedi l’archivio precedente')} disabled={busy} onPress={() => void perform(async store => {
-                      setEncryptedFile(undefined); setExportingBackup(false); setPassword(''); setPasswordAgain('');
-                      const previous = await store.previousBackup();
-                      if (previous) showBackup(previous, t('Archivio precedente'));
-                    }, t('Impossibile aprire l’archivio precedente.'))} />
-                  )}
-                  {backup && (
-                    <>
-                      <Text style={styles.body}>{backup.title}</Text>
-                      <Text style={styles.body}>
-                        {t('Conti')} {backup.accounts} {t('· Movimenti')} {backup.movements} {t('· Importazioni')} {backup.imports}
-                      </Text>
-                      {backup.people > 0 && (
-                        <Text style={styles.body}>{t('Persone')} {backup.people} {t('· Quote da rimborsare')} {backup.shares}</Text>
-                      )}
-                      {backup.recurrences > 0 && <Text style={styles.body}>{t('Scadenze programmate')} {backup.recurrences}</Text>}
-                      <Text style={styles.warning}>{t('Il ripristino sostituirà l’archivio corrente e ne conserverà una copia locale.')}</Text>
-                      <Action label={t('Sostituisci archivio')} disabled={busy} onPress={() => void perform(async store => {
-                        await store.restoreBackup(backup.text);
-                        setBackup(undefined);
-                        setUndo(undefined);
-                        setData(await store.snapshot());
-                        setMessage(t('Archivio ripristinato.'));
-                        void refreshReminders().catch(() => setError(t('Archivio ripristinato. Impossibile aggiornare i promemoria.')));
-                      }, t('Il ripristino non è riuscito. L’archivio corrente è rimasto intatto.'))} />
-                      <Action label={t('Chiudi backup')} disabled={busy} onPress={() => setBackup(undefined)} />
-                    </>
-                  )}
-                </Card>,
-              ]}</Columns>
+                  </Card>,
+                ]}</Columns>
+                <Card>
+                    <CardHeader icon="wallet" title={t('Conti')} />
+                    {data.accounts.length === 0 && <Text style={styles.secondary}>{t('Nessun conto ancora registrato.')}</Text>}
+                    {data.accounts.map(entry => (
+                      <Pressable key={entry.id} accessibilityRole="button" disabled={busy} onPress={() => showAccount(entry.id)} style={styles.row}>
+                        <Text style={[styles.body, styles.wrap]}>{entry.name}</Text>
+                        <Text style={styles.body}>{formatDelta(data.balances.get(entry.id)!)}</Text>
+                      </Pressable>
+                    ))}
+                </Card>
+              </>
             ))}
             {data && (
               <>
-                <Text accessibilityRole="header" style={styles.heading}>{account ? t('Movimenti del conto') : t('Storico movimenti')}</Text>
-                <Link href={{ pathname: '/movement', params: { account: account?.id, origin: 'archive' } }}
-                  style={styles.link}>{t('＋ Nuovo movimento')}</Link>
-                {basis === 'personal' && <Text style={styles.secondary}>{t('Quote personali ed entrate al netto dei rimborsi abbinati')}</Text>}
-                <LedgerField label={t('Cerca movimenti')} value={query} onChangeText={setQuery} placeholder={t('Nota, tag, conto o categoria')} />
-                <LedgerAction label={filterOpen ? t('Nascondi filtri') : t('Mostra filtri')}
-                  onPress={() => setFilterOpen(!filterOpen)} />
-                {filterOpen && (
-                  <View style={styles.card}>
-                    <LedgerField label={t('Periodo (AAAA-MM)')} value={period} onChangeText={setPeriod} />
-                    <Text style={styles.secondary}>{t('Tipo')}</Text>
-                    <View style={controls.row}>
-                      {Object.entries(movementLabels).map(([key, label]) =>
-                        <LedgerAction key={key} label={t(label)} selected={kind === key} onPress={() => setKind(kind === key ? '' : key)} />)}
+                <Card>
+                  <CardHeader icon="list" title={account ? t('Movimenti del conto') : t('Storico movimenti')} />
+                  <Button href={{ pathname: '/movement', params: { account: account?.id, origin: 'archive' } }}
+                    variant="secondary" compact label={t('＋ Nuovo movimento')} />
+                  {basis === 'personal' && <Text style={styles.secondary}>{t('Quote personali ed entrate al netto dei rimborsi abbinati')}</Text>}
+                  <Field label={t('Cerca movimenti')} value={query} onChangeText={setQuery} placeholder={t('Nota, tag, conto o categoria')} />
+                  <LedgerAction label={filterOpen ? t('Nascondi filtri') : t('Mostra filtri')}
+                    onPress={() => setFilterOpen(!filterOpen)} />
+                  {filterOpen && (
+                    <View style={styles.card}>
+                      <LedgerField label={t('Periodo (AAAA-MM)')} value={period} onChangeText={setPeriod} />
+                      <Text style={styles.secondary}>{t('Tipo')}</Text>
+                      <View style={controls.row}>
+                        {Object.entries(movementLabels).map(([key, label]) =>
+                          <LedgerAction key={key} label={t(label)} selected={kind === key} onPress={() => setKind(kind === key ? '' : key)} />)}
+                      </View>
+                      <Text style={styles.secondary}>{t('Categoria')}</Text>
+                      <View style={controls.row}>
+                        {data.categories.filter(item => !kind || item.type === kind).map(item =>
+                          <LedgerAction key={item.id} label={item.name} selected={categoryId === item.id}
+                            onPress={() => setCategoryId(categoryId === item.id ? '' : item.id)} />)}
+                      </View>
+                      <View style={controls.row}>
+                        {[...new Set(data.accounts.map(item => item.currency))].sort().map(code => <LedgerAction key={code} label={code} selected={currency === code}
+                          onPress={() => setCurrency(currency === code ? '' : code)} />)}
+                        <LedgerAction label={t('Azzera filtri')} onPress={() => {
+                          setPeriod(''); setKind(''); setCategoryId(''); setCurrency(''); setEntryId(''); setBasis('');
+                        }} />
+                      </View>
                     </View>
-                    <Text style={styles.secondary}>{t('Categoria')}</Text>
-                    <View style={controls.row}>
-                      {data.categories.filter(item => !kind || item.type === kind).map(item =>
-                        <LedgerAction key={item.id} label={item.name} selected={categoryId === item.id}
-                          onPress={() => setCategoryId(categoryId === item.id ? '' : item.id)} />)}
-                    </View>
-                    <View style={controls.row}>
-                      {[...new Set(data.accounts.map(item => item.currency))].sort().map(code => <LedgerAction key={code} label={code} selected={currency === code}
-                        onPress={() => setCurrency(currency === code ? '' : code)} />)}
-                      <LedgerAction label={t('Azzera filtri')} onPress={() => {
-                        setPeriod(''); setKind(''); setCategoryId(''); setCurrency(''); setEntryId(''); setBasis('');
-                      }} />
-                    </View>
-                  </View>
-                )}
+                  )}
+                </Card>
                 {Platform.OS === 'web' && (
-                  <View style={styles.card}>
+                  <Card>
+                    <CardHeader icon="edit" title={t('Modifica in blocco')} />
                     <Text style={styles.body}>{t('Movimenti visibili ·')} {entries.length}</Text>
                     {[...subtotal.values()].map(({ kind, currency, units }) => (
                       <Text key={`${kind}:${currency}`} style={styles.secondary}>
@@ -466,11 +477,9 @@ export default function ArchiveScreen() {
                           ? formatDelta({ currency, minorUnits: Number(units) }) : t('Subtotale fuori limite')}
                       </Text>
                     ))}
-                    {Platform.OS === 'web' && (
-                      <LedgerAction label={bulk ? t('Chiudi selezione') : t('Seleziona movimenti')} onPress={() => {
+                    <Button variant="secondary" compact label={bulk ? t('Chiudi selezione') : t('Seleziona movimenti')} onPress={() => {
                         setBulk(!bulk); setSelectedIds([]); setBulkPreview(undefined); setBulkCategory(undefined); setChangeTag(false);
-                      }} />
-                    )}
+                    }} />
                     {bulk && (
                       <>
                         <Text style={styles.body}>{t('Selezionati ·')} {selection.length}</Text>
@@ -521,7 +530,7 @@ export default function ArchiveScreen() {
                         )}
                       </>
                     )}
-                  </View>
+                  </Card>
                 )}
               </>
             )}
@@ -588,7 +597,7 @@ export default function ArchiveScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.background },
   content: { alignSelf: 'center', width: '100%', maxWidth: 1180, paddingVertical: space.md, gap: space.sm },
-  header: { gap: 15, marginBottom: 10 },
+  header: { gap: space.lg, marginBottom: space.sm },
   title: { color: palette.text, fontSize: 30, fontWeight: '700' },
   heading: { color: palette.text, fontSize: 18, fontWeight: '700' },
   body: { color: palette.text, fontSize: 15 },
