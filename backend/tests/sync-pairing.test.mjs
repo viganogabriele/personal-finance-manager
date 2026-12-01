@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 import { Pool } from 'pg';
 
 import { createSyncServer } from '../src/sync-http.ts';
@@ -9,6 +14,7 @@ import { SyncStore } from '../src/sync-store.ts';
 import { sampleArchive } from './sync-sample.mjs';
 
 const databaseUrl = process.env.QUADRA_TEST_DATABASE_URL;
+const restoreUrl = process.env.QUADRA_TEST_RESTORE_DATABASE_URL;
 const credential = () => randomBytes(32).toString('base64url');
 const digest = value => createHash('sha256').update(value).digest('hex');
 const envelope = () => ({
@@ -17,8 +23,8 @@ const envelope = () => ({
   ciphertext: randomBytes(40).toString('hex'),
 });
 
-async function setup(t) {
-  const pool = new Pool({ connectionString: databaseUrl });
+async function setup(t, connectionString = databaseUrl) {
+  const pool = new Pool({ connectionString });
   t.after(() => pool.end());
   const store = new SyncStore(pool);
   await store.initialize();
@@ -47,6 +53,59 @@ async function setup(t) {
   const remove = (token, expected) => call('/sealed/delete', { method: 'POST', token, body: { expected } });
   return { pool, store, call, invite, claim, devices, revoke, rotate, remove };
 }
+
+test('PostgreSQL backup restores ciphertext, revocations and idempotent write receipts', {
+  skip: !databaseUrl || !restoreUrl,
+}, async t => {
+  const source = await setup(t);
+  const destination = new Pool({ connectionString: restoreUrl });
+  try {
+    const tables = await destination.query("SELECT 1 FROM pg_tables WHERE schemaname = 'public'");
+    assert.equal(tables.rowCount, 0, 'The synthetic restore database must be empty');
+  } finally {
+    await destination.end();
+  }
+
+  const archiveId = randomUUID();
+  const manager = await source.store.provisionSealedArchive(archiveId, { envelope: envelope(), recovery: envelope() });
+  const [, invitation] = await source.invite(manager.token);
+  const revokedToken = credential();
+  const [pairedStatus] = await source.claim(invitation.code, revokedToken);
+  assert.equal(pairedStatus, 200);
+
+  const rotation = { id: 'restore-rotation', expected: 0, envelope: envelope(), recovery: envelope() };
+  assert.deepEqual(await source.rotate(manager.token, rotation), [200, { revision: 1, movementId: null }]);
+  const write = { id: 'restore-write', expected: 1, envelope: envelope() };
+  const push = (api, body) => api.call('/sealed', { method: 'POST', token: manager.token, body });
+  const written = [200, { revision: 2, movementId: null }];
+  assert.deepEqual(await push(source, write), written);
+
+  const folder = await mkdtemp(join(tmpdir(), 'quadra-postgres-restore-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const backup = join(folder, 'synthetic.dump');
+  const run = promisify(execFile);
+  const runPostgres = (command, connectionString, args) => {
+    const url = new URL(connectionString);
+    const env = { ...process.env };
+    if (url.password || url.searchParams.has('password')) {
+      env.PGPASSWORD = url.searchParams.get('password') ?? decodeURIComponent(url.password);
+      url.password = '';
+      url.searchParams.delete('password');
+    }
+    return run(command, ['--no-password', '--dbname', url.href, ...args], { env });
+  };
+  await runPostgres('pg_dump', databaseUrl, ['--format=custom', '--file', backup]);
+  await runPostgres('pg_restore', restoreUrl, ['--no-owner', '--no-acl', '--single-transaction', backup]);
+
+  const restored = await setup(t, restoreUrl);
+  const pull = () => restored.call('/sealed', { token: manager.token });
+  const expected = [200, { id: archiveId, revision: 2, envelope: write.envelope, recovery: rotation.recovery }];
+  assert.deepEqual(await pull(), expected);
+  assert.deepEqual(await push(restored, write), written);
+  assert.deepEqual(await pull(), expected);
+  assert.deepEqual(await restored.call('/sealed', { token: revokedToken }), [401, { code: 'invalid_device' }]);
+  assert.deepEqual(await restored.claim(invitation.code, revokedToken), [401, { code: 'invalid_pairing' }]);
+});
 
 test('sealed HTTP pairing is single-use, retryable, isolated, expiring, and revocable', { skip: !databaseUrl }, async t => {
   const { pool, store, call, invite, claim, devices, revoke } = await setup(t);

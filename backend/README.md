@@ -45,6 +45,20 @@ Il browser e il telefono devono poter raggiungere l’origine HTTPS scelta e fid
 
 Per ripetere la prova Web dietro Caddy, avvia Node e Caddy in locale con il database PostgreSQL sintetico e imposta `QUADRA_TEST_SYNC_ORIGIN` sull’origine HTTPS loopback del proxy. Con `QUADRA_TEST_DATABASE_URL` sullo stesso database dedicato, esegui `node .github/scripts/test-sync-web.mjs chromium` dalla radice del repository. Il browser deve fidarsi del certificato. Per un certificato temporaneo puoi impostare `QUADRA_TEST_SYNC_SPKI` sul digest SHA-256 in base64 della sua chiave pubblica, ottenuto dal certificato verificato con la CA di prova.
 
+### Backup e ripristino del server
+
+Crea il dump del database dedicato con tutte le tabelle di Quadra. La copia contiene buste cifrate, metadati dei dispositivi, revoche e ricevute usate per riconoscere le scritture ritentate. Custodiscila con accesso riservato. Configura i servizi PostgreSQL `quadra` e `quadra_ripristino` con credenziali fuori dai comandi e punta il secondo a un database vuoto e isolato.
+
+```sh
+umask 077
+pg_dump --dbname='service=quadra' --format=custom --file=quadra-sync.dump
+pg_restore --dbname='service=quadra_ripristino' --no-owner --no-acl --single-transaction quadra-sync.dump
+```
+
+Avvia una copia dell’API sul database ripristinato. Prima di renderla raggiungibile dai dispositivi, verifica che revisioni, ultima rotazione, revoche ed eliminazioni corrispondano allo stato atteso. Un dump precedente a una revoca o eliminazione può ripristinare sia i dati sia le autorizzazioni di quel momento. Se lo stato più recente è irrecuperabile, tieni il servizio ripristinato isolato e prepara un nuovo archivio con nuove credenziali da una copia locale verificata, quando disponibile. Confronta con la cronologia locale prima del nuovo abbinamento.
+
+Per la prova automatica, metti `pg_dump` e `pg_restore` nel `PATH`. Usa un database sorgente esclusivamente sintetico in `QUADRA_TEST_DATABASE_URL` e un database vuoto separato in `QUADRA_TEST_RESTORE_DATABASE_URL`. Da radice esegui `node --experimental-strip-types --test backend/tests/sync-pairing.test.mjs`. La prova avvia l’API sui dati ripristinati e verifica busta, revisione, revoca e risposta a un retry già acquisito. Ricrea il database sintetico di destinazione prima di ripetere la prova.
+
 ## Verifiche
 
 Con Node 22, da `backend/` esegui `pnpm install --frozen-lockfile`, `pnpm typecheck` e `pnpm test`. I test puri girano senza servizi. Imposta `QUADRA_TEST_DATABASE_URL` su un database PostgreSQL UTF-8 dedicato ai test per attivare le prove HTTP con code SQLite. Installa anche le dipendenze in `frontend/` per la prova cifrata, che riusa la crittografia del client. La prova crea i propri archivi e lascia i dati sintetici in quel database.
