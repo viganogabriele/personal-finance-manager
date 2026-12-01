@@ -1,9 +1,10 @@
+// Metro needs a static import to resolve the WASM asset URL in Web development.
+import wasm from 'sql.js/dist/sql-wasm-browser.wasm';
 import { LedgerArchive } from './archive';
 
 async function openArchive() {
-  const [{ default: initSqlJs }, { default: wasm }, { IndexedArchiveDatabase, openIndexedArchive }] = await Promise.all([
+  const [{ default: initSqlJs }, { IndexedArchiveDatabase, openIndexedArchive }] = await Promise.all([
     import('sql.js/dist/sql-wasm-browser.js'),
-    import('sql.js/dist/sql-wasm-browser.wasm'),
     import('./indexed-archive-db'),
   ]);
   const sqlite = await initSqlJs({ locateFile: () => wasm });
