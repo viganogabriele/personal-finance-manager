@@ -258,13 +258,11 @@ async function verifyRelease(browser, url) {
   await link('Uscite', clean).filter({ hasText: money('0,00 €') }).waitFor();
   await monthTab(0).click();
   await link('Uscite', clean).filter({ hasText: money('3,50 €') }).waitFor();
-  await clean.goto(url + '/plan');
-  await clean.getByRole('heading', { name: 'Spesa lorda per categoria · EUR' }).waitFor();
-  await field('Limite mensile', clean).fill('20');
-  await button('Salva limite', clean).click();
-  await text('Residuo · +16,50 EUR', clean).waitFor();
   await clean.goto(url + '/analysis');
-  await text('Tutte le spese', clean).waitFor();
+  await button('Crea budget', clean).click();
+  await field('Limite mensile · EUR', clean).fill('20');
+  await button('Salva limite', clean).click();
+  await text('rimasti', clean).waitFor();
   await text(money('16,50 €'), clean).first().waitFor();
   await clean.goto(url);
   await link('Abbonamenti', clean).click();

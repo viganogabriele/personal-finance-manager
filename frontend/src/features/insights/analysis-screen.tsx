@@ -45,7 +45,7 @@ export default function AnalysisScreen() {
       </Screen>
     );
   }
-  return <Analysis snapshot={state.snapshot} budgets={budgets} archive={state.archive} onBudgetsChanged={() => setRevision(value => value + 1)} />;
+  return <Analysis snapshot={state.snapshot} budgets={budgets} archive={state.archive} onBudgetsChanged={() => { void state.archive.planning().then(planning => setBudgets(planning.budgets)).catch(() => setRevision(value => value + 1)); }} />;
 }
 
 function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {

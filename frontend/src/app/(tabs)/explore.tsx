@@ -10,7 +10,7 @@ type Item = { title: string; subtitle: string; icon: IconName; tint: string; hre
 
 const money: Item[] = [
   { title: 'Categorie', subtitle: 'Crea, rinomina ed elimina', icon: 'other', tint: color.orange, href: '/categories' },
-  { title: 'Budget e obiettivi', subtitle: 'Limiti mensili e risparmi', icon: 'target', tint: color.positive, href: '/plan' },
+  { title: 'Obiettivi e valute', subtitle: 'Risparmi, cambi e totale in un’altra valuta', icon: 'target', tint: color.positive, href: '/plan' },
   { title: 'Abbonamenti', subtitle: 'Pagamenti ricorrenti', icon: 'subscription', tint: color.purple, href: '/subscriptions' },
   { title: 'Calendario e previsione', subtitle: 'Saldo dei prossimi 30 giorni', icon: 'calendar', tint: color.blue, href: '/forecast' },
 ];
