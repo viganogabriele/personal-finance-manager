@@ -810,10 +810,7 @@ export class LedgerArchive {
   restoreBackup(text: string) {
     return this.atomic(async () => {
       const tables = parseBackup(text);
-      await this.db.runAsync(
-        'INSERT INTO restore_history (id, backup) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET backup = excluded.backup',
-        await this.buildBackup(),
-      );
+      await this.rememberBackup(await this.buildBackup());
       await this.replaceBackupTables(tables);
       await this.db.runAsync('DELETE FROM sync_checkpoint WHERE id = 1');
     });
@@ -828,11 +825,15 @@ export class LedgerArchive {
     return this.serial(async () => ({ backup: await this.buildBackup(), checkpoint: await this.readSyncCheckpoint() }));
   }
 
-  applySyncCheckpoint(expected: SyncLocalSnapshot, checkpoint: SyncCheckpoint | null, backup = expected.backup) {
+  applySyncCheckpoint(expected: SyncLocalSnapshot, checkpoint: SyncCheckpoint | null, backup = expected.backup, preservePrevious = false) {
     return this.atomic(async () => {
       if (JSON.stringify(await this.readSyncCheckpoint()) !== JSON.stringify(expected.checkpoint)
           || await this.buildBackup() !== expected.backup) return false;
-      if (backup !== expected.backup) await this.replaceBackupTables(parseBackup(backup));
+      if (backup !== expected.backup) {
+        const tables = parseBackup(backup);
+        if (preservePrevious) await this.rememberBackup(expected.backup);
+        await this.replaceBackupTables(tables);
+      }
       if (checkpoint) {
         await this.db.runAsync('INSERT INTO sync_checkpoint VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state',
           JSON.stringify(checkpoint));
@@ -841,6 +842,12 @@ export class LedgerArchive {
       }
       return true;
     });
+  }
+
+  private async rememberBackup(backup: string) {
+    await this.db.runAsync(
+      'INSERT INTO restore_history (id, backup) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET backup = excluded.backup', backup,
+    );
   }
 
   private async replaceBackupTables(tables: BackupTables) {

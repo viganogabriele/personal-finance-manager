@@ -118,10 +118,73 @@ try {
   await button(b, 'Sincronizza ora').click();
   await text(b, 'Credenziale o codice non valido, scaduto o revocato.').waitFor();
 
+  await button(a, 'Genera codice di abbinamento').click();
+  const thirdInvite = await a.getByText(/^[A-Za-z0-9_-]{43}$/).textContent();
+  const c = await open();
+  await button(c, 'Abbinamento').click();
+  await field(c, 'Indirizzo del server').fill(origin);
+  await field(c, 'Codice di abbinamento').fill(thirdInvite);
+  await field(c, 'Chiave di recupero').fill(recovery);
+  await button(c, 'Collega archivio').click();
+  await text(c, 'Dispositivo collegato.').waitFor();
+
+  await button(a, 'Prepara rotazione della chiave').click();
+  const nextRecovery = await a.getByText(/^quadra1-/).textContent();
+  assert.notEqual(nextRecovery, recovery);
+  await button(a, 'Conferma rotazione e revoca').click();
+  await text(a, 'Chiave aggiornata. Abbina di nuovo gli altri dispositivi.').waitFor();
+  await text(a, 'Revisione verificata 2').waitFor();
+  await button(c, 'Sincronizza ora').click();
+  await text(c, 'Credenziale o codice non valido, scaduto o revocato.').waitFor();
+  await a.reload();
+  await field(a, 'Indirizzo del server').fill(origin);
+  await field(a, 'Token del dispositivo').fill(token);
+  await field(a, 'Chiave di recupero').fill(recovery);
+  await button(a, 'Collega archivio').click();
+  await text(a, 'Operazione non riuscita. Controlla indirizzo, connessione e credenziali e riprova.').waitFor();
+  await field(a, 'Chiave di recupero').fill(nextRecovery);
+  await button(a, 'Collega archivio').click();
+  await text(a, 'Dispositivo collegato.').waitFor();
+  await link(a, 'Conti e storico').click();
+  await text(a, '+83,51 USD').waitFor();
+
+  const d = await open();
+  const { token: secondToken } = await store.issueDevice(provisioning.id);
+  const reconnect = async (target, deviceToken) => {
+    await field(target, 'Indirizzo del server').fill(origin);
+    await field(target, 'Token del dispositivo').fill(deviceToken);
+    await field(target, 'Chiave di recupero').fill(nextRecovery);
+    await button(target, 'Collega archivio').click();
+    await text(target, 'Dispositivo collegato.').waitFor();
+  };
+  await reconnect(d, secondToken);
+  await link(d, 'Conti e storico').click();
+  const edit = async (target, amount) => {
+    const movement = target.getByRole('button', { name: /Ordine online/ }).filter({ visible: true });
+    await movement.click();
+    await field(target, 'Importo · EUR').fill(amount);
+    await button(target, 'Salva modifiche').click();
+    await movement.waitFor();
+    await target.goto(origin + '/sync');
+  };
+  await edit(a, '91,25');
+  await edit(d, '92,50');
+  await Promise.all([reconnect(a, token), reconnect(d, secondToken)]);
+  await button(a, 'Sincronizza ora').click();
+  await text(a, 'Revisione verificata 3').waitFor();
+  await button(d, 'Sincronizza ora').click();
+  await button(d, 'Confronta con la copia del server').click();
+  await text(d, 'Copia del server · 7 conti · 12 movimenti').waitFor();
+  await button(d, 'Adotta la copia del server').click();
+  await text(d, 'Copia del server adottata. La copia precedente è disponibile da Conti e storico.').waitFor();
+  await link(d, 'Conti e storico').click();
+  await d.getByRole('button', { name: /Ordine online.*91,25|91,25.*Ordine online/ }).waitFor();
+  await button(d, 'Rivedi l’archivio precedente').waitFor();
+
   const persisted = await pool.query('SELECT state::text FROM quadra_sync_archives WHERE id = $1', [provisioning.id]);
   assert.equal(persisted.rows[0].state.includes('Revolut'), false);
   assert.deepEqual(errors, []);
-  console.log(`${engine}: provisioning, abbinamento, import cifrato, saldo remoto e revoca verificati.`);
+  console.log(`${engine}: abbinamento, import cifrato, revoca, rotazione e risoluzione di un conflitto verificati.`);
 } finally {
   await browser.close();
   if (server.listening) await new Promise(resolve => server.close(resolve));

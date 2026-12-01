@@ -29,7 +29,7 @@ async function load(store: LedgerArchive): Promise<State> {
 }
 
 export default function PlanScreen() {
-  const { t, formatDelta, dateFormat } = useLedgerPresentation();
+  const { t, formatDelta, dateFormat, decimalSeparator } = useLedgerPresentation();
   const router = useRouter();
   const [state, setState] = useState<State | null>();
   const [month, setMonth] = useState(() => today().slice(0, 7));
@@ -53,7 +53,7 @@ export default function PlanScreen() {
         const data = store ? await load(store) : null;
         if (active) setState(data);
       } catch {
-        if (active) setError(t('Impossibile aprire l’archivio locale.'));
+        if (active) setError('Impossibile aprire l’archivio locale.');
       }
     })();
     return () => { active = false; };
@@ -110,7 +110,7 @@ export default function PlanScreen() {
         <LedgerAction label={t('‹ Home')} onPress={() => router.dismissTo('/')} />
         <Text accessibilityRole="header" style={controls.title}>{t('Analisi e budget')}</Text>
         {state === null && <Text style={controls.secondary}>{t('L’analisi del registro è disponibile nell’app mobile.')}</Text>}
-        {error && <Text accessibilityRole="alert" style={controls.warning}>{error}</Text>}
+        {error && <Text accessibilityRole="alert" style={controls.warning}>{t(error)}</Text>}
         {planning && (
           <>
             <View style={controls.card}>
@@ -161,7 +161,7 @@ export default function PlanScreen() {
               )}
               {!totalsOverflow && !converted && <Text style={controls.warning}>{t('Cambio EUR/USD mancante. I saldi restano nelle valute originali.')}</Text>}
               {rate && <Link href={ecbSource} style={controls.link}>
-                {t('BCE ·')} {dateFormat.format(new Date(rate.date))} · 1 EUR = {rate.usd_per_eur.replace('.', ',')} USD
+                {t('BCE ·')} {dateFormat.format(new Date(rate.date))} · 1 EUR = {rate.usd_per_eur.replace('.', decimalSeparator)} USD
               </Link>}
               <LedgerAction label={t('Aggiorna cambio BCE')} disabled={busy} onPress={() => void run(async store => {
                 await store.cacheReferenceRate(await fetchEcbRate());

@@ -2,6 +2,23 @@ export type Language = 'it' | 'en';
 
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
+  "Copia del server adottata. La copia precedente è disponibile da Conti e storico.": "Server copy adopted. The previous copy is available from Accounts and history.",
+  "Confronto delle copie": "Compare copies",
+  "Copia locale · {0} conti · {1} movimenti": "Local copy · {0} accounts · {1} transactions",
+  "Copia del server · {0} conti · {1} movimenti": "Server copy · {0} accounts · {1} transactions",
+  "Adottare la copia del server sostituisce le modifiche locali. Quadra conserva la copia precedente nel dispositivo.": "Adopting the server copy replaces local changes. Quadra keeps the previous copy on this device.",
+  "Adotta la copia del server": "Adopt the server copy",
+  "Chiudi confronto": "Close comparison",
+  "Confronta con la copia del server": "Compare with the server copy",
+  "Caricamento sincronizzazione…": "Loading sync…",
+  "Modifiche locali in attesa di sincronizzazione.": "Local changes pending sync.",
+  "Chiave aggiornata. Abbina di nuovo gli altri dispositivi.": "Key updated. Pair your other devices again.",
+  "Prepara rotazione della chiave": "Prepare key rotation",
+  "Rotazione della chiave": "Key rotation",
+  "Conserva la nuova chiave prima di confermare. Gli altri dispositivi e gli inviti saranno revocati.": "Save the new key before confirming. Other devices and invitations will be revoked.",
+  "Nuova chiave di recupero": "New recovery key",
+  "Conferma rotazione e revoca": "Confirm rotation and revoke",
+  "Annulla rotazione": "Cancel rotation",
   "Oggi": "Today",
   "Impostazioni": "Settings",
   "Sincronizzazione cifrata": "Encrypted sync",
@@ -457,6 +474,12 @@ const english: Readonly<Record<string, string>> = {
   "IMPORTO 2": "AMOUNT 2",
   "VALUTA 2": "CURRENCY 2",
   "NOTA": "NOTE",
+  "TIPOLOGIA": "TYPE",
+  "DAL CONTO": "FROM ACCOUNT",
+  "AL CONTO/ALLA CATEGORIA": "TO ACCOUNT / CATEGORY",
+  "NOTE": "NOTES",
+  "Scadenze Quadra": "Quadra reminders",
+  "Apri il calendario per vedere le scadenze di oggi.": "Open the calendar to see today’s scheduled items.",
 };
 
 export function translate(language: Language, message: string, ...values: (string | number)[]) {

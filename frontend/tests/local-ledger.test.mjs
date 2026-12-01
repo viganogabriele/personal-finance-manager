@@ -695,3 +695,89 @@ test('encrypted sync merges two offline draft confirmations into one debit and p
     await rm(folder, { recursive: true, force: true });
   }
 });
+
+test('key rotation survives lost acknowledgement and leaves intervening local movements pending', async () => {
+  const { cancelUnsentKeyRotation, connectArchive, finishKeyRotation, prepareArchiveProvisioning, prepareKeyRotation, syncArchive } =
+    await import('../src/features/sync/client.ts');
+  const { db, archive } = open();
+  try {
+    await archive.initialize();
+    await addTestAccounts(archive);
+    const random = { id: randomUUID, random: randomBytes };
+    const { provisioning, recoveryCode } = prepareArchiveProvisioning(await archive.exportBackup(), random);
+    let server = { ...provisioning, revision: 0 };
+    const remote = { pull: async () => server, push: async () => { throw new Error('Unexpected push'); } };
+    const connection = await connectArchive(archive, remote, recoveryCode);
+    await prepareKeyRotation(archive, remote, connection.key, connection.archiveId, random);
+    await cancelUnsentKeyRotation(archive, connection.archiveId);
+    assert.equal((await archive.syncSnapshot()).checkpoint.rotation, undefined);
+    const prepared = await prepareKeyRotation(archive, remote, connection.key, connection.archiveId, random);
+    await archive.saveMovement(sampleExpense('local-during-rotation'), '', '');
+
+    let last;
+    const rotate = async write => {
+      if (last) {
+        assert.deepEqual(write, last);
+        return { revision: 1 };
+      }
+      last = write;
+      server = { ...server, envelope: write.envelope, recovery: write.recovery, revision: 1 };
+      throw new Error('simulated outage');
+    };
+    await assert.rejects(finishKeyRotation(archive, rotate, connection.archiveId, prepared.recoveryCode, async () => {}), /simulated outage/);
+    const pending = (await archive.syncSnapshot()).checkpoint;
+    assert.equal(pending.rotation.started, true);
+    await assert.rejects(cancelUnsentKeyRotation(archive, connection.archiveId), /already started/);
+    await assert.rejects(syncArchive(archive, remote, connection.key, connection.archiveId, random), /Finish key rotation first/);
+    assert.equal(await finishKeyRotation(archive, rotate, connection.archiveId, prepared.recoveryCode, async () => {}), 1);
+    const final = await archive.syncSnapshot();
+    assert.equal(final.checkpoint.revision, 1);
+    assert.equal(final.checkpoint.rotation, undefined);
+    assert.match(final.backup, /local-during-rotation/);
+    assert.doesNotMatch(final.checkpoint.base, /local-during-rotation/);
+    await assert.rejects(connectArchive(archive, remote, recoveryCode));
+    assert.equal((await connectArchive(archive, remote, prepared.recoveryCode)).archiveId, connection.archiveId);
+  } finally { db.close(); }
+});
+
+test('archive sync leaves a transfer unchanged when one device deletes it and another edits it', async () => {
+  const { mergeArchives, ArchiveMergeConflict } = await import('../src/features/sync/merge.ts');
+  const { adoptRemoteCopy, connectArchive, prepareArchiveProvisioning, reviewRemoteCopy } = await import('../src/features/sync/client.ts');
+  const { sealSyncBytes } = await import('../src/features/local-ledger/sync-encryption.ts');
+  const a = open();
+  const b = open();
+  try {
+    await Promise.all([a.archive.initialize(), b.archive.initialize()]);
+    await addTestAccounts(a.archive);
+    const transfer = {
+      id: 'fx-synthetic', type: 'transfer', date: sampleDate, fromAccountId: 'cash', toAccountId: 'savings',
+      fromAmount: parseMoney('10', 'EUR'), toAmount: parseMoney('12', 'USD'),
+    };
+    await a.archive.saveMovement(transfer, '', '');
+    const base = await a.archive.exportBackup();
+    await b.archive.restoreBackup(base);
+    const { provisioning, recoveryCode } = prepareArchiveProvisioning(base, { id: randomUUID, random: randomBytes });
+    let remoteState = { ...provisioning, revision: 0 };
+    const remote = { pull: async () => remoteState, push: async () => { throw new Error('Unexpected push'); } };
+    const connection = await connectArchive(b.archive, remote, recoveryCode);
+    await a.archive.deleteMovement(transfer.id, 0);
+    await b.archive.saveMovement({ ...transfer, toAmount: parseMoney('13', 'USD') }, '', '', 0);
+    const [device, server] = await Promise.all([a.archive.exportBackup(), b.archive.exportBackup()]);
+    assert.throws(() => mergeArchives(base, device, server),
+      error => error instanceof ArchiveMergeConflict && error.tables.includes('movements'));
+    assert.equal(await a.archive.exportBackup(), device);
+    assert.equal(await b.archive.exportBackup(), server);
+    remoteState = {
+      ...remoteState, revision: 1,
+      envelope: sealSyncBytes(Buffer.from(device), connection.key, randomBytes(12), connection.archiveId, { revision: 1 }),
+    };
+    const stale = await reviewRemoteCopy(b.archive, remote, connection.key, connection.archiveId);
+    await b.archive.saveMovement(sampleExpense('local-during-review'), '', '');
+    await assert.rejects(adoptRemoteCopy(b.archive, remote, connection.key, stale), /local copy changed/);
+    const previous = await b.archive.exportBackup();
+    const preview = await reviewRemoteCopy(b.archive, remote, connection.key, connection.archiveId);
+    assert.equal(await adoptRemoteCopy(b.archive, remote, connection.key, preview), 1);
+    assert.equal(await b.archive.exportBackup(), device);
+    assert.equal(await b.archive.previousBackup(), previous);
+  } finally { a.db.close(); b.db.close(); }
+});

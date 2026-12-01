@@ -3,6 +3,7 @@ import { encodeRecoveryKey, openSyncBytes, recoverSyncKey, sealSyncBytes } from 
 import type { SealedSnapshot, SealedWrite } from '../local-ledger/sync-encryption.ts';
 import type { LedgerArchive } from '../local-ledger/archive.ts';
 import { SyncHttpError } from './channel.ts';
+import type { SealedRotation } from './channel.ts';
 import type { SyncCheckpoint, SyncLocalSnapshot } from './checkpoint.ts';
 import { ArchiveMergeConflict, backupsEqual, isEmptyArchive, mergeArchives } from './merge.ts';
 
@@ -18,19 +19,22 @@ function sealBackup(backup: string, key: Uint8Array, nonce: Uint8Array, id: stri
   finally { bytes.fill(0); }
 }
 
-export function prepareArchiveProvisioning(backup: string, { id, random }: Randomness) {
-  parseBackup(backup);
-  const archiveId = id();
+function provisionBackup(backup: string, archiveId: string, revision: number, random: Randomness['random']) {
   const archiveKey = random(32);
   const recoveryKey = random(32);
   try {
-    const envelope = sealBackup(backup, archiveKey, random(12), archiveId, 0);
+    const envelope = sealBackup(backup, archiveKey, random(12), archiveId, revision);
     const recovery = sealSyncBytes(archiveKey, recoveryKey, random(12), archiveId, 'recovery');
     return { provisioning: { id: archiveId, envelope, recovery }, recoveryCode: encodeRecoveryKey(recoveryKey) };
   } finally {
     archiveKey.fill(0);
     recoveryKey.fill(0);
   }
+}
+
+export function prepareArchiveProvisioning(backup: string, { id, random }: Randomness) {
+  parseBackup(backup);
+  return provisionBackup(backup, id(), 0, random);
 }
 
 function openBackup(snapshot: SealedSnapshot, key: Uint8Array) {
@@ -76,6 +80,7 @@ export async function syncArchive(archive: LocalArchive, remote: Transport, key:
     const local: SyncLocalSnapshot = await archive.syncSnapshot();
     const checkpoint = local.checkpoint;
     if (!checkpoint || checkpoint.archiveId !== archiveId) throw new Error('Archive is disconnected');
+    if (checkpoint.rotation) throw new Error('Finish key rotation first');
     if (checkpoint.attempt) {
       const { write, local: before, merged } = checkpoint.attempt;
       let receipt: { revision: number };
@@ -97,7 +102,6 @@ export async function syncArchive(archive: LocalArchive, remote: Transport, key:
     ensureServerRevision(server, checkpoint, received);
     const merged = mergeArchives(checkpoint.base, local.backup, received);
     if (backupsEqual(merged, received)) {
-      if (backupsEqual(local.backup, received) && checkpoint.revision === server.revision) return server.revision;
       if (await archive.applySyncCheckpoint(local, { ...checkpoint, revision: server.revision, base: received }, merged)) {
         return server.revision;
       }
@@ -110,4 +114,98 @@ export async function syncArchive(archive: LocalArchive, remote: Transport, key:
     }
   }
   throw new Error('The archive kept changing. Retry sync.');
+}
+
+export async function reviewRemoteCopy(archive: LocalArchive, remote: Transport, key: Uint8Array, archiveId: string) {
+  const expected = await archive.syncSnapshot();
+  const checkpoint = expected.checkpoint;
+  if (!checkpoint || checkpoint.archiveId !== archiveId || checkpoint.rotation) throw new Error('Archive is busy or disconnected');
+  const server = await remote.pull();
+  const backup = openBackup(server, key);
+  ensureServerRevision(server, checkpoint, backup);
+  return { expected, archiveId, revision: server.revision, backup };
+}
+
+export async function adoptRemoteCopy(archive: LocalArchive, remote: Transport, key: Uint8Array,
+  review: Awaited<ReturnType<typeof reviewRemoteCopy>>) {
+  const latest = await remote.pull();
+  if (latest.id !== review.archiveId || latest.revision !== review.revision ||
+      !backupsEqual(openBackup(latest, key), review.backup)) throw new Error('The remote copy changed. Review it again.');
+  const { expected, archiveId, revision, backup } = review;
+  if (!await archive.applySyncCheckpoint(expected, { archiveId, revision, base: backup, attempt: null }, backup, true)) {
+    throw new Error('The local copy changed. Review it again.');
+  }
+  return revision;
+}
+
+export async function prepareKeyRotation(archive: LocalArchive, remote: Transport, key: Uint8Array, archiveId: string,
+  { id, random }: Randomness) {
+  const local = await archive.syncSnapshot();
+  const checkpoint = local.checkpoint;
+  if (!checkpoint || checkpoint.archiveId !== archiveId || checkpoint.attempt || checkpoint.rotation) {
+    throw new Error('Archive is busy or disconnected');
+  }
+  const server = await remote.pull();
+  const backup = openBackup(server, key);
+  ensureServerRevision(server, checkpoint, backup);
+  if (!backupsEqual(local.backup, backup)) throw new Error('Sync local changes before rotating keys');
+  const next = provisionBackup(backup, archiveId, server.revision + 1, random);
+  const { envelope, recovery } = next.provisioning;
+  const rotation = { write: { id: id(), expected: server.revision, envelope, recovery }, started: false };
+  if (!await archive.applySyncCheckpoint(local, { ...checkpoint, base: backup, revision: server.revision, rotation })) {
+    throw new Error('The archive changed before key rotation');
+  }
+  return { recoveryCode: next.recoveryCode, rotation };
+}
+
+export async function cancelUnsentKeyRotation(archive: LocalArchive, archiveId: string) {
+  const local = await archive.syncSnapshot();
+  const checkpoint = local.checkpoint;
+  if (!checkpoint || checkpoint.archiveId !== archiveId || !checkpoint.rotation || checkpoint.rotation.started) {
+    throw new Error('The rotation already started');
+  }
+  const { rotation: _rotation, ...cleared } = checkpoint;
+  if (!await archive.applySyncCheckpoint(local, cleared)) throw new Error('The archive changed before cancellation');
+}
+
+export async function finishKeyRotation(archive: LocalArchive, rotate: (write: SealedRotation) => Promise<{ revision: number }>,
+  archiveId: string, recoveryCode: string, keepKey: (key: Uint8Array) => Promise<void>) {
+  const local = await archive.syncSnapshot();
+  const checkpoint = local.checkpoint;
+  const rotation = checkpoint?.rotation;
+  if (!checkpoint || checkpoint.archiveId !== archiveId || !rotation) throw new Error('No key rotation in progress');
+  const write = rotation.write;
+  const key = recoverSyncKey(write.recovery, recoveryCode, archiveId);
+  try {
+    const backup = openBackup({ id: archiveId, revision: write.expected + 1, envelope: write.envelope, recovery: write.recovery }, key);
+    if (!backupsEqual(checkpoint.base, backup)) throw new Error('The archive changed before key rotation');
+    if (!rotation.started && !await archive.applySyncCheckpoint(local, { ...checkpoint, rotation: { write, started: true } })) {
+      throw new Error('The archive changed before key rotation');
+    }
+    let revision: number;
+    try {
+      ({ revision } = await rotate(write));
+    } catch (error) {
+      if (error instanceof SyncHttpError && error.status === 409 && error.code === 'archive_changed') {
+        await settleRotation(archive, archiveId, write.id);
+      }
+      throw error;
+    }
+    if (revision !== write.expected + 1) throw new Error('Invalid rotation receipt');
+    await keepKey(key);
+    await settleRotation(archive, archiveId, write.id, revision);
+    return revision;
+  } finally { key.fill(0); }
+}
+
+async function settleRotation(archive: LocalArchive, archiveId: string, id: string, revision?: number) {
+  for (let retry = 0; retry < 12; retry++) {
+    const local = await archive.syncSnapshot();
+    const checkpoint = local.checkpoint;
+    if (!checkpoint || checkpoint.archiveId !== archiveId) throw new Error('Archive is disconnected');
+    if (checkpoint.rotation?.write.id !== id) return;
+    const { rotation: _rotation, ...cleared } = checkpoint;
+    if (await archive.applySyncCheckpoint(local, { ...cleared, revision: revision ?? checkpoint.revision })) return;
+  }
+  throw new Error('The archive kept changing. Retry key rotation.');
 }

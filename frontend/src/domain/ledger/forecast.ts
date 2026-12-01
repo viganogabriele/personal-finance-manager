@@ -97,11 +97,12 @@ export type Scenario =
 
 export function futureLedgerChanges(
   accounts: ReadonlyMap<string, AccountRef>, accountId: string, movements: readonly Movement[], after: AccountingDate,
+  labels = { transfer: 'Giroconto', movement: 'Movimento registrato' },
 ) {
   return movements.filter(movement => movement.date > after).flatMap(movement =>
     getMovementPostings(movement, accounts).filter(posting => posting.accountId === accountId).map(posting => ({
       id: movement.id, date: movement.date,
-      label: movement.type === 'transfer' ? ['Giroconto', movement.note].filter(Boolean).join(' · ') : movement.note || 'Movimento registrato',
+      label: movement.type === 'transfer' ? [labels.transfer, movement.note].filter(Boolean).join(' · ') : movement.note || labels.movement,
       delta: posting.amount.minorUnits, estimated: false,
       registered: true,
     })),
@@ -111,6 +112,7 @@ export function futureLedgerChanges(
 export function projectBalance(
   accountId: string, initial: Money, occurrences: readonly Occurrence[], from: AccountingDate, through: AccountingDate,
   scenario?: Scenario, registered: ReturnType<typeof futureLedgerChanges> = [],
+  scenarioExpenseLabel = 'Uscita dello scenario',
 ) {
   const scheduled = occurrences.filter(item => item.rule.account_id === accountId && item.status === 'pending')
     .map(item => ({
@@ -124,7 +126,7 @@ export function projectBalance(
   if (scenario?.kind === 'add' && scenario.accountId === accountId) {
     if (!Number.isSafeInteger(scenario.amountMinor) || scenario.amountMinor <= 0) throw new Error('Invalid scenario amount');
     scheduled.push({
-      id: 'scenario', label: 'Uscita dello scenario', date: scenario.date, delta: -scenario.amountMinor, estimated: true, registered: false,
+      id: 'scenario', label: scenarioExpenseLabel, date: scenario.date, delta: -scenario.amountMinor, estimated: true, registered: false,
     });
   }
   scheduled.push(...registered);

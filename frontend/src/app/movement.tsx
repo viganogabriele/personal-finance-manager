@@ -20,7 +20,7 @@ type Kind = keyof typeof movementTypes;
 type ArchiveSnapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
 
 export default function MovementScreen() {
-  const { t, amountInput } = useLedgerPresentation();
+  const { t, amountInput, decimalSeparator } = useLedgerPresentation();
   const router = useRouter();
   const { id, duplicate, account } = useLocalSearchParams<{ id?: string; duplicate?: string; account?: string }>();
   const duplicateMode = duplicate === '1';
@@ -61,7 +61,7 @@ export default function MovementScreen() {
         if (!snapshot) return;
         const entry = id ? snapshot.entries.find(row => row.movement.id === id) : undefined;
         if (id && (!entry || entry.movement.type === 'opening' || entry.movement.type === 'adjustment')) {
-          setError(t('Il movimento è stato rimosso oppure appartiene alla riconciliazione.'));
+          setError('Il movimento è stato rimosso oppure appartiene alla riconciliazione.');
           return;
         }
         setData(snapshot);
@@ -95,7 +95,7 @@ export default function MovementScreen() {
           }
         }
       } catch {
-        if (active) setError(t('Impossibile aprire l’archivio locale.'));
+        if (active) setError('Impossibile aprire l’archivio locale.');
       }
     })();
     return () => { active = false; };
@@ -209,12 +209,13 @@ export default function MovementScreen() {
           <>
             <View style={controls.row}>
               {Object.entries(movementTypes).map(([value, label]) => (
-                <LedgerAction key={value} label={label} selected={type === value} disabled={busy}
+                <LedgerAction key={value} label={t(label)} selected={type === value} disabled={busy}
                   onPress={() => selectType(value as Kind)} />
               ))}
             </View>
             <LedgerField label={source ? t('Importo · {0}', source.currency) : t('Importo')} value={amount}
-              onChangeText={setAmount} inputMode="decimal" placeholder="0,00" editable={!busy} autoFocus={!editing && Platform.OS !== 'web'} />
+              onChangeText={setAmount} inputMode="decimal" placeholder={`0${decimalSeparator}00`} editable={!busy}
+              autoFocus={!editing && Platform.OS !== 'web'} />
             <LedgerField label={t('Data contabile')} value={date} onChangeText={setDate} placeholder={t('AAAA-MM-GG')} editable={!busy} />
             <View style={controls.card}>
               <Text style={controls.secondary}>{type === 'transfer' ? t('Conto di partenza') : t('Conto')}</Text>
@@ -292,7 +293,7 @@ export default function MovementScreen() {
           </>
         )}
         {archive === null && <Text style={controls.secondary}>{t('L’inserimento è disponibile nell’app mobile.')}</Text>}
-        {error && <Text accessibilityRole="alert" style={controls.warning}>{error}</Text>}
+        {error && <Text accessibilityRole="alert" style={controls.warning}>{t(error)}</Text>}
       </ScrollView>
     </SafeAreaView>
   );

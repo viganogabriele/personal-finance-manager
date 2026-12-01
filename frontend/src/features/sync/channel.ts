@@ -1,4 +1,5 @@
 import { parseSyncEnvelope } from '../../domain/ledger/sync-envelope.ts';
+import type { SyncEnvelope } from '../../domain/ledger/sync-envelope.ts';
 import type { SealedSnapshot, SealedWrite } from '../local-ledger/sync-encryption.ts';
 
 export class SyncHttpError extends Error {
@@ -22,6 +23,7 @@ export function endpointOrigin(value: string) {
 }
 
 export type DeviceInfo = { id: string; createdAt: string; revoked: boolean; canManage: boolean };
+export type SealedRotation = SealedWrite & { recovery: SyncEnvelope };
 
 export function syncChannel(origin: string, token: string, request: typeof fetch = fetch) {
   const endpoint = endpointOrigin(origin);
@@ -62,6 +64,7 @@ export function syncChannel(origin: string, token: string, request: typeof fetch
       return { id: result.id, revision: result.revision, envelope: parseSyncEnvelope(result.envelope), recovery: parseSyncEnvelope(result.recovery) };
     },
     push: (write: SealedWrite) => send<{ revision: number }>('/sealed', write),
+    rotate: (write: SealedRotation) => send<{ revision: number }>('/sealed/rotate', write),
     devices: () => send<{ currentDeviceId: string; devices: DeviceInfo[] }>('/sealed/devices'),
     invitation: () => send<{ code: string; expiresAt: string }>('/sealed/devices/pairing', {}),
     claim: (code: string, clientToken: string) =>

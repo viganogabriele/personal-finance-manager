@@ -105,7 +105,7 @@ export default function ImportScreen() {
         setError(null);
         return;
       }
-      setError(t('Riga {0}. {1}', preview.line, headerMessages[preview.issue]));
+      setError(t('Riga {0}. {1}', preview.line, t(headerMessages[preview.issue])));
     } else {
       setFile({ name: selected.name, preview });
       setNativeImport(local);
@@ -292,10 +292,10 @@ export default function ImportScreen() {
               {preview.rows.map((row) => {
                 if (row.status === 'ready') return null;
                 if (row.status === 'invalid') {
-                  const column = 'column' in row.issue ? ` · ${row.issue.column}` : '';
+                  const column = 'column' in row.issue ? ` · ${t(row.issue.column)}` : '';
                   return (
                     <Text key={row.source.line} style={styles.warning}>
-                      {t('Riga')} {row.source.line}. {issueMessages[row.issue.code]}{column}
+                      {t('Riga')} {row.source.line}. {t(issueMessages[row.issue.code])}{column}
                     </Text>
                   );
                 }

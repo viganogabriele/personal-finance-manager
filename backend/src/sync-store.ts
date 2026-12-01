@@ -135,18 +135,36 @@ export class SyncStore {
   }
 
   pushSealed(token: string, operationId: string, expected: number, content: unknown) {
+    return this.writeSealed(token, operationId, expected, content);
+  }
+
+  rotateSealed(token: string, operationId: string, expected: number, content: unknown, recovery: unknown) {
+    return this.writeSealed(token, operationId, expected, content, { recovery });
+  }
+
+  private writeSealed(token: string, operationId: string, expected: number, content: unknown, rotation?: { recovery: unknown }) {
     if (!validId(operationId)) throw new SyncError(400, 'invalid_operation_id');
     if (!Number.isSafeInteger(expected) || expected < 0) throw new SyncError(400, 'invalid_revision');
     const envelope = checkedEnvelope(content);
-    const command = { expected, envelope };
+    const recovery = rotation ? checkedEnvelope(rotation.recovery) : undefined;
+    const command = recovery ? { expected, envelope, recovery } : { expected, envelope };
     return this.withArchive(token, async (client, archive, device) => {
       if (archive.mode !== 'sealed') throw new SyncError(409, 'sealed_archive_required');
+      if (rotation && !device.can_manage) throw new SyncError(401, 'device_manager_required');
       const previous = await this.operationReceipt(client, device.id, operationId, command);
       if (previous) return previous;
       if (expected !== archive.revision) throw new SyncError(409, 'archive_changed');
+      if (recovery && (isDeepStrictEqual(archive.state.recovery, recovery) || isDeepStrictEqual(archive.state.envelope, envelope))) {
+        throw new SyncError(409, 'rotation_payload_unchanged');
+      }
       const receipt = { revision: archive.revision + 1, movementId: null };
       await client.query('UPDATE quadra_sync_archives SET revision = $2, state = $3 WHERE id = $1',
-        [archive.id, receipt.revision, { ...archive.state, envelope }]);
+        [archive.id, receipt.revision, { recovery: recovery ?? archive.state.recovery, envelope }]);
+      if (recovery) {
+        await client.query('UPDATE quadra_sync_devices SET revoked = true WHERE archive_id = $1 AND id <> $2 AND NOT revoked',
+          [archive.id, device.id]);
+        await client.query('DELETE FROM quadra_sync_pairing WHERE archive_id = $1', [archive.id]);
+      }
       await client.query('INSERT INTO quadra_sync_operations VALUES ($1, $2, $3, $4)', [device.id, operationId, command, receipt]);
       return receipt;
     });

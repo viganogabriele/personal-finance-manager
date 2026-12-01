@@ -21,7 +21,7 @@ Ogni archivio ha una chiave dati casuale. Il client la protegge con una seconda 
 
 Il prototipo conserva l’operazione e la busta inviata finché la ricevuta non arriva. Se il server ha scritto e la risposta si perde, il client riusa la stessa busta e lo stesso ID. Se la revisione è cambiata, il client legge di nuovo, decifra e decide se riconciliare o mostrare il conflitto. Le buste autenticano anche l’ID dell’archivio e la revisione. Un dispositivo con una revisione già verificata può rifiutare un ritorno indietro. Un dispositivo appena recuperato richiede un riferimento affidabile per rilevare il ripristino di una revisione più vecchia.
 
-L’app sincronizza l’archivio completo usando Node/PostgreSQL. Le modifiche indipendenti si uniscono e i conflitti di riga o tra entità fermano il sync lasciando disponibili le copie. Revocare il token blocca nuove richieste. Chi ha già copiato una chiave e una versione cifrata può ancora aprire quella versione. Restano da verificare la custodia delle chiavi su iPhone e Android, la rotazione dopo compromissione e i flussi sull’homelab prima di usare dati familiari.
+L’app sincronizza l’archivio completo usando Node/PostgreSQL. Le modifiche indipendenti si uniscono e i conflitti di riga o tra entità fermano il sync lasciando disponibili le copie. Chi ha già copiato una chiave e una versione cifrata può ancora aprire quella versione. Per proteggere le revisioni future il dispositivo amministratore può ruotare le chiavi e revocare insieme gli altri dispositivi e gli inviti.
 
 ## Prova dall’app
 
@@ -30,6 +30,7 @@ L’app sincronizza l’archivio completo usando Node/PostgreSQL. Le modifiche i
 3. Avvia `pnpm sync:serve`. L’API si lega a loopback sulla porta 3040 oppure a quella impostata in `QUADRA_SYNC_PORT`. Per una prova da telefono o browser configura il proxy HTTPS. Sul Web servi la build statica e inoltra `/sealed` e `/sealed/*` sulla stessa origine.
 4. Nell’app inserisci l’origine, la credenziale e la chiave di recupero. Da **Mostra dispositivi** puoi generare un invito monouso. Sul secondo dispositivo usa **Abbinamento** con l’invito e inserisci la chiave di recupero separatamente.
 5. Usa **Sincronizza ora** per inviare modifiche e ricevere l’ultima revisione. Sul Web le credenziali rimangono in memoria fino alla ricarica. I dati e la scrittura in attesa restano nell’archivio locale.
+6. Dal dispositivo amministratore, sincronizza la copia e scegli **Mostra dispositivi** → **Prepara rotazione della chiave**. Conserva la nuova chiave, poi conferma. La transazione aggiorna entrambe le buste e revoca gli altri dispositivi e inviti. Riabbina i dispositivi rimasti con la nuova chiave. La credenziale del dispositivo che esegue la rotazione conserva l’accesso per completare il retry. Se anche quella credenziale è compromessa, il gestore deve autorizzare un nuovo amministratore prima della rotazione.
 
 ## Verifiche
 

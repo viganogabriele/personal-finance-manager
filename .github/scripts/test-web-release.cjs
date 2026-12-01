@@ -93,9 +93,11 @@ async function verifyRelease(browser, url) {
   await text('Saldo minimo previsto', freshTab).waitFor();
   assert.deepEqual(externalRequests, []);
   assert.deepEqual(errors, []);
+  await context.setOffline(false);
   await context.close();
 
   const languageContext = await browser.newContext();
+  languageContext.setDefaultTimeout(20000);
   const settings = await languageContext.newPage();
   await settings.goto(url + '/explore');
   await button('English', settings).click();

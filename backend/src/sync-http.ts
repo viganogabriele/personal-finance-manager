@@ -50,6 +50,11 @@ export function createSyncServer(store: SyncStore, { allowPlaintext = true } = {
       } else if (request.method === 'POST' && request.url === '/sealed') {
         const input = await readObject(request, 16 * 1024 * 1024 + 1024) as { id: string; expected: number; envelope: unknown };
         reply(response, 200, await store.pushSealed(token, input.id, input.expected, input.envelope));
+      } else if (request.method === 'POST' && request.url === '/sealed/rotate') {
+        const input = await readObject(request, 16 * 1024 * 1024 + 4096) as {
+          id: string; expected: number; envelope: unknown; recovery: unknown;
+        };
+        reply(response, 200, await store.rotateSealed(token, input.id, input.expected, input.envelope, input.recovery));
       } else if (request.method === 'GET' && request.url === '/sealed/devices') {
         reply(response, 200, await store.listSealedDevices(token));
       } else if (request.method === 'POST' && request.url === '/sealed/devices/pairing') {

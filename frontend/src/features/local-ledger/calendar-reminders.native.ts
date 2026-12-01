@@ -4,6 +4,8 @@ import { Platform } from 'react-native';
 
 import { parseAccountingDate } from '../../domain/ledger/accounting-date';
 import { calendarOccurrences, dayOffset } from '../../domain/ledger/forecast';
+import { translate } from '../../i18n/messages';
+import { getLanguage } from '../../i18n/use-language';
 import { getLocalArchive } from './database';
 import { today } from './presentation';
 
@@ -27,13 +29,17 @@ function allowed(permission: Awaited<ReturnType<typeof Notifications.getPermissi
   return permission.granted || permission.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
 }
 
+async function configureChannel(title: string) {
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync(channelId, {
+      name: title, importance: Notifications.AndroidImportance.DEFAULT,
+    });
+  }
+}
+
 export async function setRemindersEnabled(enabled: boolean) {
   if (enabled) {
-    if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync(channelId, {
-        name: 'Scadenze Quadra', importance: Notifications.AndroidImportance.DEFAULT,
-      });
-    }
+    await configureChannel(translate(getLanguage(), 'Scadenze Quadra'));
     const current = await Notifications.getPermissionsAsync();
     if (!allowed(current) && (!current.canAskAgain || !allowed(await Notifications.requestPermissionsAsync()))) {
       await Storage.removeItem(preference);
@@ -52,7 +58,11 @@ export function refreshReminders() {
   const operation = queue.then(async () => {
     const desired = new Map<string, Date>();
     const enabled = await remindersEnabled();
+    const language = getLanguage();
+    const title = translate(language, 'Scadenze Quadra');
+    const body = translate(language, 'Apri il calendario per vedere le scadenze di oggi.');
     if (enabled && allowed(await Notifications.getPermissionsAsync())) {
+      await configureChannel(title);
       const archive = await getLocalArchive();
       if (!archive) throw new Error('Archive unavailable');
       const { recurrences, occurrenceExceptions } = await archive.calendar();
@@ -68,13 +78,16 @@ export function refreshReminders() {
     const existing = (await Notifications.getAllScheduledNotificationsAsync()).filter(item => item.identifier.startsWith(prefix));
     for (const item of existing) {
       const when = desired.get(item.identifier);
-      if (when && item.content.data?.when === when.getTime()) desired.delete(item.identifier);
-      else await Notifications.cancelScheduledNotificationAsync(item.identifier);
+      if (when && item.content.data?.when === when.getTime() && item.content.title === title && item.content.body === body) {
+        desired.delete(item.identifier);
+      } else {
+        await Notifications.cancelScheduledNotificationAsync(item.identifier);
+      }
     }
     for (const [identifier, date] of desired) {
       await Notifications.scheduleNotificationAsync({
         identifier,
-        content: { title: 'Scadenze Quadra', body: 'Apri il calendario per vedere le scadenze di oggi.', data: { when: date.getTime() } },
+        content: { title, body, data: { when: date.getTime() } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId },
       });
     }

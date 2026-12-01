@@ -23,7 +23,7 @@ function subscribe(listener: () => void) {
   return () => { subscribers.delete(listener); };
 }
 
-function getLanguage() {
+export function getLanguage() {
   return current;
 }
 
@@ -44,7 +44,7 @@ function restoreLanguage() {
   restoring ??= loadLanguage().then(saved => {
     if (selection === priorSelection && priorSelection === 0) publish(saved === 'en' ? 'en' : initialLanguage);
   }).catch(() => {
-    // A blocked or unavailable store leaves the default language in place.
+    if (selection === 0) publish(initialLanguage);
   });
 }
 

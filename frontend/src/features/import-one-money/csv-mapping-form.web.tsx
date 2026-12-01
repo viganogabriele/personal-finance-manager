@@ -33,7 +33,7 @@ export default function CsvMappingForm({ filename, header, busy, onApply }: CsvM
     const id = `${formId}-${label.replaceAll(/[^a-z0-9]/gi, '-')}`;
     return (
       <div key={label} style={{ display: 'grid', gap: 4, color: palette.text, fontSize: 14 }}>
-        <label htmlFor={id}>{label}</label>
+        <label htmlFor={id}>{t(label)}</label>
         <select id={id} value={value ?? ''} disabled={busy}
           onChange={event => change(event.target.value === '' ? null : Number(event.target.value))}
           style={{ minHeight: 40, width: '100%', color: palette.text, background: palette.background, borderColor: palette.border, padding: 6 }}>
@@ -53,7 +53,7 @@ export default function CsvMappingForm({ filename, header, busy, onApply }: CsvM
         setMapping(current => ({ ...current, positions: current.positions.map((position, j) => j === i ? index : position) }));
         setStatus('');
       }))}
-      {pick(t('DESTINAZIONE DEI TRASFERIMENTI (se separata)'), mapping.transferTarget, index => {
+      {pick('DESTINAZIONE DEI TRASFERIMENTI (se separata)', mapping.transferTarget, index => {
         setMapping(current => ({ ...current, transferTarget: index ?? undefined }));
         setStatus('');
       })}

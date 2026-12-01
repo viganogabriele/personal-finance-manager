@@ -47,7 +47,7 @@ function Action({ label, onPress, disabled = false }: {
 }
 
 export default function ArchiveScreen() {
-  const { t, formatDelta, dateFormat } = useLedgerPresentation();
+  const { t, formatDelta, dateFormat, decimalSeparator } = useLedgerPresentation();
   const router = useRouter();
   const report = useLocalSearchParams<{ period?: string; currency?: string; kind?: string; category?: string; entry?: string; account?: string; basis?: string }>();
   const [query, setQuery] = useState('');
@@ -96,7 +96,7 @@ export default function ArchiveScreen() {
           setData(snapshot);
         }
       } catch {
-        if (active) setError(t('Impossibile aprire l’archivio. Riprova dalla Home.'));
+        if (active) setError('Impossibile aprire l’archivio. Riprova dalla Home.');
       }
     })();
     return () => { active = false; };
@@ -222,7 +222,7 @@ export default function ArchiveScreen() {
               }}
             />
             <Text accessibilityRole="header" style={styles.title}>{account?.name ?? t('Archivio')}</Text>
-            {error && <Text accessibilityRole="alert" style={styles.warning}>{error}</Text>}
+            {error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
             {message && <Text accessibilityLiveRegion="polite" style={styles.body}>{message}</Text>}
             {archive === null && <Text style={styles.body}>{t('L’archivio Web richiede HTTPS o localhost e l’accesso alla memoria del browser.')}</Text>}
             {Platform.OS === 'web' && data && (
@@ -249,7 +249,7 @@ export default function ArchiveScreen() {
                     <TextInput accessibilityLabel={t('Data contabile')} placeholder={t('AAAA-MM-GG')} placeholderTextColor={palette.secondary}
                       value={date} onChangeText={value => { setDate(value); setCheck(undefined); }} style={styles.input} editable={!busy} />
                     <Text style={styles.secondary}>{t('Saldo dichiarato ·')} {account.currency}</Text>
-                    <TextInput accessibilityLabel={t('Saldo dichiarato')} placeholder="0,00" placeholderTextColor={palette.secondary}
+                    <TextInput accessibilityLabel={t('Saldo dichiarato')} placeholder={`0${decimalSeparator}00`} placeholderTextColor={palette.secondary}
                       inputMode="decimal" value={amount} onChangeText={value => { setAmount(value); setCheck(undefined); }}
                       style={styles.input} editable={!busy} />
                     <Action label={t('Calcola variazione')} disabled={busy} onPress={() => void perform(async store => {
@@ -410,7 +410,7 @@ export default function ArchiveScreen() {
                     <Text style={styles.secondary}>{t('Tipo')}</Text>
                     <View style={controls.row}>
                       {Object.entries(movementLabels).map(([key, label]) =>
-                        <LedgerAction key={key} label={label} selected={kind === key} onPress={() => setKind(kind === key ? '' : key)} />)}
+                        <LedgerAction key={key} label={t(label)} selected={kind === key} onPress={() => setKind(kind === key ? '' : key)} />)}
                     </View>
                     <Text style={styles.secondary}>{t('Categoria')}</Text>
                     <View style={controls.row}>
@@ -526,7 +526,7 @@ export default function ArchiveScreen() {
               }}
               style={styles.entry}>
               <View style={styles.row}>
-                <Text style={[styles.body, styles.wrap]}>{bulk ? (selectedIds.includes(movement.id) ? '☑ ' : '☐ ') : ''}{movementLabels[movement.type]}{category ? ` · ${category}` : ''}</Text>
+                <Text style={[styles.body, styles.wrap]}>{bulk ? (selectedIds.includes(movement.id) ? '☑ ' : '☐ ') : ''}{t(movementLabels[movement.type])}{category ? ` · ${category}` : ''}</Text>
                 <Text style={styles.body}>{shown}</Text>
               </View>
               <Text style={styles.secondary}>{dateFormat.format(new Date(movement.date))} · {description}</Text>

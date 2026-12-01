@@ -45,7 +45,7 @@ export default function DemoScreen() {
             {dateFormat.format(new Date(`${day.date}T00:00:00Z`))} · {formatDelta(day.closing)}
           </Text>
           {day.changes.map(change => <Text style={controls.body} key={change.id}>
-            {change.label} · {formatDelta({ minorUnits: change.delta, currency: opening.currency })}
+            {t(change.label)} · {formatDelta({ minorUnits: change.delta, currency: opening.currency })}
           </Text>)}
         </View>)}
         <Link href="/movement" style={controls.link}>{t('Inizia con un movimento')}</Link>

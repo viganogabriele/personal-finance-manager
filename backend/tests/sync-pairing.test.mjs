@@ -17,17 +17,11 @@ const envelope = () => ({
   ciphertext: randomBytes(40).toString('hex'),
 });
 
-test('sealed HTTP pairing is single-use, retryable, isolated, expiring, and revocable', { skip: !databaseUrl }, async t => {
+async function setup(t) {
   const pool = new Pool({ connectionString: databaseUrl });
   t.after(() => pool.end());
   const store = new SyncStore(pool);
   await store.initialize();
-  const archiveId = randomUUID();
-  const unrelatedArchiveId = randomUUID();
-
-  const manager = await store.provisionSealedArchive(archiveId, { envelope: envelope(), recovery: envelope() });
-  const unrelated = await store.provisionSealedArchive(unrelatedArchiveId, { envelope: envelope(), recovery: envelope() });
-  const plain = await store.issueDevice(await store.createArchive(sampleArchive));
   const server = createSyncServer(store, { allowPlaintext: false });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -49,6 +43,17 @@ test('sealed HTTP pairing is single-use, retryable, isolated, expiring, and revo
   const claim = (code, token) => call('/sealed/devices/claim', { method: 'POST', body: { code, token } });
   const devices = token => call('/sealed/devices', { token });
   const revoke = (token, id) => call('/sealed/devices/revoke', { method: 'POST', token, body: { id } });
+  const rotate = (token, body) => call('/sealed/rotate', { method: 'POST', token, body });
+  return { pool, store, call, invite, claim, devices, revoke, rotate };
+}
+
+test('sealed HTTP pairing is single-use, retryable, isolated, expiring, and revocable', { skip: !databaseUrl }, async t => {
+  const { pool, store, call, invite, claim, devices, revoke } = await setup(t);
+  const archiveId = randomUUID();
+  const unrelatedArchiveId = randomUUID();
+  const manager = await store.provisionSealedArchive(archiveId, { envelope: envelope(), recovery: envelope() });
+  const unrelated = await store.provisionSealedArchive(unrelatedArchiveId, { envelope: envelope(), recovery: envelope() });
+  const plain = await store.issueDevice(await store.createArchive(sampleArchive));
 
   assert.deepEqual(await call('/snapshot', { token: plain.token }), [404, { code: 'not_found' }]);
   assert.deepEqual(await invite(plain.token), [409, { code: 'sealed_archive_required' }]);
@@ -117,4 +122,64 @@ test('sealed HTTP pairing is single-use, retryable, isolated, expiring, and revo
   const [, self] = await claim(selfInvite.code, selfToken);
   assert.deepEqual(await revoke(selfToken, self.id), [200, { id: self.id, revoked: true }]);
   assert.deepEqual(await devices(selfToken), [401, { code: 'invalid_device' }]);
+});
+
+test('key rotation atomically replaces sealed state, revokes peer tokens and invalidates invitations', { skip: !databaseUrl }, async t => {
+  const { pool, store, call, invite, claim, devices, rotate } = await setup(t);
+  const archiveId = randomUUID();
+  const original = { envelope: envelope(), recovery: envelope() };
+  const manager = await store.provisionSealedArchive(archiveId, original);
+  const secondManager = await store.issueSealedManager(archiveId);
+  const unrelatedId = randomUUID();
+  const unrelated = await store.provisionSealedArchive(unrelatedId, { envelope: envelope(), recovery: envelope() });
+  const [, used] = await invite(manager.token);
+  const [, pending] = await invite(manager.token);
+  assert.deepEqual(await claim(used.code, credential()), [401, { code: 'invalid_pairing' }]);
+  const pairedToken = credential();
+  const [pairedStatus, paired] = await claim(pending.code, pairedToken);
+  assert.equal(pairedStatus, 200);
+  const [, fresh] = await invite(manager.token);
+  const [, otherManagerInvite] = await invite(secondManager.token);
+  const [, unrelatedInvite] = await invite(unrelated.token);
+  const previous = { id: 'key-rotation', expected: 0 };
+  const replacement = { ...previous, envelope: envelope(), recovery: envelope() };
+  assert.deepEqual(await rotate(pairedToken, replacement), [401, { code: 'device_manager_required' }]);
+  assert.deepEqual(await rotate(manager.token, { ...replacement, expected: 1 }), [409, { code: 'archive_changed' }]);
+  assert.deepEqual(await rotate(manager.token, { ...replacement, recovery: original.recovery }), [409, { code: 'rotation_payload_unchanged' }]);
+  assert.deepEqual(await call('/sealed', { token: pairedToken }), [200, { id: archiveId, revision: 0, ...original }]);
+
+  const candidates = [replacement, { ...replacement, id: 'concurrent-rotation', envelope: envelope(), recovery: envelope() }];
+  const results = await Promise.all(candidates.map(body => rotate(manager.token, body)));
+  const winner = results.findIndex(([status]) => status === 200);
+  const receipt = [200, { revision: 1, movementId: null }];
+  assert.equal(results.filter(([status]) => status === 200).length, 1);
+  assert.deepEqual(results[winner], receipt);
+  assert.deepEqual(results[1 - winner], [409, { code: 'archive_changed' }]);
+  const accepted = candidates[winner];
+  assert.deepEqual(await rotate(manager.token, accepted), receipt);
+  assert.deepEqual(await rotate(manager.token, { ...accepted, recovery: envelope() }), [409, { code: 'operation_id_reused' }]);
+  assert.deepEqual(await call('/sealed', { token: manager.token, method: 'POST', body: { id: accepted.id, expected: 0, envelope: accepted.envelope } }),
+    [409, { code: 'operation_id_reused' }]);
+  assert.deepEqual(await call('/sealed', { token: manager.token }), [200, {
+    id: archiveId, revision: 1, envelope: accepted.envelope, recovery: accepted.recovery,
+  }]);
+
+  const [, list] = await devices(manager.token);
+  assert.deepEqual(list.devices.filter(device => !device.revoked).map(device => device.id), [manager.id]);
+  assert.deepEqual(list.devices.filter(device => device.revoked).map(device => device.id).sort(), [secondManager.id, paired.id].sort());
+  for (const token of [pairedToken, secondManager.token]) {
+    assert.deepEqual(await call('/sealed', { token }), [401, { code: 'invalid_device' }]);
+    assert.deepEqual(await rotate(token, accepted), [401, { code: 'invalid_device' }]);
+  }
+  assert.deepEqual(await claim(pending.code, pairedToken), [401, { code: 'invalid_pairing' }]);
+  for (const invitation of [fresh, otherManagerInvite]) {
+    assert.deepEqual(await claim(invitation.code, credential()), [401, { code: 'invalid_pairing' }]);
+  }
+  const invitations = await pool.query('SELECT 1 FROM quadra_sync_pairing WHERE archive_id = $1', [archiveId]);
+  assert.equal(invitations.rowCount, 0);
+  assert.equal((await claim(unrelatedInvite.code, credential()))[1].archiveId, unrelatedId);
+  const [, newInvitation] = await invite(manager.token);
+  const newToken = credential();
+  assert.equal((await claim(newInvitation.code, newToken))[0], 200);
+  assert.equal((await call('/sealed', { token: newToken }))[1].revision, 1);
 });

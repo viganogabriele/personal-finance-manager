@@ -6,13 +6,16 @@ import { Platform, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getLocalArchive } from '@/features/local-ledger/database';
+import { parseBackup } from '@/features/local-ledger/backup';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
 import { shareArchiveFile } from '@/features/local-ledger/share-backup';
 import { endpointOrigin, syncChannel, SyncHttpError } from '@/features/sync/channel';
 import type { DeviceInfo } from '@/features/sync/channel';
-import { connectArchive, prepareArchiveProvisioning, syncArchive } from '@/features/sync/client';
+import { adoptRemoteCopy, cancelUnsentKeyRotation, connectArchive, finishKeyRotation, prepareArchiveProvisioning,
+  prepareKeyRotation, reviewRemoteCopy, syncArchive } from '@/features/sync/client';
+import type { SyncCheckpoint } from '@/features/sync/checkpoint';
 import { encodeDeviceToken } from '@/features/sync/device-token';
-import { ArchiveMergeConflict } from '@/features/sync/merge';
+import { ArchiveMergeConflict, backupsEqual } from '@/features/sync/merge';
 import { readConnection, readPendingClaim, saveConnection, savePendingClaim } from '@/features/sync/session';
 import type { SyncConnection } from '@/features/sync/session';
 import { useLanguage } from '@/i18n/use-language';
@@ -25,8 +28,15 @@ export default function SyncScreen() {
   const [credential, setCredential] = useState('');
   const [recovery, setRecovery] = useState('');
   const [connection, setConnection] = useState<SyncConnection | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const [review, setReview] = useState<Awaited<ReturnType<typeof reviewRemoteCopy>>>();
   const [usePairing, setUsePairing] = useState(false);
   const [revision, setRevision] = useState<number | null>(null);
+  const [rotation, setRotation] = useState<SyncCheckpoint['rotation']>();
+  const [newRecovery, setNewRecovery] = useState('');
+  const [showNewRecovery, setShowNewRecovery] = useState(false);
   const [prepared, setPrepared] = useState<ReturnType<typeof prepareArchiveProvisioning> | null>(null);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [currentDevice, setCurrentDevice] = useState('');
@@ -44,8 +54,12 @@ export default function SyncScreen() {
         if (!active) return;
         setConnection(saved && local?.checkpoint?.archiveId === saved.archiveId ? saved : null);
         setRevision(local?.checkpoint?.revision ?? null);
+        setRotation(local?.checkpoint?.rotation);
+        setPending(!!local?.checkpoint && (!!local.checkpoint.attempt || !backupsEqual(local.checkpoint.base, local.backup)));
         if (saved) setOrigin(saved.origin);
-      }).catch(() => { if (active) setError(t('Impossibile leggere lo stato di sincronizzazione.')); });
+      })
+      .catch(() => { if (active) setError(t('Impossibile leggere lo stato di sincronizzazione.')); })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [t]));
 
@@ -65,6 +79,7 @@ export default function SyncScreen() {
       await work();
     } catch (failure) {
       if (failure instanceof ArchiveMergeConflict) {
+        setConflict(true);
         setError(t('Le copie hanno modifiche in conflitto. I dati sono rimasti intatti. Esporta una copia da Conti e storico prima di risolvere il conflitto.'));
       } else if (failure instanceof SyncHttpError && failure.status === 401) {
         setError(t('Credenziale o codice non valido, scaduto o revocato.'));
@@ -98,7 +113,10 @@ export default function SyncScreen() {
       await savePendingClaim(null);
       setRecovery('');
       setCredential('');
-      setRevision((await archive.syncSnapshot()).checkpoint?.revision ?? null);
+      setPrepared(null);
+      const local = await archive.syncSnapshot();
+      setRevision(local.checkpoint?.revision ?? null);
+      setPending(!!local.checkpoint && (!!local.checkpoint.attempt || !backupsEqual(local.checkpoint.base, local.backup)));
       setMessage(t('Dispositivo collegato.'));
     } finally {
       result.key.fill(0);
@@ -110,6 +128,10 @@ export default function SyncScreen() {
     const key = hexToBytes(saved.keyHex);
     try {
       setRevision(await syncArchive(archive, syncChannel(saved.origin, saved.token), key, saved.archiveId, randomness));
+      const local = await archive.syncSnapshot();
+      setPending(!!local.checkpoint && (!!local.checkpoint.attempt || !backupsEqual(local.checkpoint.base, local.backup)));
+      setConflict(false);
+      setReview(undefined);
       setMessage(t('Archivio sincronizzato.'));
     } finally {
       key.fill(0);
@@ -124,6 +146,9 @@ export default function SyncScreen() {
     await savePendingClaim(null);
     setConnection(null);
     setRevision(null);
+    setPending(false);
+    setConflict(false);
+    setReview(undefined);
     setDevices([]);
     setInvitation(null);
     setMessage(t('Dispositivo scollegato da questa copia. I dati locali sono disponibili.'));
@@ -135,6 +160,66 @@ export default function SyncScreen() {
     setDevices(result.devices);
   }
 
+  async function inspectRemote(saved: SyncConnection) {
+    const key = hexToBytes(saved.keyHex);
+    try { setReview(await reviewRemoteCopy(await localArchive(), syncChannel(saved.origin, saved.token), key, saved.archiveId)); }
+    finally { key.fill(0); }
+  }
+
+  async function replaceLocal(saved: SyncConnection, preview: NonNullable<typeof review>) {
+    const key = hexToBytes(saved.keyHex);
+    try {
+      setRevision(await adoptRemoteCopy(await localArchive(), syncChannel(saved.origin, saved.token), key, preview));
+      setPending(false);
+      setConflict(false);
+      setMessage(t('Copia del server adottata. La copia precedente è disponibile da Conti e storico.'));
+    } finally {
+      setReview(undefined);
+      key.fill(0);
+    }
+  }
+
+  async function beginRotation(saved: SyncConnection) {
+    const archive = await localArchive();
+    const key = hexToBytes(saved.keyHex);
+    try {
+      const preparedRotation = await prepareKeyRotation(archive, syncChannel(saved.origin, saved.token), key, saved.archiveId, randomness);
+      setNewRecovery(preparedRotation.recoveryCode);
+      setShowNewRecovery(true);
+      setRotation(preparedRotation.rotation);
+      setInvitation(null);
+    } finally { key.fill(0); }
+  }
+
+  async function confirmRotation(saved: SyncConnection) {
+    const archive = await localArchive();
+    try {
+      const revision = await finishKeyRotation(archive, syncChannel(saved.origin, saved.token).rotate, saved.archiveId, newRecovery,
+        async key => {
+          const next = { ...saved, keyHex: bytesToHex(key) };
+          await saveConnection(next);
+          setConnection(next);
+        });
+      setRevision(revision);
+      setNewRecovery('');
+      setShowNewRecovery(false);
+      setDevices([]);
+      setMessage(t('Chiave aggiornata. Abbina di nuovo gli altri dispositivi.'));
+    } finally {
+      setRotation((await archive.syncSnapshot()).checkpoint?.rotation);
+    }
+  }
+
+  async function cancelRotation(saved: SyncConnection) {
+    await cancelUnsentKeyRotation(await localArchive(), saved.archiveId);
+    setRotation(undefined);
+    setNewRecovery('');
+    setShowNewRecovery(false);
+  }
+
+  const reviewedLocal = review && parseBackup(review.expected.backup);
+  const reviewedRemote = review && parseBackup(review.backup);
+
   return (
     <SafeAreaView style={controls.screen}>
       <ScrollView contentContainerStyle={controls.content} keyboardShouldPersistTaps="handled">
@@ -144,16 +229,39 @@ export default function SyncScreen() {
         {message && <Text accessibilityLiveRegion="polite" style={controls.body}>{message}</Text>}
         {error && <Text accessibilityRole="alert" style={controls.warning}>{error}</Text>}
         {revision !== null && <Text style={controls.secondary}>{t('Revisione verificata {0}', revision)}</Text>}
-        {connection ? (
+        {pending && <Text style={controls.secondary}>{t('Modifiche locali in attesa di sincronizzazione.')}</Text>}
+        {loading ? <Text style={controls.secondary}>{t('Caricamento sincronizzazione…')}</Text> : connection ? (
           <View style={controls.card}>
             <Text style={controls.secondary}>{connection.origin}</Text>
-            <LedgerAction label={t('Sincronizza ora')} primary disabled={busy} onPress={() => void perform(() => synchronize(connection))} />
+            <LedgerAction label={t('Sincronizza ora')} primary disabled={busy || !!rotation} onPress={() => void perform(() => synchronize(connection))} />
+            {conflict && !rotation && (
+              review && reviewedLocal && reviewedRemote ? <View style={controls.card}>
+                <Text accessibilityRole="header" style={controls.heading}>{t('Confronto delle copie')}</Text>
+                <Text style={controls.body}>{t('Copia locale · {0} conti · {1} movimenti', reviewedLocal.accounts.length, reviewedLocal.movements.length)}</Text>
+                <Text style={controls.body}>{t('Copia del server · {0} conti · {1} movimenti', reviewedRemote.accounts.length, reviewedRemote.movements.length)}</Text>
+                <Text style={controls.warning}>{t('Adottare la copia del server sostituisce le modifiche locali. Quadra conserva la copia precedente nel dispositivo.')}</Text>
+                <LedgerAction label={t('Adotta la copia del server')} disabled={busy} onPress={() => void perform(() => replaceLocal(connection, review))} />
+                <LedgerAction label={t('Chiudi confronto')} disabled={busy} onPress={() => setReview(undefined)} />
+              </View> : <LedgerAction label={t('Confronta con la copia del server')} disabled={busy} onPress={() => void perform(() => inspectRemote(connection))} />
+            )}
             <LedgerAction label={t('Mostra dispositivi')} disabled={busy} onPress={() => void perform(() => loadDevices(connection))} />
-            {devices.find(device => device.id === currentDevice)?.canManage && (
+            {devices.find(device => device.id === currentDevice)?.canManage && !rotation && <>
               <LedgerAction label={t('Genera codice di abbinamento')} disabled={busy} onPress={() => void perform(async () => {
                 setInvitation(await syncChannel(connection.origin, connection.token).invitation());
               })} />
-            )}
+              <LedgerAction label={t('Prepara rotazione della chiave')} disabled={busy} onPress={() => void perform(() => beginRotation(connection))} />
+            </>}
+            {rotation && <View style={controls.card}>
+              <Text accessibilityRole="header" style={controls.heading}>{t('Rotazione della chiave')}</Text>
+              <Text style={controls.body}>{t('Conserva la nuova chiave prima di confermare. Gli altri dispositivi e gli inviti saranno revocati.')}</Text>
+              {showNewRecovery ? <Text style={controls.body} selectable>{newRecovery}</Text> : (
+                <LedgerField label={t('Nuova chiave di recupero')} value={newRecovery} onChangeText={setNewRecovery} autoCapitalize="none" autoComplete="off" secureTextEntry />
+              )}
+              <LedgerAction label={t('Conferma rotazione e revoca')} disabled={busy || !newRecovery}
+                onPress={() => void perform(() => confirmRotation(connection))} />
+              {!rotation.started && <LedgerAction label={t('Annulla rotazione')} disabled={busy}
+                onPress={() => void perform(() => cancelRotation(connection))} />}
+            </View>}
             {invitation && <>
               <Text style={controls.body} selectable>{invitation.code}</Text>
               <Text style={controls.secondary}>{t('Il codice scade tra 15 minuti. Passa la chiave di recupero separatamente.')}</Text>
@@ -162,7 +270,7 @@ export default function SyncScreen() {
               <View key={device.id} style={controls.card}>
                 <Text style={controls.body}>{device.id === currentDevice ? t('Questo dispositivo') : device.id}</Text>
                 <Text style={controls.secondary}>{device.revoked ? t('Revocato') : device.canManage ? t('Amministratore') : t('Autorizzato')}</Text>
-                {!device.revoked && (confirmRevoke === device.id ? (
+                {!device.revoked && !rotation && (confirmRevoke === device.id ? (
                   <LedgerAction label={t('Conferma revoca')} disabled={busy} onPress={() => void perform(async () => {
                     await syncChannel(connection.origin, connection.token).revoke(device.id);
                     setConfirmRevoke('');
@@ -172,7 +280,7 @@ export default function SyncScreen() {
                 ) : <LedgerAction label={t('Revoca dispositivo')} disabled={busy} onPress={() => setConfirmRevoke(device.id)} />)}
               </View>
             ))}
-            <LedgerAction label={t('Scollega da questa copia')} disabled={busy} onPress={() => void perform(disconnect)} />
+            <LedgerAction label={t('Scollega da questa copia')} disabled={busy || !!rotation?.started} onPress={() => void perform(disconnect)} />
           </View>
         ) : (
           <View style={controls.card}>
@@ -182,14 +290,14 @@ export default function SyncScreen() {
               <LedgerAction label={t('Abbinamento')} selected={usePairing} onPress={() => { setUsePairing(true); setCredential(''); }} />
             </View>
             <LedgerField label={usePairing ? t('Codice di abbinamento') : t('Token del dispositivo')}
-              value={credential} onChangeText={setCredential} autoCapitalize="none" secureTextEntry />
-            <LedgerField label={t('Chiave di recupero')} value={recovery} onChangeText={setRecovery} autoCapitalize="none" secureTextEntry />
+              value={credential} onChangeText={setCredential} autoCapitalize="none" autoComplete="off" secureTextEntry />
+            <LedgerField label={t('Chiave di recupero')} value={recovery} onChangeText={setRecovery} autoCapitalize="none" autoComplete="off" secureTextEntry />
             <LedgerAction label={t('Collega archivio')} primary disabled={busy || !origin || !credential || !recovery} onPress={() => void perform(connect)} />
             {Platform.OS === 'web' && <Text style={controls.secondary}>{t('Sul Web la chiave resta in memoria per questa sessione.')}</Text>}
             {revision !== null && <LedgerAction label={t('Scollega da questa copia')} disabled={busy} onPress={() => void perform(disconnect)} />}
           </View>
         )}
-        {!connection && revision === null && (
+        {!loading && !connection && revision === null && (
           <View style={controls.card}>
             <Text accessibilityRole="header" style={controls.heading}>{t('Primo dispositivo')}</Text>
             {prepared ? (

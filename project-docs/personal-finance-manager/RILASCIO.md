@@ -1,6 +1,6 @@
 # Quadra 1.0
 
-Il workflow **Quadra CI** gira sulle pull request, su `main` e su richiesta. Controlla i due lockfile, esegue typecheck e test, avvia PostgreSQL e PowerSync con dati sintetici e prova in Chromium l’archivio Web offline. Genera i bundle JavaScript e i progetti iOS e Android con identificativi temporanei. Al termine salva l’export statico `quadra-web` tra gli artefatti del run. [Workflow](../../.github/workflows/quadra-ci.yml)
+Il workflow **Quadra CI** gira sulle pull request, su `main` e su richiesta. Controlla i due lockfile, esegue typecheck e test e avvia PostgreSQL e PowerSync con dati sintetici. Prova in Chromium l’archivio Web offline e il percorso di sincronizzazione cifrata. Genera i bundle JavaScript e i progetti iOS e Android con identificativi temporanei. Al termine salva l’export statico `quadra-web` tra gli artefatti del run. [Workflow](../../.github/workflows/quadra-ci.yml)
 
 ## Riprodurre i controlli
 
@@ -31,9 +31,13 @@ npm install --prefix "$quadra_playwright" --no-save playwright@1.65.1
 node "$quadra_playwright/node_modules/playwright/cli.js" install --with-deps --only-shell chromium
 QUADRA_PLAYWRIGHT_PATH="$quadra_playwright/node_modules/playwright" \
   node .github/scripts/test-web-release.cjs chromium
+QUADRA_PLAYWRIGHT_PATH="$quadra_playwright/node_modules/playwright" \
+  bash .github/scripts/test-backend.sh
 ```
 
-La prova apre la demo da tastiera, controlla il layout a 320 pixel, importa la fixture e verifica il saldo. Poi disattiva la rete, riapre l’archivio e reimporta da una nuova scheda. L’esito atteso è zero nuovi movimenti salvati e previsione ancora consultabile. Per ripetere in WebKit, installa `webkit` con Playwright e usa `webkit` come argomento dello script. [Guida a Playwright in CI](https://playwright.dev/docs/ci)
+La prova offline apre la demo da tastiera, controlla il layout a 320 pixel, importa la fixture e verifica il saldo. Poi disattiva la rete, riapre l’archivio e reimporta da una nuova scheda. L’esito atteso è zero nuovi movimenti salvati e previsione ancora consultabile. La prova verifica anche che la scelta dell’inglese rimanga attiva dopo la ricarica. Per ripetere in WebKit, installa `webkit` con Playwright e usa `webkit` come argomento dello script. [Guida a Playwright in CI](https://playwright.dev/docs/ci)
+
+Con `QUADRA_PLAYWRIGHT_PATH`, lo script backend aggiunge la prova del sync da due profili indipendenti. Crea un archivio cifrato di prova, abbina il secondo dispositivo, importa la fixture e verifica il saldo remoto. La revoca deve impedire al secondo dispositivo di sincronizzare ancora.
 
 ## Criteri di rilascio da registrare sul commit candidato
 
@@ -55,5 +59,7 @@ Per ciascuna prova conserva commit, piattaforma, esito e dati sintetici usati. [
 **TestFlight.** Servono macOS con Xcode, accesso al team Apple Developer, un identificativo definitivo e una scheda app in App Store Connect. Usa l’identità di produzione in una copia di rilascio. Genera il progetto con `pnpm exec expo prebuild --platform ios`, firma e archivia con Xcode, carica la build e registra la prova sul dispositivo. [TestFlight](https://developer.apple.com/testflight/)
 
 **Android.** Servono Android SDK e JDK compatibili, un identificativo di produzione e un keystore di rilascio. Genera il progetto con `pnpm exec expo prebuild --platform android`. Configura la firma fuori dal repository, poi crea l’APK di rilascio e verifica installazione e aggiornamento con la stessa chiave. [Firma Android](https://developer.android.com/studio/publish/app-signing)
+
+Per le prove su telefoni ARM64, la CI compila un APK con l’identificativo `dev.quadra.preview` e la firma di test del progetto. Il job verifica la presenza del bundle JavaScript nell’APK e salva l’artefatto `quadra-android-preview-arm64`. La release per gli utenti usa un identificativo definitivo e una chiave di produzione custodita fuori dal repository. [Formato APK Expo](https://docs.expo.dev/build-reference/apk/)
 
 La CI registra compatibilità JavaScript e generazione dei progetti. La compilazione firmata, le prove di accessibilità native e i flussi su dispositivo restano verifiche del candidato di rilascio. [Piano 1.0](./PIANO_IMPLEMENTAZIONE.md#fase-10-distribuzione-e-decisioni-successive)

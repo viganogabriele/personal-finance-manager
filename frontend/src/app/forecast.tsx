@@ -52,7 +52,7 @@ export default function ForecastScreen() {
           setNotify(enabled);
         }
       } catch {
-        if (active) setError(t('Impossibile aprire il calendario locale.'));
+        if (active) setError('Impossibile aprire il calendario locale.');
       }
     })();
     return () => { active = false; };
@@ -76,9 +76,13 @@ export default function ForecastScreen() {
     try {
       const movements = data.entries.map(item => item.movement);
       balance = calculateBalances(data.accounts, movements.filter(item => item.date <= from)).get(account.id)!;
-      const registered = futureLedgerChanges(new Map(data.accounts.map(item => [item.id, item])), account.id, movements, from);
+      const registered = futureLedgerChanges(new Map(data.accounts.map(item => [item.id, item])), account.id, movements, from, {
+        transfer: t('Giroconto'), movement: t('Movimento registrato'),
+      });
       base = projectBalance(account.id, balance, occurrences, from, through, undefined, registered);
-      if (scenarioOpen && scenario) variant = projectBalance(account.id, balance, occurrences, from, through, scenario, registered);
+      if (scenarioOpen && scenario) {
+        variant = projectBalance(account.id, balance, occurrences, from, through, scenario, registered, t('Uscita dello scenario'));
+      }
     } catch {
       forecastError = true;
     }
@@ -161,7 +165,7 @@ export default function ForecastScreen() {
       <ScrollView contentContainerStyle={controls.content} keyboardShouldPersistTaps="handled">
         <Link href="/" style={controls.link}>{t('‹ Oggi')}</Link>
         <Text accessibilityRole="header" style={controls.title}>{t('Calendario e previsione')}</Text>
-        {error && <Text accessibilityRole="alert" style={controls.warning}>{error}</Text>}
+        {error && <Text accessibilityRole="alert" style={controls.warning}>{t(error)}</Text>}
         {data && !account && <Text style={controls.body}>{t('Aggiungi un conto per pianificare le scadenze.')}</Text>}
         {account && (
           <>

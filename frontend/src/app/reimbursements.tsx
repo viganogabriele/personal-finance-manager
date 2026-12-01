@@ -53,7 +53,7 @@ export default function ReimbursementsScreen() {
         const data = archive ? await archive.snapshot() : undefined;
         if (active) setContext(archive && data ? { archive, data } : null);
       } catch {
-        if (active) setError(t('Impossibile aprire l’archivio locale.'));
+        if (active) setError('Impossibile aprire l’archivio locale.');
       }
     })();
     return () => { active = false; };
@@ -135,7 +135,7 @@ export default function ReimbursementsScreen() {
           onPress={() => expense ? router.dismissTo({ pathname: '/movement', params: { id: expense } }) : router.dismissTo('/')} />
         <Text accessibilityRole="header" style={controls.title}>{expense ? t('Quote da rimborsare') : t('Da ricevere')}</Text>
         {context === null && <Text style={controls.secondary}>{t('I rimborsi sono disponibili nell’app mobile.')}</Text>}
-        {error && <Text accessibilityRole="alert" style={controls.warning}>{error}</Text>}
+        {error && <Text accessibilityRole="alert" style={controls.warning}>{t(error)}</Text>}
         {message && <Text accessibilityLiveRegion="polite" style={controls.body}>{message}</Text>}
         {data && (
           <>
@@ -172,7 +172,7 @@ export default function ReimbursementsScreen() {
                     <Text style={controls.secondary}>{t('Come conta nel riepilogo')}</Text>
                     <View style={controls.row}>
                       {(['shared', 'personal'] as const).map(option => (
-                        <LedgerAction key={option} label={treatmentLabels[option]} selected={treatment === option}
+                        <LedgerAction key={option} label={t(treatmentLabels[option])} selected={treatment === option}
                           disabled={busy} onPress={() => setTreatment(option)} />
                       ))}
                     </View>
@@ -221,7 +221,7 @@ export default function ReimbursementsScreen() {
                       {label} · {name}
                     </Link>
                     <Text style={controls.secondary}>{dateFormat.format(new Date(source.date))} · {account?.name}</Text>
-                    <Text style={controls.secondary}>{treatmentLabels[share.treatment]}</Text>
+                    <Text style={controls.secondary}>{t(treatmentLabels[share.treatment])}</Text>
                     <Text style={controls.body}>{t('Quota')} {money(share.minor_units)} {t('· Ricevuto')} {money(share.received)}</Text>
                     <Text style={controls.body}>{t('Residuo')} {money(share.remaining)}</Text>
                     {reimbursements?.receipts.filter(receipt => receipt.share_id === share.id).map(receipt => {

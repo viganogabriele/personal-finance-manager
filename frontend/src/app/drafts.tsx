@@ -77,7 +77,7 @@ export default function DraftsScreen() {
         const initial = records.find(draft => draft.id === id && draft.status === 'pending');
         if (initial) open(initial);
       } catch {
-        if (active) setError(t('Impossibile aprire la coda locale.'));
+        if (active) setError('Impossibile aprire la coda locale.');
       }
     })();
     const subscription = DeviceEventEmitter.addListener(walletDraftsUpdated, () => {
@@ -149,14 +149,14 @@ export default function DraftsScreen() {
         <LedgerAction label={t('‹ Home')} onPress={() => router.dismissTo('/')} disabled={busy} />
         <Text accessibilityRole="header" style={controls.title}>{t('Da rivedere')}</Text>
         {archive === null && <Text style={controls.secondary}>{t('La coda locale è disponibile nell’app mobile.')}</Text>}
-        {error && <Text accessibilityRole="alert" style={controls.warning}>{error}</Text>}
+        {error && <Text accessibilityRole="alert" style={controls.warning}>{t(error)}</Text>}
         {status && <Text accessibilityLiveRegion="polite" style={controls.body}>{status}</Text>}
         {archive && (
           <>
             {drafts.length === 0 && <Text style={controls.body}>{t('Nessuna bozza. Puoi salvarne una da Nuovo movimento.')}</Text>}
             {drafts.map(draft => (
               <View key={draft.id} style={controls.card}>
-                <Text style={controls.secondary}>{draft.source === 'wallet' ? 'Wallet' : t('Inserimento manuale')} · {states[draft.status]}</Text>
+                <Text style={controls.secondary}>{draft.source === 'wallet' ? 'Wallet' : t('Inserimento manuale')} · {t(states[draft.status])}</Text>
                 <Text style={controls.body}>{draft.details.merchant || draft.details.note || t('Spesa')}</Text>
                 {draft.details.cardAlias && <Text style={controls.secondary}>{t('Carta ·')} {draft.details.cardAlias}</Text>}
                 <Text style={controls.body}>{draft.details.amount ? formatDelta(draft.details.amount) : t('Importo da completare')}</Text>
