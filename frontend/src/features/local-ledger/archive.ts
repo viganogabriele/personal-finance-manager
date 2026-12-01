@@ -32,6 +32,7 @@ export interface LedgerDatabase {
 }
 
 type AccountRow = Omit<LedgerAccount, 'archived' | 'openedOn'> & { archived: number; openedOn: LedgerAccount['openedOn'] | null };
+type CategoryRow = { id: string; name: string; type: 'expense' | 'income'; icon: string | null; color: string | null; archived: number };
 type Preview = Extract<OneMoneyPreview, { status: 'preview' }>;
 type ReadyRow = Extract<Preview['rows'][number], { status: 'ready' }>;
 export type ImportFile = { id: string; name: string; text: string; mapping?: CsvMapping; choices?: ImportAccountChoices };
@@ -186,9 +187,8 @@ export class LedgerArchive {
     const batches = await this.db.getAllAsync<{ id: string; filename: string; created_at: string }>(
       'SELECT id, filename, created_at FROM import_batches ORDER BY created_at DESC, id',
     );
-    const categories = await this.db.getAllAsync<{ id: string; name: string; type: 'expense' | 'income'; icon: string | null; color: string | null }>(
-      'SELECT id, name, type, icon, color FROM categories ORDER BY name',
-    );
+    const categories = (await this.db.getAllAsync<CategoryRow>('SELECT * FROM categories ORDER BY name'))
+      .map(({ archived, ...category }) => ({ ...category, archived: archived === 1 }));
     const balances = calculateBalances(accounts, entries.map(({ movement }) => movement));
     const previous = await this.db.getAllAsync('SELECT 1 FROM restore_history WHERE id = 1');
     const reimbursements = await this.readReimbursements();
@@ -369,7 +369,62 @@ export class LedgerArchive {
     return this.atomic(async () => {
       const trimmed = name.trim();
       if (!trimmed) throw new Error('Category name is required');
+      const [archived] = await this.db.getAllAsync('SELECT 1 FROM categories WHERE name = ? AND type = ? AND archived = 1', trimmed, type);
+      if (archived) throw new Error('Category is archived');
       return this.ensureCategory(trimmed, type);
+    });
+  }
+
+  setCategoryArchived(id: string, archived: boolean) {
+    return this.atomic(async () => {
+      const [category] = await this.db.getAllAsync('SELECT 1 FROM categories WHERE id = ?', id);
+      if (!category) throw new Error('Category is no longer available');
+      await this.db.runAsync('UPDATE categories SET archived = ? WHERE id = ?', archived ? 1 : 0, id);
+    });
+  }
+
+  mergeCategories(sourceId: string, targetId: string) {
+    return this.atomic(async () => {
+      const categories = await this.db.getAllAsync<CategoryRow>('SELECT * FROM categories WHERE id IN (?, ?)', sourceId, targetId);
+      const source = categories.find(category => category.id === sourceId);
+      const target = categories.find(category => category.id === targetId);
+      if (sourceId === targetId || !source || !target || target.archived || source.type !== target.type) {
+        throw new Error('Choose a different active category of the same type');
+      }
+
+      const movements = await this.db.getAllAsync<StoredMovement>(
+        'SELECT payload, tag, revision FROM movements WHERE category_id = ?', sourceId,
+      );
+      for (const row of movements) {
+        const movement = readMovement(row);
+        const payload = JSON.stringify({ ...movement, categoryId: targetId });
+        await this.db.runAsync('UPDATE movements SET category_id = ?, payload = ? WHERE id = ?', targetId, payload, movement.id);
+      }
+
+      const budgets = await this.db.getAllAsync<Budget>('SELECT * FROM budgets WHERE category_id = ?', sourceId);
+      for (const budget of budgets) {
+        const id = JSON.stringify([budget.month, budget.currency, targetId]);
+        const [existing] = await this.db.getAllAsync<Budget>('SELECT * FROM budgets WHERE id = ?', id);
+        const { minorUnits } = moneyFromMinorUnits(budget.limit_minor + (existing?.limit_minor ?? 0), budget.currency);
+        await this.db.runAsync(
+          `INSERT INTO budgets (id, month, currency, category_id, limit_minor) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET limit_minor = excluded.limit_minor`,
+          id, budget.month, budget.currency, targetId, minorUnits,
+        );
+        await this.db.runAsync('DELETE FROM budgets WHERE id = ?', budget.id);
+      }
+      await this.db.runAsync('UPDATE merchant_rules SET category_id = ? WHERE category_id = ?', targetId, sourceId);
+      if (source.type === 'expense') {
+        const drafts = await this.db.getAllAsync<Pick<DraftRow, 'id' | 'details'>>(
+          "SELECT id, details FROM payment_drafts WHERE status = 'pending'",
+        );
+        for (const draft of drafts) {
+          const details = JSON.parse(draft.details) as DraftDetails;
+          if (details.category !== source.name) continue;
+          await this.db.runAsync('UPDATE payment_drafts SET details = ? WHERE id = ?', JSON.stringify({ ...details, category: target.name }), draft.id);
+        }
+      }
+      await this.db.runAsync('DELETE FROM categories WHERE id = ?', sourceId);
     });
   }
 
@@ -484,6 +539,10 @@ export class LedgerArchive {
       let movement: ManualMovement = input;
       if (input.type !== 'transfer') {
         const name = categoryName.trim();
+        const [archived] = name
+          ? await this.db.getAllAsync<{ id: string }>('SELECT id FROM categories WHERE name = ? AND type = ? AND archived = 1', name, input.type)
+          : [];
+        if (archived && (!current || categoryId(readMovement(current)) !== archived.id)) throw new Error('Category is archived');
         const id = name ? await this.ensureCategory(name, input.type) : undefined;
         movement = { ...input, categoryId: id };
       }

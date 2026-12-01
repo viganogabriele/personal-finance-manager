@@ -31,7 +31,7 @@ Ogni voce è una consegna piccola, chiusa con screenshot a 390 px e 1280 px. L'o
 | --- | --- | --- |
 | P1.1 Design system | Fatto | — |
 | P1.2 Navigazione | Fatto | Prova su iPhone reale (Expo Go). Su desktop la barra laterale è presente in tutte le schermate. |
-| P1.3 Categorie | Fatto | Unione di due categorie e archiviazione (oggi si elimina solo una categoria non usata). |
+| P1.3 Categorie | Fatto su Web | Unione e archiviazione disponibili. Resta la prova su iPhone con Expo Go. |
 | P1.4 Inserimento rapido | Fatto, da misurare | Cronometrare 20 spese su iPhone. |
 | P1.5 Home | Fatto | — |
 | P1.6 Movimenti | Fatto | Pannello dettaglio a destra su desktop; periodo settimana/anno/intervallo. |
@@ -49,7 +49,7 @@ Lavora in quest'ordine, una voce per PR. Ogni voce segue la definizione di "fatt
 2. **Da ricevere (P1.10), ridisegno verificato su Web.** Card per persona con residuo, quote con icona categoria e accredito con calendario e chip dei conti. Il caso della [roadmap](./PRODUCT_ROADMAP.md#rimborsi-personali) (60 €, quota 40 €, accredito 25 €) mostra 15 € da ricevere a 390 e 1280 px. Resta la prova in Expo Go su iPhone.
 3. **Backup ed export (P1.10), ridisegno verificato su Web.** Card per esportazione CSV, backup cifrato, ripristino e importazioni con annullamento. Storico e modifica in blocco hanno intestazioni dedicate. Resta la prova in Expo Go su iPhone.
 4. **Previsione e Da rivedere (P1.10), ridisegno verificato su Web.** Calendario per le date, importi con `Amount` e chip dei conti con icona. Verificati scadenza, scenario e conferma della bozza a 390 e 1280 px. Resta la prova in Expo Go su iPhone.
-5. **Unione e archiviazione delle categorie (P1.3).** Unire due categorie sposta movimenti e budget sulla categoria che resta; archiviare la nasconde dalla griglia di inserimento. Migrazione e backup secondo le regole di AGENTS.md.
+5. **Unione e archiviazione delle categorie (P1.3), verificato su Web.** L’unione sposta movimenti e budget e somma i limiti dello stesso mese e valuta. Le categorie archiviate si possono riattivare e restano nello storico. I backup v11 si ripristinano con categorie attive. Resta la prova in Expo Go su iPhone.
 6. **Movimenti su desktop (P1.6).** Pannello dettaglio a destra quando si seleziona un movimento a ≥ 1024 px; selettore del periodo settimana / mese / anno / intervallo.
 7. **Rifiniture dalla prova personale (P1.11).** Il proprietario annota cosa non va mentre usa Quadra con i suoi dati; le voci entrano qui in cima alla coda.
 

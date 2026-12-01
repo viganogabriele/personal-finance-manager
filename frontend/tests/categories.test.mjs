@@ -98,7 +98,7 @@ test('keeps a chosen category icon and colour through backup and restore, and re
   await assert.rejects(archive.setCategoryStyle(id, 'not an icon!', null));
   await assert.rejects(archive.setCategoryStyle(id, null, 'red'));
   const backup = await archive.exportBackup();
-  assert.equal(JSON.parse(backup).version, 11);
+  assert.equal(JSON.parse(backup).version, 12);
 
   const copy = open();
   await copy.initialize();
@@ -115,6 +115,65 @@ test('keeps a chosen category icon and colour through backup and restore, and re
   await older.restoreBackup(JSON.stringify(legacy));
   [restored] = (await older.snapshot()).categories;
   assert.deepEqual([restored.icon, restored.color], [null, null]);
+});
+
+test('merges movement and budget references, including existing limits of the same currency and month', async () => {
+  const archive = open();
+  await archive.initialize();
+  await archive.saveAccount({ id: 'card', name: 'Carta', currency: 'EUR', type: 'asset' });
+  await archive.saveMovement(expense('a', '03', '25.00'), 'tag', 'Spesa');
+  const source = (await archive.snapshot()).entries[0].movement.categoryId;
+  const target = await archive.createCategory('Alimentari', 'expense');
+  const income = await archive.createCategory('Stipendio', 'income');
+  await archive.saveBudget('2026-11', parseMoney('40.00', 'EUR'), source);
+  await archive.saveBudget('2026-11', parseMoney('60.00', 'EUR'), target);
+  await archive.saveBudget('2026-12', parseMoney('50.00', 'EUR'), source);
+  await archive.saveMerchantRule('Bottega', source);
+  await archive.captureDraft({ externalId: 'draft', source: 'manual', details: {
+    date: null, amount: null, accountId: null, merchant: '', category: 'Spesa', note: '',
+  } });
+  await assert.rejects(archive.mergeCategories(source, income));
+  assert.equal((await archive.snapshot()).entries[0].movement.categoryId, source);
+  await archive.mergeCategories(source, target);
+  const snapshot = await archive.snapshot();
+  assert.equal(snapshot.categories.some(category => category.id === source), false);
+  assert.equal(snapshot.entries[0].movement.categoryId, target);
+  assert.equal(snapshot.entries[0].tag, 'tag');
+  assert.equal(snapshot.entries[0].revision, 1);
+  assert.equal((await archive.listMerchantRules())[0].category_id, target);
+  assert.equal((await archive.listDrafts())[0].details.category, 'Alimentari');
+  const backup = JSON.parse(await archive.exportBackup());
+  assert.deepEqual(backup.tables.budgets.map(budget => [budget.month, budget.category_id, budget.limit_minor]).sort(),
+    [['2026-11', target, 10000], ['2026-12', target, 5000]]);
+  const copy = open();
+  await copy.initialize();
+  await copy.restoreBackup(JSON.stringify(backup));
+  assert.equal((await copy.snapshot()).entries[0].movement.categoryId, target);
+});
+
+test('keeps an archived category in history and restores version 11 categories as active', async () => {
+  const archive = open();
+  await archive.initialize();
+  await archive.saveAccount({ id: 'card', name: 'Carta', currency: 'EUR', type: 'asset' });
+  await archive.saveMovement(expense('a', '03', '25.00'), '', 'Spesa');
+  const id = (await archive.snapshot()).entries[0].movement.categoryId;
+  await archive.setCategoryArchived(id, true);
+  await assert.rejects(archive.saveMovement(expense('b', '04', '15.00'), '', 'Spesa'));
+  await archive.saveMovement({ ...expense('a', '03', '25.00'), note: 'Modificata' }, '', 'Spesa', 0);
+  const backup = await archive.exportBackup();
+  const copy = open();
+  await copy.initialize();
+  await copy.restoreBackup(backup);
+  assert.equal((await copy.snapshot()).categories[0].archived, true);
+  assert.equal((await copy.snapshot()).entries[0].movement.categoryId, id);
+  await copy.setCategoryArchived(id, false);
+  assert.equal((await copy.snapshot()).categories[0].archived, false);
+  const legacy = JSON.parse(backup);
+  legacy.version = 11;
+  delete legacy.tables.categories[0].archived;
+  await copy.restoreBackup(JSON.stringify(legacy));
+  assert.equal((await copy.snapshot()).categories[0].archived, false);
+  assert.equal((await copy.snapshot()).entries[0].movement.categoryId, id);
 });
 
 test('keeps the exact net when gross amounts exceed safe integer precision', () => {
