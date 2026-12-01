@@ -120,8 +120,12 @@ try {
 
   await button(b, 'Sincronizza ora').click();
   await text(b, 'Revisione verificata 1').waitFor();
-  await link(b, 'Conti e storico').click();
-  await text(b, '+83,51 USD').waitFor();
+  // The fixture debits 100 EUR and credits 108.50 USD, then spends 24.99 USD.
+  await Promise.all([a, b].map(async target => {
+    await link(target, 'Conti e storico').click();
+    await text(target, '−100,00 EUR').waitFor();
+    await text(target, '+83,51 USD').waitFor();
+  }));
 
   const resume = async target => {
     await target.goto(origin + '/sync');

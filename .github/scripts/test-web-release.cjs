@@ -44,6 +44,7 @@ async function verifyRelease(browser, url) {
 
   const button = (label, target = page) => target.getByRole('button', { name: label, exact: true });
   const link = (label, target = page) => target.getByRole('link', { name: label, exact: true });
+  const field = (label, target = page) => target.getByLabel(label, { exact: true });
   const text = (label, target = page) => target.getByText(label, { exact: true }).filter({ visible: true });
   const importFixture = async target => {
     const file = target.waitForEvent('filechooser');
@@ -85,6 +86,16 @@ async function verifyRelease(browser, url) {
   await page.goto(url + '/archive');
   await text('+83,51 USD').waitFor();
 
+  const password = 'quadra-test-sintetico';
+  await button('Esporta backup cifrato').click();
+  await field('Password del backup').fill(password);
+  await field('Ripeti password').fill(password);
+  const download = page.waitForEvent('download');
+  await button('Cifra e scarica').click();
+  const encrypted = await readFile(await (await download).path());
+  assert.equal(JSON.parse(encrypted.toString('utf8')).format, 'quadra-encrypted-archive');
+  assert.equal(encrypted.includes('Revolut'), false);
+
   const externalRequests = [];
   context.on('request', request => {
     const origin = new URL(request.url()).origin;
@@ -118,6 +129,42 @@ async function verifyRelease(browser, url) {
   await link('Try the demo', settings).click();
   await text('Quadra demo', settings).waitFor();
   await languageContext.close();
+
+  const cleanContext = await browser.newContext({ locale: 'it-IT' });
+  cleanContext.setDefaultTimeout(20000);
+  const clean = await cleanContext.newPage();
+  await clean.goto(url);
+  await text('Inizia con un movimento o importa lo storico.', clean).waitFor();
+  await link('＋ Nuovo movimento', clean).click();
+  await button('Entrata', clean).click();
+  await button('Crea conto', clean).click();
+  await field('Nome conto', clean).fill('Conto sintetico');
+  await button('Salva conto', clean).click();
+  await field('Importo · EUR', clean).fill('25,40');
+  await field('Nota', clean).fill('Prima entrata sintetica');
+  await button('Salva movimento', clean).click();
+  await clean.waitForURL(target => target.pathname === '/archive');
+  const firstBalance = button('Conto sintetico +25,40 EUR', clean);
+  await firstBalance.waitFor();
+
+  const backupFile = clean.waitForEvent('filechooser');
+  await button('Apri backup JSON', clean).click();
+  await (await backupFile).setFiles({ name: 'quadra-sintetico.json', mimeType: 'application/json', buffer: encrypted });
+  await field('Password del backup', clean).fill('password-sintetica-errata');
+  await button('Sblocca anteprima', clean).click();
+  await text('Password errata oppure backup cifrato danneggiato.', clean).waitFor();
+  await firstBalance.waitFor();
+  await field('Password del backup', clean).fill(password);
+  await button('Sblocca anteprima', clean).click();
+  await text('Conti 7 · Movimenti 12 · Importazioni 1', clean).waitFor();
+  await firstBalance.waitFor();
+  await button('Sostituisci archivio', clean).click();
+  await text('Archivio ripristinato.', clean).waitFor();
+  await clean.reload();
+  await text('+83,51 USD', clean).waitFor();
+  await button('Rivedi l’archivio precedente', clean).click();
+  await text('Conti 1 · Movimenti 1 · Importazioni 0', clean).waitFor();
+  await cleanContext.close();
 }
 
 async function main() {
@@ -137,7 +184,7 @@ async function main() {
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
-  console.log(`${engine}: demo da tastiera, ricarica offline, reimport senza doppioni e lingua persistente riusciti.`);
+  console.log(`${engine}: primo movimento, demo da tastiera, ricarica offline, reimport, ripristino cifrato e lingua persistente riusciti.`);
 }
 
 main().catch(error => {
