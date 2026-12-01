@@ -1,18 +1,19 @@
 import { decimalParts } from '@/domain/ledger/money';
 import type { Money } from '@/domain/ledger/money';
 
+// Legacy screens still use this palette; it maps onto the design tokens in src/ui/theme.ts.
 export const palette = {
-  background: '#101010',
-  text: '#f5f2ed',
-  secondary: '#b4afa7',
-  border: '#383632',
-  panel: '#1c1b19',
-  lavender: '#eee1d4',
-  accent: '#eeb284',
-  accentText: '#26180e',
-  positive: '#bbd7b8',
-  warning: '#f5c4b4',
-  warningPanel: '#392d30',
+  background: '#0A0A0A',
+  text: '#F5F5F5',
+  secondary: '#8C8C8C',
+  border: '#242424',
+  panel: '#161616',
+  lavender: '#F3A07A',
+  accent: '#F5F5F5',
+  accentText: '#0A0A0A',
+  positive: '#3DD68C',
+  warning: '#F7A29F',
+  warningPanel: '#2A1716',
 };
 
 const locales = { it: 'it-IT', en: 'en-GB' } as const;

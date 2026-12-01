@@ -1,0 +1,74 @@
+import { Text } from 'react-native';
+
+import type { LedgerAccount, Movement } from '@/domain/ledger/ledger';
+import { categoryAppearance } from '@/features/categories/appearance';
+import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot';
+import { useLanguage } from '@/i18n/use-language';
+import { Amount, ListRow } from '@/ui/components';
+import { shortDate } from '@/ui/format';
+import type { IconName } from '@/ui/icon';
+import { color, font } from '@/ui/theme';
+
+export function accountAppearance(account: Pick<LedgerAccount, 'name' | 'type'>): { icon: IconName; color: string } {
+  const name = account.name.toLocaleLowerCase('it');
+  if (/contant|cash|portafogl/.test(name)) return { icon: 'money', color: color.positive };
+  if (/risparm|saving|deposit/.test(name)) return { icon: 'savings', color: color.purple };
+  if (/invest|broker|titoli|etf/.test(name)) return { icon: 'chartUp', color: color.warning };
+  if (account.type === 'liability' || /carta|card|credit/.test(name)) return { icon: 'balance', color: color.orange };
+  return { icon: 'bank', color: color.blue };
+}
+
+export type Lookups = {
+  accounts: Map<string, LedgerAccount>;
+  categories: Map<string, { id: string; name: string; type: 'expense' | 'income' }>;
+};
+
+export function lookups(snapshot: LedgerSnapshot): Lookups {
+  return {
+    accounts: new Map(snapshot.accounts.map(account => [account.id, account])),
+    categories: new Map(snapshot.categories.map(category => [category.id, category])),
+  };
+}
+
+export function movementVisual(movement: Movement, { accounts, categories }: Lookups, t: (text: string) => string) {
+  if (movement.type === 'transfer') {
+    const from = accounts.get(movement.fromAccountId)?.name ?? '?';
+    const to = accounts.get(movement.toAccountId)?.name ?? '?';
+    return { icon: 'transfer' as IconName, tint: color.textSecondary, title: movement.note?.trim() || t('Trasferimento'),
+      subtitle: `${from} → ${to}`, category: undefined };
+  }
+  const account = accounts.get(movement.accountId)?.name ?? '?';
+  if (movement.type === 'opening' || movement.type === 'adjustment') {
+    return { icon: 'balance' as IconName, tint: color.textSecondary, title: t(movement.type === 'opening' ? 'Saldo iniziale' : 'Rettifica'),
+      subtitle: account, category: undefined };
+  }
+  const flow = movement as Extract<Movement, { type: 'expense' | 'income' }>;
+  const category = flow.categoryId ? categories.get(flow.categoryId) : undefined;
+  const look = categoryAppearance(category?.name, flow.type);
+  return { icon: look.icon, tint: look.color, title: movement.note?.trim() || category?.name || t(flow.type === 'income' ? 'Entrata' : 'Spesa'),
+    subtitle: movement.note?.trim() && category ? `${category.name} · ${account}` : account, category };
+}
+
+export function MovementRow({ movement, lookup, showDate = true }: { movement: Movement; lookup: Lookups; showDate?: boolean }) {
+  const { t, language } = useLanguage();
+  const visual = movementVisual(movement, lookup, t);
+  const editable = movement.type !== 'opening' && movement.type !== 'adjustment';
+  const href = editable
+    ? { pathname: '/movement' as const, params: { id: movement.id } }
+    : { pathname: '/archive' as const, params: { account: movement.accountId } };
+  let right;
+  if (movement.type === 'transfer') {
+    right = <Amount value={movement.fromAmount} style={{ color: color.textSecondary }} />;
+  } else {
+    const value = movement.type === 'expense' ? { ...movement.amount, minorUnits: -movement.amount.minorUnits } : movement.amount;
+    right = <Amount value={value} signed tone={value.minorUnits > 0 ? 'positive' : undefined} />;
+  }
+  return (
+    <ListRow icon={visual.icon} tint={visual.tint} title={visual.title} subtitle={visual.subtitle} href={href}
+      right={right} rightSub={showDate ? shortDate(movement.date, language) : undefined} />
+  );
+}
+
+export function Muted({ children }: { children: string }) {
+  return <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.textSecondary }}>{children}</Text>;
+}
