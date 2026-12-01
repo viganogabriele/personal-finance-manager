@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { parseMoney } from '../src/domain/ledger/money.ts';
 import { amountParts, dayLabel, formatAmount, formatCompact, monthLabel, normalizeAmountInput, shortDate } from '../src/ui/format.ts';
 
 const eur = minorUnits => ({ currency: 'EUR', minorUnits });
@@ -43,4 +44,22 @@ test('reads typed amounts according to the language separators', () => {
   assert.equal(normalizeAmountInput('1.234,50'), '1234.50');
   assert.equal(normalizeAmountInput('25,'), '25');
   assert.equal(normalizeAmountInput('1,234.50', 'en'), '1234.50');
+});
+
+test('reads mixed keyboards without accepting ambiguous or out-of-precision amounts', () => {
+  for (const language of ['it', 'en']) {
+    for (const value of ['12.50', '12,50', '1.234,50', '1,234.50']) {
+      const expected = value.length > 5 ? 123450 : 1250;
+      assert.equal(parseMoney(normalizeAmountInput(value, language, 'EUR'), 'EUR').minorUnits, expected);
+    }
+    assert.throws(() => normalizeAmountInput('1,23.45', language, 'EUR'));
+    assert.throws(() => normalizeAmountInput('125.5', language, 'JPY'));
+    assert.throws(() => normalizeAmountInput('1 25', language, 'EUR'));
+  }
+  assert.equal(normalizeAmountInput('1.000', 'it', 'JPY'), '1000');
+  assert.equal(normalizeAmountInput('1,234', 'it', 'KWD'), '1.234');
+  assert.equal(normalizeAmountInput('1.234', 'en', 'KWD'), '1.234');
+  assert.throws(() => normalizeAmountInput('1.234', 'it', 'KWD'), /Ambiguous/);
+  assert.throws(() => normalizeAmountInput('1,234', 'en', 'KWD'), /Ambiguous/);
+  assert.equal(formatAmount({ currency: 'EUR', minorUnits: 9007199254740993n }), '90.071.992.547.409,93 €');
 });

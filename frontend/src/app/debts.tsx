@@ -12,7 +12,7 @@ import { accountAppearance } from '@/features/insights/rows';
 import { today } from '@/features/local-ledger/presentation';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
-import { Amount, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, IconBadge, PageHeader, Screen, Segmented } from '@/ui/components';
+import { Amount, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, IconBadge, PageHeader, Screen, Segmented, useLayout } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
 import { normalizeAmountInput } from '@/ui/format';
 import { color, type as typography } from '@/ui/theme';
@@ -29,7 +29,8 @@ type Form = {
 
 export default function DebtsScreen() {
   const { direction } = useLocalSearchParams<{ direction?: string }>();
-  const payable = direction !== 'receivable';
+  const { ready } = useLayout();
+  const payable = !ready || direction !== 'receivable';
   const type = payable ? 'liability' : 'asset';
   const { t, language } = useLedgerPresentation();
   const router = useRouter();
@@ -66,10 +67,10 @@ export default function DebtsScreen() {
     if (!currency) return;
     void save(async archive => {
       const date = parseAccountingDate(form.date.trim());
-      const amount = parseMoney(normalizeAmountInput(form.amount, language), currency);
+      const amount = parseMoney(normalizeAmountInput(form.amount, language, currency), currency);
       const cashCurrency = state.snapshot.accounts.find(account => account.id === form.cashAccountId)?.currency;
       const cashAmount = cashCurrency && cashCurrency !== currency
-        ? parseMoney((form.cashAmount ?? '').trim().replace(',', '.'), cashCurrency)
+        ? parseMoney(normalizeAmountInput(form.cashAmount ?? '', language, cashCurrency), cashCurrency)
         : undefined;
       if (form.kind === 'new') {
         await archive.openPersonalLoan({ ...form, type, date, amount, cashAmount });

@@ -1,3 +1,8 @@
+import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
+import { accountAppearance } from '@/features/insights/rows';
+import { DatePicker } from '@/ui/date-picker';
+import { space } from '@/ui/theme';
+import { normalizeAmountInput } from '@/ui/format';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { randomUUID } from 'expo-crypto';
 import { Link, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -15,7 +20,7 @@ import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
 import { today } from '@/features/local-ledger/presentation';
-import { PageHeader, Screen } from '@/ui/components';
+import { Amount, Card, CardHeader, Chip, Columns, PageHeader, Screen, useLayout } from '@/ui/components';
 
 type Data = Awaited<ReturnType<LedgerArchive['snapshot']>>;
 const treatmentLabels: Record<ReimbursementTreatment, string> = {
@@ -24,9 +29,11 @@ const treatmentLabels: Record<ReimbursementTreatment, string> = {
 };
 
 export default function ReimbursementsScreen() {
-  const { t, formatDelta, dateFormat, amountInput } = useLedgerPresentation();
+  const { t, formatDelta, dateFormat, amountInput, language } = useLedgerPresentation();
   const router = useRouter();
-  const { expense } = useLocalSearchParams<{ expense?: string }>();
+  const { ready } = useLayout();
+  const params = useLocalSearchParams<{ expense?: string }>();
+  const expense = ready ? params.expense : undefined;
   const [context, setContext] = useState<{ archive: LedgerArchive; data: Data } | null>();
   const [personId, setPersonId] = useState('');
   const [newName, setNewName] = useState('');
@@ -47,7 +54,7 @@ export default function ReimbursementsScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    void (async () => {
+    async function read() {
       try {
         const archive = await getLocalArchive();
         const data = archive ? await archive.snapshot() : undefined;
@@ -55,8 +62,10 @@ export default function ReimbursementsScreen() {
       } catch {
         if (active) setError('Impossibile aprire l’archivio locale.');
       }
-    })();
-    return () => { active = false; };
+    }
+    void read();
+    const stop = subscribeToArchiveChanges(() => void read());
+    return () => { active = false; stop(); };
   }, []));
 
   async function perform(work: (archive: LedgerArchive) => Promise<void>, failure: string) {
@@ -136,9 +145,10 @@ export default function ReimbursementsScreen() {
         {error && <Text accessibilityRole="alert" style={controls.warning}>{t(error)}</Text>}
         {message && <Text accessibilityLiveRegion="polite" style={controls.body}>{message}</Text>}
         {data && (
-          <>
-            <View style={controls.card}>
-              <Text accessibilityRole="header" style={controls.heading}>{t('Persone')}</Text>
+          <Columns ratios={[1, 1.4]}>{[
+            <View key="people" style={{ gap: space.md }}>
+            <Card>
+              <CardHeader icon="people" title={t('Persone')} />
               <View style={controls.row}>
                 {!expense && <LedgerAction label={t('Tutte le persone')} selected={!personId} onPress={() => selectPerson('')} />}
                 {people.map(person => <LedgerAction key={person.id} label={person.name} selected={personId === person.id}
@@ -158,7 +168,7 @@ export default function ReimbursementsScreen() {
                 nextPerson.current = undefined;
                 setNewName('');
               }, t('Impossibile salvare la persona. Controlla che il nome sia distinto.'))} />
-            </View>
+            </Card>
 
             {selectedExpense && (
               <View style={controls.card}>
@@ -181,7 +191,7 @@ export default function ReimbursementsScreen() {
                     </Text>
                     <LedgerAction label={t('Salva quota')} disabled={busy || !shareAmount.trim()} onPress={() => void perform(async archive => {
                       await archive.saveReimbursementShare(selectedExpense.id, personId,
-                        parseMoney(shareAmount.trim().replace(',', '.'), selectedExpense.amount.currency), treatment);
+                        parseMoney(normalizeAmountInput(shareAmount, language, selectedExpense.amount.currency), selectedExpense.amount.currency), treatment);
                       setMessage(t('Quota salvata.'));
                     }, t('La quota deve essere positiva e rispettare la spesa lorda e i rimborsi ricevuti.'))} />
                   </>
@@ -192,17 +202,21 @@ export default function ReimbursementsScreen() {
             {expense && !selectedExpense && <Text style={controls.warning}>{t('Spesa non disponibile.')}</Text>}
 
             {!expense && outstanding.size > 0 && (
-              <View style={controls.card}>
-                <Text accessibilityRole="header" style={controls.heading}>{t('Residuo per persona')}</Text>
+              <Card>
+                <CardHeader icon="people" title={t('Residuo per persona')} />
                 {[...outstanding].map(([key, total]) => {
-                  const minorUnits = Number(total.minorUnits);
                   const label = people.find(person => person.id === total.personId)?.name ?? '';
-                  return <LedgerAction key={key} disabled={busy}
-                    label={`${label} · ${Number.isSafeInteger(minorUnits) ? formatDelta({ currency: total.currency, minorUnits }) : t('Importo fuori limite')}`}
-                    onPress={() => { selectPerson(total.personId); setCurrency(total.currency); setAccountId(''); }} />;
+                  return (
+                    <Card key={key}>
+                      <Chip label={label} onPress={() => { selectPerson(total.personId); setCurrency(total.currency); setAccountId(''); }} />
+                      <Amount value={{ currency: total.currency, minorUnits: total.minorUnits }} size={22} />
+                    </Card>
+                  );
                 })}
-              </View>
+              </Card>
             )}
+            </View>,
+            <View key="shares" style={{ gap: space.md }}>
             <View style={controls.card}>
               <Text accessibilityRole="header" style={controls.heading}>{t('Quote e accrediti')}</Text>
               {relevantShares.length === 0 && <Text style={controls.secondary}>{t('Nessuna quota registrata.')}</Text>}
@@ -273,17 +287,18 @@ export default function ReimbursementsScreen() {
                       </>
                     ) : (
                       <>
-                        <LedgerField label={t('Data accredito')} value={date} onChangeText={setDate} editable={!busy} />
+                        <DatePicker label={t('Data accredito')} value={date} onChange={setDate} />
                         <Text style={controls.secondary}>{t('Conto che ha ricevuto i soldi')}</Text>
-                        <View style={controls.row}>{accounts.map(account => (
-                          <LedgerAction key={account.id} label={account.name} selected={accountId === account.id}
-                            disabled={busy} onPress={() => setAccountId(account.id)} />
-                        ))}</View>
+                        <View style={controls.row}>{accounts.map(account => {
+                          const look = accountAppearance(account);
+                          return <Chip key={account.id} label={account.name} icon={look.icon} tint={look.color} selected={accountId === account.id}
+                            onPress={() => { if (!busy) setAccountId(account.id); }} />;
+                        })}</View>
                       </>
                     )}
                     {openShares.map((share, i) => (
                       <LedgerField key={share.id} inputMode="decimal" editable={!busy}
-                        label={t('Quota {0} · {1} · residuo {2}', i + 1, index.get(share.expense_id)?.note || index.get(share.expense_id)?.date || 'Spesa', formatDelta({ currency, minorUnits: share.remaining }))}
+                        label={t('Quota {0} · {1} · residuo {2}', i + 1, index.get(share.expense_id)?.note || index.get(share.expense_id)?.date || t('Spesa'), formatDelta({ currency, minorUnits: share.remaining }))}
                         value={amounts[share.id] ?? ''}
                         onChangeText={value => setAmounts(values => ({ ...values, [share.id]: value }))} />
                     ))}
@@ -291,7 +306,7 @@ export default function ReimbursementsScreen() {
                       disabled={busy || (showDeposits ? !paymentId : !accountId)} onPress={() => void perform(async archive => {
                         const portions = openShares.flatMap(share => {
                           const raw = amounts[share.id]?.trim();
-                          return raw ? [{ shareId: share.id, minorUnits: parseMoney(raw.replace(',', '.'), currency).minorUnits }] : [];
+                          return raw ? [{ shareId: share.id, minorUnits: parseMoney(normalizeAmountInput(raw, language, currency), currency).minorUnits }] : [];
                         });
                         nextPayment.current ??= randomUUID();
                         const total = portions.reduce((sum, portion) => sum + BigInt(portion.minorUnits), 0n);
@@ -311,7 +326,8 @@ export default function ReimbursementsScreen() {
                 )}
               </View>
             )}
-          </>
+            </View>,
+          ]}</Columns>
         )}
     </Screen>
   );

@@ -2,7 +2,7 @@ import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
@@ -18,7 +18,7 @@ import { today } from '@/features/local-ledger/presentation';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { Button, Chip, Field, IconBadge, IconButton, Segmented, useLayout } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
-import { currencySymbol } from '@/ui/format';
+import { normalizeAmountInput, currencySymbol } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import { color, font, type as typography } from '@/ui/theme';
 
@@ -48,13 +48,13 @@ function rankedCategories(snapshot: ArchiveSnapshot | undefined, kind: 'expense'
 export default function MovementScreen() {
   const { t, amountInput, decimalSeparator, language } = useLedgerPresentation();
   const router = useRouter();
-  const { desktop } = useLayout();
+  const { desktop, ready } = useLayout();
   const { id, duplicate, account, origin } = useLocalSearchParams<{ id?: string; duplicate?: string; account?: string; origin?: string }>();
   const duplicateMode = duplicate === '1';
   const editing = Boolean(id && !duplicateMode);
   const [archive, setArchive] = useState<LedgerArchive | null>();
   const [data, setData] = useState<ArchiveSnapshot>();
-  const [revision, setRevision] = useState<number>();
+  const [version, setVersion] = useState<{ revision: number; generation: number }>();
   const [type, setType] = useState<Kind>('expense');
   const [date, setDate] = useState(today);
   const [accountId, setAccountId] = useState('');
@@ -71,12 +71,20 @@ export default function MovementScreen() {
   const [accountName, setAccountName] = useState('');
   const [accountCurrency, setAccountCurrency] = useState<CurrencyCode>('EUR');
   const [accountType, setAccountType] = useState<'asset' | 'liability'>('asset');
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [pendingDelete, setPendingDelete] = useState(false);
   const operation = useRef(false);
   const newMovementId = useRef<string | undefined>(undefined);
   const newAccountId = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const show = Keyboard.addListener('keyboardWillShow', () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener('keyboardWillHide', () => setKeyboardOpen(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -95,7 +103,7 @@ export default function MovementScreen() {
         setData(snapshot);
         if (entry) {
           const { movement } = entry;
-          setRevision(entry.revision);
+          setVersion({ revision: entry.revision, generation: snapshot.generation });
           setDate(duplicateMode ? today() : movement.date);
           setNote(movement.note ?? '');
           setTag(entry.tag);
@@ -204,13 +212,9 @@ export default function MovementScreen() {
       const [, fraction] = current.split(decimalSeparator);
       if (fraction !== undefined && fraction.length >= decimals) return current;
       if (current === '0') return key;
-      if (current.replace(decimalSeparator, '').length >= 11) return current;
+      if (current.replace(decimalSeparator, '').length >= 16) return current;
       return current + key;
     });
-  }
-
-  function normalized(value: string) {
-    return value.trim().replace(/\s/g, '').replace(decimalSeparator === ',' ? /\./g : /,/g, '').replace(',', '.').replace(/\.$/, '');
   }
 
   function save() {
@@ -225,20 +229,30 @@ export default function MovementScreen() {
         date: parseAccountingDate(date.trim()),
         note,
       };
-      const money = parseMoney(normalized(amount), source.currency);
+      let money;
+      let received;
+      try {
+        money = parseMoney(normalizeAmountInput(amount, language, source.currency), source.currency);
+        if (type === 'transfer' && destination && source.currency !== destination.currency) {
+          received = parseMoney(normalizeAmountInput(destinationAmount, language, destination.currency), destination.currency);
+        }
+        if (money.minorUnits <= 0 || (received && received.minorUnits <= 0)) throw new Error('Expected positive amounts');
+      } catch {
+        setError(t('Inserisci un importo positivo con {0} come separatore decimale e senza separatori delle migliaia.', decimalSeparator));
+        return;
+      }
       let movement: ManualMovement;
       if (type === 'transfer' && destination) {
         movement = {
           ...details, type, fromAccountId: source.id, toAccountId: destination.id, fromAmount: money,
-          toAmount: source.currency === destination.currency
-            ? money : parseMoney(normalized(destinationAmount), destination.currency),
+          toAmount: received ?? money,
         };
       } else if (type === 'expense' || type === 'income') {
         movement = { ...details, type, accountId: source.id, amount: money };
       } else {
         return;
       }
-      await store.saveMovement(movement, tag, category, editing ? revision : undefined);
+      await store.saveMovement(movement, tag, category, editing ? version?.revision : undefined, version?.generation);
       close();
     }, t('Salvataggio non riuscito. Controlla data, importi positivi e conti. Se il movimento è cambiato, riaprilo e riprova.'));
   }
@@ -251,7 +265,7 @@ export default function MovementScreen() {
         externalId: newMovementId.current, source: 'manual',
         details: {
           date: date.trim() ? parseAccountingDate(date.trim()) : null,
-          amount: source && amount.trim() ? parseMoney(normalized(amount), source.currency) : null,
+          amount: source && amount.trim() ? parseMoney(normalizeAmountInput(amount, language, source.currency), source.currency) : null,
           accountId: source?.id ?? null, merchant: '', category, note,
         },
       });
@@ -260,10 +274,10 @@ export default function MovementScreen() {
   }
 
   const loanOpening = data?.personalLoans.some(loan => loan.account_id === id);
-  const canSave = Boolean(source && amount.trim() && Number(normalized(amount)) > 0 && (type !== 'transfer' || (
+  const canSave = Boolean(source && amount.trim() && (!editing || version) && (type !== 'transfer' || (
     destination && source.id !== destination.id && (source.currency === destination.currency || destinationAmount.trim())
   )));
-  const title = editing ? t('Modifica movimento') : duplicateMode ? t('Duplica movimento') : t('Nuovo movimento');
+  const title = t(ready && editing ? 'Modifica movimento' : ready && duplicateMode ? 'Duplica movimento' : 'Nuovo movimento');
   const symbol = source ? currencySymbol(source.currency) : '';
 
   const amountBlock = (
@@ -376,10 +390,10 @@ export default function MovementScreen() {
           <Button label={t('Duplica')} icon="copy" variant="secondary" compact disabled={busy}
             onPress={() => router.push({ pathname: '/movement', params: { id, duplicate: '1', origin } })} />
           {!loanOpening && !pendingDelete && <Button label={t('Elimina')} icon="trash" variant="danger" compact disabled={busy} onPress={() => setPendingDelete(true)} />}
-          {pendingDelete && revision !== undefined && (
+          {pendingDelete && version && (
             <>
               <Button label={t('Conferma eliminazione')} icon="trash" variant="danger" compact disabled={busy} onPress={() => void run(async store => {
-                await store.deleteMovement(id, revision);
+                await store.deleteMovement(id, version.revision, version.generation);
                 close();
               }, t('Impossibile eliminare il movimento. Potrebbe essere stato modificato o collegato.'))} />
               <Button label={t('Annulla')} variant="ghost" compact onPress={() => setPendingDelete(false)} />
@@ -390,7 +404,7 @@ export default function MovementScreen() {
     </View>
   );
 
-  const keypad = !desktop && data && (
+  const keypad = !desktop && !keyboardOpen && data && (
     <View style={styles.keypad}>
       {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'sep', '0', 'back'].map(key => (
         <Pressable key={key} accessibilityRole="button" disabled={busy}

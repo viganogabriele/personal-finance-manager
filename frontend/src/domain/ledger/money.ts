@@ -31,6 +31,8 @@ export type Money = Readonly<{
   minorUnits: number;
 }>;
 
+export type ExactMoney = Readonly<{ currency: CurrencyCode; minorUnits: bigint }>;
+
 export function parseCurrencyCode(value: string): CurrencyCode {
   if (!Object.hasOwn(currencyDecimals, value)) {
     throw new Error('Unsupported currency code');

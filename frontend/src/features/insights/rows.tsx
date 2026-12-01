@@ -1,13 +1,13 @@
-import { Text } from 'react-native';
+import { View } from 'react-native';
 
 import type { LedgerAccount, Movement } from '@/domain/ledger/ledger';
-import { categoryAppearance, categoryLook } from '@/features/categories/appearance';
+import { categoryLook } from '@/features/categories/appearance';
 import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
 import { Amount, ListRow } from '@/ui/components';
 import { shortDate } from '@/ui/format';
 import type { IconName } from '@/ui/icon';
-import { color, font } from '@/ui/theme';
+import { color, space } from '@/ui/theme';
 
 export function accountAppearance(account: Pick<LedgerAccount, 'name' | 'type'>): { icon: IconName; color: string } {
   const name = account.name.toLocaleLowerCase('it');
@@ -49,7 +49,7 @@ export function movementVisual(movement: Movement, { accounts, categories }: Loo
     subtitle: movement.note?.trim() && category ? `${category.name} · ${account}` : account, category };
 }
 
-export function MovementRow({ movement, lookup, showDate = true }: { movement: Movement; lookup: Lookups; showDate?: boolean }) {
+export function MovementRow({ movement, lookup, showDate = true, accountId }: { movement: Movement; lookup: Lookups; showDate?: boolean; accountId?: string }) {
   const { t, language } = useLanguage();
   const visual = movementVisual(movement, lookup, t);
   const editable = movement.type !== 'opening' && movement.type !== 'adjustment';
@@ -58,7 +58,13 @@ export function MovementRow({ movement, lookup, showDate = true }: { movement: M
     : { pathname: '/account' as const, params: { id: movement.accountId } };
   let right;
   if (movement.type === 'transfer') {
-    right = <Amount value={movement.fromAmount} style={{ color: color.textSecondary }} />;
+    const outgoing = { ...movement.fromAmount, minorUnits: -movement.fromAmount.minorUnits };
+    right = (
+      <View style={{ alignItems: 'flex-end', gap: space.xs }}>
+        {(!accountId || accountId === movement.fromAccountId) && <Amount value={outgoing} signed />}
+        {(!accountId || accountId === movement.toAccountId) && <Amount value={movement.toAmount} signed tone="positive" />}
+      </View>
+    );
   } else {
     const value = movement.type === 'expense' ? { ...movement.amount, minorUnits: -movement.amount.minorUnits } : movement.amount;
     right = <Amount value={value} signed tone={value.minorUnits > 0 ? 'positive' : undefined} />;
@@ -67,8 +73,4 @@ export function MovementRow({ movement, lookup, showDate = true }: { movement: M
     <ListRow icon={visual.icon} tint={visual.tint} title={visual.title} subtitle={visual.subtitle} href={href}
       right={right} rightSub={showDate ? shortDate(movement.date, language) : undefined} />
   );
-}
-
-export function Muted({ children }: { children: string }) {
-  return <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.textSecondary }}>{children}</Text>;
 }

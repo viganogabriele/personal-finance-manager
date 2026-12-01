@@ -1,3 +1,5 @@
+import { useValuationCurrency } from '@/features/local-ledger/use-valuation-currency';
+import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { randomUUID } from 'expo-crypto';
 import { Link, useFocusEffect, useRouter } from 'expo-router';
@@ -6,7 +8,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode, Money } from '@/domain/ledger/money';
-import { referenceTotal, savingsProgress, totalsByCurrency } from '@/domain/ledger/planning';
+import { referenceTotal, totalsByCurrency, savingsProgress } from '@/domain/ledger/planning';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { ecbSource, fetchReferenceQuotes, frankfurterSource } from '@/features/local-ledger/ecb-rate';
@@ -34,7 +36,7 @@ export default function PlanScreen() {
   const { t, dateFormat, decimalSeparator, language } = useLedgerPresentation();
   const router = useRouter();
   const [state, setState] = useState<State | null>();
-  const [valuationCurrency, setValuationCurrency] = useState<CurrencyCode>('EUR');
+  const [valuationCurrency, setValuationCurrency] = useValuationCurrency();
   const [goalName, setGoalName] = useState('');
   const [goalAmount, setGoalAmount] = useState('');
   const [goalAccountId, setGoalAccountId] = useState('');
@@ -47,7 +49,7 @@ export default function PlanScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    void (async () => {
+    async function read() {
       try {
         const store = await getLocalArchive();
         const data = store ? await load(store) : null;
@@ -69,8 +71,10 @@ export default function PlanScreen() {
       } catch {
         if (active) setError('Impossibile aprire l’archivio locale.');
       }
-    })();
-    return () => { active = false; };
+    }
+    void read();
+    const stop = subscribeToArchiveChanges(() => void read());
+    return () => { active = false; stop(); };
   }, []));
 
   async function run(work: (store: LedgerArchive) => Promise<void>, failure: string) {
@@ -97,15 +101,8 @@ export default function PlanScreen() {
   const accounts = snapshot?.accounts.filter(account => !account.archived) ?? [];
   const goalAccount = accounts.find(account => account.id === goalAccountId);
   const quotes = planning?.quotes;
-  let totals: ReturnType<typeof totalsByCurrency> = [];
-  let converted: ReturnType<typeof referenceTotal> = null;
-  let totalsOverflow = false;
-  try {
-    if (snapshot) totals = totalsByCurrency(snapshot.accounts, snapshot.balances);
-    converted = referenceTotal(totals, quotes, valuationCurrency);
-  } catch {
-    totalsOverflow = true;
-  }
+  const totals = snapshot ? totalsByCurrency(snapshot.accounts, snapshot.balances) : [];
+  const converted = referenceTotal(totals, quotes, valuationCurrency);
 
   const goalsCard = planning && (
     <Card>
@@ -181,7 +178,7 @@ export default function PlanScreen() {
             if (!goalAccount) return;
             goalId.current ??= randomUUID();
             await store.saveSavingsGoal(goalId.current, goalName, goalAccount.id,
-              parseMoney(normalizeAmountInput(goalAmount, language), goalAccount.currency));
+              parseMoney(normalizeAmountInput(goalAmount, language, goalAccount.currency), goalAccount.currency));
             goalId.current = undefined;
             setGoalName('');
             setGoalAmount('');
@@ -197,7 +194,6 @@ export default function PlanScreen() {
         {totals.map(total => <Amount key={total.currency} value={total} size={total.currency === valuationCurrency ? 24 : 15}
           style={total.currency === valuationCurrency ? undefined : { color: color.textSecondary }} />)}
       </Inset>
-      {totalsOverflow && <Text style={{ color: color.negative }}>{t('Un totale supera il limite rappresentabile.')}</Text>}
       {totals.length > 1 && (
         <>
           <Text style={typography.label}>{t('Mostra il totale in')}</Text>
@@ -208,7 +204,7 @@ export default function PlanScreen() {
           </View>
         </>
       )}
-      {!totalsOverflow && converted && (valuationCurrency !== 'EUR' || totals.some(total => total.currency !== 'EUR' && total.minorUnits !== 0)) && (
+      {converted && (valuationCurrency !== 'EUR' || totals.some(total => total.currency !== 'EUR' && total.minorUnits !== 0n)) && (
         <View style={styles.allocation}>
           <Text style={[typography.caption, { flex: 1 }]}>
             {valuationCurrency === 'EUR' ? t('Totale indicativo in euro ·') : t('Totale indicativo in {0} ·', valuationCurrency)}
@@ -216,7 +212,7 @@ export default function PlanScreen() {
           <Amount value={converted} size={17} />
         </View>
       )}
-      {!totalsOverflow && !converted && <Text style={[typography.caption, { color: color.warning }]}>{t('Cambio mancante per almeno una valuta. I saldi restano nelle valute originali.')}</Text>}
+      {!converted && <Text style={[typography.caption, { color: color.warning }]}>{t('Cambio mancante per almeno una valuta. I saldi restano nelle valute originali.')}</Text>}
       {quotes?.filter(quote => totals.some(total => total.currency === quote.currency)).map(quote => (
         <Link key={quote.currency} href={quote.source === 'ecb' ? ecbSource : frankfurterSource} style={styles.quote}>
           {quote.source === 'ecb' ? 'BCE' : 'Frankfurter'} · {dateFormat.format(new Date(quote.date))}

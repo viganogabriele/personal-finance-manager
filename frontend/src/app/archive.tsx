@@ -1,6 +1,10 @@
+import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
+import { DatePicker } from '@/ui/date-picker';
+import { space } from '@/ui/theme';
+import { normalizeAmountInput } from '@/ui/format';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { getRandomBytesAsync } from 'expo-crypto';
-import { PageHeader } from '@/ui/components';
+import { Button, Card, CardHeader, Columns, PageHeader, useLayout } from '@/ui/components';
 import { Link, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -48,9 +52,9 @@ function Action({ label, onPress, disabled = false }: {
   );
 }
 
-export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' | 'movements' }) {
-  const movementsOnly = mode === 'movements';
-  const { t, formatDelta, dateFormat, decimalSeparator } = useLedgerPresentation();
+export default function ArchiveScreen() {
+  const { t, formatDelta, dateFormat, decimalSeparator, language } = useLedgerPresentation();
+  const { desktop } = useLayout();
   const router = useRouter();
   const report = useLocalSearchParams<{ period?: string; currency?: string; kind?: string; category?: string; entry?: string; account?: string; basis?: string; origin?: string }>();
   const [query, setQuery] = useState('');
@@ -68,6 +72,7 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
   const [bulkCategory, setBulkCategory] = useState<string | null>();
   const [bulkPreview, setBulkPreview] = useState<{
     selection: { id: string; revision: number }[];
+    generation: number;
     changes: { tag?: string; categoryId?: string | null };
   }>();
   const operation = useRef(false);
@@ -91,7 +96,7 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    void (async () => {
+    async function read() {
       try {
         const store = await getLocalArchive();
         const snapshot = await store?.snapshot();
@@ -102,8 +107,10 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
       } catch {
         if (active) setError('Impossibile aprire l’archivio. Riprova dalla Home.');
       }
-    })();
-    return () => { active = false; };
+    }
+    void read();
+    const stop = subscribeToArchiveChanges(() => void read());
+    return () => { active = false; stop(); };
   }, []));
 
   useEffect(() => {
@@ -118,8 +125,7 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
 
   useEffect(() => {
     setAccountId(report.account);
-    if (movementsOnly && report.account) setFilterOpen(true);
-  }, [report.account, movementsOnly]);
+  }, [report.account]);
 
   async function perform(task: (store: LedgerArchive) => Promise<void>, failure: string) {
     if (!archive || operation.current) return;
@@ -207,19 +213,19 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
   }
 
   return (
-    <SafeAreaView style={styles.screen} edges={movementsOnly ? ['top', 'left', 'right'] : undefined}>
+    <SafeAreaView style={styles.screen}>
       <StatusBar style="light" />
       <FlatList
-        key={movementsOnly ? 'movements' : accountId ?? 'archive'}
+        key={accountId ?? 'archive'}
         data={entries}
         keyExtractor={({ movement }) => movement.id}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingHorizontal: desktop ? space.xxl : space.lg }]}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={styles.header}>
-            <PageHeader title={movementsOnly ? t('Movimenti') : account?.name ?? t('Backup ed export')}
-              subtitle={!movementsOnly && !account ? t('Copia cifrata, CSV, import e riconciliazione') : undefined}
-              back={movementsOnly ? undefined : () => {
+            <PageHeader title={account?.name ?? t('Backup ed export')}
+              subtitle={!account ? t('Copia cifrata, CSV, import e riconciliazione') : undefined}
+              back={() => {
                 if (report.origin && router.canGoBack()) router.back();
                   else if (report.origin === 'accounts') router.replace('/accounts');
                   else if (report.origin === 'home') router.replace('/');
@@ -230,11 +236,11 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
             {error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
             {message && <Text accessibilityLiveRegion="polite" style={styles.body}>{message}</Text>}
             {archive === null && <Text style={styles.body}>{t('L’archivio Web richiede HTTPS o localhost e l’accesso alla memoria del browser.')}</Text>}
-            {!movementsOnly && Platform.OS === 'web' && data && (
+            {Platform.OS === 'web' && data && (
               <Text style={styles.secondary}>{t('Archivio locale del browser. Conserva un backup prima di cancellare i dati del sito.')}</Text>
             )}
             {archive === undefined && !error && <Text style={styles.secondary}>{t('Apertura archivio…')}</Text>}
-            {data && !movementsOnly && (account ? (
+            {data && (account ? (
               <>
                 <View style={styles.card}>
                   <Text style={styles.secondary}>{t('Saldo registrato')}</Text>
@@ -269,15 +275,14 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
                   <View style={styles.card}>
                     <Text accessibilityRole="header" style={styles.heading}>{balanceKind === 'opening' ? t('Saldo iniziale') : t('Riconciliazione')}</Text>
                     <Text style={styles.secondary}>{t('Data contabile')}</Text>
-                    <TextInput accessibilityLabel={t('Data contabile')} placeholder={t('AAAA-MM-GG')} placeholderTextColor={palette.secondary}
-                      value={date} onChangeText={value => { setDate(value); setCheck(undefined); }} style={styles.input} editable={!busy} />
+                    <DatePicker label={t('Data contabile')} value={date} onChange={value => { setDate(value); setCheck(undefined); }} />
                     <Text style={styles.secondary}>{t('Saldo dichiarato ·')} {account.currency}</Text>
                     <TextInput accessibilityLabel={t('Saldo dichiarato')} placeholder={currencyDecimals[account.currency] ? `0${decimalSeparator}${'0'.repeat(currencyDecimals[account.currency])}` : '0'} placeholderTextColor={palette.secondary}
                       inputMode="decimal" value={amount} onChangeText={value => { setAmount(value); setCheck(undefined); }}
                       style={styles.input} editable={!busy} />
                     <Action label={t('Calcola variazione')} disabled={busy} onPress={() => void perform(async store => {
                       const parsedDate = parseAccountingDate(date.trim());
-                      const reported = parseMoney(amount.trim().replace(',', '.'), account.currency);
+                      const reported = parseMoney(normalizeAmountInput(amount, language, account.currency), account.currency);
                       setCheck(await store.prepareBalanceCheck(account.id, parsedDate, reported, balanceKind));
                     }, t('Controlla data e importo. Il saldo iniziale va registrato una sola volta, entro la data del primo movimento.'))} />
                     {check && (
@@ -298,9 +303,10 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
                 )}
               </>
             ) : (
-              <>
-                <View>
-                  <Text accessibilityRole="header" style={styles.heading}>{t('Conti')}</Text>
+              <Columns ratios={[1.1, 1]}>{[
+                <View key="accounts" style={{ gap: space.md }}>
+                <Card>
+                  <CardHeader icon="wallet" title={t('Conti')} />
                   {data.accounts.length === 0 && <Text style={styles.secondary}>{t('Nessun conto ancora registrato.')}</Text>}
                   {data.accounts.map(entry => (
                     <Pressable key={entry.id} accessibilityRole="button" disabled={busy} onPress={() => showAccount(entry.id)} style={styles.row}>
@@ -308,8 +314,8 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
                       <Text style={styles.body}>{formatDelta(data.balances.get(entry.id)!)}</Text>
                     </Pressable>
                   ))}
-                </View>
-                <Link href="/import" style={styles.link}>{t('Importa storico da 1Money')}</Link>
+                </Card>
+                <Button href="/import" icon="download" variant="secondary" compact label={t('Importa storico da 1Money')} />
                 {data.batches.length > 0 && (
                   <View style={styles.card}>
                     <Text accessibilityRole="header" style={styles.heading}>{t('Importazioni')}</Text>
@@ -341,13 +347,14 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
                     )}
                   </View>
                 )}
-                <View style={styles.card}>
-                  <Text accessibilityRole="header" style={styles.heading}>Backup</Text>
-                  <Action label={t('Esporta registro CSV')} disabled={busy} onPress={() => void perform(async store => {
+                </View>,
+                <Card key="backup">
+                  <CardHeader icon="upload" title={t('Backup')} />
+                  <Button variant="secondary" compact label={t('Esporta registro CSV')} disabled={busy} onPress={() => void perform(async store => {
                     const snapshot = await store.snapshot();
                     await shareArchiveFile(exportLedgerCsv(snapshot.accounts, snapshot.categories, snapshot.entries), 'csv');
                   }, t('Impossibile esportare il registro.'))} />
-                  <Action label={t('Esporta backup cifrato')} disabled={busy} onPress={() => {
+                  <Button compact variant="secondary" label={t('Esporta backup cifrato')} disabled={busy} onPress={() => {
                     setEncryptedFile(undefined); setBackup(undefined);
                     setPassword(''); setPasswordAgain(''); setExportingBackup(!exportingBackup);
                   }} />
@@ -367,7 +374,7 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
                         }, t('Impossibile creare o condividere il backup cifrato.'))} />
                     </>
                   )}
-                  <Action label={t('Apri backup JSON')} disabled={busy} onPress={() => void perform(async () => {
+                  <Button compact variant="secondary" label={t('Apri backup JSON')} disabled={busy} onPress={() => void perform(async () => {
                     setBackup(undefined); setExportingBackup(false); setEncryptedFile(undefined); setPassword(''); setPasswordAgain('');
                     const input = await pickLocalTextFile();
                     if (!input) return;
@@ -415,33 +422,20 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
                       <Action label={t('Chiudi backup')} disabled={busy} onPress={() => setBackup(undefined)} />
                     </>
                   )}
-                </View>
-              </>
+                </Card>,
+              ]}</Columns>
             ))}
             {data && (
               <>
-                {!movementsOnly && <Text accessibilityRole="header" style={styles.heading}>{account ? t('Movimenti del conto') : t('Storico movimenti')}</Text>}
-                <Link href={{ pathname: '/movement', params: { account: account?.id, origin: movementsOnly ? 'movements' : 'archive' } }}
-                  style={movementsOnly ? styles.addLink : styles.link}>{t('＋ Nuovo movimento')}</Link>
-                {movementsOnly && account && <Text style={styles.secondary}>{t('Conto · {0}', account.name)}</Text>}
+                <Text accessibilityRole="header" style={styles.heading}>{account ? t('Movimenti del conto') : t('Storico movimenti')}</Text>
+                <Link href={{ pathname: '/movement', params: { account: account?.id, origin: 'archive' } }}
+                  style={styles.link}>{t('＋ Nuovo movimento')}</Link>
                 {basis === 'personal' && <Text style={styles.secondary}>{t('Quote personali ed entrate al netto dei rimborsi abbinati')}</Text>}
                 <LedgerField label={t('Cerca movimenti')} value={query} onChangeText={setQuery} placeholder={t('Nota, tag, conto o categoria')} />
                 <LedgerAction label={filterOpen ? t('Nascondi filtri') : t('Mostra filtri')}
                   onPress={() => setFilterOpen(!filterOpen)} />
                 {filterOpen && (
                   <View style={styles.card}>
-                    {movementsOnly && (
-                      <>
-                        <Text style={styles.secondary}>{t('Filtra per conto')}</Text>
-                        <View style={controls.row}>
-                          <LedgerAction label={t('Tutti i conti')} selected={!account} onPress={() => router.setParams({ account: undefined })} />
-                          {data.accounts.map(item => (
-                            <LedgerAction key={item.id} label={`${item.name} · ${item.currency}`} selected={account?.id === item.id}
-                              onPress={() => router.setParams({ account: item.id })} />
-                          ))}
-                        </View>
-                      </>
-                    )}
                     <LedgerField label={t('Periodo (AAAA-MM)')} value={period} onChangeText={setPeriod} />
                     <Text style={styles.secondary}>{t('Tipo')}</Text>
                     <View style={controls.row}>
@@ -459,13 +453,11 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
                         onPress={() => setCurrency(currency === code ? '' : code)} />)}
                       <LedgerAction label={t('Azzera filtri')} onPress={() => {
                         setPeriod(''); setKind(''); setCategoryId(''); setCurrency(''); setEntryId(''); setBasis('');
-                        if (movementsOnly) router.setParams({ account: undefined, kind: undefined, category: undefined,
-                          period: undefined, currency: undefined, entry: undefined, basis: undefined });
                       }} />
                     </View>
                   </View>
                 )}
-                {(movementsOnly || Platform.OS === 'web') && (
+                {Platform.OS === 'web' && (
                   <View style={styles.card}>
                     <Text style={styles.body}>{t('Movimenti visibili ·')} {entries.length}</Text>
                     {[...subtotal.values()].map(({ kind, currency, units }) => (
@@ -506,6 +498,7 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
                         <LedgerAction label={t('Anteprima modifiche')} disabled={busy || selection.length === 0 || (!changeTag && (!selectCategory || bulkCategory === undefined))}
                           onPress={() => setBulkPreview({
                             selection: selection.map(row => ({ id: row.movement.id, revision: row.revision })),
+                            generation: data.generation,
                             changes: { tag: changeTag ? bulkTag.trim() : undefined, categoryId: selectCategory ? bulkCategory : undefined },
                           })} />
                         {bulkPreview && (
@@ -518,7 +511,7 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
                             <LedgerAction label={t('Applica modifiche')} disabled={busy || selection.length !== bulkPreview.selection.length ||
                               selection.some(row => !bulkPreview.selection.some(item => item.id === row.movement.id))}
                               onPress={() => void perform(async store => {
-                                await store.updateMovementMetadata(bulkPreview.selection, bulkPreview.changes);
+                                await store.updateMovementMetadata(bulkPreview.selection, bulkPreview.changes, bulkPreview.generation);
                                 setData(await store.snapshot());
                                 setBulkPreview(undefined);
                                 setSelectedIds([]);
@@ -568,7 +561,7 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
                 disabled={!bulk && (movement.type === 'opening' || movement.type === 'adjustment')}
                 onPress={() => {
                   if (!bulk) {
-                    router.push({ pathname: '/movement', params: { id: movement.id, origin: movementsOnly ? 'movements' : 'archive' } });
+                    router.push({ pathname: '/movement', params: { id: movement.id, origin: 'archive' } });
                     return;
                   }
                   setBulkPreview(undefined);
@@ -594,7 +587,7 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.background },
-  content: { alignSelf: 'center', width: '100%', maxWidth: 600, padding: 20, gap: 10 },
+  content: { alignSelf: 'center', width: '100%', maxWidth: 1180, paddingVertical: space.md, gap: space.sm },
   header: { gap: 15, marginBottom: 10 },
   title: { color: palette.text, fontSize: 30, fontWeight: '700' },
   heading: { color: palette.text, fontSize: 18, fontWeight: '700' },
@@ -603,8 +596,6 @@ const styles = StyleSheet.create({
   warning: { color: palette.warning, fontSize: 14 },
   action: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   link: { color: palette.lavender, fontSize: 15, fontWeight: '600' },
-  addLink: { color: palette.accentText, backgroundColor: palette.accent, fontSize: 15, fontWeight: '700',
-    borderRadius: 14, padding: 14, alignSelf: 'flex-start', minHeight: 48 },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6, paddingVertical: 6 },
   wrap: { flexShrink: 1 },
   card: { backgroundColor: palette.panel, borderRadius: 12, padding: 12, gap: 6 },

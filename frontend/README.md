@@ -27,16 +27,16 @@ pnpm build:web
 Il design segue [DESIGN.md](../project-docs/personal-finance-manager/DESIGN.md); token e componenti sono in `src/ui/` (`theme.ts`, `components.tsx`, `charts.tsx`, `date-picker.tsx`, `icon.tsx`, `format.ts`).
 
 - **Navigazione.** Su telefono: barra flottante con Home, Movimenti, Analisi, Conti e il pulsante `+`; Impostazioni dall'icona in alto nella Home. Da 1024 px: barra laterale (`src/components/sidebar.tsx`) su tutte le schermate.
-- **Home** (`app/(tabs)/index.tsx`): saldo totale, flusso di cassa del mese, dove vanno i soldi, ultimi movimenti, conti, prossimi pagamenti.
-- **Inserimento rapido** (`app/movement.tsx`): tastierino su telefono, campo da tastiera su desktop (Invio salva), griglia categorie, conto, data con calendario, nota e tag. Stessa schermata per modificare, duplicare ed eliminare.
-- **Movimenti** (`features/insights/movements-screen.tsx`): ricerca, filtri a chip, lista per giorno. Accetta i parametri `kind`, `period` (`AAAA-MM` o `all`), `category`, `account`, `currency`.
-- **Analisi** (`features/insights/analysis-screen.tsx`): totali del mese, ciambella per categoria, budget mensili (crea, rimuovi, copia dal mese precedente), ultimi 6 mesi.
-- **Conti** e **dettaglio conto** (`app/(tabs)/accounts.tsx`, `app/account.tsx`): gruppi, patrimonio netto, storico, rinomina, archivia, saldo iniziale e riconciliazione.
-- **Impostazioni** (`app/(tabs)/explore.tsx`): categorie (icona e colore), obiettivi e valute, abbonamenti, previsione, debiti e prestiti, rimborsi da ricevere, bozze, import 1Money, backup ed export, sync, lingua.
+- **Home** (`src/app/(tabs)/index.tsx`): saldo totale, flusso di cassa del mese, dove vanno i soldi, ultimi movimenti, conti, prossimi pagamenti.
+- **Inserimento rapido** (`src/app/movement.tsx`): tastierino su telefono, campo da tastiera su desktop (Invio salva), griglia categorie, conto, data con calendario, nota e tag. Stessa schermata per modificare, duplicare ed eliminare.
+- **Movimenti** (`src/features/insights/movements-screen.tsx`): ricerca, filtri a chip, lista per giorno. Accetta i parametri `kind`, `period` (`AAAA-MM` o `all`), `category`, `account`, `currency`.
+- **Analisi** (`src/features/insights/analysis-screen.tsx`): totali del mese, ciambella per categoria, budget mensili (crea, rimuovi, copia dal mese precedente), ultimi 6 mesi.
+- **Conti** e **dettaglio conto** (`src/app/(tabs)/accounts.tsx`, `src/app/account.tsx`): gruppi, patrimonio netto, storico, rinomina, archivia, saldo iniziale e riconciliazione.
+- **Impostazioni** (`src/app/(tabs)/explore.tsx`): categorie (icona e colore), obiettivi e valute, abbonamenti, previsione, debiti e prestiti, rimborsi da ricevere, bozze, import 1Money, backup ed export, sync, lingua.
 
 ## Provare con dati sintetici
 
-- **Fixture 1Money**: da Impostazioni → **Importa da 1Money** scegli la [fixture](../project-docs/personal-finance-manager/fixtures/1money-sample-it.csv). L'anteprima mostra 12 movimenti e 7 conti; dopo **Conferma importazione** il reimport ne salva 0. Un CSV con intestazioni diverse apre **Associa le colonne CSV**.
+- **Fixture 1Money**: da Impostazioni → **Importa da 1Money** scegli la [fixture](../project-docs/personal-finance-manager/fixtures/1money-sample-it.csv). L'anteprima mostra 12 movimenti e 7 conti; dopo **Conferma importazione** il reimport ne salva 0. Su iPhone e Web, un CSV con intestazioni diverse apre **Associa le colonne CSV**.
 - **Dati recenti per gli screenshot**: `node scripts/demo-data.mjs > /tmp/quadra-demo.csv` genera circa 80 movimenti finti negli ultimi 75 giorni.
 - **Screenshot a 390 e 1280 px**: dopo `pnpm build:web`, `QUADRA_PLAYWRIGHT_PATH=<cartella>/node_modules/playwright node scripts/screenshots.cjs /tmp/quadra-shots "/,/analysis,@/accounts>Conto Corrente"`. Lo script importa da solo i dati sintetici.
 - **Backup**: Impostazioni → **Backup, export e riconciliazione** → backup cifrato; ripristinalo da un profilo pulito con **Apri backup JSON**.
@@ -51,15 +51,15 @@ In **Da rivedere**, scegli una categoria esistente e premi **Ricorda per questo 
 
 ### Valute e prestiti personali
 
-Nel selettore **Cerca valuta** puoi cercare i codici ISO 4217. Quadra conserva la precisione della valuta, per esempio zero decimali per JPY e tre per KWD. In **Impostazioni → Obiettivi e valute** i cambi si aggiornano quando apri la schermata con un conto estero e i dati salvati sono precedenti a oggi. Quadra usa il listino BCE e integra i cambi assenti con Frankfurter. Per ogni cambio mostra la fonte e la data. Puoi scegliere la valuta del totale tra quelle dei conti attivi e l’euro. Se manca un cambio, restano visibili i saldi nelle loro valute.
+Nel selettore **Cerca valuta** puoi cercare i codici ISO 4217. Quadra conserva la precisione della valuta, per esempio zero decimali per JPY e tre per KWD. In **Impostazioni → Obiettivi e valute** i cambi si aggiornano quando apri la schermata con un conto estero e i dati salvati sono precedenti a oggi. Quadra usa il listino BCE e integra i cambi assenti con Frankfurter. Per ogni cambio mostra la fonte e la data. In **Conti**, il patrimonio multivaluta usa i cambi salvati e la valuta selezionata in **Obiettivi e valute** durante la sessione. Puoi scegliere la valuta del totale tra quelle dei conti attivi e l’euro. Se manca un cambio, restano visibili i saldi nelle loro valute.
 
 Da **Impostazioni → Da pagare** o **Prestiti concessi** registra il saldo di un prestito esistente oppure indica il conto usato per ricevere o erogare il denaro. Le rate parziali aggiornano i due conti e il residuo tramite un giroconto.
 
 ### Calendario e previsione
 
-In **Oggi → Abbonamenti** puoi aggiungere un rinnovo mensile o annuale e scegliere il conto di addebito. Le scadenze aperte compaiono in **Prossimi pagamenti** e nella previsione del conto. Collega ogni rinnovo alla spesa effettiva dal calendario. Concludere un abbonamento rimuove le prossime scadenze e conserva i movimenti registrati.
+In **Impostazioni → Abbonamenti** puoi aggiungere un rinnovo mensile o annuale e scegliere il conto di addebito. Le scadenze aperte compaiono in **Prossimi pagamenti** e nella previsione del conto. Collega ogni rinnovo alla spesa effettiva dal calendario. Concludere un abbonamento rimuove le prossime scadenze e conserva i movimenti registrati.
 
-Da **Calendario e previsione**, scegli un conto e aggiungi un’entrata o un’uscita, singola o mensile. Una scadenza al 31 cade l’ultimo giorno dei mesi più corti. Apri una scadenza per cambiarne l’importo, saltarla o collegarla a un movimento già registrato dello stesso conto e tipo. Il collegamento esclude la scadenza dalla previsione e conserva il movimento nel registro. Il backup include ricorrenze, eccezioni e collegamenti.
+Da **Calendario e previsione**, scegli un conto e aggiungi un’entrata o un’uscita, singola o mensile. Una scadenza al 31 cade l’ultimo giorno dei mesi più corti. Apri una scadenza per cambiarne l’importo, saltarla o collegarla a un movimento già registrato dello stesso conto e tipo. Il collegamento esclude la scadenza dalla previsione e conserva il movimento nel registro. Con **Concludi ricorrenza** rimuovi le scadenze da oggi in poi e conservi i movimenti collegati. Il backup JSON versione 11 include ricorrenze, eccezioni e collegamenti. Le migrazioni SQLite seguono una numerazione indipendente.
 
 Per riprodurre il caso del mockup, registra 530 € sul conto di prova. Programma 420 € di bollette e poi uno stipendio entro 30 giorni. In **Previsione a 30 giorni** il minimo di fine giornata è 110 €. Aggiungi un’uscita simulata di 180 € prima dello stipendio e calcola lo scenario. Il minimo simulato è −70 €. **Chiudi scenario** riporta alla previsione di base.
 
@@ -71,7 +71,7 @@ Su un dispositivo di prova, parti da un archivio vuoto. Crea un movimento, prova
 
 Su un dispositivo con promemoria attivi, sincronizza una scadenza sintetica prevista per domani creata da una seconda copia. Verifica che il promemoria locale compaia senza riavviare l’app. Salta poi la stessa scadenza sulla seconda copia, sincronizza e verifica che il promemoria venga rimosso.
 
-`pnpm exec expo export --platform android --no-bytecode` e `pnpm exec expo export --platform ios --no-bytecode` verificano i bundle JavaScript. La CI genera un APK di anteprima con ID `dev.quadra.preview` e compila per il simulatore iOS.
+`pnpm exec expo export --platform android --no-bytecode` e `pnpm exec expo export --platform ios --no-bytecode` verificano i bundle JavaScript. La CI compila l’APK di anteprima `dev.quadra.preview` e il progetto per il simulatore iOS quando il workflow viene avviato manualmente con `native=true`.
 
 ### Build firmate
 

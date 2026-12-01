@@ -1,5 +1,5 @@
-import { decimalParts } from '../domain/ledger/money.ts';
-import type { Money } from '../domain/ledger/money.ts';
+import { currencyDecimals } from '../domain/ledger/money.ts';
+import type { CurrencyCode, ExactMoney, Money } from '../domain/ledger/money.ts';
 
 /**
  * Number and date formatting written by hand instead of Intl: Hermes on iPhone (Expo Go) lacks parts of
@@ -24,8 +24,8 @@ export function currencySymbol(currency: string) {
 }
 
 /** 1234567 → "1.234.567" (it) or "1,234,567" (en). */
-export function groupDigits(value: number, language: Language = 'it') {
-  const digits = String(Math.trunc(Math.abs(value)));
+export function groupDigits(value: number | bigint, language: Language = 'it') {
+  const digits = String(typeof value === 'bigint' ? (value < 0n ? -value : value) : Math.trunc(Math.abs(value)));
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, separators[language].group);
 }
 
@@ -35,8 +35,14 @@ export type AmountParts = { sign: '' | '+' | '−'; main: string; fraction: stri
  * Splits an amount into the bright part and the dimmed decimals, e.g. "3.102," + "77 €".
  * `signed` adds an explicit + for positive values. Italian puts the symbol after ("1.234,56 €"), English before ("€1,234.56").
  */
-export function amountParts(money: Money, language: Language = 'it', signed = false): AmountParts {
-  const { whole, fraction } = decimalParts(money);
+export function amountParts(money: Money | ExactMoney, language: Language = 'it', signed = false): AmountParts {
+  const { currency } = money;
+  const minorUnits = BigInt(money.minorUnits);
+  const precision = currencyDecimals[currency];
+  const scale = 10n ** BigInt(precision);
+  const absolute = minorUnits < 0n ? -minorUnits : minorUnits;
+  const whole = absolute / scale;
+  const fraction = precision ? String(absolute % scale).padStart(precision, '0') : '';
   const { decimal } = separators[language];
   const symbol = currencySymbol(money.currency);
   const number = groupDigits(whole, language);
@@ -51,14 +57,14 @@ export function formatAmount(money: Money, language: Language = 'it', signed = f
   return `${sign}${main}${fraction}`;
 }
 
-export function formatCompact(value: number, language: Language = 'it') {
+export function formatCompact(value: number, language: Language = 'it', decimals = 1) {
   const absolute = Math.abs(value);
   const decimal = separators[language].decimal;
   const short = (scaled: number, suffix: string) => `${(Math.round(scaled * 10) / 10).toString().replace('.', decimal)}${suffix}`;
   const sign = value < 0 ? '−' : '';
   if (absolute >= 1_000_000) return `${sign}${short(absolute / 1_000_000, language === 'it' ? ' Mln' : 'M')}`;
   if (absolute >= 1_000) return `${sign}${short(absolute / 1_000, language === 'it' ? ' k' : 'K')}`;
-  return `${sign}${short(absolute, '')}`;
+  return `${sign}${String(Number(absolute.toFixed(decimals))).replace('.', decimal)}`;
 }
 
 const capitalize = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
@@ -103,8 +109,36 @@ export function shiftDay(date: string, delta: number) {
   return value.toISOString().slice(0, 10);
 }
 
-/** Turns what the person typed ("1.234,50" in Italian, "1,234.50" in English) into "1234.50" for parseMoney. */
-export function normalizeAmountInput(text: string, language: Language = 'it') {
-  const compact = text.trim().replace(/\s/g, '');
-  return (language === 'it' ? compact.replace(/\./g, '').replace(',', '.') : compact.replace(/,/g, '')).replace(/\.$/, '');
+/** Returns the canonical decimal accepted by parseMoney. */
+export function normalizeAmountInput(text: string, language: Language = 'it', currency: CurrencyCode = 'EUR') {
+  const value = text.trim().replace(/^−/, '-');
+  const { group, decimal } = separators[language];
+  const precision = currencyDecimals[currency];
+
+  function read(decimalMark: string, groupMark: string) {
+    const [whole, fraction, ...extra] = value.split(decimalMark);
+    if (extra.length || (fraction !== undefined && (!precision || !/^\d*$/.test(fraction) || fraction.length > precision))) {
+      return undefined;
+    }
+    const sign = whole.startsWith('-') ? '-' : '';
+    const groups = whole.slice(sign.length).split(groupMark);
+    const [first, ...rest] = groups;
+    if (!/^\d+$/.test(first) || (rest.length && (first.length > 3 || rest.some(part => !/^\d{3}$/.test(part))))) {
+      return undefined;
+    }
+    return sign + groups.join('') + (fraction ? '.' + fraction : '');
+  }
+
+  const local = read(decimal, group);
+  const alternate = read(group, decimal);
+  // A single three-digit group can also be a decimal for currencies such as KWD.
+  // The local decimal mark is explicit; require disambiguation for the local grouping mark.
+  if (local !== undefined && alternate !== undefined && local !== alternate && !value.includes(decimal)) {
+    throw new Error('Ambiguous amount. Use the local decimal mark or remove thousands separators.');
+  }
+  if (local !== undefined && (value.includes(decimal) || alternate === undefined)) return local;
+  if (alternate !== undefined && (!value.includes(decimal) || value.includes(group) || precision === 0 || value.split(decimal).length > 2)) {
+    return alternate;
+  }
+  throw new Error('Invalid amount or decimal precision.');
 }

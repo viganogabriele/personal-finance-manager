@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import { getMovementPostings } from '@/domain/ledger/ledger';
@@ -14,13 +14,11 @@ import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/u
 import { useLanguage } from '@/i18n/use-language';
 import { Bars } from '@/ui/charts';
 import {
-  Amount, Button, Card, CardHeader, Columns, EmptyState, Field, IconButton, Inset, PageHeader, Screen, Segmented, useLayout,
+  Amount, Button, Card, CardHeader, EmptyState, Field, IconButton, Inset, PageHeader, Screen, Segmented, useLayout,
 } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
 import { dayLabel, normalizeAmountInput, shiftDay } from '@/ui/format';
-import { color, font, type } from '@/ui/theme';
-
-const PAGE = 60;
+import { color, font, space, type } from '@/ui/theme';
 
 export default function AccountScreen() {
   const { t } = useLanguage();
@@ -59,7 +57,6 @@ function AccountDetail({ account, snapshot, archive, refresh, back }: {
   const { desktop } = useLayout();
   const [panel, setPanel] = useState<'rename' | 'opening' | 'adjustment'>();
   const [name, setName] = useState(account.name);
-  const [limit, setLimit] = useState(PAGE);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const look = accountAppearance(account);
@@ -174,39 +171,30 @@ function AccountDetail({ account, snapshot, archive, refresh, back }: {
     </Card>
   );
 
-  const groups: { date: string; rows: typeof entries }[] = [];
-  for (const row of entries.slice(0, limit)) {
-    const group = groups[groups.length - 1];
-    if (group && group.date === row.movement.date) group.rows.push(row);
-    else groups.push({ date: row.movement.date, rows: [row] });
-  }
   const list = (
-    <View style={{ gap: 16 }}>
-      {entries.length === 0 && <Card><EmptyState icon="list" title={t('Nessun movimento registrato.')} /></Card>}
-      {groups.map(group => (
-        <View key={group.date} style={{ gap: 6 }}>
-          <Text style={styles.day}>{dayLabel(group.date, language)}</Text>
-          {group.rows.map(({ movement }) => <MovementRow key={movement.id} movement={movement} lookup={lookup} showDate={false} />)}
+    <FlatList style={{ flex: desktop ? 1.5 : 1, minWidth: 0 }}
+      contentContainerStyle={{ gap: space.sm, paddingBottom: space.xxl }}
+      keyboardShouldPersistTaps="handled" data={entries} keyExtractor={({ movement }) => movement.id}
+      ListHeaderComponent={desktop ? undefined : <View style={{ gap: space.lg }}>{header}{balanceCard}{actions}</View>}
+      ListEmptyComponent={<Card><EmptyState icon="list" title={t('Nessun movimento registrato.')} /></Card>}
+      renderItem={({ item: { movement }, index }) => (
+        <View style={{ gap: space.xs }}>
+          {entries[index - 1]?.movement.date !== movement.date && <Text style={styles.day}>{dayLabel(movement.date, language)}</Text>}
+          <MovementRow movement={movement} lookup={lookup} showDate={false} accountId={account.id} />
         </View>
-      ))}
-      {entries.length > limit && <Button label={t('Mostra altri')} variant="secondary" onPress={() => setLimit(limit + PAGE)} />}
-    </View>
+      )} />
   );
 
+  if (!desktop) return <Screen tabBar={false} scroll={false}>{list}</Screen>;
   return (
-    <Screen tabBar={false}>
+    <Screen tabBar={false} scroll={false}>
       {header}
-      {desktop ? (
-        <Columns ratios={[1.5, 1]}>
-          {[<View key="l" style={{ gap: 14 }}>{list}</View>, <View key="r" style={{ gap: 16 }}>{balanceCard}{actions}</View>]}
-        </Columns>
-      ) : (
-        <>
-          {balanceCard}
-          {actions}
-          {list}
-        </>
-      )}
+      <View style={{ flex: 1, flexDirection: 'row', gap: space.lg }}>
+        {list}
+        <ScrollView style={{ flex: 1, minWidth: 0 }} contentContainerStyle={{ gap: space.lg, paddingBottom: space.xxl }}>
+          {balanceCard}{actions}
+        </ScrollView>
+      </View>
     </Screen>
   );
 }
@@ -265,7 +253,7 @@ function BalanceForm({ kind, account, archive, onDone }: {
       <View style={styles.panelActions}>
         {!check ? (
           <Button label={t('Calcola variazione')} variant="light" compact disabled={busy || !amount.trim()} onPress={() => void run(async () => {
-            const value = parseMoney(normalizeAmountInput(amount, language), account.currency);
+            const value = parseMoney(normalizeAmountInput(amount, language, account.currency), account.currency);
             const reported = { ...value, minorUnits: sign === 'negative' ? -value.minorUnits : value.minorUnits };
             setCheck(await archive.prepareBalanceCheck(account.id, parseAccountingDate(date), reported, kind));
           }, t('Controlla data e importo. Il saldo iniziale va registrato una sola volta, entro la data del primo movimento.'))} />

@@ -188,4 +188,15 @@ export const migrations = [
   ALTER TABLE categories ADD COLUMN icon TEXT;
   ALTER TABLE categories ADD COLUMN color TEXT;
   `,
+  `
+  CREATE TABLE archive_generation (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    value INTEGER NOT NULL
+  );
+  INSERT INTO archive_generation VALUES (1, 0);
+  `,
+  `
+  ALTER TABLE recurrences ADD COLUMN recurrence_ends_before TEXT
+    CHECK (recurrence_ends_before IS NULL OR (subscription_months IS NULL AND frequency = 'monthly'));
+  `,
 ];

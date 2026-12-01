@@ -1,13 +1,14 @@
+import { useValuationCurrency } from '@/features/local-ledger/use-valuation-currency';
+import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { LedgerAccount } from '@/domain/ledger/ledger';
-import type { CurrencyCode, Money } from '@/domain/ledger/money';
-import { totalsByCurrency } from '@/domain/ledger/planning';
+import type { CurrencyCode } from '@/domain/ledger/money';
+import { referenceTotal, totalsByCurrency } from '@/domain/ledger/planning';
 import { accountAppearance } from '@/features/insights/rows';
-import { primaryCurrency } from '@/features/insights/summary';
 import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
@@ -36,10 +37,19 @@ function groupAccounts(accounts: LedgerAccount[]): Group[] {
 export default function AccountsScreen() {
   const { t } = useLanguage();
   const router = useRouter();
-  const { desktop } = useLayout();
+  const { desktop, ready } = useLayout();
   const { create } = useLocalSearchParams<{ create?: string }>();
   const { state, setState, retry } = useLocalSnapshot();
-  const formOpen = create === '1';
+  const formOpen = ready && create === '1';
+  const snapshot = state.status === 'ready' ? state.snapshot : undefined;
+  const counts = useMemo(() => {
+    const result = new Map<string, number>();
+    for (const { movement } of snapshot?.entries ?? []) {
+      const ids = movement.type === 'transfer' ? [movement.fromAccountId, movement.toAccountId] : [movement.accountId];
+      for (const id of ids) result.set(id, (result.get(id) ?? 0) + 1);
+    }
+    return result;
+  }, [snapshot]);
 
   const header = (
     <PageHeader title={t('Conti')} actions={!formOpen && (
@@ -47,7 +57,7 @@ export default function AccountsScreen() {
     )} />
   );
 
-  if (state.status !== 'ready') {
+  if (state.status !== 'ready' || !snapshot) {
     return (
       <Screen>
         {header}
@@ -59,7 +69,7 @@ export default function AccountsScreen() {
     );
   }
 
-  const { snapshot, archive } = state;
+  const { archive } = state;
   const form = formOpen && (
     <CreateAccount onCancel={() => router.setParams({ create: undefined })} onSave={async account => {
       await archive.saveAccount(account);
@@ -87,7 +97,7 @@ export default function AccountsScreen() {
         <Card key={group.key}>
           <CardHeader icon={group.icon} title={t(group.title)} right={<GroupTotal accounts={group.accounts} snapshot={snapshot} />} />
           <View style={{ gap: 6 }}>
-            {group.accounts.map(account => <AccountRow key={account.id} account={account} snapshot={snapshot} />)}
+            {group.accounts.map(account => <AccountRow key={account.id} account={account} snapshot={snapshot} count={counts.get(account.id) ?? 0} />)}
           </View>
         </Card>
       ))}
@@ -95,7 +105,7 @@ export default function AccountsScreen() {
         <Card>
           <CardHeader icon="inbox" title={t('Conti archiviati')} />
           <View style={{ gap: 6 }}>
-            {archived.map(account => <AccountRow key={account.id} account={account} snapshot={snapshot} />)}
+            {archived.map(account => <AccountRow key={account.id} account={account} snapshot={snapshot} count={counts.get(account.id) ?? 0} />)}
           </View>
         </Card>
       )}
@@ -121,13 +131,10 @@ export default function AccountsScreen() {
   );
 }
 
-function AccountRow({ account, snapshot }: { account: LedgerAccount; snapshot: LedgerSnapshot }) {
+function AccountRow({ account, snapshot, count }: { account: LedgerAccount; snapshot: LedgerSnapshot; count: number }) {
   const { t } = useLanguage();
   const look = accountAppearance(account);
   const balance = snapshot.balances.get(account.id) ?? { currency: account.currency, minorUnits: 0 };
-  const count = snapshot.entries.filter(({ movement }) => movement.type === 'transfer'
-    ? movement.fromAccountId === account.id || movement.toAccountId === account.id
-    : movement.accountId === account.id).length;
   return (
     <ListRow icon={look.icon} tint={look.color} title={account.name}
       subtitle={`${account.currency} · ${count} ${t(count === 1 ? 'movimento' : 'movimenti')}`}
@@ -137,55 +144,34 @@ function AccountRow({ account, snapshot }: { account: LedgerAccount; snapshot: L
 }
 
 function GroupTotal({ accounts, snapshot }: { accounts: LedgerAccount[]; snapshot: LedgerSnapshot }) {
-  let totals: Money[] = [];
-  try {
-    totals = totalsByCurrency(accounts, snapshot.balances);
-  } catch {
-    return null;
-  }
+  const totals = totalsByCurrency(accounts, snapshot.balances);
   return <View style={{ alignItems: 'flex-end' }}>{totals.map(total => <Amount key={total.currency} value={total} size={13} style={{ color: color.textSecondary }} />)}</View>;
 }
 
 function NetWorth({ snapshot }: { snapshot: LedgerSnapshot }) {
-  const { t } = useLanguage();
-  const currency = primaryCurrency(snapshot.accounts);
-  let assets = 0;
-  let debts = 0;
-  for (const account of snapshot.accounts) {
-    if (account.archived || account.currency !== currency) continue;
-    const value = snapshot.balances.get(account.id)?.minorUnits ?? 0;
-    if (value >= 0) assets += value;
-    else debts += value;
-  }
-  const others = (() => {
-    try {
-      return totalsByCurrency(snapshot.accounts.filter(account => !account.archived && account.currency !== currency), snapshot.balances);
-    } catch {
-      return [];
-    }
-  })();
-  const share = assets + Math.abs(debts) === 0 ? 0 : assets / (assets + Math.abs(debts));
+  const { t, dateFormat } = useLedgerPresentation();
+  const [preferredCurrency] = useValuationCurrency();
+  const totals = totalsByCurrency(snapshot.accounts, snapshot.balances);
+  const currency = totals.length === 1 ? totals[0].currency : preferredCurrency;
+  const converted = referenceTotal(totals, snapshot.quotes, currency);
+  const foreignTotals = totals.filter(total => total.currency !== currency && total.minorUnits !== 0n);
+  const quotes = snapshot.quotes.filter(quote => foreignTotals.some(total => total.currency === quote.currency) ||
+    (quote.currency === currency && foreignTotals.length > 0));
   return (
     <Card>
       <CardHeader icon="chartUp" title={t('Patrimonio netto')} />
-      <Inset style={{ gap: 6 }}>
-        <Amount value={{ currency, minorUnits: assets + debts }} size={32} tone={assets + debts < 0 ? 'negative' : undefined} />
-        {others.map(total => <Amount key={total.currency} value={total} size={14} style={{ color: color.textSecondary }} />)}
+      <Inset>
+        {converted ? <Amount value={converted} size={32} tone="auto" /> :
+          <Text style={type.caption}>{t('Cambio mancante per almeno una valuta. I saldi restano nelle valute originali.')}</Text>}
+        {totals.length > 1 && totals.map(total => (
+          <Amount key={total.currency} value={total} size={14} style={{ color: color.textSecondary }} />
+        ))}
       </Inset>
-      <View style={styles.split}>
-        <View style={[styles.splitBar, { flex: Math.max(share, 0.02), backgroundColor: color.positive }]} />
-        <View style={[styles.splitBar, { flex: Math.max(1 - share, 0.02), backgroundColor: color.negative }]} />
-      </View>
-      <View style={styles.legend}>
-        <View style={{ gap: 2 }}>
-          <Text style={type.caption}>{t('Disponibilità')}</Text>
-          <Amount value={{ currency, minorUnits: assets }} />
-        </View>
-        <View style={{ gap: 2, alignItems: 'flex-end' }}>
-          <Text style={type.caption}>{t('Debiti')}</Text>
-          <Amount value={{ currency, minorUnits: debts }} />
-        </View>
-      </View>
+      {converted && quotes.map(quote => (
+        <Text key={quote.currency} style={type.caption}>
+          {quote.currency} · {quote.source === 'ecb' ? 'BCE' : 'Frankfurter'} · {dateFormat.format(new Date(quote.date))}
+        </Text>
+      ))}
     </Card>
   );
 }
@@ -228,8 +214,5 @@ function CreateAccount({ onSave, onCancel }: {
 }
 
 const styles = StyleSheet.create({
-  split: { flexDirection: 'row', gap: 4, height: 8 },
-  splitBar: { borderRadius: 4 },
-  legend: { flexDirection: 'row', justifyContent: 'space-between' },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
 });

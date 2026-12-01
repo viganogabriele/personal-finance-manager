@@ -14,7 +14,7 @@ import { assertReimbursements, parseReimbursementTreatment } from '../../domain/
 import type { Person, ReimbursementAllocation, Reimbursements, ReimbursementShare, ReimbursementTreatment } from '../../domain/ledger/reimbursements.ts';
 import type { CsvMapping } from '../import-one-money/column-mapping.ts';
 import { previewOneMoneyImport } from '../import-one-money/preview.ts';
-import type { OneMoneyPreview } from '../import-one-money/preview.ts';
+import type { ImportAccountChoices, OneMoneyPreview } from '../import-one-money/preview.ts';
 import { backupColumns, backupTables, parseBackup, serializeBackup } from './backup.ts';
 import { canLinkOccurrence, validateOccurrenceException, validateRecurrence } from '../../domain/ledger/forecast.ts';
 import type { OccurrenceException, Recurrence } from '../../domain/ledger/forecast.ts';
@@ -24,6 +24,7 @@ import { migrations } from './schema.ts';
 
 type SqlValue = string | number | null;
 export interface LedgerDatabase {
+  readonly archiveRevision?: number;
   runConsistently?<T>(work: () => Promise<T>): Promise<T>;
   execAsync(sql: string): Promise<void>;
   getAllAsync<T>(sql: string, ...params: SqlValue[]): Promise<T[]>;
@@ -33,7 +34,7 @@ export interface LedgerDatabase {
 type AccountRow = Omit<LedgerAccount, 'archived' | 'openedOn'> & { archived: number; openedOn: LedgerAccount['openedOn'] | null };
 type Preview = Extract<OneMoneyPreview, { status: 'preview' }>;
 type ReadyRow = Extract<Preview['rows'][number], { status: 'ready' }>;
-export type ImportFile = { id: string; name: string; text: string; mapping?: CsvMapping };
+export type ImportFile = { id: string; name: string; text: string; mapping?: CsvMapping; choices?: ImportAccountChoices };
 type Match = { filename: string; line: number; fingerprint: string };
 type ImportCandidate = { line: number; date: string; accountName: string; amount: Money; matches: readonly Match[] };
 export type ImportOutcome = { written: number; skipped: number; invalid: number; review: number };
@@ -105,6 +106,7 @@ function toCandidate(row: ReadyRow, matches: readonly Match[]): ImportCandidate 
 
 export class LedgerArchive {
   private queue: Promise<unknown> = Promise.resolve();
+  private cachedSnapshot?: { revision: number; snapshot: Awaited<ReturnType<LedgerArchive['readSnapshot']>> };
   private readonly db: LedgerDatabase;
   private readonly createId: () => string;
 
@@ -159,23 +161,40 @@ export class LedgerArchive {
     return rows.map(row => ({ movement: readMovement(row), tag: row.tag, revision: row.revision }));
   }
 
+  private async archiveGeneration() {
+    const [row] = await this.db.getAllAsync<{ value: number }>('SELECT value FROM archive_generation WHERE id = 1');
+    return row.value;
+  }
+
+  private async assertArchiveGeneration(expected: number) {
+    if (await this.archiveGeneration() !== expected) throw new Error('Archive changed since the movement was opened');
+  }
+
   snapshot() {
     return this.serial(async () => {
-      const accounts = await this.accounts();
-      const entries = await this.movements();
-      const batches = await this.db.getAllAsync<{ id: string; filename: string; created_at: string }>(
-        'SELECT id, filename, created_at FROM import_batches ORDER BY created_at DESC, id',
-      );
-      const categories = await this.db.getAllAsync<{ id: string; name: string; type: 'expense' | 'income'; icon: string | null; color: string | null }>(
-        'SELECT id, name, type, icon, color FROM categories ORDER BY name',
-      );
-      const balances = calculateBalances(accounts, entries.map(({ movement }) => movement));
-      const previous = await this.db.getAllAsync('SELECT 1 FROM restore_history WHERE id = 1');
-      const reimbursements = await this.readReimbursements();
-      const personalLoans = await this.db.getAllAsync<{ account_id: string; person_id: string }>('SELECT * FROM personal_loans');
-      return { accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
-        ...await this.readCalendar() };
+      const revision = this.db.archiveRevision;
+      if (revision !== undefined && this.cachedSnapshot?.revision === revision) return this.cachedSnapshot.snapshot;
+      const snapshot = await this.readSnapshot();
+      if (revision !== undefined) this.cachedSnapshot = { revision, snapshot };
+      return snapshot;
     });
+  }
+
+  private async readSnapshot() {
+    const accounts = await this.accounts();
+    const entries = await this.movements();
+    const batches = await this.db.getAllAsync<{ id: string; filename: string; created_at: string }>(
+      'SELECT id, filename, created_at FROM import_batches ORDER BY created_at DESC, id',
+    );
+    const categories = await this.db.getAllAsync<{ id: string; name: string; type: 'expense' | 'income'; icon: string | null; color: string | null }>(
+      'SELECT id, name, type, icon, color FROM categories ORDER BY name',
+    );
+    const balances = calculateBalances(accounts, entries.map(({ movement }) => movement));
+    const previous = await this.db.getAllAsync('SELECT 1 FROM restore_history WHERE id = 1');
+    const reimbursements = await this.readReimbursements();
+    const personalLoans = await this.db.getAllAsync<{ account_id: string; person_id: string }>('SELECT * FROM personal_loans');
+    return { generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
+      quotes: await this.readReferenceQuotes(), ...await this.readCalendar() };
   }
 
   private async readCalendar() {
@@ -197,10 +216,10 @@ export class LedgerArchive {
         return;
       }
       await this.db.runAsync(
-        `INSERT INTO recurrences (id, account_id, name, kind, frequency, starts_on, amount_minor, estimated, subscription_months, ends_before)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO recurrences (id, account_id, name, kind, frequency, starts_on, amount_minor, estimated, subscription_months, ends_before, recurrence_ends_before)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         rule.id, rule.account_id, rule.name, rule.kind, rule.frequency, rule.starts_on, rule.amount_minor, rule.estimated,
-        rule.subscription_months ?? null, rule.ends_before ?? null,
+        rule.subscription_months ?? null, rule.ends_before ?? null, rule.recurrence_ends_before ?? null,
       );
     });
   }
@@ -221,6 +240,20 @@ export class LedgerArchive {
     });
   }
 
+  endRecurrence(expected: Recurrence, date: AccountingDate, generation: number) {
+    return this.atomic(async () => {
+      await this.assertArchiveGeneration(generation);
+      parseAccountingDate(date);
+      const [current] = await this.db.getAllAsync<Recurrence>('SELECT * FROM recurrences WHERE id = ?', expected.id);
+      if (!current || current.subscription_months || current.frequency !== 'monthly' ||
+          backupColumns.recurrences.some(column => current[column] !== (expected[column] ?? null))) {
+        throw new Error('Recurrence has changed');
+      }
+      if (current.recurrence_ends_before) return;
+      await this.db.runAsync('UPDATE recurrences SET recurrence_ends_before = ? WHERE id = ?', date, current.id);
+    });
+  }
+
   saveOccurrence(exception: OccurrenceException, expected?: OccurrenceException) {
     return this.atomic(async () => {
       const { recurrence_id, date, amount_minor, skipped, movement_id } = exception;
@@ -237,6 +270,9 @@ export class LedgerArchive {
         backupColumns.occurrence_exceptions.every(column => left[column] === right?.[column]);
       if (same(exception, current)) return;
       if (current ? !same(current, expected) : expected !== undefined) throw new Error('Occurrence changed');
+      if (rule.recurrence_ends_before && date >= rule.recurrence_ends_before && (!current?.movement_id || movement_id !== null)) {
+        throw new Error('Recurrence has ended');
+      }
       if (rule.ends_before && date >= rule.ends_before && (!current?.movement_id || movement_id !== null)) {
         throw new Error('Subscription has ended');
       }
@@ -251,7 +287,7 @@ export class LedgerArchive {
 
   private async assess(file: ImportFile) {
     const accounts = await this.accounts();
-    const preview = previewOneMoneyImport(file.text, accounts, file.mapping);
+    const preview = previewOneMoneyImport(file.text, accounts, file.mapping, file.choices);
     const existing = new Map((await this.db.getAllAsync<StoredSource>(
       'SELECT line, state, fingerprint, movement_id FROM import_rows WHERE batch_id = ?', file.id,
     )).map(row => [row.line, row]));
@@ -266,12 +302,12 @@ export class LedgerArchive {
       if (group) group.push(match);
       else overlaps.set(match.fingerprint, [match]);
     }
-    return { preview, existing, overlaps };
+    return { accounts, preview, existing, overlaps };
   }
 
   prepareImport(file: ImportFile) {
     return this.serial(async () => {
-      const { preview, existing, overlaps } = await this.assess(file);
+      const { accounts, preview, existing, overlaps } = await this.assess(file);
       const categoryRows = await this.db.getAllAsync<{ name: string; type: string }>('SELECT name, type FROM categories');
       const categoryKeys = new Set(categoryRows.map(({ name, type }) => JSON.stringify([type, name])));
       const displayPreview = preview.status === 'preview' ? {
@@ -287,7 +323,15 @@ export class LedgerArchive {
         })
         : [];
       const recorded = [...existing.values()].filter(row => row.state === 'recorded').length;
-      return { preview: displayPreview, candidates, recorded };
+      const accountIds = new Set(preview.status === 'preview' ? preview.rows.flatMap(row =>
+        row.status === 'review' && existing.get(row.source.line)?.state !== 'recorded'
+          ? row.ambiguousAccounts.flatMap(choice => choice.candidates.map(account => account.id)) : [],
+      ) : []);
+      const accountBalances = accountIds.size > 0
+        ? [...calculateBalances(accounts, (await this.movements()).map(entry => entry.movement))]
+          .filter(([id]) => accountIds.has(id))
+        : [];
+      return { preview: displayPreview, candidates, recorded, accountBalances };
     });
   }
 
@@ -398,8 +442,9 @@ export class LedgerArchive {
     });
   }
 
-  saveMovement(input: ManualMovement, tag: string, categoryName: string, expectedRevision?: number) {
+  saveMovement(input: ManualMovement, tag: string, categoryName: string, expectedRevision?: number, generation = 0) {
     return this.atomic(async () => {
+      if (expectedRevision !== undefined) await this.assertArchiveGeneration(generation);
       const [current] = await this.db.getAllAsync<StoredMovement>(
         'SELECT payload, tag, revision FROM movements WHERE id = ?', input.id,
       );
@@ -446,6 +491,7 @@ export class LedgerArchive {
       if (current?.payload === payload && current.tag === tag) return;
       if (current?.revision !== expectedRevision) throw new Error('Movement changed since it was opened');
 
+      const previousLoanBalances = await this.loanBalancesForChange([movement, ...(current ? [readMovement(current)] : [])]);
       if (!current) {
         await this.insertMovement(movement, tag);
       } else {
@@ -455,13 +501,16 @@ export class LedgerArchive {
           account, other, categoryId(movement), payload, tag, movement.id,
         );
       }
-      await this.assertBalances();
-      await this.assertReimbursementIntegrity();
+      const movements = (await this.movements()).map(entry => entry.movement);
+      const balances = calculateBalances([...accounts.values()], movements);
+      this.assertLoanBalances(balances, previousLoanBalances);
+      assertReimbursements(movements, await this.readReimbursements());
     });
   }
 
-  deleteMovement(id: string, expectedRevision: number) {
+  deleteMovement(id: string, expectedRevision: number, generation = 0) {
     return this.atomic(async () => {
+      await this.assertArchiveGeneration(generation);
       const [current] = await this.db.getAllAsync<StoredMovement>(
         'SELECT payload, tag, revision FROM movements WHERE id = ?', id,
       );
@@ -472,16 +521,20 @@ export class LedgerArchive {
       }
       const [loan] = await this.db.getAllAsync('SELECT account_id FROM personal_loans WHERE account_id = ?', id);
       if (loan) throw new Error('The transfer opens a personal loan');
+      const previousLoanBalances = await this.loanBalancesForChange([movement]);
       await this.db.runAsync('DELETE FROM movements WHERE id = ?', id);
-      await this.assertBalances();
+      const balances = await this.assertBalances();
+      this.assertLoanBalances(balances, previousLoanBalances);
     });
   }
 
   updateMovementMetadata(
     selection: readonly { id: string; revision: number }[],
     changes: { tag?: string; categoryId?: string | null },
+    generation = 0,
   ) {
     return this.atomic(async () => {
+      await this.assertArchiveGeneration(generation);
       if (changes.tag === undefined && changes.categoryId === undefined) return;
       const categories = changes.categoryId
         ? await this.db.getAllAsync<{ type: string }>('SELECT type FROM categories WHERE id = ?', changes.categoryId)
@@ -513,6 +566,13 @@ export class LedgerArchive {
       const { preview, existing, overlaps } = await this.assess(file);
       if (preview.status !== 'preview' || preview.totals.status !== 'ready') {
         throw new Error('This preview cannot be imported');
+      }
+      for (const row of preview.rows) {
+        const choices = file.choices?.[row.source.line];
+        if (!choices || existing.get(row.source.line)?.state === 'recorded') continue;
+        if (row.status === 'invalid' || (row.status === 'review' && row.ambiguousAccounts.some(choice => choices[choice.column]))) {
+          throw new Error('Review the selected import accounts again');
+        }
       }
       await this.db.runAsync(
         'INSERT INTO import_batches (id, filename, created_at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING',
@@ -721,6 +781,31 @@ export class LedgerArchive {
     });
   }
 
+  private async affectedLoans(movements: readonly Movement[]) {
+    const affected = new Set(movements.flatMap(movementAccounts));
+    const loans = await this.db.getAllAsync<{ id: string; type: LedgerAccount['type'] }>(
+      'SELECT a.id, a.type FROM personal_loans l JOIN accounts a ON a.id = l.account_id',
+    );
+    return loans.filter(loan => affected.has(loan.id));
+  }
+
+  private async loanBalancesForChange(movements: readonly Movement[]) {
+    const loans = await this.affectedLoans(movements);
+    if (!loans.length) return [];
+    const balances = await this.assertBalances();
+    return loans.map(({ id, type }) => ({ id, sign: type === 'liability' ? 1 : -1, before: balances.get(id)?.minorUnits ?? 0 }));
+  }
+
+  private assertLoanBalances(
+    balances: ReadonlyMap<string, Money>,
+    previous: Awaited<ReturnType<LedgerArchive['loanBalancesForChange']>>,
+  ) {
+    for (const { id, before, sign } of previous) {
+      const after = balances.get(id)?.minorUnits ?? 0;
+      if (after * sign > Math.max(0, before * sign)) throw new Error('Payment exceeds remaining loan');
+    }
+  }
+
   recordLoanSettlement(input: {
     id: string; loanId: string; cashAccountId: string; date: AccountingDate; amount: Money; cashAmount?: Money;
   }) {
@@ -827,14 +912,17 @@ export class LedgerArchive {
       const budgets = await this.db.getAllAsync<Budget>('SELECT * FROM budgets ORDER BY month DESC, currency, id');
       const goals = await this.db.getAllAsync<SavingsGoal>('SELECT * FROM savings_goals ORDER BY name, id');
       const allocations = await this.db.getAllAsync<SavingsAllocation>('SELECT * FROM savings_allocations');
-      const rows = await this.db.getAllAsync<{ date: string; currency: string; units_per_eur: string; source: ReferenceQuote['source'] }>(
-        `SELECT r.* FROM reference_rates r
-          WHERE r.date = (SELECT MAX(date) FROM reference_rates WHERE currency = r.currency)
-          ORDER BY r.currency`,
-      );
-      const quotes = rows.map(row => parseReferenceQuote(row.date, row.currency, row.units_per_eur, row.source));
-      return { budgets, goals, allocations, quotes };
+      return { budgets, goals, allocations, quotes: await this.readReferenceQuotes() };
     });
+  }
+
+  private async readReferenceQuotes() {
+    const rows = await this.db.getAllAsync<{ date: string; currency: string; units_per_eur: string; source: ReferenceQuote['source'] }>(
+      `SELECT r.* FROM reference_rates r
+        WHERE r.date = (SELECT MAX(date) FROM reference_rates WHERE currency = r.currency)
+        ORDER BY r.currency`,
+    );
+    return rows.map(row => parseReferenceQuote(row.date, row.currency, row.units_per_eur, row.source));
   }
 
   saveBudget(month: string, limit: Money, category: string | null) {
@@ -852,6 +940,23 @@ export class LedgerArchive {
          ON CONFLICT(id) DO UPDATE SET limit_minor = excluded.limit_minor`,
         id, month, limit.currency, category, limit.minorUnits,
       );
+    });
+  }
+
+  copyBudgets(from: string, to: string) {
+    return this.atomic(async () => {
+      parseMonth(from);
+      parseMonth(to);
+      const [existing] = await this.db.getAllAsync('SELECT 1 FROM budgets WHERE month = ? LIMIT 1', to);
+      if (existing) return;
+      const source = await this.db.getAllAsync<Budget>('SELECT * FROM budgets WHERE month = ?', from);
+      for (const budget of source) {
+        const id = JSON.stringify([to, budget.currency, budget.category_id]);
+        await this.db.runAsync(
+          'INSERT INTO budgets (id, month, currency, category_id, limit_minor) VALUES (?, ?, ?, ?, ?)',
+          id, to, budget.currency, budget.category_id, budget.limit_minor,
+        );
+      }
     });
   }
 
@@ -1029,10 +1134,11 @@ export class LedgerArchive {
       }
     }
     await this.assertBalances();
+    await this.db.runAsync('UPDATE archive_generation SET value = value + 1 WHERE id = 1');
   }
 
   private async assertBalances() {
-    calculateBalances(await this.accounts(), (await this.movements()).map(({ movement }) => movement));
+    return calculateBalances(await this.accounts(), (await this.movements()).map(({ movement }) => movement));
   }
 
   private async buildUndo(batchId: string) {
