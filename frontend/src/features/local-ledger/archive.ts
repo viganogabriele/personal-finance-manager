@@ -378,6 +378,15 @@ export class LedgerArchive {
     });
   }
 
+  /** Hides an account from pickers and totals without touching its history. */
+  setAccountArchived(id: string, archived: boolean) {
+    return this.atomic(async () => {
+      const [current] = await this.db.getAllAsync('SELECT 1 FROM accounts WHERE id = ?', id);
+      if (!current) throw new Error('Account is no longer available');
+      await this.db.runAsync('UPDATE accounts SET archived = ? WHERE id = ?', archived ? 1 : 0, id);
+    });
+  }
+
   saveMovement(input: ManualMovement, tag: string, categoryName: string, expectedRevision?: number) {
     return this.atomic(async () => {
       const [current] = await this.db.getAllAsync<StoredMovement>(

@@ -247,7 +247,7 @@ function AccountsCard({ snapshot }: { snapshot: LedgerSnapshot }) {
           const balance = snapshot.balances.get(account.id) ?? { currency: account.currency, minorUnits: 0 };
           return (
             <ListRow key={account.id} icon={look.icon} tint={look.color} title={account.name} subtitle={account.currency}
-              href={{ pathname: '/archive', params: { account: account.id } }}
+              href={{ pathname: '/account', params: { id: account.id } }}
               right={<Amount value={balance} tone={balance.minorUnits < 0 ? 'negative' : undefined} />} />
           );
         })}

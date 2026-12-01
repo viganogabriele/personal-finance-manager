@@ -73,3 +73,19 @@ test('derives a stable icon and colour from category names', () => {
   assert.equal(categoryAppearance('Qualcosa di nuovo').icon, 'other');
   assert.equal(categoryAppearance('Bollette').color, categoryAppearance('bollette').color);
 });
+
+test('archives and restores an account while keeping its history', async () => {
+  const archive = open();
+  await archive.initialize();
+  await archive.saveAccount({ id: 'card', name: 'Carta', currency: 'EUR', type: 'asset' });
+  await archive.saveMovement(expense('a', '03', '25.00'), '', 'Spesa');
+  await archive.setAccountArchived('card', true);
+  let snapshot = await archive.snapshot();
+  assert.equal(snapshot.accounts[0].archived, true);
+  assert.equal(snapshot.entries.length, 1);
+  assert.equal(snapshot.balances.get('card').minorUnits, -2500);
+  await archive.setAccountArchived('card', false);
+  snapshot = await archive.snapshot();
+  assert.equal(snapshot.accounts[0].archived, false);
+  await assert.rejects(archive.setAccountArchived('missing', true));
+});

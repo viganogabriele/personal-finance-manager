@@ -17,7 +17,7 @@ import { getLocalArchive } from '@/features/local-ledger/database';
 import { today } from '@/features/local-ledger/presentation';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { Button, Chip, Field, IconBadge, IconButton, Segmented, useLayout } from '@/ui/components';
-import { dayLabel, shiftDay } from '@/ui/format';
+import { DatePicker } from '@/ui/date-picker';
 import { Icon } from '@/ui/icon';
 import { color, font, type as typography } from '@/ui/theme';
 
@@ -265,7 +265,6 @@ export default function MovementScreen() {
   const title = editing ? t('Modifica movimento') : duplicateMode ? t('Duplica movimento') : t('Nuovo movimento');
   const symbol = source ? (new Intl.NumberFormat(language === 'it' ? 'it-IT' : 'en-GB', { style: 'currency', currency: source.currency,
     currencyDisplay: 'narrowSymbol' }).formatToParts(0).find(part => part.type === 'currency')?.value ?? source.currency) : '';
-  const yesterday = shiftDay(today(), -1);
 
   const amountBlock = (
     <View style={styles.amountBlock}>
@@ -360,20 +359,7 @@ export default function MovementScreen() {
 
   const detailsBlock = (
     <View style={{ gap: 10 }}>
-      <View style={styles.dateRow}>
-        <Chip label={t('Oggi')} selected={date === today()} onPress={() => setDate(today())} />
-        <Chip label={t('Ieri')} selected={date === yesterday} onPress={() => setDate(yesterday)} />
-        <View style={styles.dateStepper}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('Giorno precedente')} onPress={() => setDate(shiftDay(date, -1))} hitSlop={8}>
-            <Icon name="back" size={16} tint={color.textSecondary} />
-          </Pressable>
-          <Icon name="calendar" size={15} tint={color.textSecondary} />
-          <Text style={styles.dateText} numberOfLines={1}>{(() => { try { return dayLabel(parseAccountingDate(date), language); } catch { return date; } })()}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('Giorno successivo')} onPress={() => setDate(shiftDay(date, 1))} hitSlop={8}>
-            <Icon name="forward" size={16} tint={color.textSecondary} />
-          </Pressable>
-        </View>
-      </View>
+      <DatePicker value={date} onChange={setDate} />
       <Field placeholder={t('Nota (facoltativa)')} value={note} onChangeText={setNote} editable={!busy} accessibilityLabel={t('Nota')} />
       <Field placeholder={t('Tag (facoltativo)')} value={tag} onChangeText={setTag} editable={!busy} accessibilityLabel="Tag" />
     </View>
@@ -518,10 +504,6 @@ const styles = StyleSheet.create({
   tile: { alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 4, borderRadius: 16, borderWidth: 1,
     borderColor: 'transparent', width: '23%' },
   tileText: { fontFamily: font.medium, fontSize: 11, color: color.textSecondary, textAlign: 'center' },
-  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  dateStepper: { flex: 1, minWidth: 180, minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12,
-    borderRadius: 17, backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
-  dateText: { flex: 1, fontFamily: font.medium, fontSize: 13, color: color.text },
   extra: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   footer: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, gap: 10, borderTopWidth: 1, borderTopColor: color.border,
     backgroundColor: color.bg },

@@ -131,7 +131,7 @@ function AccountRow({ account, snapshot }: { account: LedgerAccount; snapshot: L
   return (
     <ListRow icon={look.icon} tint={look.color} title={account.name}
       subtitle={`${account.currency} · ${count} ${t(count === 1 ? 'movimento' : 'movimenti')}`}
-      href={{ pathname: '/archive', params: { account: account.id, origin: 'accounts' } }}
+      href={{ pathname: '/account', params: { id: account.id } }}
       right={<Amount value={balance} tone={balance.minorUnits < 0 ? 'negative' : undefined} />} />
   );
 }

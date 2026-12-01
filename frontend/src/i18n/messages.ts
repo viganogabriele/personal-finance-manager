@@ -2,6 +2,22 @@ export type Language = 'it' | 'en';
 
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
+  "Aggiungi movimento": "Add transaction",
+  "Conto non trovato": "Account not found",
+  "Archiviato": "Archived",
+  "Azioni": "Actions",
+  "Entrate del mese": "Income this month",
+  "Uscite del mese": "Expenses this month",
+  "Riattiva conto": "Restore account",
+  "Archivia conto": "Archive account",
+  "Impossibile aggiornare il conto.": "Could not update the account.",
+  "In positivo": "Positive",
+  "In negativo": "Negative",
+  "Il saldo del conto prima del primo movimento registrato.": "The account balance before the first recorded transaction.",
+  "Inserisci il saldo che vedi in banca a una data: Quadra registra la differenza come rettifica.": "Enter the balance your bank shows on a date: Quadra records the difference as an adjustment.",
+  "Saldo registrato alla data": "Recorded balance on that date",
+  "Differenza da registrare": "Difference to record",
+  "Scegli data": "Choose date",
   "Copia i budget di {0}": "Copy the budgets from {0}",
   "Limite mensile · {0}": "Monthly limit · {0}",
   "Inserisci un limite positivo.": "Enter a positive limit.",

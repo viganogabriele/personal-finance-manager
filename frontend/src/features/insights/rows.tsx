@@ -55,7 +55,7 @@ export function MovementRow({ movement, lookup, showDate = true }: { movement: M
   const editable = movement.type !== 'opening' && movement.type !== 'adjustment';
   const href = editable
     ? { pathname: '/movement' as const, params: { id: movement.id } }
-    : { pathname: '/archive' as const, params: { account: movement.accountId } };
+    : { pathname: '/account' as const, params: { id: movement.accountId } };
   let right;
   if (movement.type === 'transfer') {
     right = <Amount value={movement.fromAmount} style={{ color: color.textSecondary }} />;

@@ -301,7 +301,7 @@ async function verifyRelease(browser, url) {
   await button('Salva nome', clean).click();
   await clean.getByRole('heading', { name: 'Conto di test' }).waitFor();
   await text('Prima spesa sintetica', clean).waitFor();
-  await button('‹ Indietro', clean).click();
+  await button('Indietro', clean).click();
   await clean.waitForURL(target => target.pathname === '/accounts');
   await link('Conto di test', clean).filter({ hasText: money('21,90 €') }).waitFor();
   await clean.goto(url + '/archive');
@@ -353,12 +353,12 @@ async function verifyRelease(browser, url) {
   await text('Residuo · 700 JPY', clean).waitFor();
   await clean.goto(url + '/accounts');
   await link('Conto yen', clean).filter({ hasText: money('700 ¥') }).click();
-  await link('＋ Nuovo movimento', clean).click();
+  await link('Aggiungi movimento', clean).click();
   await tab('Entrata', clean).click();
   await typeAmount('1000', clean);
   await button('Salva', clean).click();
-  await clean.waitForURL(target => target.pathname === '/archive');
-  await text('+1.700 JPY', clean).waitFor();
+  await clean.waitForURL(target => target.pathname === '/account');
+  await text(money('1.700 ¥'), clean).first().waitFor();
 
   await clean.goto(url + '/accounts?create=1');
   await field('Nome conto', clean).fill('Conto dinari');
