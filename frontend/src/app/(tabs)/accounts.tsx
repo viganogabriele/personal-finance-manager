@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { CurrencyCode } from '@/domain/ledger/money';
 import { dashboard, DashboardLink, DashboardSection } from '@/features/local-ledger/dashboard-controls';
+import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
@@ -59,10 +60,8 @@ export default function AccountsScreen() {
               <View style={dashboard.panel}>
                 <Text accessibilityRole="header" style={dashboard.heading}>{t('Crea conto')}</Text>
                 <LedgerField label={t('Nome conto')} value={name} onChangeText={setName} editable={!saving} />
+                <CurrencyPicker value={currency} onChange={setCurrency} disabled={saving} />
                 <View style={controls.row}>
-                  {(['EUR', 'USD'] as const).map(code => (
-                    <LedgerAction key={code} label={code} selected={currency === code} disabled={saving} onPress={() => setCurrency(code)} />
-                  ))}
                   <LedgerAction label={t('Attività')} selected={type === 'asset'} disabled={saving} onPress={() => setType('asset')} />
                   <LedgerAction label={t('Passività')} selected={type === 'liability'} disabled={saving} onPress={() => setType('liability')} />
                 </View>

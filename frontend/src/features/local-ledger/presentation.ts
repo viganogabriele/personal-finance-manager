@@ -1,3 +1,4 @@
+import { decimalParts } from '@/domain/ledger/money';
 import type { Money } from '@/domain/ledger/money';
 
 export const palette = {
@@ -31,11 +32,9 @@ export const ledgerFormats = {
 
 export function formatDelta({ minorUnits, currency }: Money, language: keyof typeof ledgerFormats = 'it') {
   const format = ledgerFormats[language];
-  const absolute = Math.abs(minorUnits);
-  const cents = absolute % 100;
-  const wholeUnits = format.integer.format((absolute - cents) / 100);
+  const { whole, fraction } = decimalParts({ minorUnits, currency });
   const sign = minorUnits < 0 ? '−' : minorUnits > 0 ? '+' : '';
-  return `${sign}${wholeUnits}${format.decimal}${String(cents).padStart(2, '0')} ${currency}`;
+  return `${sign}${format.integer.format(whole)}${fraction ? format.decimal + fraction : ''} ${currency}`;
 }
 
 export function today() {
@@ -44,9 +43,7 @@ export function today() {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-export function amountInput({ minorUnits }: Money, language: keyof typeof ledgerFormats = 'it') {
-  const absolute = Math.abs(minorUnits);
-  const cents = absolute % 100;
-  const sign = minorUnits < 0 ? '-' : '';
-  return `${sign}${(absolute - cents) / 100}${ledgerFormats[language].decimal}${String(cents).padStart(2, '0')}`;
+export function amountInput(money: Money, language: keyof typeof ledgerFormats = 'it') {
+  const { whole, fraction } = decimalParts(money);
+  return `${money.minorUnits < 0 ? '-' : ''}${whole}${fraction ? ledgerFormats[language].decimal + fraction : ''}`;
 }

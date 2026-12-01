@@ -4,8 +4,8 @@ import { parseAccountingDate } from '../../domain/ledger/accounting-date.ts';
 import type { AccountingDate } from '../../domain/ledger/accounting-date.ts';
 import { moneyFromMinorUnits, parseCurrencyCode } from '../../domain/ledger/money.ts';
 import type { Money } from '../../domain/ledger/money.ts';
-import { parseMonth, parseReferenceRate } from '../../domain/ledger/planning.ts';
-import type { Budget, ReferenceRate, SavingsAllocation, SavingsGoal } from '../../domain/ledger/planning.ts';
+import { parseMonth, parseReferenceQuote } from '../../domain/ledger/planning.ts';
+import type { Budget, ReferenceQuote, SavingsAllocation, SavingsGoal } from '../../domain/ledger/planning.ts';
 import { merchantKey } from '../../domain/ledger/merchant-rule.ts';
 import type { MerchantRule } from '../../domain/ledger/merchant-rule.ts';
 import { matchesExpense, validateDraft } from '../../domain/ledger/payment-draft.ts';
@@ -172,7 +172,8 @@ export class LedgerArchive {
       const balances = calculateBalances(accounts, entries.map(({ movement }) => movement));
       const previous = await this.db.getAllAsync('SELECT 1 FROM restore_history WHERE id = 1');
       const reimbursements = await this.readReimbursements();
-      return { accounts, entries, batches, categories, balances, reimbursements, hasPreviousBackup: previous.length > 0,
+      const personalLoans = await this.db.getAllAsync<{ account_id: string; person_id: string }>('SELECT * FROM personal_loans');
+      return { accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
         ...await this.readCalendar() };
     });
   }
@@ -354,6 +355,12 @@ export class LedgerArchive {
       if (current) {
         const stored = readMovement(current);
         if (stored.type === 'opening' || stored.type === 'adjustment') throw new Error('Reconciliation movement is protected');
+        const [loan] = await this.db.getAllAsync<{ type: LedgerAccount['type'] }>(
+          'SELECT a.type FROM personal_loans l JOIN accounts a ON a.id = l.account_id WHERE l.account_id = ?', input.id,
+        );
+        if (loan && (input.type !== 'transfer' || (loan.type === 'liability' ? input.fromAccountId : input.toAccountId) !== input.id)) {
+          throw new Error('The transfer opens a personal loan');
+        }
         if (input.type !== 'expense') {
           const [draft] = await this.db.getAllAsync('SELECT 1 FROM payment_drafts WHERE movement_id = ?', input.id);
           if (draft) throw new Error('This movement is linked to a payment draft');
@@ -412,6 +419,8 @@ export class LedgerArchive {
       if (movement.type === 'opening' || movement.type === 'adjustment' || current.revision !== expectedRevision) {
         throw new Error('This movement cannot be deleted');
       }
+      const [loan] = await this.db.getAllAsync('SELECT account_id FROM personal_loans WHERE account_id = ?', id);
+      if (loan) throw new Error('The transfer opens a personal loan');
       await this.db.runAsync('DELETE FROM movements WHERE id = ?', id);
       await this.assertBalances();
     });
@@ -620,6 +629,72 @@ export class LedgerArchive {
     return { people, shares, receipts };
   }
 
+  openPersonalLoan(input: {
+    id: string; person: string; name: string; date: AccountingDate; amount: Money; type: 'liability' | 'asset'; cashAccountId?: string; cashAmount?: Money;
+  }) {
+    return this.atomic(async () => {
+      const personName = input.person.trim().normalize('NFC');
+      const name = input.name.trim();
+      const { id, date, amount, type, cashAccountId } = input;
+      parseAccountingDate(date);
+      if (!id.trim() || !personName || !name || (type !== 'asset' && type !== 'liability') || moneyFromMinorUnits(amount.minorUnits, amount.currency).minorUnits <= 0) {
+        throw new Error('Invalid debt');
+      }
+      const cashAmount = input.cashAmount ?? amount;
+      const movement: Movement = cashAccountId
+        ? { id, type: 'transfer', date, fromAccountId: type === 'liability' ? id : cashAccountId,
+            toAccountId: type === 'liability' ? cashAccountId : id,
+            fromAmount: type === 'liability' ? amount : cashAmount, toAmount: type === 'liability' ? cashAmount : amount }
+        : { id, type: 'opening', date, accountId: id,
+            amount: moneyFromMinorUnits(type === 'liability' ? -amount.minorUnits : amount.minorUnits, amount.currency) };
+      const [existing] = await this.db.getAllAsync<{ name: string; person: string; payload: string; type: string }>(
+        `SELECT a.name, a.type, p.name AS person, m.payload FROM personal_loans d
+         JOIN accounts a ON a.id = d.account_id JOIN people p ON p.id = d.person_id
+         JOIN movements m ON m.id = a.id WHERE a.id = ?`, id,
+      );
+      if (existing) {
+        if (existing.name === name && existing.person === personName && existing.type === type && existing.payload === JSON.stringify(movement)) return;
+        throw new Error('Debt already exists');
+      }
+      const accounts = new Map((await this.accounts()).filter(account => !account.archived).map(account => [account.id, account]));
+      const account: LedgerAccount = { id, name, currency: amount.currency, type, archived: false, openedOn: date };
+      accounts.set(id, account);
+      getMovementPostings(movement, accounts);
+      await this.db.runAsync('INSERT INTO people (id, name) VALUES (?, ?) ON CONFLICT(name) DO NOTHING', this.createId(), personName);
+      const [person] = await this.db.getAllAsync<{ id: string }>('SELECT id FROM people WHERE name = ?', personName);
+      await this.db.runAsync('INSERT INTO accounts (id, name, currency, type, opened_on) VALUES (?, ?, ?, ?, ?)',
+        id, name, amount.currency, type, date);
+      await this.db.runAsync('INSERT INTO personal_loans (account_id, person_id) VALUES (?, ?)', id, person.id);
+      await this.insertMovement(movement, '');
+      await this.assertBalances();
+    });
+  }
+
+  recordLoanSettlement(input: {
+    id: string; loanId: string; cashAccountId: string; date: AccountingDate; amount: Money; cashAmount?: Money;
+  }) {
+    return this.atomic(async () => {
+      const { id, loanId, cashAccountId, date, amount } = input;
+      const [loan] = await this.db.getAllAsync('SELECT account_id FROM personal_loans WHERE account_id = ?', loanId);
+      const accounts = await this.accounts();
+      const loanAccount = accounts.find(account => account.id === loanId && !account.archived);
+      if (!loan || !loanAccount || (loanAccount.openedOn && date < loanAccount.openedOn)) throw new Error('Loan unavailable');
+      const payable = loanAccount.type === 'liability';
+      const cashAmount = input.cashAmount ?? amount;
+      const movement: Movement = { id, type: 'transfer', date, fromAccountId: payable ? cashAccountId : loanId,
+        toAccountId: payable ? loanId : cashAccountId, fromAmount: payable ? cashAmount : amount, toAmount: payable ? amount : cashAmount };
+      const [existing] = await this.db.getAllAsync<StoredMovement>('SELECT payload FROM movements WHERE id = ?', id);
+      if (existing?.payload === JSON.stringify(movement)) return;
+      if (existing) throw new Error('Payment already exists');
+      getMovementPostings(movement, new Map(accounts.filter(account => !account.archived).map(account => [account.id, account])));
+      const balances = calculateBalances(accounts, (await this.movements()).map(entry => entry.movement));
+      const remaining = (balances.get(loanId)?.minorUnits ?? 0) * (payable ? -1 : 1);
+      if (amount.minorUnits > remaining) throw new Error('Payment exceeds remaining loan');
+      await this.insertMovement(movement, '');
+      await this.assertBalances();
+    });
+  }
+
   savePerson(input: Pick<Person, 'id' | 'name'>) {
     return this.atomic(async () => {
       const name = input.name.trim().normalize('NFC');
@@ -701,8 +776,13 @@ export class LedgerArchive {
       const budgets = await this.db.getAllAsync<Budget>('SELECT * FROM budgets ORDER BY month DESC, currency, id');
       const goals = await this.db.getAllAsync<SavingsGoal>('SELECT * FROM savings_goals ORDER BY name, id');
       const allocations = await this.db.getAllAsync<SavingsAllocation>('SELECT * FROM savings_allocations');
-      const [rate] = await this.db.getAllAsync<ReferenceRate>('SELECT * FROM reference_rates ORDER BY date DESC LIMIT 1');
-      return { budgets, goals, allocations, rate };
+      const rows = await this.db.getAllAsync<{ date: string; currency: string; units_per_eur: string; source: ReferenceQuote['source'] }>(
+        `SELECT r.* FROM reference_rates r
+          WHERE r.date = (SELECT MAX(date) FROM reference_rates WHERE currency = r.currency)
+          ORDER BY r.currency`,
+      );
+      const quotes = rows.map(row => parseReferenceQuote(row.date, row.currency, row.units_per_eur, row.source));
+      return { budgets, goals, allocations, quotes };
     });
   }
 
@@ -764,14 +844,18 @@ export class LedgerArchive {
     });
   }
 
-  cacheReferenceRate(rate: ReferenceRate) {
+  cacheReferenceQuotes(quotes: readonly ReferenceQuote[]) {
     return this.atomic(async () => {
-      const valid = parseReferenceRate(rate.date, rate.usd_per_eur);
-      await this.db.runAsync(
-        `INSERT INTO reference_rates (date, usd_per_eur) VALUES (?, ?)
-         ON CONFLICT(date) DO UPDATE SET usd_per_eur = excluded.usd_per_eur`,
-        valid.date, valid.usd_per_eur,
-      );
+      for (const quote of quotes) {
+        const valid = parseReferenceQuote(quote.date, quote.currency, quote.unitsPerEuro, quote.source);
+        await this.db.runAsync(
+          `INSERT INTO reference_rates (date, currency, units_per_eur, source) VALUES (?, ?, ?, ?)
+           ON CONFLICT(date, currency) DO UPDATE SET units_per_eur = excluded.units_per_eur, source = excluded.source
+           WHERE reference_rates.source <> 'ecb' OR excluded.source = 'ecb'`,
+          valid.date, valid.currency, valid.unitsPerEuro, valid.source,
+        );
+        await this.db.runAsync('DELETE FROM reference_rates WHERE currency = ? AND date < ?', valid.currency, valid.date);
+      }
     });
   }
 

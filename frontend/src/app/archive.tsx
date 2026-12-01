@@ -9,7 +9,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import type { Movement } from '@/domain/ledger/ledger';
 import { personalCashFlowMovements } from '@/domain/ledger/reimbursements';
-import { parseMoney } from '@/domain/ledger/money';
+import { currencyDecimals, parseMoney } from '@/domain/ledger/money';
+import type { CurrencyCode } from '@/domain/ledger/money';
 import type { BalanceCheck, LedgerArchive, UndoPreview } from '@/features/local-ledger/archive';
 import { parseBackup } from '@/features/local-ledger/backup';
 import { refreshReminders } from '@/features/local-ledger/calendar-reminders';
@@ -195,7 +196,7 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
   const selectCategory = selection.length > 0
     && selection.every(row => row.movement.type === selection[0].movement.type)
     && (selection[0].movement.type === 'expense' || selection[0].movement.type === 'income');
-  const subtotal = new Map<string, { kind: 'expense' | 'income'; currency: 'EUR' | 'USD'; units: bigint }>();
+  const subtotal = new Map<string, { kind: 'expense' | 'income'; currency: CurrencyCode; units: bigint }>();
   for (const { movement } of entries) {
     const visible = projected.get(movement.id) ?? movement;
     if (visible.type !== 'expense' && visible.type !== 'income') continue;
@@ -274,7 +275,7 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
                     <TextInput accessibilityLabel={t('Data contabile')} placeholder={t('AAAA-MM-GG')} placeholderTextColor={palette.secondary}
                       value={date} onChangeText={value => { setDate(value); setCheck(undefined); }} style={styles.input} editable={!busy} />
                     <Text style={styles.secondary}>{t('Saldo dichiarato ·')} {account.currency}</Text>
-                    <TextInput accessibilityLabel={t('Saldo dichiarato')} placeholder={`0${decimalSeparator}00`} placeholderTextColor={palette.secondary}
+                    <TextInput accessibilityLabel={t('Saldo dichiarato')} placeholder={currencyDecimals[account.currency] ? `0${decimalSeparator}${'0'.repeat(currencyDecimals[account.currency])}` : '0'} placeholderTextColor={palette.secondary}
                       inputMode="decimal" value={amount} onChangeText={value => { setAmount(value); setCheck(undefined); }}
                       style={styles.input} editable={!busy} />
                     <Action label={t('Calcola variazione')} disabled={busy} onPress={() => void perform(async store => {
@@ -457,7 +458,7 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
                           onPress={() => setCategoryId(categoryId === item.id ? '' : item.id)} />)}
                     </View>
                     <View style={controls.row}>
-                      {['EUR', 'USD'].map(code => <LedgerAction key={code} label={code} selected={currency === code}
+                      {[...new Set(data.accounts.map(item => item.currency))].sort().map(code => <LedgerAction key={code} label={code} selected={currency === code}
                         onPress={() => setCurrency(currency === code ? '' : code)} />)}
                       <LedgerAction label={t('Azzera filtri')} onPress={() => {
                         setPeriod(''); setKind(''); setCategoryId(''); setCurrency(''); setEntryId(''); setBasis('');

@@ -21,6 +21,7 @@ export const backupColumns = {
   savings_goals: ['id', 'name', 'account_id', 'target_minor'],
   savings_allocations: ['goal_id', 'movement_id'],
   people: ['id', 'name', 'preferred_treatment'],
+  personal_loans: ['account_id', 'person_id'],
   reimbursement_shares: ['id', 'expense_id', 'person_id', 'minor_units', 'treatment'],
   reimbursement_receipts: ['payment_id', 'share_id', 'minor_units'],
   payment_drafts: ['id', 'source', 'external_id', 'original', 'details', 'created_at', 'status', 'movement_id'],
@@ -36,7 +37,7 @@ export type BackupRow = Record<string, BackupValue>;
 export type BackupTables = Record<BackupTable, BackupRow[]>;
 
 export function serializeBackup(tables: BackupTables) {
-  return JSON.stringify({ format: 'quadra-local-archive', version: 8, tables }, null, 2);
+  return JSON.stringify({ format: 'quadra-local-archive', version: 9, tables }, null, 2);
 }
 
 function fail(): never {
@@ -80,6 +81,7 @@ function readBackupTables(value: unknown, version: number) {
     const absentFromVersion = (version === 1 && planningTables.has(table))
       || (version < 3 && reimbursementTables.has(table)) || (version < 4 && table === 'payment_drafts')
       || (version < 6 && table === 'merchant_rules')
+      || (version < 9 && table === 'personal_loans')
       || (version < 7 && (table === 'recurrences' || table === 'occurrence_exceptions'));
     const rows = absentFromVersion ? [] : input[table];
     if (!Array.isArray(rows)) fail();
@@ -224,6 +226,19 @@ function validateRows(tables: BackupTables) {
     assertUnique(personNames, name);
     return { id, name, preferred_treatment: parseReimbursementTreatment(row.preferred_treatment) };
   });
+  const debtAccounts = new Set<string>();
+  for (const row of tables.personal_loans) {
+    const id = identifier(row.account_id);
+    assertUnique(debtAccounts, id);
+    const type = accounts.get(id)?.type;
+    if ((type !== 'liability' && type !== 'asset') || !personIds.has(identifier(row.person_id))) fail();
+    const opening = movements.get(id);
+    if (opening?.type === 'opening') {
+      if (opening.accountId !== id || opening.amount.minorUnits * (type === 'liability' ? -1 : 1) <= 0) fail();
+    } else if (opening?.type !== 'transfer' || (type === 'liability' ? opening.fromAccountId : opening.toAccountId) !== id) {
+      fail();
+    }
+  }
   const shareIds = new Set<string>();
   const shares = tables.reimbursement_shares.map(row => {
     const id = identifier(row.id);
@@ -299,7 +314,7 @@ function validateRows(tables: BackupTables) {
 export function parseBackup(textValue: string): BackupTables {
   const value = object(JSON.parse(textValue.replace(/^\uFEFF/, '')));
   if (value.format !== 'quadra-local-archive' || typeof value.version !== 'number' ||
-      !Number.isInteger(value.version) || value.version < 1 || value.version > 8) {
+      !Number.isInteger(value.version) || value.version < 1 || value.version > 9) {
     throw new Error('Unsupported backup version');
   }
   const tables = readBackupTables(value.tables, value.version);

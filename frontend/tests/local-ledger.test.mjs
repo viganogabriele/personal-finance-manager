@@ -10,15 +10,16 @@ import { parseAccountingDate } from '../src/domain/ledger/accounting-date.ts';
 import { calendarOccurrences } from '../src/domain/ledger/forecast.ts';
 import { calculateExpenseTotals } from '../src/domain/ledger/ledger.ts';
 import { parseMoney } from '../src/domain/ledger/money.ts';
-import { budgetStatus, cashFlow, eurReferenceTotal, savingsProgress, totalsByCurrency } from '../src/domain/ledger/planning.ts';
+import { budgetStatus, cashFlow, referenceTotal, savingsProgress, totalsByCurrency } from '../src/domain/ledger/planning.ts';
 import { personalCashFlowMovements, shareProgress } from '../src/domain/ledger/reimbursements.ts';
-import { parseDailyEcbFeed } from '../src/features/local-ledger/ecb-rate.ts';
+import { parseEcbRates, parseFrankfurterRates } from '../src/features/local-ledger/ecb-rate.ts';
 import { decryptBackup, encryptBackup } from '../src/features/local-ledger/encrypted-backup.ts';
 import { exportLedgerCsv } from '../src/features/local-ledger/export-csv.ts';
 import { merchantKey } from '../src/domain/ledger/merchant-rule.ts';
 import { receiveWalletDrafts, walletDraftIntent } from '../src/features/local-ledger/wallet-intake.ts';
 import { migrations } from '../src/features/local-ledger/schema.ts';
 import { LedgerArchive } from '../src/features/local-ledger/archive.ts';
+import { mergeArchives } from '../src/features/sync/merge.ts';
 
 const csv = await readFile(new URL('../../project-docs/personal-finance-manager/fixtures/1money-sample-it.csv', import.meta.url), 'utf8');
 const [header, first] = csv.trimEnd().split('\n');
@@ -43,7 +44,7 @@ test('migrates an empty database, saves the fixture and reopens it with all seve
     const filename = join(directory, 'ledger.db');
     let { db, archive } = open(filename);
     await archive.initialize();
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 10);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, migrations.length);
     const file = importFile();
     assert.deepEqual(await archive.confirmImport(file), { written: 12, skipped: 0, invalid: 0, review: 0 });
     db.close();
@@ -65,6 +66,80 @@ test('migrates an empty database, saves the fixture and reopens it with all seve
     db.close();
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('tracks personal loans in both directions without treating settlements as income or expenses', async () => {
+  const { db, archive } = open();
+  const copy = open();
+  try {
+    await archive.initialize();
+    await copy.archive.initialize();
+    await archive.saveAccount({ id: 'cash-jpy', name: 'Cash', currency: 'JPY', type: 'asset' });
+    await archive.saveAccount({ id: 'cash-kwd', name: 'Cash KWD', currency: 'KWD', type: 'asset' });
+    const baseline = await archive.exportBackup();
+    await copy.archive.restoreBackup(baseline);
+    await copy.archive.renameAccount('cash-jpy', 'Cash', 'Cash JPY');
+    const date = parseAccountingDate('2026-07-14');
+    const borrowing = { id: 'borrowed', type: 'liability', person: 'Persona prova', name: 'Prestito ricevuto',
+      date, amount: parseMoney('800', 'JPY'), cashAccountId: 'cash-jpy' };
+    await Promise.all([archive.openPersonalLoan(borrowing), archive.openPersonalLoan(borrowing)]);
+    await archive.openPersonalLoan({ ...borrowing, id: 'lent', type: 'asset', name: 'Prestito concesso', amount: parseMoney('300', 'JPY') });
+    const payment = { id: 'repayment', loanId: 'borrowed', cashAccountId: 'cash-jpy', date, amount: parseMoney('250', 'JPY') };
+    await archive.recordLoanSettlement(payment);
+    await archive.recordLoanSettlement(payment);
+    await archive.recordLoanSettlement({ ...payment, id: 'collection', loanId: 'lent', cashAccountId: 'cash-kwd', amount: parseMoney('100', 'JPY'), cashAmount: parseMoney('0.195', 'KWD') });
+    await assert.rejects(archive.recordLoanSettlement({ ...payment, id: 'too-much', amount: parseMoney('551', 'JPY') }), /exceeds/);
+    const merged = mergeArchives(baseline, await archive.exportBackup(), await copy.archive.exportBackup());
+    await copy.archive.restoreBackup(merged);
+    const snapshot = await copy.archive.snapshot();
+    assert.equal(snapshot.personalLoans.length, 2);
+    assert.equal(snapshot.accounts.find(account => account.id === 'cash-jpy').name, 'Cash JPY');
+    assert.equal(snapshot.reimbursements.people.length, 1);
+    assert.equal(snapshot.balances.get('borrowed').minorUnits, -550);
+    assert.equal(snapshot.balances.get('lent').minorUnits, 200);
+    assert.equal(snapshot.balances.get('cash-jpy').minorUnits, 250);
+    assert.equal(snapshot.balances.get('cash-kwd').minorUnits, 195);
+    assert.equal(snapshot.entries.length, 4);
+    await assert.rejects(copy.archive.deleteMovement('lent', 0), /opens a personal loan/);
+    const invalid = JSON.parse(await archive.exportBackup());
+    invalid.tables.movements = invalid.tables.movements.filter(row => row.id !== 'lent');
+    await assert.rejects(copy.archive.restoreBackup(JSON.stringify(invalid)), /invalid data/);
+    assert.deepEqual(cashFlow(snapshot.entries.map(row => row.movement), '2026-07'), []);
+    const legacy = JSON.parse(await archive.exportBackup());
+    legacy.version = 8;
+    delete legacy.tables.personal_loans;
+    await copy.archive.restoreBackup(JSON.stringify(legacy));
+    assert.deepEqual((await copy.archive.snapshot()).personalLoans, []);
+  } finally {
+    copy.db.close();
+    db.close();
+  }
+});
+
+test('maps fresh ECB rates to exact units for currencies with different precision', async () => {
+  const { archive, db } = open();
+  try {
+    db.exec(migrations.slice(0, 10).join('\n'));
+    db.exec("PRAGMA user_version = 10; INSERT INTO reference_rates VALUES ('2026-06-26', '1.2');");
+    await archive.initialize();
+    assert.deepEqual((await archive.planning()).quotes, [
+      { date: '2026-06-26', currency: 'USD', unitsPerEuro: '1.2', source: 'ecb' },
+    ]);
+    const rate = parseEcbRates('CURRENCY,TIME_PERIOD,OBS_VALUE\nJPY,2026-06-29,160\nUSD,2026-06-26,1.2\nCHF,2026-06-29,0.9\nKWD,2026-06-29,0.35');
+    const supplementary = parseFrankfurterRates([{ date: '2026-06-29', base: 'EUR', quote: 'CHF', rate: 0.899 }]);
+    await archive.cacheReferenceQuotes(rate);
+    await archive.cacheReferenceQuotes(supplementary);
+    const cached = (await archive.planning()).quotes;
+    assert.equal(cached.find(row => row.currency === 'CHF').source, 'ecb');
+    assert.equal(cached.find(row => row.currency === 'USD').date, '2026-06-26');
+    const amounts = [parseMoney('160', 'JPY'), parseMoney('0.350', 'KWD'), parseMoney('-0.45', 'CHF')];
+    assert.deepEqual(referenceTotal(amounts, rate), parseMoney('1.50', 'EUR'));
+    assert.deepEqual(referenceTotal(amounts, rate, 'JPY'), parseMoney('240', 'JPY'));
+    assert.deepEqual(referenceTotal(amounts, rate, 'KWD'), parseMoney('0.525', 'KWD'));
+    assert.equal(referenceTotal([...amounts, parseMoney('1', 'USD')], rate), null);
+  } finally {
+    db.close();
   }
 });
 
@@ -165,7 +240,7 @@ test('upgrades a version 1 archive while keeping its accounts', async () => {
   db.exec('PRAGMA user_version = 1');
   db.prepare('INSERT INTO accounts (id, name, currency, type) VALUES (?, ?, ?, ?)').run('test', 'Conto demo', 'EUR', 'asset');
   await archive.initialize();
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 10);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, migrations.length);
   assert.equal((await archive.snapshot()).balances.get('test').minorUnits, 0);
   assert.equal(db.prepare('SELECT count(*) AS n FROM reconciliations').get().n, 0);
   db.close();
@@ -319,11 +394,11 @@ test('budgets, savings allocations and reference currency are separate from reco
   assert.equal(savingsProgress(planning.goals.find(goal => goal.id === 'goal'), planning.allocations,
     new Map(movements.map(movement => [movement.id, movement])), 'USD').minorUnits, 1200);
   const currencyBalances = totalsByCurrency(accounts, balances);
-  assert.equal(eurReferenceTotal(currencyBalances), null);
-  const rate = parseDailyEcbFeed("<Cube time='2026-07-11'><Cube currency='USD' rate='1.2'/></Cube>");
-  await archive.cacheReferenceRate(rate);
-  assert.deepEqual({ ...(await archive.planning()).rate }, rate);
-  assert.equal(eurReferenceTotal(currencyBalances, rate).minorUnits, -2500);
+  assert.equal(referenceTotal(currencyBalances), null);
+  const rate = parseEcbRates("CURRENCY,TIME_PERIOD,OBS_VALUE\nUSD,2026-07-11,1.2");
+  await archive.cacheReferenceQuotes(rate);
+  assert.deepEqual((await archive.planning()).quotes, rate);
+  assert.equal(referenceTotal(currencyBalances, rate).minorUnits, -2500);
   assert.equal((await archive.snapshot()).entries.length, 2);
   const archiveCopy = open();
   await archiveCopy.archive.initialize();

@@ -26,7 +26,7 @@ Su un archivio vuoto, da **Oggi** puoi creare un conto o registrare il primo mov
 
 Per l’anteprima su iPhone usa Expo Go compatibile con SDK 58. Esegui `pnpm exec expo start --go` sulla macchina che ospita il progetto e scansiona il QR code. Se l’iPhone non può raggiungere la macchina sulla rete locale, usa `pnpm exec expo start --go --tunnel` e condividi il QR con chi partecipa alla prova. Puoi provare lo stesso flusso sul Web senza installare nulla sul telefono. [Connessione a Expo Go](https://docs.expo.dev/get-started/start-developing/)
 
-Usa Expo Go e il Web per provare demo, import sintetico, registro locale, bozze manuali, rimborsi, budget, previsione e backup. Il sync facoltativo si prova quando l’API HTTPS è raggiungibile. L’automazione Wallet si verifica dalla build TestFlight. Su Web e in Expo Go puoi esercitare la stessa coda con una bozza manuale.
+Usa Expo Go e il Web per provare demo, import sintetico, registro locale, bozze manuali, rimborsi, budget, previsione e backup. Il sync facoltativo si prova quando l’API HTTPS è raggiungibile. Dopo aver collegato un archivio, in **Sincronizzazione cifrata** puoi attivare **Sincronizzazione automatica**. Quadra sincronizza all’attivazione, quando torni nell’app e una volta al minuto mentre è aperta. Su Web, riapri la sessione con la chiave di recupero. L’automazione Wallet si verifica dalla build TestFlight. Su Web e in Expo Go puoi esercitare la stessa coda con una bozza manuale.
 
 Per provare l’anteprima, apri **Importa storico da 1Money** da **Altro** e scegli la [fixture sintetica](../project-docs/personal-finance-manager/fixtures/1money-sample-it.csv) dal selettore. L’anteprima deve mostrare 12 movimenti e 7 conti. **Mostra tutti i conti** espande le variazioni per conto. I test di dominio e del CSV si eseguono con `pnpm test`.
 
@@ -49,6 +49,12 @@ Installa Quadra da TestFlight per provare l’azione **Aggiungi bozza di spesa**
 Prima della prova con Wallet, esegui manualmente l’azione con dati sintetici e verifica che compaia una sola bozza, senza variazioni di saldo. Ripeti con lo stesso ID, poi controlla su iPhone app chiusa, schermo bloccato, rete assente e carta compatibile. Le azioni eseguite su iPhone restano nella coda nativa fino al salvataggio della bozza in Quadra.
 
 In **Da rivedere**, scegli una categoria esistente e premi **Ricorda per questo esercente o alias**. La prossima bozza con lo stesso nome normalizzato mostrerà l’origine del suggerimento. Puoi cambiarlo o ignorarlo prima di confermare.
+
+### Valute e prestiti personali
+
+Nel selettore **Cerca valuta** puoi cercare i codici ISO 4217. Quadra conserva la precisione della valuta, per esempio zero decimali per JPY e tre per KWD. In **Analisi e budget** i cambi si aggiornano quando apri la schermata con un conto estero e i dati salvati sono precedenti a oggi. Quadra usa il listino BCE e integra i cambi assenti con Frankfurter. Per ogni cambio mostra la fonte e la data. Puoi scegliere la valuta del totale tra quelle dei conti attivi e l’euro. Se manca un cambio, restano visibili i saldi nelle loro valute.
+
+Da **Altro → Da pagare** o **Prestiti concessi** registra il saldo di un prestito esistente oppure indica il conto usato per ricevere o erogare il denaro. Le rate parziali aggiornano i due conti e il residuo tramite un giroconto.
 
 ### Calendario e previsione
 

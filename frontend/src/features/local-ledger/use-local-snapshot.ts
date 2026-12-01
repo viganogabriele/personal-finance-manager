@@ -1,6 +1,8 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
+import { onAutomaticSync } from '../sync/automatic';
+
 import type { LedgerArchive } from './archive';
 import { getLocalArchive } from './database';
 
@@ -16,17 +18,27 @@ export function useLocalSnapshot() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    void (async () => {
+    let request = 0;
+    async function read() {
+      const current = ++request;
       try {
         const archive = await getLocalArchive();
         if (!archive) throw new Error('Local archive unavailable');
         const snapshot = await archive.snapshot();
-        if (active) setState({ status: 'ready', archive, snapshot });
+        if (active && current === request) setState({ status: 'ready', archive, snapshot });
       } catch {
-        if (active) setState({ status: 'error' });
+        if (active && current === request) setState({ status: 'error' });
       }
-    })();
-    return () => { active = false; };
+    }
+    void read();
+    let revision: number | undefined;
+    const stop = onAutomaticSync(result => {
+      if (result.status === 'done' && result.revision !== revision) {
+        revision = result.revision;
+        void read();
+      }
+    });
+    return () => { active = false; stop(); };
   }, [attempt]));
 
   function retry() {

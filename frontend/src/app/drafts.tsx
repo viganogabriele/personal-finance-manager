@@ -14,6 +14,7 @@ import { matchesExpense } from '@/domain/ledger/payment-draft';
 import type { DraftDetails, PaymentDraft } from '@/domain/ledger/payment-draft';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
+import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
 import { today } from '@/features/local-ledger/presentation';
 import { walletDraftsUpdated } from '@/features/local-ledger/wallet-intake';
@@ -175,10 +176,7 @@ export default function DraftsScreen() {
                 <Text accessibilityRole="header" style={controls.heading}>{t('Rivedi spesa')}</Text>
                 <LedgerField label={t('Esercente')} value={merchant} onChangeText={value => { setMerchant(value); setSkipRule(false); }} editable={!busy} />
                 <LedgerField label={t('Importo')} value={amount} inputMode="decimal" onChangeText={setAmount} editable={!busy} />
-                <View style={controls.row}>{(['EUR', 'USD'] as const).map(code => (
-                  <LedgerAction key={code} label={code} selected={currency === code} disabled={busy}
-                    onPress={() => { setCurrency(code); setAccountId(''); }} />
-                ))}</View>
+                <CurrencyPicker value={currency} disabled={busy} onChange={code => { setCurrency(code); setAccountId(''); }} />
                 <LedgerField label={t('Data contabile')} value={date} placeholder={t('AAAA-MM-GG')} onChangeText={setDate} editable={!busy} />
                 {!date && <LedgerAction label={t('Usa la data di oggi')} disabled={busy} onPress={() => setDate(today())} />}
                 <Text style={controls.secondary}>{t('Conto di addebito')}</Text>

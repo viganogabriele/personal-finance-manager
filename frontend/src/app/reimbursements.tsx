@@ -17,7 +17,6 @@ import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/led
 import { today } from '@/features/local-ledger/presentation';
 
 type Data = Awaited<ReturnType<LedgerArchive['snapshot']>>;
-const currencies = ['EUR', 'USD'] as const;
 const treatmentLabels: Record<ReimbursementTreatment, string> = {
   shared: 'Spesa condivisa',
   personal: 'Rimborso di una mia spesa',
@@ -254,7 +253,7 @@ export default function ReimbursementsScreen() {
               <View style={controls.card}>
                 <Text accessibilityRole="header" style={controls.heading}>{t('Registra rimborso ·')} {selectedPerson.name}</Text>
                 <View style={controls.row}>
-                  {currencies.map(code => <LedgerAction key={code} label={code} selected={currency === code}
+                  {[...new Set([currency, ...[...outstanding.values()].map(total => total.currency)])].sort().map(code => <LedgerAction key={code} label={code} selected={currency === code}
                     disabled={busy} onPress={() => {
                       setCurrency(code); setAmounts({}); setAccountId(''); setPaymentId(''); nextPayment.current = undefined;
                     }} />)}

@@ -22,3 +22,7 @@ export const savePendingClaim = (value: PendingClaim | null) => save(claimKey, v
 export async function savedConnectionOrigin(): Promise<string | null> { return null; }
 export async function unlockSavedToken(_origin: string, _recoveryCode: string): Promise<string | null> { return null; }
 export async function stageRotationCredential(_value: SyncConnection, _recoveryCode: string) {}
+export async function savedAutomaticSync(origin: string, archiveId: string) {
+  const saved = await readConnection();
+  return saved?.origin === origin && saved.archiveId === archiveId && saved.automatic === true;
+}

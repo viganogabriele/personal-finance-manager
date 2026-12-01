@@ -26,6 +26,8 @@ export default function SettingsScreen() {
           <Link href="/subscriptions" style={controls.link}>{t('Abbonamenti')}</Link>
           <Link href="/forecast" style={controls.link}>{t('Calendario e previsione')}</Link>
           <Link href="/reimbursements" style={controls.link}>{t('Da ricevere')}</Link>
+          <Link href="/debts" style={controls.link}>{t('Da pagare')}</Link>
+          <Link href={{ pathname: '/debts', params: { direction: 'receivable' } }} style={controls.link}>{t('Prestiti concessi')}</Link>
           <Link href="/drafts" style={controls.link}>{t('Da rivedere')}</Link>
         </View>
         <View style={controls.card}>

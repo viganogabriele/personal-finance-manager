@@ -1,6 +1,7 @@
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import CalendarReminderBridge from '@/features/local-ledger/calendar-reminder-bridge';
 import WalletBridge from '@/features/local-ledger/wallet-bridge';
+import AutomaticSyncBridge from '@/features/sync/automatic-bridge';
 import { palette } from '@/features/local-ledger/presentation';
 
 const theme = {
@@ -13,6 +14,7 @@ export default function RootLayout() {
     <ThemeProvider value={theme}>
       <WalletBridge />
       <CalendarReminderBridge />
+      <AutomaticSyncBridge />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="import" />
@@ -23,6 +25,7 @@ export default function RootLayout() {
         <Stack.Screen name="subscriptions" />
         <Stack.Screen name="demo" />
         <Stack.Screen name="reimbursements" />
+        <Stack.Screen name="debts" />
         <Stack.Screen name="drafts" />
         <Stack.Screen name="sync" />
       </Stack>

@@ -1,4 +1,5 @@
 import type { LedgerAccount, Movement } from '../../domain/ledger/ledger.ts';
+import { decimalParts } from '../../domain/ledger/money.ts';
 import type { Money } from '../../domain/ledger/money.ts';
 
 type CsvEntry = { movement: Movement; tag: string };
@@ -15,10 +16,9 @@ function safeText(text: string) {
   return /^[\t\n\r]/.test(text) || /^[=+\-@＝＋－＠]/u.test(text.trimStart()) ? `'${text}` : text;
 }
 
-function decimal({ minorUnits }: Money) {
-  const absolute = Math.abs(minorUnits);
-  const cents = absolute % 100;
-  return `${minorUnits < 0 ? '-' : ''}${(absolute - cents) / 100}.${String(cents).padStart(2, '0')}`;
+function decimal(money: Money) {
+  const { whole, fraction } = decimalParts(money);
+  return `${money.minorUnits < 0 ? '-' : ''}${whole}${fraction ? '.' + fraction : ''}`;
 }
 
 export function exportLedgerCsv(

@@ -127,11 +127,12 @@ try {
   await field(a, 'Chiave di recupero').fill(recovery);
   await button(a, 'Collega archivio').click();
   await text(a, 'Dispositivo collegato.').waitFor();
-  await button(a, 'Sincronizza ora').click();
+  await button(a, 'Sincronizzazione automatica').click();
   await text(a, 'Revisione verificata 1').waitFor();
 
-  await button(b, 'Sincronizza ora').click();
+  await button(b, 'Sincronizzazione automatica').click();
   await text(b, 'Revisione verificata 1').waitFor();
+  await Promise.all([a, b].map(target => button(target, 'Sincronizzazione automatica').click()));
   // The fixture debits 100 EUR and credits 108.50 USD, then spends 24.99 USD.
   await Promise.all([a, b].map(async target => {
     await link(target, 'Conti e storico').click();

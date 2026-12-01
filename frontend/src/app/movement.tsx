@@ -8,10 +8,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import type { LedgerAccount } from '@/domain/ledger/ledger';
-import { parseMoney } from '@/domain/ledger/money';
+import { currencyDecimals, parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
 import type { LedgerArchive, ManualMovement } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
+import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
 import { palette, today } from '@/features/local-ledger/presentation';
 
@@ -224,6 +225,7 @@ export default function MovementScreen() {
   }
   const detailsLabel = t(detailsOpen ? 'Nascondi dettagli' : 'Aggiungi dettagli');
 
+  const loanOpening = data?.personalLoans.some(loan => loan.account_id === id);
   const canSave = Boolean(source && amount.trim() && (type !== 'transfer' || (
     destination && source.id !== destination.id && (source.currency === destination.currency || destinationAmount.trim())
   )));
@@ -245,7 +247,7 @@ export default function MovementScreen() {
               </View>
               <View style={styles.amount}>
                 <LedgerField label={source ? t('Importo · {0}', source.currency) : t('Importo')} value={amount}
-                  onChangeText={setAmount} inputMode="decimal" placeholder={`0${decimalSeparator}00`} editable={!busy}
+                  onChangeText={setAmount} inputMode="decimal" placeholder={source && !currencyDecimals[source.currency] ? '0' : `0${decimalSeparator}${'0'.repeat(source ? currencyDecimals[source.currency] : 2)}`} editable={!busy}
                   autoFocus={!editing && Platform.OS !== 'web'} style={styles.amountInput} />
               </View>
               <View style={controls.card}>
@@ -275,9 +277,8 @@ export default function MovementScreen() {
                 {newAccount && (
                   <>
                     <LedgerField label={t('Nome conto')} value={accountName} onChangeText={setAccountName} editable={!busy} />
+                    <CurrencyPicker value={accountCurrency} onChange={setAccountCurrency} disabled={busy} />
                     <View style={controls.row}>
-                      {(['EUR', 'USD'] as const).map(code => <LedgerAction key={code} label={code} disabled={busy}
-                        selected={accountCurrency === code} onPress={() => setAccountCurrency(code)} />)}
                       <LedgerAction label={t('Attività')} selected={accountType === 'asset'} disabled={busy} onPress={() => setAccountType('asset')} />
                       <LedgerAction label={t('Passività')} selected={accountType === 'liability'} disabled={busy} onPress={() => setAccountType('liability')} />
                     </View>
@@ -328,8 +329,8 @@ export default function MovementScreen() {
                     </Link>
                   )}
                   <LedgerAction label={t('Duplica')} disabled={busy} onPress={() => router.push({ pathname: '/movement', params: { id, duplicate: '1' } })} />
-                  <LedgerAction label={pendingDelete ? t('Mantieni movimento') : t('Elimina movimento')} disabled={busy}
-                    onPress={() => setPendingDelete(!pendingDelete)} />
+                  {!loanOpening && <LedgerAction label={pendingDelete ? t('Mantieni movimento') : t('Elimina movimento')} disabled={busy}
+                    onPress={() => setPendingDelete(!pendingDelete)} />}
                   {pendingDelete && revision !== undefined && (
                     <LedgerAction label={t('Conferma eliminazione')} disabled={busy} onPress={() => void run(async store => {
                       await store.deleteMovement(id, revision);

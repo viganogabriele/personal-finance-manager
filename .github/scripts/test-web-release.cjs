@@ -245,6 +245,7 @@ async function verifyRelease(browser, url) {
   await button('Questo mese', clean).click();
   await link('Uscite · 3,50 EUR', clean).waitFor();
   await link('Analisi e budget', clean).click();
+  await clean.getByRole('heading', { name: 'Spesa lorda per categoria · EUR' }).waitFor();
   await field('Limite mensile', clean).fill('20');
   await button('Salva limite', clean).click();
   await text('Residuo · +16,50 EUR', clean).waitFor();
@@ -313,6 +314,58 @@ async function verifyRelease(browser, url) {
   await text('+83,51 USD', clean).waitFor();
   await button('Rivedi l’archivio precedente', clean).click();
   await text('Conti 1 · Movimenti 2 · Importazioni 0', clean).waitFor();
+
+  await clean.goto(url + '/accounts?create=1');
+  await field('Nome conto', clean).fill('Conto yen');
+  await button('JPY', clean).click();
+  await button('Salva conto', clean).click();
+  await link('Conto yen · 0 JPY', clean).waitFor();
+  await clean.goto(url + '/debts');
+  await button('Nuovo debito', clean).click();
+  await field('Nome debito', clean).fill('Prestito di prova');
+  await field('Creditore', clean).fill('Persona di prova');
+  await button('JPY', clean).click();
+  await field('Importo · JPY', clean).fill('1000');
+  await button('Conto yen', clean).click();
+  await button('Salva', clean).click();
+  await text('Residuo · 1.000 JPY', clean).waitFor();
+  await button('Registra pagamento', clean).click();
+  await button('Conto yen', clean).click();
+  await field('Importo · JPY', clean).fill('300');
+  await button('Salva', clean).click();
+  await text('Residuo · 700 JPY', clean).waitFor();
+  await clean.goto(url + '/accounts');
+  await link('Conto yen · 700 JPY', clean).click();
+  await link('＋ Nuovo movimento', clean).click();
+  await button('Entrata', clean).click();
+  await field('Importo · JPY', clean).fill('1000');
+  await button('Salva movimento', clean).click();
+  await clean.waitForURL(target => target.pathname === '/archive');
+  await text('+1.700 JPY', clean).waitFor();
+
+  await clean.goto(url + '/accounts?create=1');
+  await field('Nome conto', clean).fill('Conto dinari');
+  await field('Cerca valuta', clean).fill('KWD');
+  await button(/^KWD( ·|$)/, clean).click();
+  await button('Salva conto', clean).click();
+  await link('Conto dinari · 0,000 KWD', clean).waitFor();
+  const quoteDate = new Date().toISOString().slice(0, 10);
+  const allowOrigin = { 'access-control-allow-origin': '*' };
+  await cleanContext.route(url => url.hostname === 'data-api.ecb.europa.eu', route => route.fulfill({
+    headers: allowOrigin,
+    contentType: 'text/csv',
+    body: `CURRENCY,TIME_PERIOD,OBS_VALUE\nJPY,${quoteDate},160\nUSD,${quoteDate},1.20`,
+  }));
+  await cleanContext.route(url => url.hostname === 'api.frankfurter.dev', route => route.fulfill({
+    headers: allowOrigin,
+    json: [{ date: quoteDate, base: 'EUR', quote: 'KWD', rate: 0.35 }],
+  }));
+  await clean.goto(url + '/plan');
+  await link(/BCE.*JPY/, clean).waitFor();
+  await link(/Frankfurter.*KWD/, clean).waitFor();
+  await text(/^Totale indicativo in euro/, clean).waitFor();
+  await button('JPY', clean).first().click();
+  await text(/^Totale indicativo in JPY/, clean).waitFor();
   await cleanContext.close();
 }
 
@@ -333,7 +386,7 @@ async function main() {
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
-  console.log(`${engine}: Home, conti, filtri e revisione, movimenti offline, abbonamenti, demo da tastiera, import concorrente, ricarica offline, reimport, ripristino cifrato e lingua persistente riusciti.`);
+  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, demo da tastiera, import concorrente, ricarica offline, reimport, ripristino cifrato e lingua persistente riusciti.`);
 }
 
 main().catch(error => {

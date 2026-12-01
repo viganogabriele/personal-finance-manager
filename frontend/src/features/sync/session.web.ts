@@ -5,7 +5,7 @@ import { decodeRecoveryKey, openSyncBytes, sealSyncBytes } from '../local-ledger
 import type { PendingClaim, SyncConnection } from './session';
 
 type SavedDevice = { origin: string; archiveId: string; envelope: SyncEnvelope };
-type DeviceStore = { active?: SavedDevice; rotation?: SavedDevice };
+type DeviceStore = { active?: SavedDevice; rotation?: SavedDevice; automatic?: boolean };
 const key = 'quadra-sync-device-v1';
 let connection: SyncConnection | null = null;
 let pending: PendingClaim | null = null;
@@ -45,8 +45,15 @@ export async function readPendingClaim() { return pending; }
 export async function savePendingClaim(value: PendingClaim | null) { pending = value; }
 
 export async function saveConnection(value: SyncConnection | null, recoveryCode?: string) {
-  if (value && recoveryCode) persistDevices({ active: protectToken(value, recoveryCode) });
-  if (!value) persistDevices(null);
+  if (value && recoveryCode) persistDevices({ active: protectToken(value, recoveryCode), automatic: value.automatic });
+  else if (value) {
+    const saved = loadDevices();
+    if (saved.active?.archiveId === value.archiveId && saved.active.origin === value.origin) {
+      persistDevices({ ...saved, automatic: value.automatic });
+    }
+  } else {
+    persistDevices(null);
+  }
   connection = value;
 }
 
@@ -77,4 +84,8 @@ export async function unlockSavedToken(origin: string, recoveryCode: string) {
 
 export async function stageRotationCredential(value: SyncConnection, recoveryCode: string) {
   persistDevices({ ...loadDevices(), rotation: protectToken(value, recoveryCode) });
+}
+export async function savedAutomaticSync(origin: string, archiveId: string) {
+  const saved = loadDevices();
+  return saved.active?.origin === origin && saved.active.archiveId === archiveId && saved.automatic === true;
 }

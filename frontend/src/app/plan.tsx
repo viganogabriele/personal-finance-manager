@@ -8,11 +8,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
-import { budgetStatus, cashFlow, eurReferenceTotal, parseMonth, savingsProgress, totalsByCurrency } from '@/domain/ledger/planning';
+import { budgetStatus, cashFlow, referenceTotal, parseMonth, savingsProgress, totalsByCurrency } from '@/domain/ledger/planning';
 import { personalCashFlowMovements } from '@/domain/ledger/reimbursements';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
-import { ecbSource, fetchEcbRate } from '@/features/local-ledger/ecb-rate';
+import { ecbSource, fetchReferenceQuotes, frankfurterSource } from '@/features/local-ledger/ecb-rate';
+import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
 import { palette, today } from '@/features/local-ledger/presentation';
 
@@ -40,6 +41,7 @@ export default function PlanScreen() {
       return today().slice(0, 7);
     }
   });
+  const [valuationCurrency, setValuationCurrency] = useState<CurrencyCode>('EUR');
   const [budgetAmount, setBudgetAmount] = useState('');
   const [budgetCurrency, setBudgetCurrency] = useState<CurrencyCode>('EUR');
   const [budgetCategory, setBudgetCategory] = useState<string | null>(null);
@@ -51,6 +53,7 @@ export default function PlanScreen() {
   const [error, setError] = useState<string>();
   const operating = useRef(false);
   const goalId = useRef<string | undefined>(undefined);
+  const rateRequestedOn = useRef('');
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -58,7 +61,21 @@ export default function PlanScreen() {
       try {
         const store = await getLocalArchive();
         const data = store ? await load(store) : null;
-        if (active) setState(data);
+        if (!active) return;
+        setState(data);
+        const date = today();
+        if (data && rateRequestedOn.current !== date && data.snapshot.accounts.some(account => (
+          !account.archived && account.currency !== 'EUR' &&
+          !data.planning.quotes.some(quote => quote.currency === account.currency && quote.date === date)
+        ))) {
+          rateRequestedOn.current = date;
+          void fetchReferenceQuotes().then(quotes => data.store.cacheReferenceQuotes(quotes))
+            .then(() => data.store.planning()).then(planning => {
+              if (active && !operating.current) setState(current => current && { ...current, planning });
+            }).catch(() => {
+              if (rateRequestedOn.current === date) rateRequestedOn.current = '';
+            });
+        }
       } catch {
         if (active) setError('Impossibile aprire l’archivio locale.');
       }
@@ -91,11 +108,11 @@ export default function PlanScreen() {
   const categories = new Map(snapshot?.categories.map(category => [category.id, category.name]));
   const goalAccount = accounts.find(account => account.id === goalAccountId);
   const selectedGoal = planning?.goals.find(goal => goal.id === expanded);
-  const rate = planning?.rate;
+  const quotes = planning?.quotes;
   let gross: ReturnType<typeof cashFlow> | undefined;
   let monthly: ReturnType<typeof cashFlow> | undefined;
   let totals: ReturnType<typeof totalsByCurrency> = [];
-  let converted: ReturnType<typeof eurReferenceTotal> = null;
+  let converted: ReturnType<typeof referenceTotal> = null;
   let totalsOverflow = false;
   try {
     gross = cashFlow(movements, month);
@@ -105,7 +122,7 @@ export default function PlanScreen() {
   }
   try {
     if (snapshot) totals = totalsByCurrency(snapshot.accounts, snapshot.balances);
-    converted = eurReferenceTotal(totals, rate);
+    converted = referenceTotal(totals, quotes, valuationCurrency);
   } catch {
     totalsOverflow = true;
   }
@@ -137,13 +154,21 @@ export default function PlanScreen() {
                       style={controls.link}>
                       {total.kind === 'income' ? t('Entrate al netto dei rimborsi') : t('Quota personale')} · {formatDelta(personal?.amount ?? { currency: total.currency, minorUnits: 0 })}
                     </Link>
+                    {total.kind === 'expense' && (
+                      <Text accessibilityRole="header" style={styles.planName}>{t('Spesa lorda per categoria')} · {total.currency}</Text>
+                    )}
                     {gross.filter(row => row.categoryId !== null && row.kind === total.kind && row.currency === total.currency)
                       .map(row => {
                         const personalCategory = monthly?.find(candidate => candidate.categoryId === row.categoryId &&
                           candidate.kind === row.kind && candidate.currency === row.currency)?.amount;
                         const params = { kind: row.kind, currency: row.currency, period: month, category: row.categoryId || 'none' };
                         return (
-                          <View key={row.categoryId} style={controls.row}>
+                          <View key={row.categoryId} style={styles.categoryRow}>
+                            {row.kind === 'expense' && (
+                              <View aria-hidden style={styles.track}>
+                                <View style={[styles.trackFill, { width: `${100 * row.amount.minorUnits / total.amount.minorUnits}%` }]} />
+                              </View>
+                            )}
                             <Text style={controls.secondary}>{categories.get(row.categoryId ?? '') ?? t('Senza categoria')}</Text>
                             {row.kind === 'expense' && <Link href={{ pathname: '/archive', params }} style={controls.secondary}>
                               {t('Lorda')} {formatDelta(row.amount)}
@@ -163,16 +188,31 @@ export default function PlanScreen() {
               <Text accessibilityRole="header" style={controls.heading}>{t('Saldi per valuta')}</Text>
               {totals.map(total => <Text key={total.currency} style={controls.body}>{formatDelta(total)}</Text>)}
               {totalsOverflow && <Text style={controls.warning}>{t('Un totale supera il limite rappresentabile.')}</Text>}
-              {!totalsOverflow && converted && totals.some(total => total.currency === 'USD' && total.minorUnits !== 0) && (
-                <Text style={controls.body}>{t('Totale indicativo in euro ·')} {formatDelta(converted)}</Text>
+              {totals.some(total => total.currency !== 'EUR') && (
+                <>
+                  <Text style={controls.secondary}>{t('Valuta del totale')}</Text>
+                  <View style={controls.row}>
+                    {[...new Set<CurrencyCode>(['EUR', ...totals.map(total => total.currency)])].map(code => (
+                      <LedgerAction key={code} label={code} selected={valuationCurrency === code} onPress={() => setValuationCurrency(code)} />
+                    ))}
+                  </View>
+                </>
               )}
-              {!totalsOverflow && !converted && <Text style={controls.warning}>{t('Cambio EUR/USD mancante. I saldi restano nelle valute originali.')}</Text>}
-              {rate && <Link href={ecbSource} style={controls.link}>
-                {t('BCE ·')} {dateFormat.format(new Date(rate.date))} · 1 EUR = {rate.usd_per_eur.replace('.', decimalSeparator)} USD
-              </Link>}
-              <LedgerAction label={t('Aggiorna cambio BCE')} disabled={busy} onPress={() => void run(async store => {
-                await store.cacheReferenceRate(await fetchEcbRate());
-              }, t('Cambio BCE non disponibile. Il cambio già salvato resta utilizzabile.'))} />
+              {!totalsOverflow && converted && (valuationCurrency !== 'EUR' || totals.some(total => total.currency !== 'EUR' && total.minorUnits !== 0)) && (
+                <Text style={controls.body}>
+                  {valuationCurrency === 'EUR' ? t('Totale indicativo in euro ·') : t('Totale indicativo in {0} ·', valuationCurrency)} {formatDelta(converted)}
+                </Text>
+              )}
+              {!totalsOverflow && !converted && <Text style={controls.warning}>{t('Cambio mancante per almeno una valuta. I saldi restano nelle valute originali.')}</Text>}
+              {quotes?.filter(quote => totals.some(total => total.currency === quote.currency)).map(quote => (
+                <Link key={quote.currency} href={quote.source === 'ecb' ? ecbSource : frankfurterSource} style={controls.link}>
+                  {quote.source === 'ecb' ? 'BCE' : 'Frankfurter'} · {dateFormat.format(new Date(quote.date))}
+                  {` · 1 EUR = ${quote.unitsPerEuro.replace('.', decimalSeparator)} ${quote.currency}`}
+                </Link>
+              ))}
+              <LedgerAction label={t('Aggiorna cambi')} disabled={busy} onPress={() => void run(async store => {
+                await store.cacheReferenceQuotes(await fetchReferenceQuotes());
+              }, t('Aggiornamento cambi non disponibile. I tassi salvati restano utilizzabili.'))} />
             </View>
 
             <View style={controls.card}>
@@ -205,10 +245,7 @@ export default function PlanScreen() {
                 );
               })}
               <LedgerField label={t('Limite mensile')} value={budgetAmount} onChangeText={setBudgetAmount} inputMode="decimal" />
-              <View style={controls.row}>
-                {(['EUR', 'USD'] as const).map(code => <LedgerAction key={code} label={code} selected={budgetCurrency === code}
-                  onPress={() => setBudgetCurrency(code)} />)}
-              </View>
+              <CurrencyPicker value={budgetCurrency} onChange={setBudgetCurrency} disabled={busy} />
               <View style={controls.row}>
                 <LedgerAction label={t('Tutte le spese')} selected={budgetCategory === null} onPress={() => setBudgetCategory(null)} />
                 {snapshot?.categories.filter(category => category.type === 'expense').map(category =>
@@ -299,6 +336,7 @@ export default function PlanScreen() {
 }
 
 const styles = StyleSheet.create({
+  categoryRow: { gap: 5, marginTop: 10 },
   planInset: { backgroundColor: '#101010', borderRadius: 13, padding: 12, gap: 8 },
   planName: { color: palette.text, fontSize: 15, fontWeight: '700' },
   planCaption: { color: palette.secondary, fontSize: 13 },

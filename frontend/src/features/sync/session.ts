@@ -3,6 +3,7 @@ export type SyncConnection = {
   token: string;
   archiveId: string;
   keyHex: string;
+  automatic?: boolean;
 };
 export type PendingClaim = { origin: string; code: string; token: string };
 
@@ -17,3 +18,6 @@ export async function savePendingClaim(value: PendingClaim | null) { pending = v
 export async function savedConnectionOrigin(): Promise<string | null> { return null; }
 export async function unlockSavedToken(_origin: string, _recoveryCode: string): Promise<string | null> { return null; }
 export async function stageRotationCredential(_value: SyncConnection, _recoveryCode: string) {}
+export async function savedAutomaticSync(origin: string, archiveId: string) {
+  return connection?.origin === origin && connection.archiveId === archiveId && connection.automatic === true;
+}
