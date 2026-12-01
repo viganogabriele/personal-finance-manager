@@ -1,0 +1,79 @@
+// Screenshots of the Web build at phone (390 px) and desktop (1280 px) width with synthetic data.
+// Usage (from frontend/, after `pnpm build:web`):
+//   QUADRA_PLAYWRIGHT_PATH=<dir>/node_modules/playwright node scripts/screenshots.cjs <out-dir> [routes]
+// routes: comma separated, e.g. "/,/movements,/analysis". "@/accounts>Conto Corrente" opens /accounts and clicks
+// the link "Conto Corrente"; prefix a step with # to click a button instead of a link.
+// Env: ONLY=mobile|desktop, MH / DH = viewport heights (taller shows more of the page).
+const { execFileSync } = require('node:child_process');
+const { mkdirSync, writeFileSync } = require('node:fs');
+const { readFile } = require('node:fs/promises');
+const { createServer } = require('node:http');
+const { extname, join, relative, resolve } = require('node:path');
+const { tmpdir } = require('node:os');
+const { chromium } = require(process.env.QUADRA_PLAYWRIGHT_PATH ?? 'playwright');
+
+const dist = resolve(__dirname, '../dist');
+const out = resolve(process.argv[2] ?? join(tmpdir(), 'quadra-screenshots'));
+const routes = (process.argv[3] ?? '/,/movements,/analysis,/accounts,/explore,/movement').split(',');
+const csv = join(tmpdir(), 'quadra-demo.csv');
+writeFileSync(csv, execFileSync(process.execPath, [join(__dirname, 'demo-data.mjs')]));
+mkdirSync(out, { recursive: true });
+const mime = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.wasm': 'application/wasm',
+  '.ttf': 'font/ttf', '.webmanifest': 'application/manifest+json' };
+const server = createServer(async (request, response) => {
+  try {
+    const path = decodeURIComponent(new URL(request.url, 'http://x').pathname);
+    const file = path === '/' ? '/index.html' : extname(path) ? path : path + '.html';
+    const target = resolve(dist, '.' + file);
+    if (relative(dist, target).startsWith('..')) return response.writeHead(404).end();
+    response.writeHead(200, { 'Content-Type': mime[extname(target)] ?? 'application/octet-stream' });
+    response.end(await readFile(target));
+  } catch {
+    response.writeHead(404).end();
+  }
+});
+
+(async () => {
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch();
+  const sizes = [['mobile', { width: 390, height: Number(process.env.MH || 844) }], ['desktop', { width: 1280, height: Number(process.env.DH || 860) }]];
+  for (const [name, viewport] of sizes) {
+    if (process.env.ONLY && process.env.ONLY !== name) continue;
+    const context = await browser.newContext({ viewport, colorScheme: 'dark', locale: 'it-IT', deviceScaleFactor: name === 'mobile' ? 2 : 1 });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(url + '/import');
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Scegli il CSV di 1Money', exact: true }).click();
+    await (await chooser).setFiles(csv);
+    await page.getByRole('button', { name: 'Conferma importazione', exact: true }).click();
+    await page.waitForTimeout(1500);
+    for (const route of routes) {
+      if (route.startsWith('@')) {
+        const [path, ...steps] = route.slice(1).split('>');
+        await page.goto(url + path);
+        await page.waitForTimeout(1200);
+        for (const step of steps) {
+          const role = step.startsWith('#') ? 'button' : 'link';
+          await page.getByRole(role, { name: step.replace(/^#/, ''), exact: true }).filter({ visible: true }).first().click();
+          await page.waitForTimeout(900);
+        }
+      } else {
+        await page.goto(url + route);
+        await page.waitForTimeout(1800);
+      }
+      const file = join(out, `${name}${route.replace(/[/?=&@>#: ]/g, '_') || '_home'}.png`);
+      await page.screenshot({ path: file });
+      console.log(file);
+    }
+    if (errors.length) console.log('Page errors:', errors);
+    await context.close();
+  }
+  await browser.close();
+  server.close();
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

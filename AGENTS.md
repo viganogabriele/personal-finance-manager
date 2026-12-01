@@ -28,16 +28,32 @@ Ogni schermata nuova o modificata deve funzionare **sia su iPhone (Expo Go) sia 
 
 Segui [DESIGN.md](project-docs/personal-finance-manager/DESIGN.md): tema scuro, card arrotondate, cifre grandi con decimali attenuati, icone e colori per categoria, grafici veri. Usa sempre i token e i componenti di `frontend/src/ui/`. Non inventare colori, raggi o spaziature nelle schermate. Niente schermate fatte di soli link testuali, campi data da scrivere a mano (`AAAA-MM-GG`) o pulsanti senza gerarchia.
 
+## Cosa fare adesso
+
+Prendi la **prima voce aperta della "Coda per gli agenti"** nel [piano](project-docs/personal-finance-manager/PIANO_IMPLEMENTAZIONE.md#coda-per-gli-agenti). Una voce per PR. Non inventare voci nuove e non saltare avanti: se la coda è vuota, fermati e chiedi al proprietario.
+
 ## Definizione di "fatto"
 
 Una consegna è chiusa quando:
 
 1. `pnpm exec tsc --noEmit` e `pnpm test` passano in `frontend/`;
 2. `pnpm build:web` funziona;
-3. hai **guardato** le schermate toccate a 390 px e a 1280 px con dati sintetici (screenshot da Playwright o dal browser) e le hai confrontate con DESIGN.md;
-4. la PR elenca la voce della checklist P1 chiusa, gli screenshot e cosa resta da verificare su iPhone reale.
+3. hai **guardato** le schermate toccate a 390 px e a 1280 px con dati sintetici e le hai confrontate con DESIGN.md. Usa lo script della repo (dentro `frontend/`, dopo `pnpm build:web`):
+   ```bash
+   QUADRA_PLAYWRIGHT_PATH=<cartella>/node_modules/playwright node scripts/screenshots.cjs /tmp/quadra-shots "/,/movements,/analysis"
+   ```
+   Importa da solo un CSV sintetico con date recenti (`scripts/demo-data.mjs`). Playwright si installa in una cartella temporanea come in [RILASCIO.md](project-docs/personal-finance-manager/RILASCIO.md#riprodurre-i-controlli);
+4. il test end-to-end del Web passa (`node .github/scripts/test-web-release.cjs chromium`, vedi RILASCIO.md);
+5. la PR elenca la voce chiusa, gli screenshot e cosa resta da verificare su iPhone reale.
 
 Non aggiungere test di infrastruttura per dimostrare una feature di interfaccia: mostra lo screenshot.
+
+## Regole che evitano regressioni
+
+- **Etichette e test end-to-end.** `.github/scripts/test-web-release.cjs` e `test-sync-web.mjs` cercano i pulsanti per nome. Se cambi un'etichetta, un percorso o un campo, aggiorna questi script nella stessa PR. Aggiornarli è obbligatorio, non è "nuova infrastruttura".
+- **Schema e backup.** Ogni cambio allo schema SQLite è una nuova migrazione in coda a `schema.ts` (mai modificare quelle esistenti). Se la tabella è nel backup, aggiorna `backupColumns`, alza la versione in `serializeBackup`, accetta le versioni precedenti in `readBackupTables` e aggiungi un test che ripristina un backup della versione precedente.
+- **Importi.** Leggi ciò che l'utente scrive con `normalizeAmountInput` (`src/ui/format.ts`), mai con `replace(',', '.')`: in inglese il punto è il separatore decimale.
+- **Testi.** Le stringhe sono in italiano dentro `t('…')`; aggiungi la traduzione inglese in `src/i18n/messages.ts`.
 
 ## Dati e privacy
 

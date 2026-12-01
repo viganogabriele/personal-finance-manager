@@ -18,29 +18,28 @@ pnpm build:web
 
 ## Avvio
 
-Per aprire Quadra sul Web, esegui `pnpm web` e usa l’indirizzo locale indicato da Expo. L’archivio richiede localhost o HTTPS. Le schede dello stesso profilo e indirizzo condividono la copia locale in IndexedDB. Apri **Conti e storico** per verificare lo stato della copia.
+**iPhone (Expo Go, SDK 58).** Esegui `pnpm exec expo start --go` e scansiona il QR code. Se il telefono non raggiunge la macchina sulla rete locale, usa `pnpm exec expo start --go --tunnel`. [Connessione a Expo Go](https://docs.expo.dev/get-started/start-developing/)
 
-Per la build Web distribuibile, esegui `pnpm build:web`. Servi la cartella `dist/` alla radice di un sito HTTPS con risoluzione delle rotte verso i rispettivi file HTML. Per la prova locale usa `pnpm exec expo serve`. Dopo il primo caricamento online, il browser salva i file dell’app per riaprire Quadra e consultare o aggiornare l’archivio senza rete. Il service worker conserva i file della build. L’archivio finanziario resta in IndexedDB.
+**Web.** `pnpm web` per lo sviluppo; `pnpm build:web` produce `dist/`, da servire in HTTPS (o localhost) con risoluzione delle rotte verso i file HTML. Dopo la prima visita online il service worker permette di riaprire Quadra senza rete. L'archivio Web vive in IndexedDB.
 
-Su un archivio vuoto, da **Oggi** puoi creare un conto o registrare il primo movimento. In **Altro** trovi **Importa storico da 1Money** e **Prova la demo**. La demo usa un esempio di saldo e previsione separato dal tuo archivio. Per verificare che la copia locale sia recuperabile, esporta un backup cifrato da **Conti e storico**, poi aprilo da un profilo pulito con **Apri backup JSON** e controlla i saldi dopo il ripristino.
+## Com'è fatta l'app
 
-Per l’anteprima su iPhone usa Expo Go compatibile con SDK 58. Esegui `pnpm exec expo start --go` sulla macchina che ospita il progetto e scansiona il QR code. Se l’iPhone non può raggiungere la macchina sulla rete locale, usa `pnpm exec expo start --go --tunnel` e condividi il QR con chi partecipa alla prova. Puoi provare lo stesso flusso sul Web senza installare nulla sul telefono. [Connessione a Expo Go](https://docs.expo.dev/get-started/start-developing/)
+Il design segue [DESIGN.md](../project-docs/personal-finance-manager/DESIGN.md); token e componenti sono in `src/ui/` (`theme.ts`, `components.tsx`, `charts.tsx`, `date-picker.tsx`, `icon.tsx`, `format.ts`).
 
-Usa Expo Go e il Web per provare demo, import sintetico, registro locale, bozze manuali, rimborsi, budget, previsione e backup. Il sync facoltativo si prova quando l’API HTTPS è raggiungibile. Dopo aver collegato un archivio, in **Sincronizzazione cifrata** puoi attivare **Sincronizzazione automatica**. Quadra sincronizza all’attivazione, quando torni nell’app e una volta al minuto mentre è aperta. Su Web, riapri la sessione con la chiave di recupero. L’automazione Wallet si verifica dalla build TestFlight. Su Web e in Expo Go puoi esercitare la stessa coda con una bozza manuale.
+- **Navigazione.** Su telefono: barra flottante con Home, Movimenti, Analisi, Conti e il pulsante `+`; Impostazioni dall'icona in alto nella Home. Da 1024 px: barra laterale (`src/components/sidebar.tsx`) su tutte le schermate.
+- **Home** (`app/(tabs)/index.tsx`): saldo totale, flusso di cassa del mese, dove vanno i soldi, ultimi movimenti, conti, prossimi pagamenti.
+- **Inserimento rapido** (`app/movement.tsx`): tastierino su telefono, campo da tastiera su desktop (Invio salva), griglia categorie, conto, data con calendario, nota e tag. Stessa schermata per modificare, duplicare ed eliminare.
+- **Movimenti** (`features/insights/movements-screen.tsx`): ricerca, filtri a chip, lista per giorno. Accetta i parametri `kind`, `period` (`AAAA-MM` o `all`), `category`, `account`, `currency`.
+- **Analisi** (`features/insights/analysis-screen.tsx`): totali del mese, ciambella per categoria, budget mensili (crea, rimuovi, copia dal mese precedente), ultimi 6 mesi.
+- **Conti** e **dettaglio conto** (`app/(tabs)/accounts.tsx`, `app/account.tsx`): gruppi, patrimonio netto, storico, rinomina, archivia, saldo iniziale e riconciliazione.
+- **Impostazioni** (`app/(tabs)/explore.tsx`): categorie (icona e colore), obiettivi e valute, abbonamenti, previsione, debiti e prestiti, rimborsi da ricevere, bozze, import 1Money, backup ed export, sync, lingua.
 
-Per provare l’anteprima, apri **Importa storico da 1Money** da **Altro** e scegli la [fixture sintetica](../project-docs/personal-finance-manager/fixtures/1money-sample-it.csv) dal selettore. L’anteprima deve mostrare 12 movimenti e 7 conti. **Mostra tutti i conti** espande le variazioni per conto. I test di dominio e del CSV si eseguono con `pnpm test`.
+## Provare con dati sintetici
 
-Dopo **Conferma importazione**, apri **Conti e storico** per verificare i saldi, la cronologia e le variazioni prima di annullare un import. Riapri Quadra e scegli di nuovo lo stesso CSV per verificare che le righe già attive vengano saltate. Nell’archivio puoi provare anche la riconciliazione e il ripristino di un backup JSON sintetico. Su iPhone il registro usa SQLite nativo. Sul Web usa lo stesso schema SQLite e salva le transazioni in IndexedDB.
-
-Sul Web, un CSV con intestazioni diverse apre **Associa le colonne CSV**. Seleziona i campi del tuo file e apri l’anteprima per controllare i movimenti prima di importarli. **Salva associazioni per questi CSV** riusa la scelta per file con le stesse intestazioni, nello stesso browser. Le date e i tipi di movimento seguono il formato 1Money indicato nella schermata. In **Conti e storico** puoi filtrare le righe, selezionarne più di una e vedere l’anteprima delle modifiche a tag o categoria prima di applicarle.
-
-Per l’uso quotidiano, **＋ Nuovo movimento** mette a fuoco l’importo su iPhone e tiene **Salva movimento** sopra la tastiera. Il conto e la categoria sono visibili prima di salvare. **Aggiungi dettagli** apre data, tag e nota. Puoi registrare spese, entrate e trasferimenti. Da **Movimenti** puoi cercare, filtrare per conto, periodo, tipo, categoria e valuta, modificare o duplicare una voce. Lo storico è raggruppato per giorno. In **Conti** trovi i singoli saldi e puoi aprire lo storico e la riconciliazione di ciascun conto. **Rinomina conto** aggiorna il nome nelle schermate e conserva saldo e movimenti. **Analisi e budget** mostra i movimenti del mese, i limiti di spesa, gli obiettivi di risparmio e i saldi per valuta. Il cambio di riferimento BCE si aggiorna su richiesta e rimane disponibile in locale con la sua data.
-
-Da **Conti e storico** puoi esportare il CSV o creare un backup JSON protetto con password. Sul Web i file vengono scaricati. **Apri backup JSON** mostra cosa verrà ripristinato prima di sostituire l’archivio. Usa solo dati sintetici per le prove.
-
-Nei dettagli di una spesa, **Quote da rimborsare** consente di assegnare una parte a una o più persone. Per ogni quota, **Spesa condivisa** esclude l’importo dalla tua quota personale e **Rimborso di una mia spesa** lo include. Quadra suggerisce l’ultima scelta usata per la persona e la puoi cambiare. In **Altro**, **Da ricevere** mostra i residui per persona. Puoi registrare più accrediti su conti diversi o abbinare uno stesso accredito esistente a più quote della stessa persona. L’analisi mensile mostra spesa lorda e quota personale, usata anche per il budget.
-
-**Da rivedere** raccoglie le bozze. Una spesa salvata come bozza da **Nuovo movimento** compare nella coda. Puoi completare i campi, scartarla, confermarla oppure abbinarla a una spesa corrispondente già nel registro. L’acquisizione da Wallet richiede la prova nativa in una fase successiva.
+- **Fixture 1Money**: da Impostazioni → **Importa da 1Money** scegli la [fixture](../project-docs/personal-finance-manager/fixtures/1money-sample-it.csv). L'anteprima mostra 12 movimenti e 7 conti; dopo **Conferma importazione** il reimport ne salva 0. Un CSV con intestazioni diverse apre **Associa le colonne CSV**.
+- **Dati recenti per gli screenshot**: `node scripts/demo-data.mjs > /tmp/quadra-demo.csv` genera circa 80 movimenti finti negli ultimi 75 giorni.
+- **Screenshot a 390 e 1280 px**: dopo `pnpm build:web`, `QUADRA_PLAYWRIGHT_PATH=<cartella>/node_modules/playwright node scripts/screenshots.cjs /tmp/quadra-shots "/,/analysis,@/accounts>Conto Corrente"`. Lo script importa da solo i dati sintetici.
+- **Backup**: Impostazioni → **Backup, export e riconciliazione** → backup cifrato; ripristinalo da un profilo pulito con **Apri backup JSON**.
 
 ### Prova Wallet su iPhone
 
@@ -52,9 +51,9 @@ In **Da rivedere**, scegli una categoria esistente e premi **Ricorda per questo 
 
 ### Valute e prestiti personali
 
-Nel selettore **Cerca valuta** puoi cercare i codici ISO 4217. Quadra conserva la precisione della valuta, per esempio zero decimali per JPY e tre per KWD. In **Analisi e budget** i cambi si aggiornano quando apri la schermata con un conto estero e i dati salvati sono precedenti a oggi. Quadra usa il listino BCE e integra i cambi assenti con Frankfurter. Per ogni cambio mostra la fonte e la data. Puoi scegliere la valuta del totale tra quelle dei conti attivi e l’euro. Se manca un cambio, restano visibili i saldi nelle loro valute.
+Nel selettore **Cerca valuta** puoi cercare i codici ISO 4217. Quadra conserva la precisione della valuta, per esempio zero decimali per JPY e tre per KWD. In **Impostazioni → Obiettivi e valute** i cambi si aggiornano quando apri la schermata con un conto estero e i dati salvati sono precedenti a oggi. Quadra usa il listino BCE e integra i cambi assenti con Frankfurter. Per ogni cambio mostra la fonte e la data. Puoi scegliere la valuta del totale tra quelle dei conti attivi e l’euro. Se manca un cambio, restano visibili i saldi nelle loro valute.
 
-Da **Altro → Da pagare** o **Prestiti concessi** registra il saldo di un prestito esistente oppure indica il conto usato per ricevere o erogare il denaro. Le rate parziali aggiornano i due conti e il residuo tramite un giroconto.
+Da **Impostazioni → Da pagare** o **Prestiti concessi** registra il saldo di un prestito esistente oppure indica il conto usato per ricevere o erogare il denaro. Le rate parziali aggiornano i due conti e il residuo tramite un giroconto.
 
 ### Calendario e previsione
 

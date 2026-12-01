@@ -15,7 +15,7 @@ Il piano precedente metteva la parità con 1Money (fase 0.2) prima di Wallet, sy
 - Import CSV 1Money con anteprima, doppioni, annullamento; export CSV; backup cifrato e ripristino.
 - Valute ISO qualsiasi con decimali corretti e cambi BCE/Frankfurter con data e fonte.
 - Budget mensile per categoria, obiettivi di risparmio, rimborsi "Da ricevere", debiti "Da pagare" e "Prestiti concessi", abbonamenti.
-- Tab Oggi · Movimenti · Conti · Altro con un primo grafico del flusso di cassa.
+- Dalla PR #5: design system, navigazione Home · Movimenti · Analisi · Conti (barra laterale su desktop), inserimento rapido, dettaglio conto, categorie con icone e colori. Vedi l'avanzamento sotto.
 
 **Congelato fino alla fine di P1** (esiste, non si estende): sync cifrato e backend, Wallet/App Intents, previsione e calendario, EAS/TestFlight/APK, CI e smoke test di rilascio.
 
@@ -41,7 +41,19 @@ Ogni voce è una consegna piccola, chiusa con screenshot a 390 px e 1280 px. L'o
 | P1.10 Schermate secondarie | Quasi fatto | Debiti, Abbonamenti, Obiettivi e valute ridisegnati; Import, Da ricevere, Previsione, Da rivedere, Demo e Backup hanno intestazione e layout nuovi ma il contenuto usa ancora i controlli vecchi (ricolorati). Sync resta congelato. |
 | P1.11 Prova personale | Da fare | Importare il proprio export 1Money e usare Quadra al posto di 1Money per due settimane. |
 
-La prossima voce è **P1.11**: è il proprietario a provare l'app. Gli agenti nel frattempo completano il contenuto di Import e Da ricevere (P1.10), poi i punti residui della tabella.
+### Coda per gli agenti
+
+Lavora in quest'ordine, una voce per PR. Ogni voce segue la definizione di "fatto" di [AGENTS.md](../../AGENTS.md).
+
+1. **Import da 1Money (P1.10).** Ridisegna il contenuto di `app/import.tsx` con i componenti `src/ui`: passi File → Anteprima → Esito come indicatore in alto, riepilogo con totali per conto (icone dei conti, importi con `Amount`), righe da rivedere in card, pulsante di conferma principale. È la prima schermata che il proprietario userà con i suoi dati: deve essere chiarissima. Accettazione: la fixture mostra 12 movimenti e 7 conti, il reimport ne salva 0, a 390 e 1280 px.
+2. **Da ricevere (P1.10).** Ridisegna `app/reimbursements.tsx`: persone come card con residuo in evidenza, quote come righe con icona categoria, registrazione dell'accredito con `DatePicker` e chip dei conti. Accettazione: l'esempio dei rimborsi della [roadmap](./PRODUCT_ROADMAP.md#rimborsi-personali) (60 €, quota 40 €, accredito 25 €) mostra 15 € da ricevere.
+3. **Backup ed export (P1.10).** In `app/archive.tsx` porta in card con pulsanti chiari: esporta CSV, backup cifrato, ripristino, importazioni con annullamento. Sposta la lista movimenti e la modifica in blocco sotto un'intestazione propria. Nessun cambio al formato di backup.
+4. **Previsione e Da rivedere (P1.10).** Stessa pulizia di `forecast.tsx` e `drafts.tsx`: date con `DatePicker`, importi con `Amount`, conti con chip e icona. Niente nuove funzioni di previsione.
+5. **Unione e archiviazione delle categorie (P1.3).** Unire due categorie sposta movimenti e budget sulla categoria che resta; archiviare la nasconde dalla griglia di inserimento. Migrazione e backup secondo le regole di AGENTS.md.
+6. **Movimenti su desktop (P1.6).** Pannello dettaglio a destra quando si seleziona un movimento a ≥ 1024 px; selettore del periodo settimana / mese / anno / intervallo.
+7. **Rifiniture dalla prova personale (P1.11).** Il proprietario annota cosa non va mentre usa Quadra con i suoi dati; le voci entrano qui in cima alla coda.
+
+Quando la coda è vuota e P1.11 è chiusa dal proprietario, si passa a P2 (sotto). Prima no.
 
 | # | Consegna | Accettazione |
 | --- | --- | --- |
