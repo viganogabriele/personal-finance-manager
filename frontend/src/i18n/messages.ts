@@ -55,7 +55,7 @@ const english: Readonly<Record<string, string>> = {
   "Token del dispositivo": "Device token",
   "Chiave di recupero": "Recovery key",
   "Collega archivio": "Connect archive",
-  "Sul Web la chiave resta in memoria per questa sessione.": "On the Web, the key stays in memory for this session.",
+  "Sul Web puoi riaprire questo dispositivo con la chiave di recupero.": "On the Web, use the recovery key to reopen this device.",
   "Primo dispositivo": "First device",
   "Conserva la chiave di recupero. Consegna al gestore del server solo il file cifrato.": "Keep the recovery key. Give the server operator only the encrypted file.",
   "Esporta file di configurazione cifrato": "Export encrypted setup file",

@@ -16,6 +16,9 @@ async function save(key: string, value: unknown) {
 }
 
 export const readConnection = () => read<SyncConnection>(connectionKey);
-export const saveConnection = (value: SyncConnection | null) => save(connectionKey, value);
+export const saveConnection = (value: SyncConnection | null, _recoveryCode?: string) => save(connectionKey, value);
 export const readPendingClaim = () => read<PendingClaim>(claimKey);
 export const savePendingClaim = (value: PendingClaim | null) => save(claimKey, value);
+export async function savedConnectionOrigin(): Promise<string | null> { return null; }
+export async function unlockSavedToken(_origin: string, _recoveryCode: string): Promise<string | null> { return null; }
+export async function stageRotationCredential(_value: SyncConnection, _recoveryCode: string) {}

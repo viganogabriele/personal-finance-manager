@@ -54,6 +54,16 @@ async function verifyRelease(browser, url) {
 
   await page.goto(url);
   assert.equal(await page.locator('html').getAttribute('lang'), 'it');
+  const iconSizes = await page.evaluate(async () => {
+    const manifest = await (await fetch(document.querySelector('link[rel=manifest]').href)).json();
+    return Promise.all(manifest.icons.map(async icon => {
+      const image = new Image();
+      image.src = icon.src;
+      await image.decode();
+      return [icon.sizes, `${image.naturalWidth}x${image.naturalHeight}`];
+    }));
+  });
+  assert.deepEqual(iconSizes, [['192x192', '192x192'], ['512x512', '512x512']]);
   await link('Prova la demo').focus();
   await page.keyboard.press('Enter');
   await text('+110,00 EUR').waitFor();

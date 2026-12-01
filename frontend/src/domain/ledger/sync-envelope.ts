@@ -11,6 +11,7 @@ export function parseSyncEnvelope(value: unknown): SyncEnvelope {
   return { version, nonce, ciphertext };
 }
 
-export function syncEnvelopeContext(archiveId: string, scope: { revision: number } | 'recovery') {
-  return JSON.stringify(['quadra-sync', 1, archiveId, scope === 'recovery' ? scope : 'archive', scope === 'recovery' ? null : scope.revision]);
+export function syncEnvelopeContext(archiveId: string, scope: { revision: number } | 'recovery' | 'device') {
+  return JSON.stringify(['quadra-sync', 1, archiveId, typeof scope === 'string' ? scope : 'archive',
+    typeof scope === 'string' ? null : scope.revision]);
 }

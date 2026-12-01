@@ -16,7 +16,8 @@ import { adoptRemoteCopy, cancelUnsentKeyRotation, connectArchive, finishKeyRota
 import type { SyncCheckpoint } from '@/features/sync/checkpoint';
 import { encodeDeviceToken } from '@/features/sync/device-token';
 import { ArchiveMergeConflict, backupsEqual } from '@/features/sync/merge';
-import { readConnection, readPendingClaim, saveConnection, savePendingClaim } from '@/features/sync/session';
+import { readConnection, readPendingClaim, savedConnectionOrigin, saveConnection, savePendingClaim,
+  stageRotationCredential, unlockSavedToken } from '@/features/sync/session';
 import type { SyncConnection } from '@/features/sync/session';
 import { useLanguage } from '@/i18n/use-language';
 
@@ -25,6 +26,7 @@ const randomness = { id: randomUUID, random: (size: number) => getRandomValues(n
 export default function SyncScreen() {
   const { t } = useLanguage();
   const [origin, setOrigin] = useState('');
+  const [savedOrigin, setSavedOrigin] = useState<string | null>(null);
   const [credential, setCredential] = useState('');
   const [recovery, setRecovery] = useState('');
   const [connection, setConnection] = useState<SyncConnection | null>(null);
@@ -50,14 +52,15 @@ export default function SyncScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    Promise.all([readConnection(), getLocalArchive().then(archive => archive?.syncSnapshot())])
-      .then(([saved, local]) => {
+    Promise.all([readConnection(), getLocalArchive().then(archive => archive?.syncSnapshot()), savedConnectionOrigin()])
+      .then(([saved, local, hint]) => {
         if (!active) return;
         setConnection(saved && local?.checkpoint?.archiveId === saved.archiveId ? saved : null);
         setRevision(local?.checkpoint?.revision ?? null);
         setRotation(local?.checkpoint?.rotation);
         setPending(!!local?.checkpoint && (!!local.checkpoint.attempt || !backupsEqual(local.checkpoint.base, local.backup)));
-        if (saved) setOrigin(saved.origin);
+        setSavedOrigin(hint);
+        setOrigin(current => current || saved?.origin || hint || '');
       })
       .catch(() => { if (active) setError(t('Impossibile leggere lo stato di sincronizzazione.')); })
       .finally(() => { if (active) setLoading(false); });
@@ -105,12 +108,15 @@ export default function SyncScreen() {
       await savePendingClaim(claim);
       await syncChannel(endpoint, '').claim(code, claim.token);
       token = claim.token;
+    } else if (!token && savedOrigin === endpoint) {
+      token = await unlockSavedToken(endpoint, recovery) ?? '';
     }
     const result = await connectArchive(archive, syncChannel(endpoint, token), recovery);
     try {
       const stored = { origin: endpoint, token, archiveId: result.archiveId, keyHex: bytesToHex(result.key) };
-      await saveConnection(stored);
+      await saveConnection(stored, recovery);
       setConnection(stored);
+      setSavedOrigin(await savedConnectionOrigin());
       await savePendingClaim(null);
       setRecovery('');
       setCredential('');
@@ -147,6 +153,7 @@ export default function SyncScreen() {
     await saveConnection(null);
     await savePendingClaim(null);
     setConnection(null);
+    setSavedOrigin(null);
     setRevision(null);
     setPending(false);
     setConflict(false);
@@ -210,10 +217,11 @@ export default function SyncScreen() {
   async function confirmRotation(saved: SyncConnection) {
     const archive = await localArchive();
     try {
+      await stageRotationCredential(saved, newRecovery);
       const revision = await finishKeyRotation(archive, syncChannel(saved.origin, saved.token).rotate, saved.archiveId, newRecovery,
         async key => {
           const next = { ...saved, keyHex: bytesToHex(key) };
-          await saveConnection(next);
+          await saveConnection(next, newRecovery);
           setConnection(next);
         });
       setRevision(revision);
@@ -318,8 +326,10 @@ export default function SyncScreen() {
             <LedgerField label={usePairing ? t('Codice di abbinamento') : t('Token del dispositivo')}
               value={credential} onChangeText={setCredential} autoCapitalize="none" autoComplete="off" secureTextEntry />
             <LedgerField label={t('Chiave di recupero')} value={recovery} onChangeText={setRecovery} autoCapitalize="none" autoComplete="off" secureTextEntry />
-            <LedgerAction label={t('Collega archivio')} primary disabled={busy || !origin || !credential || !recovery} onPress={() => void perform(connect)} />
-            {Platform.OS === 'web' && <Text style={controls.secondary}>{t('Sul Web la chiave resta in memoria per questa sessione.')}</Text>}
+            <LedgerAction label={t('Collega archivio')} primary
+              disabled={busy || !origin || (!credential && (usePairing || origin.trim().replace(/\/$/, '') !== savedOrigin)) || !recovery}
+              onPress={() => void perform(connect)} />
+            {Platform.OS === 'web' && <Text style={controls.secondary}>{t('Sul Web puoi riaprire questo dispositivo con la chiave di recupero.')}</Text>}
             {revision !== null && <LedgerAction label={t('Scollega da questa copia')} disabled={busy} onPress={() => void perform(disconnect)} />}
           </View>
         )}

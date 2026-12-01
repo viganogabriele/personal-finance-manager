@@ -29,9 +29,31 @@ L’app sincronizza l’archivio completo usando Node/PostgreSQL. Le modifiche i
 2. Sul server imposta `QUADRA_DATABASE_URL` sul database PostgreSQL dedicato. Da `backend/`, passa il file cifrato a `pnpm --silent sync:provision < sealed.json`. Il comando restituisce la credenziale del primo dispositivo. Conserva la credenziale come un segreto.
 3. Avvia `pnpm sync:serve`. L’API si lega a loopback sulla porta 3040 oppure a quella impostata in `QUADRA_SYNC_PORT`. Per una prova da telefono o browser configura il proxy HTTPS. Sul Web servi la build statica e inoltra `/sealed` e `/sealed/*` sulla stessa origine.
 4. Nell’app inserisci l’origine, la credenziale e la chiave di recupero. Da **Mostra dispositivi** puoi generare un invito monouso. Sul secondo dispositivo usa **Abbinamento** con l’invito e inserisci la chiave di recupero separatamente.
-5. Usa **Sincronizza ora** per inviare modifiche e ricevere l’ultima revisione. Sul Web le credenziali rimangono in memoria fino alla ricarica. I dati e la scrittura in attesa restano nell’archivio locale.
+5. Usa **Sincronizza ora** per inviare modifiche e ricevere l’ultima revisione. Sul Web la credenziale del dispositivo è salvata cifrata nel browser. Dopo la ricarica sbloccala con la chiave di recupero. La chiave dell’archivio rimane in memoria per la sessione. I dati e la scrittura in attesa restano nell’archivio locale.
 6. Dal dispositivo amministratore, sincronizza la copia e scegli **Mostra dispositivi** → **Prepara rotazione della chiave**. Conserva la nuova chiave, poi conferma. La transazione aggiorna entrambe le buste e revoca gli altri dispositivi e inviti. Riabbina i dispositivi rimasti con la nuova chiave. La credenziale del dispositivo che esegue la rotazione conserva l’accesso per completare il retry. Se anche quella credenziale è compromessa, il gestore deve autorizzare un nuovo amministratore prima della rotazione.
 7. Da **Mostra dispositivi**, un amministratore può preparare e confermare l’eliminazione della copia sul server. L’eliminazione riguarda l’archivio sincronizzato attivo, i dispositivi, gli inviti e le ricevute. Le copie locali restano a disposizione sui dispositivi. La conservazione degli eventuali backup esterni del gestore segue la sua politica di backup.
+
+### Origine Web e API sull’homelab
+
+Costruisci la Web app con `pnpm --dir frontend build:web`. Copia il contenuto di `frontend/dist` in una cartella servita dal proxy. L’esempio usa Caddy sullo stesso host del processo Node, con un nome e una directory da sostituire quando prepari l’host.
+
+```caddyfile
+quadra.example.net {
+    @sync path /sealed /sealed/*
+    handle @sync {
+        reverse_proxy 127.0.0.1:3040
+    }
+
+    handle {
+        root * /srv/quadra
+        header /quadra-sw.js Cache-Control "no-cache"
+        try_files {path} {path}.html {path}/index.html
+        file_server
+    }
+}
+```
+
+Il browser e il telefono devono poter raggiungere l’origine HTTPS scelta e fidarsi del suo certificato. Usa il file di configurazione cifrato per il provisioning e custodisci fuori dai log la credenziale risultante. [Rotte statiche Caddy](https://caddyserver.com/docs/caddyfile/directives/try_files) · [Proxy inverso Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)
 
 ## Verifiche
 

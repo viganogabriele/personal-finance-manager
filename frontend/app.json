@@ -1,16 +1,20 @@
 {
   "expo": {
     "name": "Quadra",
-    "slug": "frontend",
+    "slug": "quadra",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "frontend",
+    "scheme": "quadra",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "io.github.viganogabriele.quadra",
+      "buildNumber": "1",
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "io.github.viganogabriele.quadra",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

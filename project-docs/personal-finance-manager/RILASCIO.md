@@ -54,11 +54,14 @@ Per ciascuna prova conserva commit, piattaforma, esito e dati sintetici usati. [
 
 ## Artefatti firmati e dispositivi
 
-**Web.** Il workflow produce la cartella statica. Distribuiscila su un’origine HTTPS che risolva le rotte verso i rispettivi file HTML. La prima visita online deve completare l’installazione del service worker prima del test offline. [Build Web Expo](https://docs.expo.dev/router/web/static-rendering/)
+L’identificativo configurato per Quadra è `io.github.viganogabriele.quadra` su iOS e Android, con schema `quadra`. Prima del primo upload firmato, controlla l’associazione con l’app e il team negli strumenti di distribuzione. Mantieni lo stesso identificativo e incrementa il numero di build per gli aggiornamenti.
+
+**Web.** Il workflow produce la cartella statica. Distribuiscila su un’origine HTTPS che risolva le rotte verso i rispettivi file HTML. La prima visita online deve completare l’installazione del service worker prima del test offline. Lo smoke test verifica anche le icone 192 e 512 pixel del manifest. [Build Web Expo](https://docs.expo.dev/router/web/static-rendering/) · [Installabilità PWA](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable)
 
 **TestFlight.** Servono macOS con Xcode, accesso al team Apple Developer, un identificativo definitivo e una scheda app in App Store Connect. Usa l’identità di produzione in una copia di rilascio. Genera il progetto con `pnpm exec expo prebuild --platform ios`, firma e archivia con Xcode, carica la build e registra la prova sul dispositivo. [TestFlight](https://developer.apple.com/testflight/)
 
 Il job **iOS simulator compile** genera il progetto con un identificativo temporaneo e compila l’app e l’App Intent Swift per il simulatore. È una prova di compilazione senza firma.
+Le etichette dell’azione Wallet seguono la lingua di iOS tramite il catalogo nativo.
 
 **Android.** Servono Android SDK e JDK compatibili, un identificativo di produzione e un keystore di rilascio. Genera il progetto con `pnpm exec expo prebuild --platform android`. Configura la firma fuori dal repository, poi crea l’APK di rilascio e verifica installazione e aggiornamento con la stessa chiave. [Firma Android](https://developer.android.com/studio/publish/app-signing)
 

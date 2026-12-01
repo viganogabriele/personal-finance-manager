@@ -2,16 +2,16 @@ import AppIntents
 internal import ExpoAppIntents
 
 struct AddWalletDraftIntent: AppIntent {
-  static let title: LocalizedStringResource = "Aggiungi bozza di spesa"
-  static let description = IntentDescription("Accoda i dati disponibili per rivedere la spesa in Quadra.")
+  static let title: LocalizedStringResource = "Add expense draft"
+  static let description = IntentDescription("Queue the available information to review the expense in Quadra.")
   static let openAppWhenRun = false
 
-  @Parameter(title: "Esercente") var merchant: String?
-  @Parameter(title: "Importo") var amount: String?
-  @Parameter(title: "Valuta ISO") var currency: String?
-  @Parameter(title: "Data contabile (AAAA-MM-GG)") var accountingDate: String?
-  @Parameter(title: "Alias della carta") var cardAlias: String?
-  @Parameter(title: "ID transazione (se fornito)") var transactionId: String?
+  @Parameter(title: "Merchant") var merchant: String?
+  @Parameter(title: "Amount") var amount: String?
+  @Parameter(title: "ISO currency") var currency: String?
+  @Parameter(title: "Accounting date (YYYY-MM-DD)") var accountingDate: String?
+  @Parameter(title: "Card alias") var cardAlias: String?
+  @Parameter(title: "Transaction ID (if available)") var transactionId: String?
 
   func perform() async throws -> some IntentResult {
     await AppIntentDispatcher.shared.dispatch(

@@ -51,10 +51,15 @@ try {
   await once(server, 'listening');
   const origin = `http://127.0.0.1:${server.address().port}`;
   const errors = [];
+  const syncResponses = [];
   const open = async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     page.setDefaultTimeout(20000);
     page.on('pageerror', error => errors.push(error.message));
+    page.on('response', response => {
+      const path = new URL(response.url()).pathname;
+      if (path === '/sealed') syncResponses.push(`${response.request().method()} ${response.status()}`);
+    });
     await page.goto(origin + '/sync');
     return page;
   };
@@ -86,6 +91,14 @@ try {
   await field(b, 'Chiave di recupero').fill(recovery);
   await button(b, 'Collega archivio').click();
   await text(b, 'Dispositivo collegato.').waitFor();
+  await b.reload();
+  await field(b, 'Chiave di recupero').fill(recovery);
+  await button(b, 'Collega archivio').click();
+  await text(b, 'Dispositivo collegato.').waitFor();
+
+  const browserCredential = await a.evaluate(() => localStorage.getItem('quadra-sync-device-v1'));
+  assert.ok(browserCredential);
+  assert.equal(browserCredential.includes(token) || browserCredential.includes(recovery), false);
 
   await link(a, '‹ Oggi').click();
   await link(a, 'Importa storico da 1Money').click();
@@ -108,6 +121,51 @@ try {
   await text(b, 'Revisione verificata 1').waitFor();
   await link(b, 'Conti e storico').click();
   await text(b, '+83,51 USD').waitFor();
+
+  const resume = async target => {
+    await target.goto(origin + '/sync');
+    await field(target, 'Chiave di recupero').fill(recovery);
+    await button(target, 'Collega archivio').click();
+    await text(target, 'Dispositivo collegato.').waitFor();
+  };
+  await a.goto(origin + '/movement');
+  const selectedAccount = a.getByRole('button', { name: / · (EUR|USD)$/ }).filter({ visible: true }).first();
+  const currentAccount = await selectedAccount.textContent();
+  if (currentAccount !== 'Conto Corrente · EUR') {
+    await selectedAccount.click();
+    await button(a, 'Usa Conto Corrente · EUR').click();
+  }
+  await field(a, 'Importo · EUR').fill('8,40');
+  await field(a, 'Nota').fill('Bozza offline sintetica');
+  await button(a, 'Salva come bozza').click();
+  await text(a, 'Bozza offline sintetica').waitFor();
+  await Promise.all([resume(a), resume(b)]);
+  await button(a, 'Sincronizza ora').click();
+  await text(a, 'Revisione verificata 2').waitFor().catch(async error => {
+    const alert = await a.getByRole('alert').allTextContents();
+    throw new Error(`The offline draft did not sync. HTTP ${syncResponses.join(', ')}. UI ${alert.join(' ')}.`, { cause: error });
+  });
+  await button(b, 'Sincronizza ora').click();
+  await text(b, 'Revisione verificata 2').waitFor();
+  await Promise.all([a, b].map(async target => {
+    await target.waitForFunction(() => !!navigator.serviceWorker?.controller);
+    await target.context().setOffline(true);
+    await target.goto(origin + '/drafts');
+    await text(target, 'Bozza offline sintetica').waitFor();
+    await button(target, 'Rivedi bozza').click();
+    await button(target, 'Conferma spesa').click();
+    await text(target, 'Spesa registrata.').waitFor();
+  }));
+  await Promise.all([a, b].map(target => target.context().setOffline(false)));
+  await Promise.all([resume(a), resume(b)]);
+  await button(a, 'Sincronizza ora').click();
+  await text(a, 'Revisione verificata 3').waitFor();
+  await button(b, 'Sincronizza ora').click();
+  await text(b, 'Revisione verificata 3').waitFor();
+  await link(b, 'Conti e storico').click();
+  const matchingExpense = b.getByRole('button', { name: /Bozza offline sintetica/ }).filter({ visible: true });
+  await matchingExpense.waitFor();
+  assert.equal(await matchingExpense.count(), 1);
 
   await button(a, 'Mostra dispositivi').click();
   const revocable = a.getByRole('button', { name: 'Revoca dispositivo', exact: true }).filter({ visible: true });
@@ -133,7 +191,7 @@ try {
   assert.notEqual(nextRecovery, recovery);
   await button(a, 'Conferma rotazione e revoca').click();
   await text(a, 'Chiave aggiornata. Abbina di nuovo gli altri dispositivi.').waitFor();
-  await text(a, 'Revisione verificata 2').waitFor();
+  await text(a, 'Revisione verificata 4').waitFor();
   await button(c, 'Sincronizza ora').click();
   await text(c, 'Credenziale o codice non valido, scaduto o revocato.').waitFor();
   await a.reload();
@@ -171,10 +229,10 @@ try {
   await edit(d, '92,50');
   await Promise.all([reconnect(a, token), reconnect(d, secondToken)]);
   await button(a, 'Sincronizza ora').click();
-  await text(a, 'Revisione verificata 3').waitFor();
+  await text(a, 'Revisione verificata 5').waitFor();
   await button(d, 'Sincronizza ora').click();
   await button(d, 'Confronta con la copia del server').click();
-  await text(d, 'Copia del server · 7 conti · 12 movimenti').waitFor();
+  await text(d, 'Copia del server · 7 conti · 13 movimenti').waitFor();
   await button(d, 'Adotta la copia del server').click();
   await text(d, 'Copia del server adottata. La copia precedente è disponibile da Conti e storico.').waitFor();
   await link(d, 'Conti e storico').click();
@@ -198,7 +256,7 @@ try {
   assert.equal(removed.rowCount, 0);
 
   assert.deepEqual(errors, []);
-  console.log(`${engine}: pairing, import cifrato, revoca, rotazione, conflitto ed eliminazione della copia verificati.`);
+  console.log(`${engine}: abbinamento con riapertura, doppia conferma offline, import, rotazione, conflitto ed eliminazione verificati.`);
 } finally {
   await browser.close();
   if (server.listening) await new Promise(resolve => server.close(resolve));

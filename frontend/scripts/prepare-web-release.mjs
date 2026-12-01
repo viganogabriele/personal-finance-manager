@@ -4,9 +4,9 @@ import { copyFile, readFile, readdir, writeFile } from 'node:fs/promises';
 const dist = new URL('../dist/', import.meta.url);
 const inDist = path => new URL(path.split('/').map(encodeURIComponent).join('/'), dist);
 const manifestFile = 'quadra.webmanifest';
-const iconFile = 'quadra-icon.png';
 const registrationFile = 'quadra-register.js';
 const workerFile = 'quadra-sw.js';
+const iconSizes = [192, 512];
 
 async function filesIn(relative = '') {
   const entries = await readdir(inDist(relative), { withFileTypes: true });
@@ -17,12 +17,13 @@ async function filesIn(relative = '') {
   return result.flat();
 }
 
-const htmlTags = `<link rel="manifest" href="/${manifestFile}"><meta name="theme-color" content="#171820"><script defer src="/${registrationFile}"></script>`;
-await copyFile(new URL('../assets/images/icon.png', import.meta.url), inDist(iconFile));
+const htmlTags = `<link rel="manifest" href="/${manifestFile}"><link rel="apple-touch-icon" href="/quadra-icon-192.png"><meta name="theme-color" content="#171820"><script defer src="/${registrationFile}"></script>`;
+await Promise.all(iconSizes.map(size =>
+  copyFile(new URL(`../assets/web/icon-${size}.png`, import.meta.url), inDist(`quadra-icon-${size}.png`))));
 await writeFile(inDist(manifestFile), JSON.stringify({
-  id: '/', name: 'Quadra', short_name: 'Quadra', start_url: '/', display: 'standalone',
+  id: '/', name: 'Quadra', short_name: 'Quadra', start_url: '/', scope: '/', display: 'standalone',
   background_color: '#171820', theme_color: '#171820',
-  icons: [{ src: `/${iconFile}`, sizes: '1024x1024', type: 'image/png' }],
+  icons: iconSizes.map(size => ({ src: `/quadra-icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png' })),
 }));
 await writeFile(inDist(registrationFile), `if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/${workerFile}', { updateViaCache: 'none' }).catch(() => {});
