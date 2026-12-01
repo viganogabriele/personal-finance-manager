@@ -38,7 +38,7 @@ Ogni voce è una consegna piccola, chiusa con screenshot a 390 px e 1280 px. L'o
 | P1.7 Analisi | Fatto | Interruttore spesa lorda / quota personale. |
 | P1.8 Budget | Fatto | — |
 | P1.9 Conti | Fatto | Riordino manuale dei conti. |
-| P1.10 Schermate secondarie | Quasi fatto | Debiti, Abbonamenti, Obiettivi e valute, Import, Da ricevere e Backup ed export ridisegnati. Restano le altre schermate secondarie e i collaudi su iPhone con Expo Go. |
+| P1.10 Schermate secondarie | Quasi fatto | Debiti, Abbonamenti, Obiettivi e valute, Import, Da ricevere, Backup ed export, Previsione e Da rivedere ridisegnati. Restano i collaudi su iPhone con Expo Go e le rifiniture delle impostazioni. |
 | P1.11 Prova personale | Da fare | Importare il proprio export 1Money e usare Quadra al posto di 1Money per due settimane. |
 
 ### Coda per gli agenti
@@ -48,7 +48,7 @@ Lavora in quest'ordine, una voce per PR. Ogni voce segue la definizione di "fatt
 1. **Import da 1Money (P1.10), collaudo su iPhone.** In `frontend/src/app/import.tsx` File → Anteprima → Esito, totali per conto, righe da rivedere e conferma usano i componenti condivisi. Ripetere su Expo Go la prova Web a 390 e 1280 px con la fixture (12 movimenti, 7 conti, 0 salvati al reimport), comprese l’associazione delle colonne e la scelta tra conti omonimi.
 2. **Da ricevere (P1.10), ridisegno verificato su Web.** Card per persona con residuo, quote con icona categoria e accredito con calendario e chip dei conti. Il caso della [roadmap](./PRODUCT_ROADMAP.md#rimborsi-personali) (60 €, quota 40 €, accredito 25 €) mostra 15 € da ricevere a 390 e 1280 px. Resta la prova in Expo Go su iPhone.
 3. **Backup ed export (P1.10), ridisegno verificato su Web.** Card per esportazione CSV, backup cifrato, ripristino e importazioni con annullamento. Storico e modifica in blocco hanno intestazioni dedicate. Resta la prova in Expo Go su iPhone.
-4. **Previsione e Da rivedere (P1.10).** Stessa pulizia di `frontend/src/app/forecast.tsx` e `frontend/src/app/drafts.tsx`: date con `DatePicker`, importi con `Amount`, conti con chip e icona. Niente nuove funzioni di previsione.
+4. **Previsione e Da rivedere (P1.10), ridisegno verificato su Web.** Calendario per le date, importi con `Amount` e chip dei conti con icona. Verificati scadenza, scenario e conferma della bozza a 390 e 1280 px. Resta la prova in Expo Go su iPhone.
 5. **Unione e archiviazione delle categorie (P1.3).** Unire due categorie sposta movimenti e budget sulla categoria che resta; archiviare la nasconde dalla griglia di inserimento. Migrazione e backup secondo le regole di AGENTS.md.
 6. **Movimenti su desktop (P1.6).** Pannello dettaglio a destra quando si seleziona un movimento a ≥ 1024 px; selettore del periodo settimana / mese / anno / intervallo.
 7. **Rifiniture dalla prova personale (P1.11).** Il proprietario annota cosa non va mentre usa Quadra con i suoi dati; le voci entrano qui in cima alla coda.

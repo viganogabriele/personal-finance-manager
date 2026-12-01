@@ -678,6 +678,8 @@ const english: Readonly<Record<string, string>> = {
   "Nessun movimento nei prossimi 30 giorni.": "No transactions in the next 30 days.",
   " · Stima": " · Estimate",
   " · Nel registro": " · Recorded",
+  "Nel registro": "Recorded",
+  "Stima": "Estimate",
   " · Programmata": " · Scheduled",
   "Uscita dello scenario": "Scenario expense",
   "Giroconto": "Transfer",
