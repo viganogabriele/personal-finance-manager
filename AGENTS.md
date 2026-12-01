@@ -54,6 +54,7 @@ Non aggiungere test di infrastruttura per dimostrare una feature di interfaccia:
 - **Etichette e test end-to-end.** `.github/scripts/test-web-release.cjs` e `test-sync-web.mjs` cercano i pulsanti per nome. Se cambi un'etichetta, un percorso o un campo, aggiorna questi script nella stessa PR. Aggiornarli è obbligatorio, non è "nuova infrastruttura".
 - **Schema e backup.** Ogni cambio allo schema SQLite è una nuova migrazione in coda a `schema.ts` (mai modificare quelle esistenti). Se la tabella è nel backup, aggiorna `backupColumns`, alza la versione in `serializeBackup`, accetta le versioni precedenti in `readBackupTables` e aggiungi un test che ripristina un backup della versione precedente.
 - **Importi.** Leggi ciò che l'utente scrive con `normalizeAmountInput` (`src/ui/format.ts`), mai con `replace(',', '.')`: in inglese il punto è il separatore decimale.
+- **Compatibilità con l'iPhone (Hermes).** Expo Go su iPhone ha un `Intl` incompleto (manca `formatToParts`, e le date sono limitate): ciò che funziona sul Web può crashare lì. Per importi e date usa solo `src/ui/format.ts` e mai `Intl.*` direttamente. In `components/app-tabs.tsx` `<TabList>` deve restare figlio diretto di `<Tabs>`: se lo avvolgi in una `View` su iPhone le tab spariscono.
 - **Testi.** Le stringhe sono in italiano dentro `t('…')`; aggiungi la traduzione inglese in `src/i18n/messages.ts`.
 
 ## Dati e privacy

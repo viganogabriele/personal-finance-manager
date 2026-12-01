@@ -18,6 +18,7 @@ import { today } from '@/features/local-ledger/presentation';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { Button, Chip, Field, IconBadge, IconButton, Segmented, useLayout } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
+import { currencySymbol } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import { color, font, type as typography } from '@/ui/theme';
 
@@ -263,8 +264,7 @@ export default function MovementScreen() {
     destination && source.id !== destination.id && (source.currency === destination.currency || destinationAmount.trim())
   )));
   const title = editing ? t('Modifica movimento') : duplicateMode ? t('Duplica movimento') : t('Nuovo movimento');
-  const symbol = source ? (new Intl.NumberFormat(language === 'it' ? 'it-IT' : 'en-GB', { style: 'currency', currency: source.currency,
-    currencyDisplay: 'narrowSymbol' }).formatToParts(0).find(part => part.type === 'currency')?.value ?? source.currency) : '';
+  const symbol = source ? currencySymbol(source.currency) : '';
 
   const amountBlock = (
     <View style={styles.amountBlock}>
