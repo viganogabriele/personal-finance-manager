@@ -14,6 +14,7 @@ import { type OneMoneyPreview, previewOneMoneyImport } from '@/features/import-o
 import type { ImportFile, ImportOutcome, LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { palette } from '@/features/local-ledger/presentation';
+import { PageHeader, Screen } from '@/ui/components';
 
 type ReadyPreview = Extract<OneMoneyPreview, { status: 'preview' }>;
 type NativeImport = {
@@ -176,15 +177,8 @@ export default function ImportScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <StatusBar style="light" />
-      <ScrollView key={outcome ? 'result' : 'preview'} contentContainerStyle={styles.content}>
-        <View>
-          <Pressable accessibilityRole="button" onPress={goBack} style={styles.textButton}>
-            <Text style={styles.link}>{t('‹ Torna alla Home')}</Text>
-          </Pressable>
-          <Text accessibilityRole="header" style={styles.title}>{t('Importa storico')}</Text>
-        </View>
+    <Screen key={outcome ? 'result' : 'preview'} tabBar={false} maxWidth={900}>
+        <PageHeader title={t('Importa da 1Money')} subtitle={t('Porta qui lo storico esportato da 1Money in formato CSV')} back={goBack} />
         <View style={styles.steps}>
           {['File', t('Anteprima'), t('Esito')].map((step, index) => {
             const activeStep = outcome ? 2 : preview ? 1 : 0;
@@ -368,8 +362,7 @@ export default function ImportScreen() {
             {busy ? t('Operazione in corso…') : file ? t('Scegli un altro CSV') : t('Scegli il CSV di 1Money')}
           </Text>
         </Pressable>
-      </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 }
 

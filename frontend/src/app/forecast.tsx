@@ -1,6 +1,6 @@
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { randomUUID } from 'expo-crypto';
-import { Link, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Link, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,12 +15,14 @@ import { refreshReminders, remindersAvailable, remindersEnabled, setRemindersEna
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
 import { today } from '@/features/local-ledger/presentation';
+import { Button, PageHeader, Screen } from '@/ui/components';
 
 type Snapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
 type RuleDraft = Pick<Recurrence, 'id' | 'name' | 'kind' | 'frequency' | 'estimated'> & { date: string; amount: string };
 
 export default function ForecastScreen() {
   const { t, formatDelta, dateFormat, amountInput } = useLedgerPresentation();
+  const router = useRouter();
   const dateLabel = (date: string) => dateFormat.format(new Date(`${date}T00:00:00Z`));
   const route = useLocalSearchParams<{ account?: string; from?: string }>();
   const [data, setData] = useState<Snapshot>();
@@ -170,13 +172,10 @@ export default function ForecastScreen() {
   }
 
   return (
-    <SafeAreaView style={controls.screen}>
-      <ScrollView contentContainerStyle={controls.content} keyboardShouldPersistTaps="handled">
-        <View style={controls.row}>
-          <Link href="/" style={controls.link}>{t('‹ Oggi')}</Link>
-          <Link href="/subscriptions" style={controls.link}>{t('Abbonamenti')}</Link>
-        </View>
-        <Text accessibilityRole="header" style={controls.title}>{t('Calendario e previsione')}</Text>
+    <Screen tabBar={false} maxWidth={900}>
+        <PageHeader title={t('Calendario e previsione')} subtitle={t('Scadenze future e saldo dei prossimi 30 giorni')}
+          back={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          actions={<Button label={t('Abbonamenti')} icon="subscription" variant="secondary" compact href="/subscriptions" />} />
         {error && <Text accessibilityRole="alert" style={controls.warning}>{t(error)}</Text>}
         {data && !account && <Text style={controls.body}>{t('Aggiungi un conto per pianificare le scadenze.')}</Text>}
         {account && (
@@ -314,7 +313,6 @@ export default function ForecastScreen() {
             )}
           </>
         )}
-      </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 }

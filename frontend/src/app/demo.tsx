@@ -1,5 +1,5 @@
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { calendarOccurrences, dayOffset, projectBalance } from '@/domain/ledger/
 import type { Recurrence, Scenario } from '@/domain/ledger/forecast';
 import { parseMoney } from '@/domain/ledger/money';
 import { controls, LedgerAction } from '@/features/local-ledger/ledger-controls';
+import { PageHeader, Screen } from '@/ui/components';
 
 const start = parseAccountingDate('2026-11-30');
 const end = dayOffset(start, 29);
@@ -24,14 +25,13 @@ const extra: Scenario = { kind: 'add', accountId: 'demo', date: dayOffset(start,
 
 export default function DemoScreen() {
   const { t, formatDelta, dateFormat } = useLedgerPresentation();
+  const router = useRouter();
   const [scenario, setScenario] = useState(false);
   const projection = projectBalance('demo', opening, occurrences, start, end, scenario ? extra : undefined);
 
   return (
-    <SafeAreaView style={controls.screen}>
-      <ScrollView contentContainerStyle={controls.content}>
-        <Link href="/" style={controls.link}>{t('‹ Oggi')}</Link>
-        <Text accessibilityRole="header" style={controls.title}>{t('Demo Quadra')}</Text>
+    <Screen tabBar={false} maxWidth={760}>
+        <PageHeader title={t('Demo Quadra')} back={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         <Text style={controls.body}>{t('Esplora una previsione con dati di esempio. Il tuo archivio resta intatto.')}</Text>
         <View style={controls.card}>
           <Text accessibilityRole="header" style={controls.heading}>{t('Minimo a 30 giorni')}</Text>
@@ -50,7 +50,6 @@ export default function DemoScreen() {
         </View>)}
         <Link href="/movement" style={controls.link}>{t('Inizia con un movimento')}</Link>
         <Link href="/import" style={controls.link}>{t('Importa storico da 1Money')}</Link>
-      </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 }

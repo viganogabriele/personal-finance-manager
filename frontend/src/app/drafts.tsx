@@ -18,6 +18,7 @@ import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
 import { today } from '@/features/local-ledger/presentation';
 import { walletDraftsUpdated } from '@/features/local-ledger/wallet-intake';
+import { PageHeader, Screen } from '@/ui/components';
 
 const states = { pending: 'Da rivedere', confirmed: 'Registrata', matched: 'Abbinata', discarded: 'Scartata' };
 type Data = Awaited<ReturnType<LedgerArchive['snapshot']>>;
@@ -144,11 +145,9 @@ export default function DraftsScreen() {
   }
 
   return (
-    <SafeAreaView style={controls.screen}>
-      <StatusBar style="light" />
-      <ScrollView contentContainerStyle={controls.content} keyboardShouldPersistTaps="handled">
-        <LedgerAction label={t('‹ Home')} onPress={() => router.dismissTo('/')} disabled={busy} />
-        <Text accessibilityRole="header" style={controls.title}>{t('Da rivedere')}</Text>
+    <Screen tabBar={false} maxWidth={900}>
+        <PageHeader title={t('Da rivedere')} subtitle={t('Bozze da confermare prima che cambino i saldi')}
+          back={() => (router.canGoBack() ? router.back() : router.dismissTo('/'))} />
         {archive === null && <Text style={controls.secondary}>{t('La coda locale è disponibile nell’app mobile.')}</Text>}
         {error && <Text accessibilityRole="alert" style={controls.warning}>{t(error)}</Text>}
         {status && <Text accessibilityLiveRegion="polite" style={controls.body}>{status}</Text>}
@@ -242,7 +241,6 @@ export default function DraftsScreen() {
             )}
           </>
         )}
-      </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 }

@@ -1,5 +1,6 @@
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { getRandomBytesAsync } from 'expo-crypto';
+import { PageHeader } from '@/ui/components';
 import { Link, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -216,20 +217,16 @@ export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' |
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={styles.header}>
-            {!movementsOnly && (
-              <Action
-                label={report.origin ? t('‹ Indietro') : account ? t('‹ Tutti i conti') : t('‹ Home')}
-                onPress={() => {
-                  if (report.origin && router.canGoBack()) router.back();
+            <PageHeader title={movementsOnly ? t('Movimenti') : account?.name ?? t('Backup ed export')}
+              subtitle={!movementsOnly && !account ? t('Copia cifrata, CSV, import e riconciliazione') : undefined}
+              back={movementsOnly ? undefined : () => {
+                if (report.origin && router.canGoBack()) router.back();
                   else if (report.origin === 'accounts') router.replace('/accounts');
                   else if (report.origin === 'home') router.replace('/');
                   else if (account) showAccount(undefined);
                   else if (router.canGoBack()) router.back();
                   else router.replace('/');
-                }}
-              />
-            )}
-            <Text accessibilityRole="header" style={styles.title}>{movementsOnly ? t('Movimenti') : account?.name ?? t('Archivio')}</Text>
+              }} />
             {error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
             {message && <Text accessibilityLiveRegion="polite" style={styles.body}>{message}</Text>}
             {archive === null && <Text style={styles.body}>{t('L’archivio Web richiede HTTPS o localhost e l’accesso alla memoria del browser.')}</Text>}

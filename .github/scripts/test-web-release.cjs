@@ -89,7 +89,7 @@ async function verifyRelease(browser, url) {
   await text('−70,00 EUR').waitFor();
   await button('Chiudi scenario demo').click();
   await text('+110,00 EUR').waitFor();
-  await link('‹ Oggi').click();
+  await button('Indietro').click();
   await text('Benvenuto in Quadra').waitFor();
 
   await page.waitForFunction(() => !!navigator.serviceWorker?.controller);
@@ -282,7 +282,7 @@ async function verifyRelease(browser, url) {
   await button('Previsione a 30 giorni', clean).click();
   await text('Saldo minimo previsto', clean).waitFor();
   await text('+16,00 EUR', clean).last().waitFor();
-  await link('‹ Oggi', clean).click();
+  await button('Indietro', clean).click();
   await clean.waitForURL(target => target.pathname === '/');
   await link('Abbonamenti', clean).filter({ visible: true }).click();
   await button('Concludi abbonamento', clean).click();
