@@ -35,25 +35,15 @@ L’app sincronizza l’archivio completo usando Node/PostgreSQL. Le modifiche i
 
 ### Origine Web e API sull’homelab
 
-Costruisci la Web app con `pnpm --dir frontend build:web`. Copia il contenuto di `frontend/dist` in una cartella servita dal proxy. L’esempio usa Caddy sullo stesso host del processo Node, con un nome e una directory da sostituire quando prepari l’host.
+Costruisci la Web app con `pnpm --dir frontend build:web`. Copia il contenuto di `frontend/dist` in una cartella servita dal proxy. Usa `backend/Caddyfile.example` sullo stesso host del processo Node, impostando `QUADRA_WEB_HOST` con il nome HTTPS, `QUADRA_WEB_ROOT` con la directory della build e `QUADRA_SYNC_UPSTREAM` con l’indirizzo loopback del processo Node se usi una porta diversa da 3040. Valida la configurazione prima di avviare o ricaricare Caddy.
 
-```caddyfile
-quadra.example.net {
-    @sync path /sealed /sealed/*
-    handle @sync {
-        reverse_proxy 127.0.0.1:3040
-    }
-
-    handle {
-        root * /srv/quadra
-        header /quadra-sw.js Cache-Control "no-cache"
-        try_files {path} {path}.html {path}/index.html
-        file_server
-    }
-}
+```sh
+caddy validate --config backend/Caddyfile.example --adapter caddyfile
 ```
 
 Il browser e il telefono devono poter raggiungere l’origine HTTPS scelta e fidarsi del suo certificato. Usa il file di configurazione cifrato per il provisioning e custodisci fuori dai log la credenziale risultante. [Rotte statiche Caddy](https://caddyserver.com/docs/caddyfile/directives/try_files) · [Proxy inverso Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)
+
+Per ripetere la prova Web dietro Caddy, avvia Node e Caddy in locale con il database PostgreSQL sintetico e imposta `QUADRA_TEST_SYNC_ORIGIN` sull’origine HTTPS loopback del proxy. Con `QUADRA_TEST_DATABASE_URL` sullo stesso database dedicato, esegui `node .github/scripts/test-sync-web.mjs chromium` dalla radice del repository. Il browser deve fidarsi del certificato. Per un certificato temporaneo puoi impostare `QUADRA_TEST_SYNC_SPKI` sul digest SHA-256 in base64 della sua chiave pubblica, ottenuto dal certificato verificato con la CA di prova.
 
 ## Verifiche
 

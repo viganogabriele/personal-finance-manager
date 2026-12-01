@@ -17,6 +17,16 @@ const fixture = resolve(workspace, 'project-docs/personal-finance-manager/fixtur
 const type = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.wasm': 'application/wasm' };
 const connectionString = process.env.QUADRA_TEST_DATABASE_URL;
 if (!connectionString) throw new Error('QUADRA_TEST_DATABASE_URL is required for this synthetic test');
+const proxyUrl = process.env.QUADRA_TEST_SYNC_ORIGIN ? new URL(process.env.QUADRA_TEST_SYNC_ORIGIN) : null;
+if (proxyUrl && (proxyUrl.protocol !== 'https:' || !['localhost', '127.0.0.1', '[::1]'].includes(proxyUrl.hostname)
+    || proxyUrl.origin !== proxyUrl.href.slice(0, -1))) {
+  throw new Error('QUADRA_TEST_SYNC_ORIGIN must be an HTTPS loopback origin');
+}
+const engine = process.argv[2] ?? 'chromium';
+const tlsPin = process.env.QUADRA_TEST_SYNC_SPKI;
+if (tlsPin && (!proxyUrl || engine !== 'chromium' || !/^[A-Za-z0-9+/]{43}=$/.test(tlsPin))) {
+  throw new Error('QUADRA_TEST_SYNC_SPKI must be a SHA-256 pin for the Chromium HTTPS test');
+}
 
 const pool = new Pool({ connectionString });
 const store = new SyncStore(pool);
@@ -41,15 +51,17 @@ server.on('request', async (request, response) => {
   }
 });
 
-const engine = process.argv[2] ?? 'chromium';
-const browser = await (engine === 'webkit' ? webkit : chromium).launch(
-  process.env.QUADRA_CHROMIUM_PATH && engine === 'chromium' ? { executablePath: process.env.QUADRA_CHROMIUM_PATH } : {},
-);
+const browser = await (engine === 'webkit' ? webkit : chromium).launch({
+  executablePath: engine === 'chromium' ? process.env.QUADRA_CHROMIUM_PATH : undefined,
+  args: tlsPin ? [`--ignore-certificate-errors-spki-list=${tlsPin}`] : [],
+});
 try {
   await store.initialize();
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const origin = `http://127.0.0.1:${server.address().port}`;
+  if (!proxyUrl) {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+  }
+  const origin = proxyUrl?.origin ?? `http://127.0.0.1:${server.address().port}`;
   const errors = [];
   const syncResponses = [];
   const open = async () => {

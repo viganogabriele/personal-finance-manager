@@ -1,0 +1,13 @@
+{$QUADRA_WEB_HOST:quadra.example.net} {
+	@sync path /sealed /sealed/*
+	handle @sync {
+		reverse_proxy {$QUADRA_SYNC_UPSTREAM:127.0.0.1:3040}
+	}
+
+	handle {
+		root * {$QUADRA_WEB_ROOT:/srv/quadra}
+		header /quadra-sw.js Cache-Control "no-cache"
+		try_files {path} {path}.html {path}/index.html
+		file_server
+	}
+}
