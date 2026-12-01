@@ -98,7 +98,7 @@ test('keeps a chosen category icon and colour through backup and restore, and re
   await assert.rejects(archive.setCategoryStyle(id, 'not an icon!', null));
   await assert.rejects(archive.setCategoryStyle(id, null, 'red'));
   const backup = await archive.exportBackup();
-  assert.equal(JSON.parse(backup).version, 12);
+  assert.equal(JSON.parse(backup).version, 11);
 
   const copy = open();
   await copy.initialize();
@@ -157,7 +157,11 @@ test('keeps an archived category in history and restores version 11 categories a
   await archive.saveAccount({ id: 'card', name: 'Carta', currency: 'EUR', type: 'asset' });
   await archive.saveMovement(expense('a', '03', '25.00'), '', 'Spesa');
   const id = (await archive.snapshot()).entries[0].movement.categoryId;
+  const active = JSON.parse((await archive.syncSnapshot()).backup);
+  assert.equal(active.version, 11);
+  assert.equal(Object.hasOwn(active.tables.categories[0], 'archived'), false);
   await archive.setCategoryArchived(id, true);
+  assert.equal(JSON.parse((await archive.syncSnapshot()).backup).version, 12);
   await assert.rejects(archive.saveMovement(expense('b', '04', '15.00'), '', 'Spesa'));
   await archive.saveMovement({ ...expense('a', '03', '25.00'), note: 'Modificata' }, '', 'Spesa', 0);
   const backup = await archive.exportBackup();
@@ -168,6 +172,7 @@ test('keeps an archived category in history and restores version 11 categories a
   assert.equal((await copy.snapshot()).entries[0].movement.categoryId, id);
   await copy.setCategoryArchived(id, false);
   assert.equal((await copy.snapshot()).categories[0].archived, false);
+  assert.equal(JSON.parse(await copy.exportBackup()).version, 11);
   const legacy = JSON.parse(backup);
   legacy.version = 11;
   delete legacy.tables.categories[0].archived;
