@@ -52,6 +52,8 @@ In **Da rivedere**, scegli una categoria esistente e premi **Ricorda per questo 
 
 ### Calendario e previsione
 
+In **Oggi → Abbonamenti** puoi aggiungere un rinnovo mensile o annuale e scegliere il conto di addebito. Le scadenze aperte compaiono in **Prossimi pagamenti** e nella previsione del conto. Collega ogni rinnovo alla spesa effettiva dal calendario. Concludere un abbonamento rimuove le prossime scadenze e conserva i movimenti registrati.
+
 Da **Calendario e previsione**, scegli un conto e aggiungi un’entrata o un’uscita, singola o mensile. Una scadenza al 31 cade l’ultimo giorno dei mesi più corti. Apri una scadenza per cambiarne l’importo, saltarla o collegarla a un movimento già registrato dello stesso conto e tipo. Il collegamento esclude la scadenza dalla previsione e conserva il movimento nel registro. Il backup include ricorrenze, eccezioni e collegamenti.
 
 Per riprodurre il caso del mockup, registra 530 € sul conto di prova. Programma 420 € di bollette e poi uno stipendio entro 30 giorni. In **Previsione a 30 giorni** il minimo di fine giornata è 110 €. Aggiungi un’uscita simulata di 180 € prima dello stipendio e calcola lo scenario. Il minimo simulato è −70 €. **Chiudi scenario** riporta alla previsione di base.

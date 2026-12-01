@@ -192,12 +192,30 @@ export class LedgerArchive {
       validateRecurrence(rule, (await this.accounts()).find(account => account.id === rule.account_id && !account.archived));
       const [current] = await this.db.getAllAsync<Recurrence>('SELECT * FROM recurrences WHERE id = ?', rule.id);
       if (current) {
-        if (backupColumns.recurrences.some(column => current[column] !== rule[column])) throw new Error('Recurrence already exists');
+        if (backupColumns.recurrences.some(column => current[column] !== (rule[column] ?? null))) throw new Error('Recurrence already exists');
         return;
       }
       await this.db.runAsync(
-        'INSERT INTO recurrences (id, account_id, name, kind, frequency, starts_on, amount_minor, estimated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        `INSERT INTO recurrences (id, account_id, name, kind, frequency, starts_on, amount_minor, estimated, subscription_months, ends_before)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         rule.id, rule.account_id, rule.name, rule.kind, rule.frequency, rule.starts_on, rule.amount_minor, rule.estimated,
+        rule.subscription_months ?? null, rule.ends_before ?? null,
+      );
+    });
+  }
+
+  updateSubscription(expected: Recurrence, changes: Partial<Pick<Recurrence, 'name' | 'amount_minor' | 'ends_before'>>) {
+    return this.atomic(async () => {
+      const [current] = await this.db.getAllAsync<Recurrence>('SELECT * FROM recurrences WHERE id = ?', expected.id);
+      if (!current?.subscription_months ||
+          backupColumns.recurrences.some(column => current[column] !== (expected[column] ?? null))) {
+        throw new Error('Subscription has changed');
+      }
+      const updated = { ...current, ...changes };
+      validateRecurrence(updated, (await this.accounts()).find(account => account.id === current.account_id));
+      await this.db.runAsync(
+        'UPDATE recurrences SET name = ?, amount_minor = ?, ends_before = ? WHERE id = ?',
+        updated.name, updated.amount_minor, updated.ends_before ?? null, updated.id,
       );
     });
   }
@@ -218,6 +236,9 @@ export class LedgerArchive {
         backupColumns.occurrence_exceptions.every(column => left[column] === right?.[column]);
       if (same(exception, current)) return;
       if (current ? !same(current, expected) : expected !== undefined) throw new Error('Occurrence changed');
+      if (rule.ends_before && date >= rule.ends_before && (!current?.movement_id || movement_id !== null)) {
+        throw new Error('Subscription has ended');
+      }
       await this.db.runAsync(
         `INSERT INTO occurrence_exceptions (recurrence_id, date, amount_minor, skipped, movement_id) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(recurrence_id, date) DO UPDATE SET amount_minor = excluded.amount_minor,

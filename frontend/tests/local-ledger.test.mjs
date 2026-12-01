@@ -43,7 +43,7 @@ test('migrates an empty database, saves the fixture and reopens it with all seve
     const filename = join(directory, 'ledger.db');
     let { db, archive } = open(filename);
     await archive.initialize();
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 9);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 10);
     const file = importFile();
     assert.deepEqual(await archive.confirmImport(file), { written: 12, skipped: 0, invalid: 0, review: 0 });
     db.close();
@@ -140,7 +140,7 @@ test('upgrades a version 1 archive while keeping its accounts', async () => {
   db.exec('PRAGMA user_version = 1');
   db.prepare('INSERT INTO accounts (id, name, currency, type) VALUES (?, ?, ?, ?)').run('test', 'Conto demo', 'EUR', 'asset');
   await archive.initialize();
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 9);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 10);
   assert.equal((await archive.snapshot()).balances.get('test').minorUnits, 0);
   assert.equal(db.prepare('SELECT count(*) AS n FROM reconciliations').get().n, 0);
   db.close();
@@ -635,6 +635,49 @@ test('calendar exceptions and unique links are atomic, portable and leave record
   assert.equal((await restored.archive.snapshot()).balances.get('cash').minorUnits, -4200);
   restored.db.close();
   db.close();
+});
+
+test('annual subscriptions survive backup and stop with recorded payments intact', async () => {
+  const { archive, db } = open();
+  const restored = open();
+  try {
+    await archive.initialize();
+    await restored.archive.initialize();
+    await addTestAccounts(archive);
+    const start = parseAccountingDate('2028-02-29');
+    const end = parseAccountingDate('2029-01-15');
+    const renewal = parseAccountingDate('2029-02-28');
+    const rule = { id: 'subscription', name: 'Annual service', account_id: 'cash', kind: 'expense', frequency: 'monthly',
+      starts_on: start, amount_minor: 1900, estimated: 0, subscription_months: 12 };
+    await archive.saveRecurrence(rule);
+    assert.deepEqual(calendarOccurrences([rule], [], start, renewal).map(row => row.date), [start, renewal]);
+    await archive.saveMovement({ ...sampleExpense('subscription-charge', '19'), date: renewal }, '', '');
+    const link = { recurrence_id: rule.id, date: renewal, amount_minor: null, skipped: 0, movement_id: 'subscription-charge' };
+    await archive.saveOccurrence(link);
+    const [saved] = (await archive.calendar()).recurrences;
+    await archive.updateSubscription(saved, { ends_before: end });
+    await assert.rejects(archive.updateSubscription(saved, { amount_minor: 2100 }), /Subscription has changed/);
+    const backup = await archive.exportBackup();
+    await restored.archive.restoreBackup(backup);
+    const snapshot = await restored.archive.snapshot();
+    assert.equal(snapshot.balances.get('cash').minorUnits, -1900);
+    assert.deepEqual(calendarOccurrences(snapshot.recurrences, snapshot.occurrenceExceptions, end, parseAccountingDate('2030-03-01'))
+      .map(row => [row.date, row.status]), [[renewal, 'linked']]);
+    await restored.archive.saveOccurrence({ ...link, movement_id: null }, link);
+    await assert.rejects(restored.archive.saveOccurrence(link, { ...link, movement_id: null }), /Subscription has ended/);
+
+    const legacy = JSON.parse(backup);
+    legacy.version = 7;
+    for (const row of legacy.tables.recurrences) {
+      delete row.subscription_months;
+      delete row.ends_before;
+    }
+    await restored.archive.restoreBackup(JSON.stringify(legacy));
+    assert.equal((await restored.archive.calendar()).recurrences[0].subscription_months, null);
+  } finally {
+    restored.db.close();
+    db.close();
+  }
 });
 
 test('encrypted sync merges two offline draft confirmations into one debit and preserves a lost receipt across reopen', async () => {

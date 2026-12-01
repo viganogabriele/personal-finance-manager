@@ -4,7 +4,10 @@ import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { parseAccountingDate } from '@/domain/ledger/accounting-date';
+import { calendarOccurrences, dayOffset } from '@/domain/ledger/forecast';
 import { cashFlow, totalsByCurrency } from '@/domain/ledger/planning';
+import { CashFlowChart } from '@/features/local-ledger/cash-flow-chart';
 import { dashboard, DashboardLink, DashboardSection } from '@/features/local-ledger/dashboard-controls';
 import { LedgerAction } from '@/features/local-ledger/ledger-controls';
 import { palette, today } from '@/features/local-ledger/presentation';
@@ -41,12 +44,18 @@ export default function HomeScreen() {
 
 function Overview({ snapshot }: { snapshot: LedgerSnapshot }) {
   const { language, t, formatDelta, dateFormat } = useLedgerPresentation();
-  const month = today().slice(0, 7);
+  const from = parseAccountingDate(today());
+  const month = from.slice(0, 7);
   const monthLabel = new Intl.DateTimeFormat(language === 'it' ? 'it-IT' : 'en-GB', {
     month: 'long', year: 'numeric', timeZone: 'UTC',
   }).format(new Date(`${month}-01T00:00:00Z`));
   const { accounts, balances, entries, categories } = snapshot;
-  const activeAccounts = accounts.filter(account => !account.archived);
+  const activeAccounts = useMemo(() => accounts.filter(account => !account.archived), [accounts]);
+  const activeById = useMemo(() => new Map(activeAccounts.map(account => [account.id, account])), [activeAccounts]);
+  const upcoming = useMemo(() => calendarOccurrences(
+    snapshot.recurrences.filter(rule => rule.kind === 'expense' && activeById.has(rule.account_id)),
+    snapshot.occurrenceExceptions, from, dayOffset(from, 29),
+  ).filter(item => item.status === 'pending').slice(0, 4), [activeById, snapshot.recurrences, snapshot.occurrenceExceptions, from]);
   const accountNames = useMemo(() => new Map(accounts.map(account => [account.id, account.name])), [accounts]);
   const categoryNames = useMemo(() => new Map(categories.map(category => [category.id, category.name])), [categories]);
   const recent = useMemo(() => [...entries].sort((a, b) => b.movement.date.localeCompare(a.movement.date)).slice(0, 5), [entries]);
@@ -81,9 +90,14 @@ function Overview({ snapshot }: { snapshot: LedgerSnapshot }) {
         ) : balancesByCurrency.map(total => (
           <Text key={total.currency} style={styles.balanceAmount}>{formatDelta(total).replace(/^\+/, '')}</Text>
         ))}
-        <DashboardLink href={newMovement} style={styles.add} label={t('＋ Nuovo movimento')}>
-          <Text style={styles.addText}>{t('＋ Nuovo movimento')}</Text>
-        </DashboardLink>
+        <View style={styles.quickActions}>
+          <DashboardLink href={newMovement} style={dashboard.primary} label={t('＋ Nuovo movimento')}>
+            <Text style={dashboard.primaryText}>{t('＋ Nuovo movimento')}</Text>
+          </DashboardLink>
+          <DashboardLink href="/subscriptions" style={styles.quickLink} label={t('Abbonamenti')}>
+            <Text style={dashboard.body}>{t('Abbonamenti')}</Text>
+          </DashboardLink>
+        </View>
       </View>
 
       {activeAccounts.length === 0 && entries.length === 0 && (
@@ -113,6 +127,33 @@ function Overview({ snapshot }: { snapshot: LedgerSnapshot }) {
                   </Link>
                 )) : <Text style={dashboard.muted}>{t(isIncome ? 'Nessuna entrata' : 'Nessuna uscita')}</Text>}
               </View>
+            );
+          })}
+        </View>
+        <CashFlowChart entries={entries} month={month} />
+      </DashboardSection>
+
+      <DashboardSection title={t('Prossimi pagamenti')} action={t('Calendario')} href="/forecast">
+        <View style={styles.list}>
+          {upcoming.length === 0 && (
+            <Text style={dashboard.muted}>{t('Nessun pagamento programmato nei prossimi 30 giorni.')}</Text>
+          )}
+          {upcoming.map((item, index) => {
+            const account = activeById.get(item.rule.account_id);
+            if (!account) return null;
+            const date = dateFormat.format(new Date(`${item.date}T00:00:00Z`));
+            const amount = formatDelta({ currency: account.currency, minorUnits: -item.amountMinor });
+            return (
+              <DashboardLink key={item.id} href={{ pathname: '/forecast', params: { account: account.id, from: item.date } }}
+                label={`${item.rule.name} · ${date} · ${account.name} · ${amount}`}
+                style={[dashboard.row, index > 0 && dashboard.divider]}>
+                <View aria-hidden style={dashboard.glyph}><Text style={dashboard.glyphText}>{item.rule.subscription_months ? '↻' : '↘'}</Text></View>
+                <View style={dashboard.rowCopy}>
+                  <Text style={dashboard.body}>{item.rule.name}</Text>
+                  <Text style={dashboard.muted}>{date} · {account.name}</Text>
+                </View>
+                <Text style={dashboard.amount}>{amount}</Text>
+              </DashboardLink>
             );
           })}
         </View>
@@ -183,13 +224,13 @@ const movementGlyphs = { expense: '↘', income: '↗', transfer: '⇄', opening
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
-  brand: { color: palette.secondary, fontSize: 15, fontWeight: '700' },
-  balance: { backgroundColor: '#c8c0f6', borderRadius: 24, padding: 20, gap: 8 },
-  balanceLabel: { color: '#383052', fontSize: 15, fontWeight: '600' },
-  balanceLink: { color: '#383052', fontSize: 14, fontWeight: '700', paddingVertical: 12, minHeight: 44 },
-  balanceAmount: { color: '#211937', fontSize: 35, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] },
-  add: { alignSelf: 'flex-start', marginTop: 8, minHeight: 48, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: '#292044', justifyContent: 'center' },
-  addText: { color: '#f5f0ff', fontSize: 15, fontWeight: '700' },
+  brand: { color: palette.accent, fontSize: 16, fontWeight: '700', letterSpacing: -0.5 },
+  balance: { ...dashboard.panel, padding: 18, borderRadius: 24, backgroundColor: '#1e2423', borderColor: '#3a4840' },
+  balanceLabel: { color: palette.secondary, fontSize: 14, fontWeight: '600' },
+  balanceLink: { ...dashboard.sectionLink, color: palette.accent },
+  balanceAmount: { color: palette.text, fontSize: 38, fontWeight: '700', letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
+  quickActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  quickLink: { borderWidth: 1, borderColor: '#45514b', borderRadius: 15, paddingHorizontal: 12, minHeight: 48, justifyContent: 'center' },
   month: { ...dashboard.muted, textTransform: 'capitalize' },
   flow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   metric: { flexBasis: 130, flexGrow: 1 },

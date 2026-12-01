@@ -48,7 +48,7 @@ export const dashboard = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
   heading: { color: palette.text, fontSize: 20, fontWeight: '700', letterSpacing: -0.3 },
   sectionLink: { color: palette.lavender, fontSize: 14, fontWeight: '600', minHeight: 44, paddingVertical: 12 },
-  panel: { backgroundColor: palette.panel, borderRadius: 20, padding: 16, gap: 10 },
+  panel: { backgroundColor: palette.panel, borderWidth: 1, borderColor: palette.border, borderRadius: 20, padding: 16, gap: 10 },
   row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 12, rowGap: 4, paddingVertical: 8 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
   glyph: { width: 36, minHeight: 36, borderRadius: 12, backgroundColor: palette.border, alignItems: 'center', justifyContent: 'center' },

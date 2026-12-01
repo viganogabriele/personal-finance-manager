@@ -159,4 +159,10 @@ export const migrations = [
     state TEXT NOT NULL
   );
   `,
+  `
+  ALTER TABLE recurrences ADD COLUMN subscription_months INTEGER
+    CHECK (subscription_months IS NULL OR (subscription_months IN (1, 12) AND kind = 'expense' AND frequency = 'monthly'));
+  ALTER TABLE recurrences ADD COLUMN ends_before TEXT
+    CHECK (ends_before IS NULL OR subscription_months IS NOT NULL);
+  `,
 ];

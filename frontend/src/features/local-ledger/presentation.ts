@@ -1,15 +1,15 @@
 import type { Money } from '@/domain/ledger/money';
 
 export const palette = {
-  background: '#171820',
-  text: '#efedf5',
-  secondary: '#b8b4c4',
-  border: '#343341',
-  panel: '#272638',
-  lavender: '#cbb6e8',
-  accent: '#d8ed94',
-  accentText: '#1e2617',
-  positive: '#a6cf96',
+  background: '#131416',
+  text: '#f3f4f0',
+  secondary: '#b6b9b7',
+  border: '#363a3c',
+  panel: '#1c1e21',
+  lavender: '#c8c4ff',
+  accent: '#d7efa5',
+  accentText: '#1c2514',
+  positive: '#b9dfad',
   warning: '#f5c4b4',
   warningPanel: '#392d30',
 };

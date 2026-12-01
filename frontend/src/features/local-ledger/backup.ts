@@ -25,7 +25,7 @@ export const backupColumns = {
   reimbursement_receipts: ['payment_id', 'share_id', 'minor_units'],
   payment_drafts: ['id', 'source', 'external_id', 'original', 'details', 'created_at', 'status', 'movement_id'],
   merchant_rules: ['merchant_key', 'label', 'category_id'],
-  recurrences: ['id', 'account_id', 'name', 'kind', 'frequency', 'starts_on', 'amount_minor', 'estimated'],
+  recurrences: ['id', 'account_id', 'name', 'kind', 'frequency', 'starts_on', 'amount_minor', 'estimated', 'subscription_months', 'ends_before'],
   occurrence_exceptions: ['recurrence_id', 'date', 'amount_minor', 'skipped', 'movement_id'],
 } as const;
 
@@ -36,7 +36,7 @@ export type BackupRow = Record<string, BackupValue>;
 export type BackupTables = Record<BackupTable, BackupRow[]>;
 
 export function serializeBackup(tables: BackupTables) {
-  return JSON.stringify({ format: 'quadra-local-archive', version: 7, tables }, null, 2);
+  return JSON.stringify({ format: 'quadra-local-archive', version: 8, tables }, null, 2);
 }
 
 function fail(): never {
@@ -87,6 +87,7 @@ function readBackupTables(value: unknown, version: number) {
       const parsed = object(row);
       return Object.fromEntries(backupColumns[table].map(column => {
         if (version < 5 && (column === 'preferred_treatment' || column === 'treatment')) return [column, 'shared'];
+        if (version < 8 && (column === 'subscription_months' || column === 'ends_before')) return [column, null];
         const field = parsed[column];
         if (field !== null && typeof field !== 'string' && typeof field !== 'number') fail();
         return [column, field];
@@ -298,7 +299,7 @@ function validateRows(tables: BackupTables) {
 export function parseBackup(textValue: string): BackupTables {
   const value = object(JSON.parse(textValue.replace(/^\uFEFF/, '')));
   if (value.format !== 'quadra-local-archive' || typeof value.version !== 'number' ||
-      !Number.isInteger(value.version) || value.version < 1 || value.version > 7) {
+      !Number.isInteger(value.version) || value.version < 1 || value.version > 8) {
     throw new Error('Unsupported backup version');
   }
   const tables = readBackupTables(value.tables, value.version);

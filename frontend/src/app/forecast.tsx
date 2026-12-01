@@ -1,6 +1,6 @@
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { randomUUID } from 'expo-crypto';
-import { Link, useFocusEffect } from 'expo-router';
+import { Link, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,11 +22,20 @@ type RuleDraft = Pick<Recurrence, 'id' | 'name' | 'kind' | 'frequency' | 'estima
 export default function ForecastScreen() {
   const { t, formatDelta, dateFormat, amountInput } = useLedgerPresentation();
   const dateLabel = (date: string) => dateFormat.format(new Date(`${date}T00:00:00Z`));
+  const route = useLocalSearchParams<{ account?: string; from?: string }>();
   const [data, setData] = useState<Snapshot>();
-  const [accountId, setAccountId] = useState('');
+  const [accountId, setAccountId] = useState(route.account ?? '');
   const [tab, setTab] = useState<'calendar' | 'forecast'>('calendar');
   const [rule, setRule] = useState<RuleDraft>();
-  const [calendarFrom, setCalendarFrom] = useState(() => parseAccountingDate(today()));
+  const [calendarFrom, setCalendarFrom] = useState(() => {
+    try {
+      const date = parseAccountingDate(route.from ?? today());
+      dayOffset(date, 29);
+      return date;
+    } catch {
+      return parseAccountingDate(today());
+    }
+  });
   const [selectedId, setSelectedId] = useState('');
   const [editAmount, setEditAmount] = useState('');
   const [candidateSearch, setCandidateSearch] = useState('');
@@ -163,7 +172,10 @@ export default function ForecastScreen() {
   return (
     <SafeAreaView style={controls.screen}>
       <ScrollView contentContainerStyle={controls.content} keyboardShouldPersistTaps="handled">
-        <Link href="/" style={controls.link}>{t('‹ Oggi')}</Link>
+        <View style={controls.row}>
+          <Link href="/" style={controls.link}>{t('‹ Oggi')}</Link>
+          <Link href="/subscriptions" style={controls.link}>{t('Abbonamenti')}</Link>
+        </View>
         <Text accessibilityRole="header" style={controls.title}>{t('Calendario e previsione')}</Text>
         {error && <Text accessibilityRole="alert" style={controls.warning}>{t(error)}</Text>}
         {data && !account && <Text style={controls.body}>{t('Aggiungi un conto per pianificare le scadenze.')}</Text>}
@@ -231,8 +243,11 @@ export default function ForecastScreen() {
                     <LedgerAction label={`${item.rule.name} · ${dateLabel(item.date)} · ${formatDelta({
                       currency: account.currency, minorUnits: item.amountMinor * (item.rule.kind === 'expense' ? -1 : 1),
                     })}`} selected={selected?.id === item.id} disabled={busy} onPress={() => showOccurrence(item)} />
-                    <Text style={controls.secondary}>{item.status === 'linked' ? t('Collegata al registro') :
-                      item.status === 'skipped' ? t('Saltata') : item.rule.estimated ? t('Stimata') : t('Programmata')}</Text>
+                    <Text style={controls.secondary}>
+                      {item.rule.subscription_months ? `${t('Abbonamento')} · ` : ''}
+                      {item.status === 'linked' ? t('Collegata al registro') :
+                        item.status === 'skipped' ? t('Saltata') : item.rule.estimated ? t('Stimata') : t('Programmata')}
+                    </Text>
                     {selected?.id === item.id && (item.status === 'linked' ? <>
                       <Link href={{ pathname: '/movement', params: { id: item.movementId } }} style={controls.link}>{t('Apri movimento collegato')}</Link>
                       <LedgerAction label={t('Scollega movimento')} disabled={busy} onPress={() => changeOccurrence(item, { movement_id: null })} />

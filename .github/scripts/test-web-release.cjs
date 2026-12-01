@@ -177,6 +177,32 @@ async function verifyRelease(browser, url) {
   await link('Oggi', clean).click();
   await link('Uscite · 3,50 EUR', clean).waitFor();
   await clean.getByRole('link', { name: /Prima spesa sintetica.*−3,50 EUR/ }).waitFor();
+  await clean.getByRole('img', { name: /Entrate e uscite giornaliere · EUR/ }).waitFor();
+  await link('Abbonamenti', clean).click();
+  await button('＋ Aggiungi abbonamento', clean).click();
+  await field('Nome abbonamento', clean).fill('Abbonamento sintetico');
+  await field('Importo del rinnovo', clean).fill('4,90');
+  await button('Annuale', clean).click();
+  await button('Salva abbonamento', clean).click();
+  await text('Annuale · Conto sintetico', clean).waitFor();
+  await button('Modifica', clean).click();
+  await field('Importo del rinnovo', clean).fill('5,90');
+  await button('Salva abbonamento', clean).click();
+  await clean.getByRole('link', { name: /Prossimo rinnovo.*5,90 EUR/ }).waitFor();
+  await link('‹ Oggi', clean).click();
+  await clean.getByRole('link', { name: /Abbonamento sintetico.*−5,90 EUR/ }).click();
+  await button(/Abbonamento sintetico.*−5,90 EUR/, clean).waitFor();
+  await button('Previsione a 30 giorni', clean).click();
+  await text('Saldo minimo previsto', clean).waitFor();
+  await text('+16,00 EUR', clean).last().waitFor();
+  await link('‹ Oggi', clean).click();
+  await clean.waitForURL(target => target.pathname === '/');
+  await link('Abbonamenti', clean).filter({ visible: true }).click();
+  await button('Concludi abbonamento', clean).click();
+  await button('Conferma conclusione', clean).click();
+  await text('Nessun abbonamento attivo.', clean).waitFor();
+  await link('‹ Oggi', clean).click();
+  await text('Nessun pagamento programmato nei prossimi 30 giorni.', clean).waitFor();
   await link('Conti', clean).click();
   await link('Conto sintetico · 21,90 EUR', clean).click();
   await text('Saldo registrato', clean).waitFor();
@@ -223,7 +249,7 @@ async function main() {
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
-  console.log(`${engine}: Home, conti, movimenti, demo da tastiera, import concorrente, ricarica offline, reimport, ripristino cifrato e lingua persistente riusciti.`);
+  console.log(`${engine}: Home, conti, movimenti, abbonamenti, demo da tastiera, import concorrente, ricarica offline, reimport, ripristino cifrato e lingua persistente riusciti.`);
 }
 
 main().catch(error => {

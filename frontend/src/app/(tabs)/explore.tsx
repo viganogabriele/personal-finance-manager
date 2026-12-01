@@ -23,6 +23,7 @@ export default function SettingsScreen() {
         <View style={controls.card}>
           <Text accessibilityRole="header" style={controls.heading}>{t('Strumenti')}</Text>
           <Link href="/plan" style={controls.link}>{t('Analisi e budget')}</Link>
+          <Link href="/subscriptions" style={controls.link}>{t('Abbonamenti')}</Link>
           <Link href="/forecast" style={controls.link}>{t('Calendario e previsione')}</Link>
           <Link href="/reimbursements" style={controls.link}>{t('Da ricevere')}</Link>
           <Link href="/drafts" style={controls.link}>{t('Da rivedere')}</Link>
