@@ -46,11 +46,10 @@ async function verifyRelease(browser, url) {
   const link = (label, target = page) => target.getByRole('link', { name: label, exact: true });
   const field = (label, target = page) => target.getByLabel(label, { exact: true });
   const text = (label, target = page) => target.getByText(label, { exact: true }).filter({ visible: true });
-  const importFixture = async target => {
+  const chooseFixture = async target => {
     const file = target.waitForEvent('filechooser');
     await button('Scegli il CSV di 1Money', target).click();
     await (await file).setFiles(fixture);
-    await button('Conferma importazione', target).click();
   };
 
   await page.goto(url);
@@ -80,11 +79,26 @@ async function verifyRelease(browser, url) {
 
   await page.waitForFunction(() => !!navigator.serviceWorker?.controller);
   assert.ok(await page.evaluate(async () => (await caches.keys()).some(key => key.startsWith('quadra-web-'))));
+  const concurrentTab = await context.newPage();
   await link('Importa storico da 1Money').click();
-  await importFixture(page);
-  await text('12 salvati').waitFor();
-  await page.goto(url + '/archive');
-  await text('+83,51 USD').waitFor();
+  await concurrentTab.goto(url + '/import');
+  await chooseFixture(page);
+  await chooseFixture(concurrentTab);
+  const confirmations = [page, concurrentTab].map(target => button('Conferma importazione', target));
+  await Promise.all(confirmations.map(action => action.waitFor()));
+  await Promise.all(confirmations.map(action => action.click()));
+  const imported = await Promise.all([page, concurrentTab].map(async target => {
+    const outcome = text(/^(0|12) salvati$/, target);
+    await outcome.waitFor();
+    return outcome.textContent();
+  }));
+  assert.deepEqual(imported.sort(), ['0 salvati', '12 salvati']);
+  await Promise.all([page, concurrentTab].map(async target => {
+    await target.goto(url + '/archive');
+    await text('+83,51 USD', target).waitFor();
+    await text('−100,00 EUR', target).waitFor();
+  }));
+  await concurrentTab.close();
 
   const password = 'quadra-test-sintetico';
   await button('Esporta backup cifrato').click();
@@ -107,7 +121,8 @@ async function verifyRelease(browser, url) {
 
   const freshTab = await context.newPage();
   await freshTab.goto(url + '/import');
-  await importFixture(freshTab);
+  await chooseFixture(freshTab);
+  await button('Conferma importazione', freshTab).click();
   await text('0 salvati', freshTab).waitFor();
   await freshTab.goto(url + '/forecast?entry=offline');
   await button('Previsione a 30 giorni', freshTab).click();
@@ -184,7 +199,7 @@ async function main() {
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
-  console.log(`${engine}: primo movimento, demo da tastiera, ricarica offline, reimport, ripristino cifrato e lingua persistente riusciti.`);
+  console.log(`${engine}: primo movimento, demo da tastiera, import concorrente, ricarica offline, reimport, ripristino cifrato e lingua persistente riusciti.`);
 }
 
 main().catch(error => {
