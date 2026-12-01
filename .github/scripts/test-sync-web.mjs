@@ -1,0 +1,290 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { extname, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { createSyncServer } from '../../backend/src/sync-http.ts';
+import { SyncStore } from '../../backend/src/sync-store.ts';
+
+const workspace = fileURLToPath(new URL('../..', import.meta.url));
+const require = createRequire(new URL('../../backend/package.json', import.meta.url));
+const { Pool } = require('pg');
+const { chromium, webkit } = require(process.env.QUADRA_PLAYWRIGHT_PATH ?? 'playwright');
+const dist = resolve(workspace, 'frontend/dist');
+const fixture = resolve(workspace, 'project-docs/personal-finance-manager/fixtures/1money-sample-it.csv');
+const type = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.wasm': 'application/wasm' };
+const connectionString = process.env.QUADRA_TEST_DATABASE_URL;
+if (!connectionString) throw new Error('QUADRA_TEST_DATABASE_URL is required for this synthetic test');
+const proxyUrl = process.env.QUADRA_TEST_SYNC_ORIGIN ? new URL(process.env.QUADRA_TEST_SYNC_ORIGIN) : null;
+if (proxyUrl && (proxyUrl.protocol !== 'https:' || !['localhost', '127.0.0.1', '[::1]'].includes(proxyUrl.hostname)
+    || proxyUrl.origin !== proxyUrl.href.slice(0, -1))) {
+  throw new Error('QUADRA_TEST_SYNC_ORIGIN must be an HTTPS loopback origin');
+}
+const engine = process.argv[2] ?? 'chromium';
+const tlsPin = process.env.QUADRA_TEST_SYNC_SPKI;
+if (tlsPin && (!proxyUrl || engine !== 'chromium' || !/^[A-Za-z0-9+/]{43}=$/.test(tlsPin))) {
+  throw new Error('QUADRA_TEST_SYNC_SPKI must be a SHA-256 pin for the Chromium HTTPS test');
+}
+
+const pool = new Pool({ connectionString });
+const store = new SyncStore(pool);
+const server = createSyncServer(store, { allowPlaintext: false });
+const sync = server.listeners('request')[0];
+server.removeListener('request', sync);
+server.on('request', async (request, response) => {
+  if (request.url === '/sealed' || request.url?.startsWith('/sealed/')) {
+    sync(request, response);
+    return;
+  }
+  try {
+    const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+    const file = path === '/' ? '/index.html' : extname(path) ? path : path + '.html';
+    const target = resolve(dist, '.' + file);
+    if (relative(dist, target).startsWith('..')) throw new Error('Invalid asset path');
+    const body = await readFile(target);
+    response.writeHead(200, { 'Content-Type': type[extname(target)] ?? 'application/octet-stream' });
+    response.end(body);
+  } catch {
+    response.writeHead(404).end();
+  }
+});
+
+const browser = await (engine === 'webkit' ? webkit : chromium).launch({
+  executablePath: engine === 'chromium' ? process.env.QUADRA_CHROMIUM_PATH : undefined,
+  args: tlsPin ? [`--ignore-certificate-errors-spki-list=${tlsPin}`] : [],
+});
+try {
+  await store.initialize();
+  if (!proxyUrl) {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+  }
+  const origin = proxyUrl?.origin ?? `http://127.0.0.1:${server.address().port}`;
+  const errors = [];
+  const syncResponses = [];
+  const open = async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(20000);
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('response', response => {
+      const path = new URL(response.url()).pathname;
+      if (path === '/sealed') syncResponses.push(`${response.request().method()} ${response.status()}`);
+    });
+    await page.goto(origin + '/sync');
+    return page;
+  };
+  const button = (p, label) => p.getByRole('button', { name: label, exact: true }).filter({ visible: true });
+  const field = (p, label) => p.getByLabel(label, { exact: true }).filter({ visible: true });
+  const text = (p, label) => p.getByText(label, { exact: true }).filter({ visible: true });
+  const link = (p, label) => p.getByRole('link', { name: label, exact: true }).filter({ visible: true });
+  const pending = p => text(p, 'Modifiche locali in attesa di sincronizzazione.').waitFor();
+
+  const a = await open();
+  await button(a, 'Prepara questa copia per il sync').click();
+  const recovery = await a.getByText(/^quadra1-/).textContent();
+  const file = a.waitForEvent('download');
+  await button(a, 'Esporta file di configurazione cifrato').click();
+  const provisioning = JSON.parse(await readFile(await (await file).path(), 'utf8'));
+  const { token } = await store.provisionSealedArchive(provisioning.id, provisioning);
+  await field(a, 'Indirizzo del server').fill(origin);
+  await field(a, 'Token del dispositivo').fill(token);
+  await field(a, 'Chiave di recupero').fill(recovery);
+  await button(a, 'Collega archivio').click();
+  await text(a, 'Dispositivo collegato.').waitFor();
+  await button(a, 'Mostra dispositivi').click();
+  await button(a, 'Genera codice di abbinamento').click();
+  const pairing = await a.getByText(/^[A-Za-z0-9_-]{43}$/).textContent();
+
+  const b = await open();
+  await button(b, 'Abbinamento').click();
+  await field(b, 'Indirizzo del server').fill(origin);
+  await field(b, 'Codice di abbinamento').fill(pairing);
+  await field(b, 'Chiave di recupero').fill(recovery);
+  await button(b, 'Collega archivio').click();
+  await text(b, 'Dispositivo collegato.').waitFor();
+  await b.reload();
+  await field(b, 'Chiave di recupero').fill(recovery);
+  await button(b, 'Collega archivio').click();
+  await text(b, 'Dispositivo collegato.').waitFor();
+
+  const browserCredential = await a.evaluate(() => localStorage.getItem('quadra-sync-device-v1'));
+  assert.ok(browserCredential);
+  assert.equal(browserCredential.includes(token) || browserCredential.includes(recovery), false);
+
+  await link(a, '‹ Oggi').click();
+  await link(a, 'Importa storico da 1Money').click();
+  const chosen = a.waitForEvent('filechooser');
+  await button(a, 'Scegli il CSV di 1Money').click();
+  await (await chosen).setFiles(fixture);
+  await button(a, 'Conferma importazione').click();
+  await text(a, '12 salvati').waitFor();
+  await a.goto(origin + '/sync');
+  // Full Web reload forgets the key while retaining the previously verified checkpoint.
+  await field(a, 'Indirizzo del server').fill(origin);
+  await field(a, 'Token del dispositivo').fill(token);
+  await field(a, 'Chiave di recupero').fill(recovery);
+  await button(a, 'Collega archivio').click();
+  await text(a, 'Dispositivo collegato.').waitFor();
+  await button(a, 'Sincronizza ora').click();
+  await text(a, 'Revisione verificata 1').waitFor();
+
+  await button(b, 'Sincronizza ora').click();
+  await text(b, 'Revisione verificata 1').waitFor();
+  // The fixture debits 100 EUR and credits 108.50 USD, then spends 24.99 USD.
+  await Promise.all([a, b].map(async target => {
+    await link(target, 'Conti e storico').click();
+    await text(target, '−100,00 EUR').waitFor();
+    await text(target, '+83,51 USD').waitFor();
+  }));
+
+  const resume = async target => {
+    await target.goto(origin + '/sync');
+    await field(target, 'Chiave di recupero').fill(recovery);
+    await button(target, 'Collega archivio').click();
+    await text(target, 'Dispositivo collegato.').waitFor();
+  };
+  await a.goto(origin + '/movement');
+  const selectedAccount = a.getByRole('button', { name: / · (EUR|USD)$/ }).filter({ visible: true }).first();
+  const currentAccount = await selectedAccount.textContent();
+  if (currentAccount !== 'Conto Corrente · EUR') {
+    await selectedAccount.click();
+    await button(a, 'Usa Conto Corrente · EUR').click();
+  }
+  await field(a, 'Importo · EUR').fill('8,40');
+  await field(a, 'Nota').fill('Bozza offline sintetica');
+  await button(a, 'Salva come bozza').click();
+  // The same note is still visible in the movement form during navigation.
+  // Wait for the saved draft, then reopen the list without a preselected draft.
+  await a.waitForURL(url => url.pathname === '/drafts');
+  await button(a, 'Rivedi bozza').waitFor();
+  await a.goto(origin + '/drafts');
+  await text(a, 'Bozza offline sintetica').waitFor();
+  await button(a, 'Rivedi bozza').waitFor();
+  await Promise.all([resume(a), resume(b)]);
+  await pending(a);
+  await button(a, 'Sincronizza ora').click();
+  await text(a, 'Revisione verificata 2').waitFor().catch(async error => {
+    const alert = await a.getByRole('alert').allTextContents();
+    const status = await a.getByText(/^Revisione verificata |^Archivio sincronizzato\.$/).allTextContents();
+    throw new Error(`The offline draft did not sync. HTTP ${syncResponses.join(', ')}. UI ${[...status, ...alert].join(' ')}.`, { cause: error });
+  });
+  await button(b, 'Sincronizza ora').click();
+  await text(b, 'Revisione verificata 2').waitFor();
+  await Promise.all([a, b].map(async target => {
+    await target.waitForFunction(() => !!navigator.serviceWorker?.controller);
+    await target.context().setOffline(true);
+    await target.goto(origin + '/drafts');
+    await text(target, 'Bozza offline sintetica').waitFor();
+    await button(target, 'Rivedi bozza').click();
+    await button(target, 'Conferma spesa').click();
+    await text(target, 'Spesa registrata.').waitFor();
+  }));
+  await Promise.all([a, b].map(target => target.context().setOffline(false)));
+  await Promise.all([resume(a), resume(b)]);
+  await Promise.all([pending(a), pending(b)]);
+  await button(a, 'Sincronizza ora').click();
+  await text(a, 'Revisione verificata 3').waitFor();
+  await button(b, 'Sincronizza ora').click();
+  await text(b, 'Revisione verificata 3').waitFor();
+  await link(b, 'Conti e storico').click();
+  const matchingExpense = b.getByRole('button', { name: /Bozza offline sintetica/ }).filter({ visible: true });
+  await matchingExpense.waitFor();
+  assert.equal(await matchingExpense.count(), 1);
+
+  await button(a, 'Mostra dispositivi').click();
+  const revocable = a.getByRole('button', { name: 'Revoca dispositivo', exact: true }).filter({ visible: true });
+  await revocable.last().click();
+  await button(a, 'Conferma revoca').click();
+  await text(a, 'Revocato').waitFor();
+  await b.goBack();
+  await button(b, 'Sincronizza ora').click();
+  await text(b, 'Credenziale o codice non valido, scaduto o revocato.').waitFor();
+
+  await button(a, 'Genera codice di abbinamento').click();
+  const thirdInvite = await a.getByText(/^[A-Za-z0-9_-]{43}$/).textContent();
+  const c = await open();
+  await button(c, 'Abbinamento').click();
+  await field(c, 'Indirizzo del server').fill(origin);
+  await field(c, 'Codice di abbinamento').fill(thirdInvite);
+  await field(c, 'Chiave di recupero').fill(recovery);
+  await button(c, 'Collega archivio').click();
+  await text(c, 'Dispositivo collegato.').waitFor();
+
+  await button(a, 'Prepara rotazione della chiave').click();
+  const nextRecovery = await a.getByText(/^quadra1-/).textContent();
+  assert.notEqual(nextRecovery, recovery);
+  await button(a, 'Conferma rotazione e revoca').click();
+  await text(a, 'Chiave aggiornata. Abbina di nuovo gli altri dispositivi.').waitFor();
+  await text(a, 'Revisione verificata 4').waitFor();
+  await button(c, 'Sincronizza ora').click();
+  await text(c, 'Credenziale o codice non valido, scaduto o revocato.').waitFor();
+  await a.reload();
+  await field(a, 'Indirizzo del server').fill(origin);
+  await field(a, 'Token del dispositivo').fill(token);
+  await field(a, 'Chiave di recupero').fill(recovery);
+  await button(a, 'Collega archivio').click();
+  await text(a, 'Operazione non riuscita. Controlla indirizzo, connessione e credenziali e riprova.').waitFor();
+  await field(a, 'Chiave di recupero').fill(nextRecovery);
+  await button(a, 'Collega archivio').click();
+  await text(a, 'Dispositivo collegato.').waitFor();
+  await link(a, 'Conti e storico').click();
+  await text(a, '+83,51 USD').waitFor();
+
+  const d = await open();
+  const { token: secondToken } = await store.issueDevice(provisioning.id);
+  const reconnect = async (target, deviceToken) => {
+    await field(target, 'Indirizzo del server').fill(origin);
+    await field(target, 'Token del dispositivo').fill(deviceToken);
+    await field(target, 'Chiave di recupero').fill(nextRecovery);
+    await button(target, 'Collega archivio').click();
+    await text(target, 'Dispositivo collegato.').waitFor();
+  };
+  await reconnect(d, secondToken);
+  await link(d, 'Conti e storico').click();
+  const edit = async (target, amount) => {
+    const movement = target.getByRole('button', { name: /Ordine online/ }).filter({ visible: true });
+    await movement.click();
+    await field(target, 'Importo · EUR').fill(amount);
+    await button(target, 'Salva modifiche').click();
+    await movement.waitFor();
+    await target.goto(origin + '/sync');
+  };
+  await edit(a, '91,25');
+  await edit(d, '92,50');
+  await Promise.all([reconnect(a, token), reconnect(d, secondToken)]);
+  await button(a, 'Sincronizza ora').click();
+  await text(a, 'Revisione verificata 5').waitFor();
+  await button(d, 'Sincronizza ora').click();
+  await button(d, 'Confronta con la copia del server').click();
+  await text(d, 'Copia del server · 7 conti · 13 movimenti').waitFor();
+  await button(d, 'Adotta la copia del server').click();
+  await text(d, 'Copia del server adottata. La copia precedente è disponibile da Conti e storico.').waitFor();
+  await link(d, 'Conti e storico').click();
+  await d.getByRole('button', { name: /Ordine online.*91,25|91,25.*Ordine online/ }).waitFor();
+  await button(d, 'Rivedi l’archivio precedente').waitFor();
+
+  const persisted = await pool.query('SELECT state::text FROM quadra_sync_archives WHERE id = $1', [provisioning.id]);
+  assert.equal(persisted.rows[0].state.includes('Revolut'), false);
+
+  await button(a, 'Mostra dispositivi').click();
+  await button(a, 'Prepara eliminazione della copia sul server').click();
+  await text(a, 'Elimina copia sincronizzata').waitFor();
+  await button(a, 'Conferma eliminazione dal server').click();
+  await text(a, 'Copia sincronizzata eliminata. Puoi continuare con il registro locale.').waitFor();
+  await link(a, 'Conti e storico').click();
+  await text(a, '+83,51 USD').waitFor();
+  await d.goBack();
+  await button(d, 'Sincronizza ora').click();
+  await text(d, 'Credenziale o codice non valido, scaduto o revocato.').waitFor();
+  const removed = await pool.query('SELECT 1 FROM quadra_sync_archives WHERE id = $1', [provisioning.id]);
+  assert.equal(removed.rowCount, 0);
+
+  assert.deepEqual(errors, []);
+  console.log(`${engine}: abbinamento con riapertura, doppia conferma offline, import, rotazione, conflitto ed eliminazione verificati.`);
+} finally {
+  await browser.close();
+  if (server.listening) await new Promise(resolve => server.close(resolve));
+  await pool.end();
+}

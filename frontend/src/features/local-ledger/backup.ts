@@ -1,0 +1,307 @@
+import { parseAccountingDate } from '../../domain/ledger/accounting-date.ts';
+import { validateOccurrenceException, validateRecurrence } from '../../domain/ledger/forecast.ts';
+import type { Recurrence, OccurrenceException } from '../../domain/ledger/forecast.ts';
+import { calculateBalances } from '../../domain/ledger/ledger.ts';
+import type { LedgerAccount, Movement } from '../../domain/ledger/ledger.ts';
+import { moneyFromMinorUnits, parseCurrencyCode } from '../../domain/ledger/money.ts';
+import { merchantKey } from '../../domain/ledger/merchant-rule.ts';
+import { validateDraft } from '../../domain/ledger/payment-draft.ts';
+import { parseMonth } from '../../domain/ledger/planning.ts';
+import { assertReimbursements, parseReimbursementTreatment } from '../../domain/ledger/reimbursements.ts';
+
+export const backupColumns = {
+  accounts: ['id', 'name', 'currency', 'type', 'archived', 'opened_on'],
+  categories: ['id', 'name', 'type'],
+  movements: ['id', 'account_id', 'other_account_id', 'category_id', 'payload', 'tag', 'revision'],
+  movement_links: ['movement_id', 'link_id'],
+  import_batches: ['id', 'filename', 'created_at'],
+  import_rows: ['batch_id', 'line', 'state', 'fingerprint', 'source', 'movement_id'],
+  reconciliations: ['id', 'account_id', 'date', 'declared_minor', 'adjustment_minor', 'movement_id'],
+  budgets: ['id', 'month', 'currency', 'category_id', 'limit_minor'],
+  savings_goals: ['id', 'name', 'account_id', 'target_minor'],
+  savings_allocations: ['goal_id', 'movement_id'],
+  people: ['id', 'name', 'preferred_treatment'],
+  reimbursement_shares: ['id', 'expense_id', 'person_id', 'minor_units', 'treatment'],
+  reimbursement_receipts: ['payment_id', 'share_id', 'minor_units'],
+  payment_drafts: ['id', 'source', 'external_id', 'original', 'details', 'created_at', 'status', 'movement_id'],
+  merchant_rules: ['merchant_key', 'label', 'category_id'],
+  recurrences: ['id', 'account_id', 'name', 'kind', 'frequency', 'starts_on', 'amount_minor', 'estimated'],
+  occurrence_exceptions: ['recurrence_id', 'date', 'amount_minor', 'skipped', 'movement_id'],
+} as const;
+
+export type BackupTable = keyof typeof backupColumns;
+export const backupTables = Object.keys(backupColumns) as BackupTable[];
+type BackupValue = string | number | null;
+export type BackupRow = Record<string, BackupValue>;
+export type BackupTables = Record<BackupTable, BackupRow[]>;
+
+export function serializeBackup(tables: BackupTables) {
+  return JSON.stringify({ format: 'quadra-local-archive', version: 7, tables }, null, 2);
+}
+
+function fail(): never {
+  throw new Error('Backup contains invalid data');
+}
+
+function object(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) fail();
+  return value as Record<string, unknown>;
+}
+
+function text(value: unknown) {
+  if (typeof value !== 'string') fail();
+  return value;
+}
+
+function identifier(value: unknown) {
+  const id = text(value);
+  if (id.trim() === '') fail();
+  return id;
+}
+
+function integer(value: unknown) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) fail();
+  return value;
+}
+
+function assertUnique(keys: Set<string>, id: string) {
+  if (keys.has(id)) fail();
+  keys.add(id);
+}
+
+const planningTables = new Set<BackupTable>(['budgets', 'savings_goals', 'savings_allocations']);
+
+const reimbursementTables = new Set<BackupTable>(['people', 'reimbursement_shares', 'reimbursement_receipts']);
+
+function readBackupTables(value: unknown, version: number) {
+  const input = object(value);
+  const tables = {} as BackupTables;
+  for (const table of backupTables) {
+    const absentFromVersion = (version === 1 && planningTables.has(table))
+      || (version < 3 && reimbursementTables.has(table)) || (version < 4 && table === 'payment_drafts')
+      || (version < 6 && table === 'merchant_rules')
+      || (version < 7 && (table === 'recurrences' || table === 'occurrence_exceptions'));
+    const rows = absentFromVersion ? [] : input[table];
+    if (!Array.isArray(rows)) fail();
+    tables[table] = rows.map(row => {
+      const parsed = object(row);
+      return Object.fromEntries(backupColumns[table].map(column => {
+        if (version < 5 && (column === 'preferred_treatment' || column === 'treatment')) return [column, 'shared'];
+        const field = parsed[column];
+        if (field !== null && typeof field !== 'string' && typeof field !== 'number') fail();
+        return [column, field];
+      }));
+    });
+  }
+  return tables;
+}
+
+function validateRows(tables: BackupTables) {
+  const accounts = new Map<string, LedgerAccount>();
+  for (const row of tables.accounts) {
+    const id = identifier(row.id);
+    const archived = integer(row.archived);
+    if (accounts.has(id) || (archived !== 0 && archived !== 1)) fail();
+    if (row.type !== 'asset' && row.type !== 'liability' && row.type !== 'unclassified') fail();
+    accounts.set(id, {
+      id, name: identifier(row.name), type: row.type, archived: archived === 1,
+      currency: parseCurrencyCode(text(row.currency)),
+      openedOn: row.opened_on === null ? undefined : parseAccountingDate(text(row.opened_on)),
+    });
+  }
+
+  const categories = new Map<string, string>();
+  const categoryNames = new Set<string>();
+  for (const row of tables.categories) {
+    const id = identifier(row.id);
+    if (categories.has(id) || (row.type !== 'expense' && row.type !== 'income')) fail();
+    assertUnique(categoryNames, JSON.stringify([row.type, identifier(row.name)]));
+    categories.set(id, row.type);
+  }
+
+  const movements = new Map<string, Movement>();
+  for (const row of tables.movements) {
+    const data = object(JSON.parse(text(row.payload)));
+    const movement = data as unknown as Movement;
+    const id = identifier(row.id);
+    if (movements.has(id) || movement.id !== id || integer(row.revision) < 0) fail();
+    if (data.note !== undefined) text(data.note);
+    text(row.tag);
+    if (movement.type === 'transfer') {
+      if (row.account_id !== movement.fromAccountId || row.other_account_id !== movement.toAccountId || row.category_id !== null) fail();
+    } else {
+      if (row.account_id !== movement.accountId || row.other_account_id !== null) fail();
+      const category = 'categoryId' in movement ? movement.categoryId : undefined;
+      if (row.category_id !== (category ?? null)) fail();
+      if (category !== undefined && categories.get(identifier(category)) !== movement.type) fail();
+    }
+    movements.set(id, movement);
+  }
+  calculateBalances([...accounts.values()], [...movements.values()]);
+
+  const links = new Set<string>();
+  for (const row of tables.movement_links) {
+    if (!movements.has(identifier(row.movement_id))) fail();
+    assertUnique(links, JSON.stringify([row.movement_id, identifier(row.link_id)]));
+  }
+  const batches = new Set<string>();
+  for (const row of tables.import_batches) {
+    const id = identifier(row.id);
+    if (!/^[a-f0-9]{64}$/.test(id) || !Number.isFinite(Date.parse(text(row.created_at)))) fail();
+    identifier(row.filename);
+    assertUnique(batches, id);
+  }
+  const sources = new Set<string>();
+  const importedMovements = new Set<string>();
+  for (const row of tables.import_rows) {
+    const batch = identifier(row.batch_id);
+    const line = integer(row.line);
+    if (!batches.has(batch) || line < 2 || !['recorded', 'invalid', 'review', 'undone'].includes(text(row.state))) fail();
+    assertUnique(sources, JSON.stringify([batch, line]));
+    if (object(JSON.parse(text(row.source))).line !== line) fail();
+    if (row.fingerprint !== null && !Array.isArray(JSON.parse(text(row.fingerprint)))) fail();
+    if (row.state === 'recorded' && row.fingerprint === null) fail();
+    if (row.movement_id !== null) {
+      const id = identifier(row.movement_id);
+      if (row.state !== 'recorded' || !movements.has(id)) fail();
+      assertUnique(importedMovements, id);
+    }
+  }
+
+  const comparisons = new Set<string>();
+  const comparedMovements = new Set<string>();
+  for (const row of tables.reconciliations) {
+    assertUnique(comparisons, identifier(row.id));
+    const account = accounts.get(identifier(row.account_id));
+    if (!account) fail();
+    const date = parseAccountingDate(text(row.date));
+    moneyFromMinorUnits(integer(row.declared_minor), account.currency);
+    const adjustment = moneyFromMinorUnits(integer(row.adjustment_minor), account.currency);
+    if (row.movement_id === null) {
+      if (adjustment.minorUnits !== 0) fail();
+      continue;
+    }
+    const id = identifier(row.movement_id);
+    assertUnique(comparedMovements, id);
+    const movement = movements.get(id);
+    if (!movement || (movement.type !== 'opening' && movement.type !== 'adjustment') ||
+        movement.accountId !== account.id || movement.date !== date || movement.amount.minorUnits !== adjustment.minorUnits) fail();
+  }
+
+  const budgets = new Set<string>();
+  for (const row of tables.budgets) {
+    const month = parseMonth(text(row.month));
+    const currency = parseCurrencyCode(text(row.currency));
+    const category = row.category_id === null ? null : identifier(row.category_id);
+    if (category !== null && categories.get(category) !== 'expense') fail();
+    if (integer(row.limit_minor) <= 0 || row.id !== JSON.stringify([month, currency, category])) fail();
+    assertUnique(budgets, identifier(row.id));
+  }
+  const goals = new Map<string, string>();
+  for (const row of tables.savings_goals) {
+    const id = identifier(row.id);
+    const accountId = identifier(row.account_id);
+    identifier(row.name);
+    if (!accounts.has(accountId) || goals.has(id) || integer(row.target_minor) <= 0) fail();
+    goals.set(id, accountId);
+  }
+  const allocations = new Set<string>();
+  for (const row of tables.savings_allocations) {
+    const id = identifier(row.movement_id);
+    const accountId = goals.get(identifier(row.goal_id));
+    const movement = movements.get(id);
+    if (!accountId || movement?.type !== 'transfer' || movement.toAccountId !== accountId) fail();
+    assertUnique(allocations, id);
+  }
+
+  const personIds = new Set<string>();
+  const personNames = new Set<string>();
+  const people = tables.people.map(row => {
+    const id = identifier(row.id);
+    const name = identifier(row.name);
+    assertUnique(personIds, id);
+    assertUnique(personNames, name);
+    return { id, name, preferred_treatment: parseReimbursementTreatment(row.preferred_treatment) };
+  });
+  const shareIds = new Set<string>();
+  const shares = tables.reimbursement_shares.map(row => {
+    const id = identifier(row.id);
+    const expense_id = identifier(row.expense_id);
+    const person_id = identifier(row.person_id);
+    assertUnique(shareIds, id);
+    if (id !== JSON.stringify([expense_id, person_id])) fail();
+    return { id, expense_id, person_id, minor_units: integer(row.minor_units), treatment: parseReimbursementTreatment(row.treatment) };
+  });
+  const receiptKeys = new Set<string>();
+  const receipts = tables.reimbursement_receipts.map(row => {
+    const payment_id = identifier(row.payment_id);
+    const share_id = identifier(row.share_id);
+    assertUnique(receiptKeys, JSON.stringify([payment_id, share_id]));
+    return { payment_id, share_id, minor_units: integer(row.minor_units) };
+  });
+  assertReimbursements([...movements.values()], { people, shares, receipts });
+
+  const drafts = new Set<string>();
+  const draftKeys = new Set<string>();
+  const draftMovements = new Set<string>();
+  for (const row of tables.payment_drafts) {
+    assertUnique(drafts, identifier(row.id));
+    if (row.source !== 'manual' && row.source !== 'wallet') fail();
+    assertUnique(draftKeys, JSON.stringify([row.source, identifier(row.external_id)]));
+    if (!Number.isFinite(Date.parse(text(row.created_at)))) fail();
+    for (const raw of [row.original, row.details]) {
+      const details = object(JSON.parse(text(raw)));
+      const amount = details.amount === null ? null : object(details.amount);
+      if (details.cardAlias !== undefined) text(details.cardAlias);
+      if (details.reportedAmount !== undefined) text(details.reportedAmount);
+      if (details.reportedCurrency !== undefined) text(details.reportedCurrency);
+      validateDraft({
+        date: details.date === null ? null : parseAccountingDate(text(details.date)),
+        accountId: details.accountId === null ? null : identifier(details.accountId),
+        merchant: text(details.merchant), note: text(details.note), category: text(details.category),
+        amount: amount === null ? null : moneyFromMinorUnits(integer(amount.minorUnits), parseCurrencyCode(text(amount.currency))),
+      });
+    }
+    if (row.status === 'confirmed' || row.status === 'matched') {
+      const id = identifier(row.movement_id);
+      if (movements.get(id)?.type !== 'expense') fail();
+      assertUnique(draftMovements, id);
+    } else if ((row.status !== 'pending' && row.status !== 'discarded') || row.movement_id !== null) fail();
+  }
+
+  const rules = new Set<string>();
+  for (const row of tables.merchant_rules) {
+    const key = identifier(row.merchant_key);
+    assertUnique(rules, key);
+    if (key !== merchantKey(identifier(row.label)) || categories.get(identifier(row.category_id)) !== 'expense') fail();
+  }
+
+  const recurrences = new Map<string, Recurrence>();
+  for (const row of tables.recurrences) {
+    const rule = row as unknown as Recurrence;
+    if (recurrences.has(identifier(rule.id))) fail();
+    validateRecurrence(rule, accounts.get(identifier(rule.account_id)));
+    recurrences.set(rule.id, rule);
+  }
+  const occurrences = new Set<string>();
+  const linkedMovements = new Set<string>();
+  for (const row of tables.occurrence_exceptions) {
+    const exception = row as unknown as OccurrenceException;
+    const rule = recurrences.get(identifier(exception.recurrence_id));
+    if (!rule) fail();
+    assertUnique(occurrences, JSON.stringify([rule.id, exception.date]));
+    if (exception.movement_id !== null) assertUnique(linkedMovements, identifier(exception.movement_id));
+    validateOccurrenceException(exception, rule, movements.get(exception.movement_id ?? ''));
+  }
+}
+
+export function parseBackup(textValue: string): BackupTables {
+  const value = object(JSON.parse(textValue.replace(/^\uFEFF/, '')));
+  if (value.format !== 'quadra-local-archive' || typeof value.version !== 'number' ||
+      !Number.isInteger(value.version) || value.version < 1 || value.version > 7) {
+    throw new Error('Unsupported backup version');
+  }
+  const tables = readBackupTables(value.tables, value.version);
+  validateRows(tables);
+  return tables;
+}

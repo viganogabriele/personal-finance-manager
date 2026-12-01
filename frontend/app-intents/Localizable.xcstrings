@@ -1,0 +1,86 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Add expense draft": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi bozza di spesa"
+          }
+        }
+      }
+    },
+    "Queue the available information to review the expense in Quadra.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accoda i dati disponibili per rivedere la spesa in Quadra."
+          }
+        }
+      }
+    },
+    "Merchant": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esercente"
+          }
+        }
+      }
+    },
+    "Amount": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importo"
+          }
+        }
+      }
+    },
+    "ISO currency": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valuta ISO"
+          }
+        }
+      }
+    },
+    "Accounting date (YYYY-MM-DD)": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data contabile (AAAA-MM-GG)"
+          }
+        }
+      }
+    },
+    "Card alias": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alias della carta"
+          }
+        }
+      }
+    },
+    "Transaction ID (if available)": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ID transazione (se fornito)"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

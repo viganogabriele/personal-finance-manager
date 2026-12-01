@@ -1,0 +1,203 @@
+import { type AccountingDate, parseAccountingDate } from './accounting-date.ts';
+import { type CurrencyCode, type Money, moneyFromMinorUnits, parseCurrencyCode } from './money.ts';
+
+export type LedgerAccount = Readonly<{
+  id: string;
+  currency: CurrencyCode;
+  name: string;
+  type: 'asset' | 'liability' | 'unclassified';
+  archived: boolean;
+  openedOn?: AccountingDate;
+}>;
+
+export type AccountRef = Pick<LedgerAccount, 'id' | 'currency'>;
+
+type MovementDetails = {
+  id: string;
+  date: AccountingDate;
+  note?: string;
+};
+
+export type Movement = Readonly<
+  MovementDetails &
+    (
+      | {
+          type: 'expense' | 'income';
+          accountId: string;
+          amount: Money;
+          categoryId?: string;
+        }
+      | {
+          type: 'transfer';
+          fromAccountId: string;
+          toAccountId: string;
+          fromAmount: Money;
+          toAmount: Money;
+        }
+      | {
+          type: 'opening' | 'adjustment';
+          accountId: string;
+          amount: Money;
+        }
+    )
+>;
+
+export type Posting = Readonly<{ accountId: string; amount: Money }>;
+
+function requireId(id: string) {
+  if (!id.trim()) {
+    throw new Error('Ledger IDs must be non-empty');
+  }
+}
+
+function recordMovementId(ids: Set<string>, id: string) {
+  if (ids.has(id)) {
+    throw new Error('Duplicate movement ID');
+  }
+  ids.add(id);
+}
+
+function requirePositiveAmount(amount: Money) {
+  if (amount.minorUnits <= 0) {
+    throw new Error('Income, expenses and transfers require positive amounts');
+  }
+}
+
+function buildPosting(
+  accounts: ReadonlyMap<string, AccountRef>,
+  accountId: string,
+  amount: Money,
+  direction: 1 | -1,
+): Posting {
+  const account = accounts.get(accountId);
+  if (!account) {
+    throw new Error('Movement references an unknown account');
+  }
+  if (account.currency !== amount.currency) {
+    throw new Error('Movement currency must match the account currency');
+  }
+
+  const money = moneyFromMinorUnits(amount.minorUnits, amount.currency);
+  return { accountId, amount: direction === 1 ? money : { ...money, minorUnits: -money.minorUnits } };
+}
+
+export function getMovementPostings(
+  movement: Movement,
+  accounts: ReadonlyMap<string, AccountRef>,
+): readonly Posting[] {
+  requireId(movement.id);
+  parseAccountingDate(movement.date);
+
+  switch (movement.type) {
+    case 'expense':
+    case 'income':
+      requirePositiveAmount(movement.amount);
+      return [
+        buildPosting(
+          accounts,
+          movement.accountId,
+          movement.amount,
+          movement.type === 'expense' ? -1 : 1,
+        ),
+      ];
+    case 'transfer':
+      requirePositiveAmount(movement.fromAmount);
+      requirePositiveAmount(movement.toAmount);
+      if (movement.fromAccountId === movement.toAccountId) {
+        throw new Error('Transfer accounts must be different');
+      }
+      if (
+        movement.fromAmount.currency === movement.toAmount.currency &&
+        movement.fromAmount.minorUnits !== movement.toAmount.minorUnits
+      ) {
+        throw new Error('Same-currency transfers must have equal amounts');
+      }
+      return [
+        buildPosting(accounts, movement.fromAccountId, movement.fromAmount, -1),
+        buildPosting(accounts, movement.toAccountId, movement.toAmount, 1),
+      ];
+    case 'opening':
+    case 'adjustment':
+      return [buildPosting(accounts, movement.accountId, movement.amount, 1)];
+  }
+
+  throw new Error('Unsupported movement type');
+}
+
+export function calculateBalances(
+  accounts: readonly AccountRef[],
+  movements: readonly Movement[],
+): Map<string, Money> {
+  const accountsById = new Map<string, AccountRef>();
+  for (const account of accounts) {
+    requireId(account.id);
+    parseCurrencyCode(account.currency);
+    if (accountsById.has(account.id)) {
+      throw new Error('Duplicate account ID');
+    }
+    accountsById.set(account.id, account);
+  }
+
+  const totals = new Map<string, bigint>();
+  const movementIds = new Set<string>();
+  const openings = new Set<string>();
+  for (const movement of movements) {
+    recordMovementId(movementIds, movement.id);
+
+    if (movement.type === 'opening') {
+      if (openings.has(movement.accountId)) {
+        throw new Error('An account can have only one opening balance');
+      }
+      openings.add(movement.accountId);
+    }
+
+    for (const { accountId, amount } of getMovementPostings(movement, accountsById)) {
+      totals.set(accountId, (totals.get(accountId) ?? 0n) + BigInt(amount.minorUnits));
+    }
+  }
+
+  // Keep the reduction exact even when intermediate sums exceed the safe integer range.
+  const balances = new Map<string, Money>();
+  for (const { id, currency } of accountsById.values()) {
+    balances.set(id, moneyFromMinorUnits(Number(totals.get(id) ?? 0n), currency));
+  }
+  return balances;
+}
+
+export function calculateExpenseTotals(
+  movements: readonly Movement[],
+  period: Readonly<{ from: AccountingDate; through: AccountingDate }>,
+): Map<CurrencyCode, Money> {
+  const from = parseAccountingDate(period.from);
+  const through = parseAccountingDate(period.through);
+  if (from > through) {
+    throw new Error('Start date must not be after end date');
+  }
+
+  const totals = new Map<CurrencyCode, bigint>();
+  const movementIds = new Set<string>();
+  for (const movement of movements) {
+    recordMovementId(movementIds, movement.id);
+    if (movement.type !== 'expense') {
+      continue;
+    }
+
+    const date = parseAccountingDate(movement.date);
+    if (date < from || date > through) {
+      continue;
+    }
+
+    const { currency, minorUnits } = moneyFromMinorUnits(
+      movement.amount.minorUnits,
+      movement.amount.currency,
+    );
+    requirePositiveAmount(movement.amount);
+    totals.set(currency, (totals.get(currency) ?? 0n) + BigInt(minorUnits));
+  }
+
+  const expenses = new Map<CurrencyCode, Money>();
+  for (const [currency, total] of totals) {
+    expenses.set(currency, moneyFromMinorUnits(Number(total), currency));
+  }
+  return expenses;
+}

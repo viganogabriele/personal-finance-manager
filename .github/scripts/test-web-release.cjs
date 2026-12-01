@@ -1,0 +1,208 @@
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const { readFile } = require('node:fs/promises');
+const { createServer } = require('node:http');
+const { extname, join, relative, resolve } = require('node:path');
+const { chromium, webkit } = require(process.env.QUADRA_PLAYWRIGHT_PATH ?? 'playwright');
+
+const workspace = resolve(__dirname, '../..');
+const dist = join(workspace, 'frontend/dist');
+const fixture = join(workspace, 'project-docs/personal-finance-manager/fixtures/1money-sample-it.csv');
+const mimeTypes = {
+  '.css': 'text/css',
+  '.html': 'text/html',
+  '.ico': 'image/x-icon',
+  '.js': 'text/javascript',
+  '.png': 'image/png',
+  '.wasm': 'application/wasm',
+  '.webmanifest': 'application/manifest+json',
+};
+
+const server = createServer(async (request, response) => {
+  try {
+    const path = decodeURIComponent(new URL(request.url, 'http://127.0.0.1').pathname);
+    const file = path === '/' ? '/index.html' : extname(path) ? path : path + '.html';
+    const target = resolve(dist, '.' + file);
+    if (relative(dist, target).startsWith('..')) {
+      response.writeHead(404).end();
+      return;
+    }
+    const body = await readFile(target);
+    response.writeHead(200, { 'Content-Type': mimeTypes[extname(target)] ?? 'application/octet-stream' });
+    response.end(body);
+  } catch {
+    response.writeHead(404).end();
+  }
+});
+
+async function verifyRelease(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', locale: 'it-IT' });
+  context.setDefaultTimeout(20000);
+  const errors = [];
+  context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
+  const page = await context.newPage();
+
+  const button = (label, target = page) => target.getByRole('button', { name: label, exact: true });
+  const link = (label, target = page) => target.getByRole('link', { name: label, exact: true });
+  const field = (label, target = page) => target.getByLabel(label, { exact: true });
+  const text = (label, target = page) => target.getByText(label, { exact: true }).filter({ visible: true });
+  const chooseFixture = async target => {
+    const file = target.waitForEvent('filechooser');
+    await button('Scegli il CSV di 1Money', target).click();
+    await (await file).setFiles(fixture);
+  };
+
+  await page.goto(url);
+  assert.equal(await page.locator('html').getAttribute('lang'), 'it');
+  const iconSizes = await page.evaluate(async () => {
+    const manifest = await (await fetch(document.querySelector('link[rel=manifest]').href)).json();
+    return Promise.all(manifest.icons.map(async icon => {
+      const image = new Image();
+      image.src = icon.src;
+      await image.decode();
+      return [icon.sizes, `${image.naturalWidth}x${image.naturalHeight}`];
+    }));
+  });
+  assert.deepEqual(iconSizes, [['192x192', '192x192'], ['512x512', '512x512']]);
+  await link('Prova la demo').focus();
+  await page.keyboard.press('Enter');
+  await text('+110,00 EUR').waitFor();
+  await page.setViewportSize({ width: 320, height: 640 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await button('Simula una spesa di 180 €').focus();
+  await page.keyboard.press('Enter');
+  await text('−70,00 EUR').waitFor();
+  await button('Chiudi scenario demo').click();
+  await text('+110,00 EUR').waitFor();
+  await link('‹ Oggi').click();
+  await text('Inizia con un movimento o importa lo storico.').waitFor();
+
+  await page.waitForFunction(() => !!navigator.serviceWorker?.controller);
+  assert.ok(await page.evaluate(async () => (await caches.keys()).some(key => key.startsWith('quadra-web-'))));
+  const concurrentTab = await context.newPage();
+  await link('Importa storico da 1Money').click();
+  await concurrentTab.goto(url + '/import');
+  await chooseFixture(page);
+  await chooseFixture(concurrentTab);
+  const confirmations = [page, concurrentTab].map(target => button('Conferma importazione', target));
+  await Promise.all(confirmations.map(action => action.waitFor()));
+  await Promise.all(confirmations.map(action => action.click()));
+  const imported = await Promise.all([page, concurrentTab].map(async target => {
+    const outcome = text(/^(0|12) salvati$/, target);
+    await outcome.waitFor();
+    return outcome.textContent();
+  }));
+  assert.deepEqual(imported.sort(), ['0 salvati', '12 salvati']);
+  await Promise.all([page, concurrentTab].map(async target => {
+    await target.goto(url + '/archive');
+    await text('+83,51 USD', target).waitFor();
+    await text('−100,00 EUR', target).waitFor();
+  }));
+  await concurrentTab.close();
+
+  const password = 'quadra-test-sintetico';
+  await button('Esporta backup cifrato').click();
+  await field('Password del backup').fill(password);
+  await field('Ripeti password').fill(password);
+  const download = page.waitForEvent('download');
+  await button('Cifra e scarica').click();
+  const encrypted = await readFile(await (await download).path());
+  assert.equal(JSON.parse(encrypted.toString('utf8')).format, 'quadra-encrypted-archive');
+  assert.equal(encrypted.includes('Revolut'), false);
+
+  const externalRequests = [];
+  context.on('request', request => {
+    const origin = new URL(request.url()).origin;
+    if (origin !== url) externalRequests.push(origin);
+  });
+  await context.setOffline(true);
+  await page.reload();
+  await text('+83,51 USD').waitFor();
+
+  const freshTab = await context.newPage();
+  await freshTab.goto(url + '/import');
+  await chooseFixture(freshTab);
+  await button('Conferma importazione', freshTab).click();
+  await text('0 salvati', freshTab).waitFor();
+  await freshTab.goto(url + '/forecast?entry=offline');
+  await button('Previsione a 30 giorni', freshTab).click();
+  await text('Saldo minimo previsto', freshTab).waitFor();
+  assert.deepEqual(externalRequests, []);
+  assert.deepEqual(errors, []);
+  await context.setOffline(false);
+  await context.close();
+
+  const languageContext = await browser.newContext();
+  languageContext.setDefaultTimeout(20000);
+  const settings = await languageContext.newPage();
+  await settings.goto(url + '/explore');
+  await button('English', settings).click();
+  await settings.getByRole('heading', { name: 'Settings' }).waitFor();
+  await settings.reload();
+  await settings.getByRole('heading', { name: 'Settings' }).waitFor();
+  assert.equal(await settings.locator('html').getAttribute('lang'), 'en');
+  await link('Try the demo', settings).click();
+  await text('Quadra demo', settings).waitFor();
+  await languageContext.close();
+
+  const cleanContext = await browser.newContext({ locale: 'it-IT' });
+  cleanContext.setDefaultTimeout(20000);
+  const clean = await cleanContext.newPage();
+  await clean.goto(url);
+  await text('Inizia con un movimento o importa lo storico.', clean).waitFor();
+  await link('＋ Nuovo movimento', clean).click();
+  await button('Entrata', clean).click();
+  await button('Crea conto', clean).click();
+  await field('Nome conto', clean).fill('Conto sintetico');
+  await button('Salva conto', clean).click();
+  await field('Importo · EUR', clean).fill('25,40');
+  await field('Nota', clean).fill('Prima entrata sintetica');
+  await button('Salva movimento', clean).click();
+  await clean.waitForURL(target => target.pathname === '/archive');
+  const firstBalance = button('Conto sintetico +25,40 EUR', clean);
+  await firstBalance.waitFor();
+
+  const backupFile = clean.waitForEvent('filechooser');
+  await button('Apri backup JSON', clean).click();
+  await (await backupFile).setFiles({ name: 'quadra-sintetico.json', mimeType: 'application/json', buffer: encrypted });
+  await field('Password del backup', clean).fill('password-sintetica-errata');
+  await button('Sblocca anteprima', clean).click();
+  await text('Password errata oppure backup cifrato danneggiato.', clean).waitFor();
+  await firstBalance.waitFor();
+  await field('Password del backup', clean).fill(password);
+  await button('Sblocca anteprima', clean).click();
+  await text('Conti 7 · Movimenti 12 · Importazioni 1', clean).waitFor();
+  await firstBalance.waitFor();
+  await button('Sostituisci archivio', clean).click();
+  await text('Archivio ripristinato.', clean).waitFor();
+  await clean.reload();
+  await text('+83,51 USD', clean).waitFor();
+  await button('Rivedi l’archivio precedente', clean).click();
+  await text('Conti 1 · Movimenti 1 · Importazioni 0', clean).waitFor();
+  await cleanContext.close();
+}
+
+async function main() {
+  const engine = process.argv[2] ?? 'chromium';
+  const engines = { chromium, webkit };
+  if (!Object.hasOwn(engines, engine)) throw new Error('Browser previsto: chromium oppure webkit');
+  const executablePath = process.env.QUADRA_BROWSER_EXECUTABLE;
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const browser = await engines[engine].launch({ executablePath });
+    try {
+      await verifyRelease(browser, `http://127.0.0.1:${server.address().port}`);
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+  console.log(`${engine}: primo movimento, demo da tastiera, import concorrente, ricarica offline, reimport, ripristino cifrato e lingua persistente riusciti.`);
+}
+
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
