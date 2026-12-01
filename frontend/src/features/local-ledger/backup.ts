@@ -37,7 +37,12 @@ export type BackupRow = Record<string, BackupValue>;
 export type BackupTables = Record<BackupTable, BackupRow[]>;
 
 export function serializeBackup(tables: BackupTables) {
-  return JSON.stringify({ format: 'quadra-local-archive', version: 12, tables }, null, 2);
+  if (tables.categories.some(row => row.archived === 1)) {
+    return JSON.stringify({ format: 'quadra-local-archive', version: 12, tables }, null, 2);
+  }
+  // Keep the existing format readable by older clients while no category needs the archive flag.
+  const categories = tables.categories.map(({ archived, ...row }) => row);
+  return JSON.stringify({ format: 'quadra-local-archive', version: 11, tables: { ...tables, categories } }, null, 2);
 }
 
 function fail(): never {
