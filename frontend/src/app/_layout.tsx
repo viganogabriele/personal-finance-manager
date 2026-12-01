@@ -1,18 +1,16 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import CalendarReminderBridge from '@/features/local-ledger/calendar-reminder-bridge';
 import WalletBridge from '@/features/local-ledger/wallet-bridge';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { palette } from '@/features/local-ledger/presentation';
 
-SplashScreen.preventAutoHideAsync();
+const theme = {
+  ...DarkTheme,
+  colors: { ...DarkTheme.colors, background: palette.background, card: palette.panel, primary: palette.lavender, text: palette.text },
+};
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
+    <ThemeProvider value={theme}>
       <WalletBridge />
       <CalendarReminderBridge />
       <Stack screenOptions={{ headerShown: false }}>

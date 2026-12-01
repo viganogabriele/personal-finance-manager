@@ -1,34 +1,29 @@
-import {
-  Tabs,
-  TabList,
-  TabTrigger,
-  TabSlot,
-  TabTriggerSlotProps,
-  TabListProps,
-} from 'expo-router/ui';
+import { Tabs, TabList, TabTrigger, TabSlot } from 'expo-router/ui';
+import type { TabTriggerSlotProps } from 'expo-router/ui';
 import type { ComponentProps } from 'react';
-import { Pressable, View, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 
-import { ThemedText } from './themed-text';
-import { ThemedView } from './themed-view';
-
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { palette } from '@/features/local-ledger/presentation';
 import { useLanguage } from '@/i18n/use-language';
+
+const items = [
+  { href: '/', name: 'home', title: 'Oggi' },
+  { href: '/movements', name: 'movements', title: 'Movimenti' },
+  { href: '/accounts', name: 'accounts', title: 'Conti' },
+  { href: '/explore', name: 'explore', title: 'Altro' },
+] as const;
 
 export default function AppTabs() {
   const { t } = useLanguage();
   return (
-    <Tabs>
-      <TabSlot style={{ height: '100%' }} />
-      <TabList asChild>
-        <CustomTabList>
-          <TabTrigger name="home" href="/" asChild>
-            <TabButton>{t('Oggi')}</TabButton>
+    <Tabs style={styles.tabs}>
+      <TabSlot style={styles.slot} />
+      <TabList style={styles.bar}>
+        {items.map(({ name, href, title }) => (
+          <TabTrigger key={name} name={name} href={href} asChild>
+            <TabButton>{t(title)}</TabButton>
           </TabTrigger>
-          <TabTrigger name="explore" href="/explore" asChild>
-            <TabButton>{t('Impostazioni')}</TabButton>
-          </TabTrigger>
-        </CustomTabList>
+        ))}
       </TabList>
     </Tabs>
   );
@@ -36,64 +31,21 @@ export default function AppTabs() {
 
 type TabButtonProps = Omit<TabTriggerSlotProps, 'ref'> & Pick<ComponentProps<typeof Pressable>, 'ref'>;
 
-export function TabButton({ children, isFocused, ...props }: TabButtonProps) {
+function TabButton({ children, isFocused, ...props }: TabButtonProps) {
   return (
-    <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
-      <ThemedView
-        type={isFocused ? 'backgroundSelected' : 'backgroundElement'}
-        style={styles.tabButtonView}>
-        <ThemedText type="small" themeColor={isFocused ? 'text' : 'textSecondary'}>
-          {children}
-        </ThemedText>
-      </ThemedView>
+    <Pressable {...props} aria-current={isFocused ? 'page' : undefined} style={({ pressed }) => [styles.tab, isFocused && styles.selected, pressed && styles.pressed]}>
+      <Text style={[styles.label, isFocused && styles.selectedLabel]}>{children}</Text>
     </Pressable>
   );
 }
 
-export function CustomTabList(props: TabListProps) {
-  return (
-    <View {...props} style={styles.tabListContainer}>
-      <ThemedView type="backgroundElement" style={styles.innerContainer}>
-        <ThemedText type="smallBold" style={styles.brandText}>
-          Quadra
-        </ThemedText>
-
-        {props.children}
-
-      </ThemedView>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  tabListContainer: {
-    position: 'absolute',
-    width: '100%',
-    padding: Spacing.three,
-    justifyContent: 'center',
-    alignItems: 'center',
-    flexDirection: 'row',
-  },
-  innerContainer: {
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexGrow: 1,
-    gap: Spacing.two,
-    maxWidth: MaxContentWidth,
-  },
-  brandText: {
-    marginRight: 'auto',
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  tabButtonView: {
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.three,
-  },
-
+  tabs: { flex: 1, backgroundColor: palette.background },
+  slot: { flex: 1 },
+  bar: { paddingVertical: 6, paddingHorizontal: 8, flexWrap: 'wrap', justifyContent: 'center', gap: 4, borderTopWidth: 1, borderTopColor: palette.border },
+  tab: { minHeight: 44, paddingHorizontal: 10, paddingVertical: 6, justifyContent: 'center', borderRadius: 12 },
+  selected: { backgroundColor: palette.panel },
+  pressed: { opacity: 0.75 },
+  label: { color: palette.secondary, fontSize: 14, fontWeight: '600' },
+  selectedLabel: { color: palette.lavender },
 });

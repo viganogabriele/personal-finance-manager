@@ -46,10 +46,11 @@ function Action({ label, onPress, disabled = false }: {
   );
 }
 
-export default function ArchiveScreen() {
+export default function ArchiveScreen({ mode = 'archive' }: { mode?: 'archive' | 'movements' }) {
+  const movementsOnly = mode === 'movements';
   const { t, formatDelta, dateFormat, decimalSeparator } = useLedgerPresentation();
   const router = useRouter();
-  const report = useLocalSearchParams<{ period?: string; currency?: string; kind?: string; category?: string; entry?: string; account?: string; basis?: string }>();
+  const report = useLocalSearchParams<{ period?: string; currency?: string; kind?: string; category?: string; entry?: string; account?: string; basis?: string; origin?: string }>();
   const [query, setQuery] = useState('');
   const [filterOpen, setFilterOpen] = useState(false);
   const [kind, setKind] = useState('');
@@ -204,7 +205,7 @@ export default function ArchiveScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={movementsOnly ? ['top', 'left', 'right'] : undefined}>
       <StatusBar style="light" />
       <FlatList
         key={accountId ?? 'archive'}
@@ -214,22 +215,28 @@ export default function ArchiveScreen() {
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={styles.header}>
-            <Action
-              label={account ? t('‹ Tutti i conti') : t('‹ Home')}
-              onPress={() => {
-                if (account) showAccount(undefined);
-                else router.dismissTo('/');
-              }}
-            />
-            <Text accessibilityRole="header" style={styles.title}>{account?.name ?? t('Archivio')}</Text>
+            {!movementsOnly && (
+              <Action
+                label={report.origin ? t('‹ Indietro') : account ? t('‹ Tutti i conti') : t('‹ Home')}
+                onPress={() => {
+                  if (report.origin && router.canGoBack()) router.back();
+                  else if (report.origin === 'accounts') router.replace('/accounts');
+                  else if (report.origin === 'home') router.replace('/');
+                  else if (account) showAccount(undefined);
+                  else if (router.canGoBack()) router.back();
+                  else router.replace('/');
+                }}
+              />
+            )}
+            <Text accessibilityRole="header" style={styles.title}>{account?.name ?? t(movementsOnly ? 'Movimenti' : 'Archivio')}</Text>
             {error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
             {message && <Text accessibilityLiveRegion="polite" style={styles.body}>{message}</Text>}
             {archive === null && <Text style={styles.body}>{t('L’archivio Web richiede HTTPS o localhost e l’accesso alla memoria del browser.')}</Text>}
-            {Platform.OS === 'web' && data && (
+            {!movementsOnly && Platform.OS === 'web' && data && (
               <Text style={styles.secondary}>{t('Archivio locale del browser. Conserva un backup prima di cancellare i dati del sito.')}</Text>
             )}
             {archive === undefined && !error && <Text style={styles.secondary}>{t('Apertura archivio…')}</Text>}
-            {data && (account ? (
+            {data && !movementsOnly && (account ? (
               <>
                 <View style={styles.card}>
                   <Text style={styles.secondary}>{t('Saldo registrato')}</Text>
@@ -397,9 +404,9 @@ export default function ArchiveScreen() {
             ))}
             {data && (
               <>
-                <Text accessibilityRole="header" style={styles.heading}>{account ? t('Movimenti del conto') : t('Storico movimenti')}</Text>
-                <Link href={account ? { pathname: '/movement', params: { account: account.id } } : '/movement'}
-                  style={styles.link}>{t('＋ Nuovo movimento')}</Link>
+                {!movementsOnly && <Text accessibilityRole="header" style={styles.heading}>{account ? t('Movimenti del conto') : t('Storico movimenti')}</Text>}
+                <Link href={{ pathname: '/movement', params: { account: account?.id, origin: movementsOnly ? 'movements' : 'archive' } }}
+                  style={movementsOnly ? styles.addLink : styles.link}>{t('＋ Nuovo movimento')}</Link>
                 {basis === 'personal' && <Text style={styles.secondary}>{t('Quote personali ed entrate al netto dei rimborsi abbinati')}</Text>}
                 <LedgerField label={t('Cerca movimenti')} value={query} onChangeText={setQuery} placeholder={t('Nota, tag, conto o categoria')} />
                 <LedgerAction label={filterOpen ? t('Nascondi filtri') : t('Mostra filtri')}
@@ -518,7 +525,7 @@ export default function ArchiveScreen() {
               disabled={!bulk && (movement.type === 'opening' || movement.type === 'adjustment')}
               onPress={() => {
                 if (!bulk) {
-                  router.push({ pathname: '/movement', params: { id: movement.id } });
+                  router.push({ pathname: '/movement', params: { id: movement.id, origin: movementsOnly ? 'movements' : 'archive' } });
                   return;
                 }
                 setBulkPreview(undefined);
@@ -552,6 +559,8 @@ const styles = StyleSheet.create({
   warning: { color: palette.warning, fontSize: 14 },
   action: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   link: { color: palette.lavender, fontSize: 15, fontWeight: '600' },
+  addLink: { color: palette.accentText, backgroundColor: palette.accent, fontSize: 15, fontWeight: '700',
+    borderRadius: 14, padding: 14, alignSelf: 'flex-start', minHeight: 48 },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6, paddingVertical: 6 },
   wrap: { flexShrink: 1 },
   card: { backgroundColor: palette.panel, borderRadius: 12, padding: 12, gap: 6 },

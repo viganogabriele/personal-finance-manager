@@ -64,6 +64,7 @@ async function verifyRelease(browser, url) {
     }));
   });
   assert.deepEqual(iconSizes, [['192x192', '192x192'], ['512x512', '512x512']]);
+  await link('Altro').click();
   await link('Prova la demo').focus();
   await page.keyboard.press('Enter');
   await text('+110,00 EUR').waitFor();
@@ -75,11 +76,12 @@ async function verifyRelease(browser, url) {
   await button('Chiudi scenario demo').click();
   await text('+110,00 EUR').waitFor();
   await link('‹ Oggi').click();
-  await text('Inizia con un movimento o importa lo storico.').waitFor();
+  await text('Nessun conto attivo').waitFor();
 
   await page.waitForFunction(() => !!navigator.serviceWorker?.controller);
   assert.ok(await page.evaluate(async () => (await caches.keys()).some(key => key.startsWith('quadra-web-'))));
   const concurrentTab = await context.newPage();
+  await link('Altro').click();
   await link('Importa storico da 1Money').click();
   await concurrentTab.goto(url + '/import');
   await chooseFixture(page);
@@ -149,17 +151,39 @@ async function verifyRelease(browser, url) {
   cleanContext.setDefaultTimeout(20000);
   const clean = await cleanContext.newPage();
   await clean.goto(url);
-  await text('Inizia con un movimento o importa lo storico.', clean).waitFor();
-  await link('＋ Nuovo movimento', clean).click();
-  await button('Entrata', clean).click();
-  await button('Crea conto', clean).click();
+  await text('Nessun conto attivo', clean).waitFor();
+  await link('Crea conto', clean).click();
+  await clean.waitForURL(target => target.pathname === '/accounts');
   await field('Nome conto', clean).fill('Conto sintetico');
   await button('Salva conto', clean).click();
+  await link('Conto sintetico · 0,00 EUR', clean).waitFor();
+  await link('Oggi', clean).click();
+  await link('＋ Nuovo movimento', clean).click();
+  await button('Entrata', clean).click();
   await field('Importo · EUR', clean).fill('25,40');
   await field('Nota', clean).fill('Prima entrata sintetica');
   await button('Salva movimento', clean).click();
-  await clean.waitForURL(target => target.pathname === '/archive');
-  const firstBalance = button('Conto sintetico +25,40 EUR', clean);
+  await clean.waitForURL(target => target.pathname === '/');
+  await clean.getByRole('link', { name: /Prima entrata sintetica.*25,40 EUR/ }).waitFor();
+  await link('Entrate · 25,40 EUR', clean).click();
+  await clean.waitForURL(target => target.pathname === '/movements' && target.searchParams.get('kind') === 'income');
+  await text('Prima entrata sintetica', clean).waitFor();
+  assert.equal(await button('Apri backup JSON', clean).count(), 0);
+  await link('＋ Nuovo movimento', clean).click();
+  await field('Importo · EUR', clean).fill('3,50');
+  await field('Nota', clean).fill('Prima spesa sintetica');
+  await button('Salva movimento', clean).click();
+  await clean.waitForURL(target => target.pathname === '/movements');
+  await link('Oggi', clean).click();
+  await link('Uscite · 3,50 EUR', clean).waitFor();
+  await clean.getByRole('link', { name: /Prima spesa sintetica.*−3,50 EUR/ }).waitFor();
+  await link('Conti', clean).click();
+  await link('Conto sintetico · 21,90 EUR', clean).click();
+  await text('Saldo registrato', clean).waitFor();
+  await button('‹ Indietro', clean).click();
+  await clean.waitForURL(target => target.pathname === '/accounts');
+  await clean.goto(url + '/archive');
+  const firstBalance = button('Conto sintetico +21,90 EUR', clean);
   await firstBalance.waitFor();
 
   const backupFile = clean.waitForEvent('filechooser');
@@ -178,7 +202,7 @@ async function verifyRelease(browser, url) {
   await clean.reload();
   await text('+83,51 USD', clean).waitFor();
   await button('Rivedi l’archivio precedente', clean).click();
-  await text('Conti 1 · Movimenti 1 · Importazioni 0', clean).waitFor();
+  await text('Conti 1 · Movimenti 2 · Importazioni 0', clean).waitFor();
   await cleanContext.close();
 }
 
@@ -199,7 +223,7 @@ async function main() {
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
-  console.log(`${engine}: primo movimento, demo da tastiera, import concorrente, ricarica offline, reimport, ripristino cifrato e lingua persistente riusciti.`);
+  console.log(`${engine}: Home, conti, movimenti, demo da tastiera, import concorrente, ricarica offline, reimport, ripristino cifrato e lingua persistente riusciti.`);
 }
 
 main().catch(error => {

@@ -22,7 +22,7 @@ type ArchiveSnapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
 export default function MovementScreen() {
   const { t, amountInput, decimalSeparator } = useLedgerPresentation();
   const router = useRouter();
-  const { id, duplicate, account } = useLocalSearchParams<{ id?: string; duplicate?: string; account?: string }>();
+  const { id, duplicate, account, origin } = useLocalSearchParams<{ id?: string; duplicate?: string; account?: string; origin?: string }>();
   const duplicateMode = duplicate === '1';
   const editing = Boolean(id && !duplicateMode);
   const [archive, setArchive] = useState<LedgerArchive | null>();
@@ -153,6 +153,14 @@ export default function MovementScreen() {
     }, t('Inserisci un nome per il conto e riprova.'));
   }
 
+  function returnToLedger() {
+    if (origin && router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.dismissTo(origin === 'home' ? '/' : origin === 'movements' ? '/movements' : '/archive');
+  }
+
   function save() {
     void run(async store => {
       if (!source || (type === 'transfer' && (!destination || source.id === destination.id))) {
@@ -179,7 +187,7 @@ export default function MovementScreen() {
         return;
       }
       await store.saveMovement(movement, tag, category, editing ? revision : undefined);
-      router.dismissTo('/archive');
+      returnToLedger();
     }, t('Salvataggio non riuscito. Controlla data, importi positivi e conti. Se il movimento è cambiato, riaprilo e riprova.'));
   }
 
@@ -203,7 +211,7 @@ export default function MovementScreen() {
     <SafeAreaView style={controls.screen}>
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={controls.content} keyboardShouldPersistTaps="handled">
-        <LedgerAction label={t('‹ Conti e storico')} onPress={() => router.dismissTo('/archive')} disabled={busy} />
+        <LedgerAction label={t('‹ Indietro')} onPress={returnToLedger} disabled={busy} />
         <Text accessibilityRole="header" style={controls.title}>{editing ? t('Dettaglio movimento') : duplicateMode ? t('Duplica movimento') : t('Nuovo movimento')}</Text>
         {data && (
           <>
@@ -285,7 +293,7 @@ export default function MovementScreen() {
                 {pendingDelete && revision !== undefined && (
                   <LedgerAction label={t('Conferma eliminazione')} disabled={busy} onPress={() => void run(async store => {
                     await store.deleteMovement(id, revision);
-                    router.dismissTo('/archive');
+                    returnToLedger();
                   }, t('Impossibile eliminare il movimento. Potrebbe essere stato modificato o collegato.'))} />
                 )}
               </>
