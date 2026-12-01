@@ -1,5 +1,6 @@
 import { decimalParts } from '@/domain/ledger/money';
 import type { Money } from '@/domain/ledger/money';
+import { groupDigits, numericDate } from '@/ui/format';
 
 // Legacy screens still use this palette; it maps onto the design tokens in src/ui/theme.ts.
 export const palette = {
@@ -16,19 +17,9 @@ export const palette = {
   warningPanel: '#2A1716',
 };
 
-const locales = { it: 'it-IT', en: 'en-GB' } as const;
-
 export const ledgerFormats = {
-  it: {
-    date: new Intl.DateTimeFormat(locales.it, { dateStyle: 'short', timeZone: 'UTC' }),
-    integer: new Intl.NumberFormat(locales.it, { useGrouping: 'always' }),
-    decimal: ',',
-  },
-  en: {
-    date: new Intl.DateTimeFormat(locales.en, { dateStyle: 'short', timeZone: 'UTC' }),
-    integer: new Intl.NumberFormat(locales.en, { useGrouping: 'always' }),
-    decimal: '.',
-  },
+  it: { date: { format: (value: Date) => numericDate(value, 'it') }, integer: { format: (value: number) => groupDigits(value, 'it') }, decimal: ',' },
+  en: { date: { format: (value: Date) => numericDate(value, 'en') }, integer: { format: (value: number) => groupDigits(value, 'en') }, decimal: '.' },
 };
 
 export function formatDelta({ minorUnits, currency }: Money, language: keyof typeof ledgerFormats = 'it') {
