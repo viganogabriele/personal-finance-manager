@@ -1,8 +1,8 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { parseMoney } from '@/domain/ledger/money';
+import { currencyDecimals, parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode, Money } from '@/domain/ledger/money';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { budgetStatus, cashFlow } from '@/domain/ledger/planning';
@@ -60,6 +60,25 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   const [flow, setFlow] = useState<Flow>('expense');
   const [selected, setSelected] = useState<string>();
   const [budgetForm, setBudgetForm] = useState(false);
+  const [budgetBusy, setBudgetBusy] = useState(false);
+  const [budgetError, setBudgetError] = useState('');
+  const budgetOperation = useRef(false);
+
+  async function changeBudgets(work: () => Promise<unknown>) {
+    if (budgetOperation.current) return;
+    budgetOperation.current = true;
+    setBudgetBusy(true);
+    setBudgetError('');
+    try {
+      await work();
+      onBudgetsChanged();
+    } catch {
+      setBudgetError(t('Impossibile aggiornare i budget. Riprova.'));
+    } finally {
+      budgetOperation.current = false;
+      setBudgetBusy(false);
+    }
+  }
   const currencies = useMemo(() => {
     const set = new Set(snapshot.accounts.filter(account => !account.archived).map(account => account.currency));
     return [...set].sort();
@@ -90,10 +109,10 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
 
   const summary = (
     <View style={styles.tiles}>
-      <Tile label={t('Entrate')} value={<Amount value={totals.income} size={20} />} />
-      <Tile label={t('Uscite')} value={<Amount value={totals.expense} size={20} />} />
-      <Tile label={t('Risparmio')} value={<Amount value={totals.net} size={20} tone="auto" signed />} />
-      <Tile label={t('Media al giorno')} value={<Amount value={{ currency, minorUnits: Math.round(totals.expense.minorUnits / Math.max(1, elapsed)) }} size={20} />} />
+      <Tile label={t('Entrate')} full={totals.income.minorUnits > 999999999n} value={<Amount value={totals.income} size={20} />} />
+      <Tile label={t('Uscite')} full={totals.expense.minorUnits > 999999999n} value={<Amount value={totals.expense} size={20} />} />
+      <Tile label={t('Risparmio')} full={totals.net.minorUnits > 999999999n || totals.net.minorUnits < -999999999n} value={<Amount value={totals.net} size={20} tone="auto" signed />} />
+      <Tile label={t('Media al giorno')} value={<Amount value={{ currency, minorUnits: (totals.expense.minorUnits + BigInt(Math.floor(elapsed / 2))) / BigInt(Math.max(1, elapsed)) }} size={20} />} />
     </View>
   );
 
@@ -114,7 +133,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
           <View style={styles.donutWrap}>
             <Donut size={desktop ? 240 : 220} label={t('Ripartizione per categoria')} selected={selected}
               onSelect={key => setSelected(selected === key ? undefined : key)}
-              slices={rows.map((row, index) => ({ key: row.categoryId ?? 'none', value: row.amount.minorUnits, color: looks[index].color }))}>
+              slices={rows.map((row, index) => ({ key: row.categoryId ?? 'none', value: Number(row.amount.minorUnits), color: looks[index].color }))}>
               <Text style={type.label}>{selectedRow ? (selectedRow.categoryId ? names.get(selectedRow.categoryId) : t('Senza categoria')) : t('Totale')}</Text>
               <Amount value={selectedRow?.amount ?? total} size={24} />
               {selectedRow && <Text style={type.caption}>{Math.round(selectedRow.share * 100)}%</Text>}
@@ -141,12 +160,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
 
   const monthBudgets = budgets.filter(budget => budget.month === month);
   const previousBudgets = budgets.filter(budget => budget.month === shiftMonth(month, -1));
-  let personal: ReturnType<typeof cashFlow> = [];
-  try {
-    personal = cashFlow(personalCashFlowMovements(movements, snapshot.reimbursements), month);
-  } catch {
-    personal = [];
-  }
+  const personal = cashFlow(personalCashFlowMovements(movements, snapshot.reimbursements), month);
   const budgetCard = (
     <Card>
       <CardHeader icon="target" title={t('Budget del mese')} action={budgetForm ? undefined : t('Aggiungi')}
@@ -165,21 +179,17 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
               <Button label={t('Crea budget')} variant="secondary" compact onPress={() => setBudgetForm(true)} />
               {previousBudgets.length > 0 && (
                 <Button label={t('Copia i budget di {0}', monthLabel(shiftMonth(month, -1), language, false))} variant="ghost" compact
-                  onPress={async () => {
-                    for (const budget of previousBudgets) {
-                      await archive.saveBudget(month, { currency: budget.currency, minorUnits: budget.limit_minor }, budget.category_id);
-                    }
-                    onBudgetsChanged();
-                  }} />
+                  disabled={budgetBusy} onPress={() => void changeBudgets(() => archive.copyBudgets(shiftMonth(month, -1), month))} />
               )}
             </View>
           )} />
       )}
+      {budgetError && <Text accessibilityRole="alert" style={{ color: color.negative }}>{budgetError}</Text>}
       {monthBudgets.map(budget => {
         const { spent, remaining } = budgetStatus(budget, personal);
         const name = budget.category_id ? names.get(budget.category_id) : undefined;
         const look = categoryLook(budget.category_id ? byId.get(budget.category_id) : undefined);
-        const ratio = spent.minorUnits / budget.limit_minor;
+        const ratio = Number(spent.minorUnits) / budget.limit_minor;
         return (
           <View key={budget.id} style={styles.budget}>
             <View style={styles.budgetLine}>
@@ -197,7 +207,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
             </View>
             <ProgressBar value={ratio} />
             <Pressable accessibilityRole="button" accessibilityLabel={t('Rimuovi limite')} hitSlop={6} style={{ alignSelf: 'flex-end' }}
-              onPress={async () => { await archive.deleteBudget(budget.id); onBudgetsChanged(); }}>
+              disabled={budgetBusy} onPress={() => void changeBudgets(() => archive.deleteBudget(budget.id))}>
               <Text style={type.caption}>{t('Rimuovi')}</Text>
             </Pressable>
           </View>
@@ -209,8 +219,8 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   const trend = (
     <Card>
       <CardHeader icon="flow" title={t('Ultimi 6 mesi')} />
-      <Bars height={150} axis={value => formatCompact(value / 100, language)} onSelect={setMonth}
-        points={history.map(item => ({ key: item.month, label: monthLabel(item.month, language, false).slice(0, 3), primary: item.expense, secondary: item.income }))} />
+      <Bars height={150} axis={value => formatCompact(value / 10 ** currencyDecimals[currency], language, currencyDecimals[currency])} onSelect={setMonth}
+        points={history.map(item => ({ key: item.month, label: monthLabel(item.month, language, false).slice(0, 3), primary: Number(item.expense), secondary: Number(item.income) }))} />
       <View style={styles.legend}>
         <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: color.white }]} /><Text style={type.caption}>{t('Uscite')}</Text></View>
         <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: '#5A5A5A' }]} /><Text style={type.caption}>{t('Entrate')}</Text></View>
@@ -258,7 +268,7 @@ function BudgetForm({ snapshot, currency, onSave, onCancel }: {
           setBusy(true);
           setFailed(false);
           try {
-            await onSave(parseMoney(normalizeAmountInput(amount, language), currency), category);
+            await onSave(parseMoney(normalizeAmountInput(amount, language, currency), currency), category);
           } catch {
             setFailed(true);
           } finally {
@@ -270,9 +280,9 @@ function BudgetForm({ snapshot, currency, onSave, onCancel }: {
   );
 }
 
-function Tile({ label, value }: { label: string; value: React.ReactNode }) {
+function Tile({ label, value, full }: { label: string; value: React.ReactNode; full?: boolean }) {
   return (
-    <View style={styles.tile}>
+    <View style={[styles.tile, full && { flexBasis: '100%' }]}>
       <Text style={type.label}>{label}</Text>
       {value}
     </View>

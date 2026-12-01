@@ -109,7 +109,7 @@ function SubscriptionManager({ snapshot, save }: {
     const account = byId.get(form.accountId);
     if (!account) return;
     void perform(async archive => {
-      const amount = parseMoney(normalizeAmountInput(form.amount, language), account.currency);
+      const amount = parseMoney(normalizeAmountInput(form.amount, language, account.currency), account.currency);
       const name = form.name.trim();
       if (form.existing) {
         await archive.updateSubscription(form.existing, { name, amount_minor: amount.minorUnits });

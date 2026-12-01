@@ -5,6 +5,7 @@ type Snapshot = { revision: number; bytes: Uint8Array };
 type SqlValue = string | number | null;
 const storeName = 'archives';
 const archiveKey = 'local';
+export const archiveChannel = 'quadra-archive-changes';
 
 export function openIndexedArchive(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -55,6 +56,11 @@ export class IndexedArchiveDatabase implements LedgerDatabase {
   private changed = false;
   private readonly sqlite: SqlJsStatic;
   private readonly storage: IDBDatabase;
+  private readonly channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(archiveChannel);
+
+  get archiveRevision() {
+    return this.revision;
+  }
 
   constructor(sqlite: SqlJsStatic, storage: IDBDatabase) {
     this.sqlite = sqlite;
@@ -69,17 +75,22 @@ export class IndexedArchiveDatabase implements LedgerDatabase {
   runConsistently<T>(work: () => Promise<T>): Promise<T> {
     const run = async () => {
       const snapshot = await readSnapshot(this.storage);
-      const db = new this.sqlite.Database(snapshot?.bytes);
-      this.database = db;
-      this.revision = snapshot?.revision ?? 0;
+      const revision = snapshot?.revision ?? 0;
+      if (!this.database || revision !== this.revision) {
+        this.database?.close();
+        this.database = new this.sqlite.Database(snapshot?.bytes);
+        this.revision = revision;
+      }
+      this.database.run('PRAGMA foreign_keys = ON');
       this.inTransaction = false;
       this.changed = false;
       try {
-        db.run('PRAGMA foreign_keys = ON');
         return await work();
-      } finally {
-        db.close();
+      } catch (error) {
+        // A failed IndexedDB compare-and-swap can follow an in-memory SQLite commit.
+        this.database.close();
         this.database = undefined;
+        throw error;
       }
     };
     // Web Locks avoid routine conflicts. The IndexedDB revision check also covers
@@ -99,6 +110,7 @@ export class IndexedArchiveDatabase implements LedgerDatabase {
       if (sql === 'COMMIT' && this.changed) {
         await writeSnapshot(this.storage, this.revision, db.export());
         this.revision++;
+        this.channel?.postMessage(this.revision);
       }
     } else if (this.inTransaction) {
       this.changed = true;

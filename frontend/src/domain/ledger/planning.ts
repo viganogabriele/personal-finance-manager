@@ -2,7 +2,7 @@ import { parseAccountingDate } from './accounting-date.ts';
 import type { AccountingDate } from './accounting-date.ts';
 import type { LedgerAccount, Movement } from './ledger.ts';
 import { currencyDecimals, moneyFromMinorUnits, parseCurrencyCode } from './money.ts';
-import type { CurrencyCode, Money } from './money.ts';
+import type { CurrencyCode, ExactMoney, Money } from './money.ts';
 
 export type Budget = {
   id: string;
@@ -20,7 +20,7 @@ export type ReferenceQuote = {
   source: 'ecb' | 'frankfurter';
 };
 type ReportKind = 'income' | 'expense';
-type ReportAmounts = { currency: CurrencyCode; kind: ReportKind; categoryId: string | null; amount: Money };
+type ReportAmounts = { currency: CurrencyCode; kind: ReportKind; categoryId: string | null; amount: ExactMoney };
 
 export function parseMonth(value: string) {
   if (!/^\d{4}-\d{2}$/.test(value)) throw new Error('Expected a month in YYYY-MM format');
@@ -43,17 +43,17 @@ export function cashFlow(movements: readonly Movement[], month: string) {
     add(currency, movement.type, null, minorUnits);
   }
   return [...totals.values()].map(({ units, ...group }): ReportAmounts => ({
-    ...group, amount: moneyFromMinorUnits(Number(units), group.currency),
+    ...group, amount: { minorUnits: units, currency: group.currency },
   }));
 }
 
 export function budgetStatus(budget: Budget, cashFlowRows: readonly ReportAmounts[]) {
   const spent = cashFlowRows.find(row =>
     row.kind === 'expense' && row.currency === budget.currency && row.categoryId === budget.category_id,
-  )?.amount.minorUnits ?? 0;
+  )?.amount.minorUnits ?? 0n;
   return {
-    spent: moneyFromMinorUnits(spent, budget.currency),
-    remaining: moneyFromMinorUnits(budget.limit_minor - spent, budget.currency),
+    spent: { minorUnits: spent, currency: budget.currency },
+    remaining: { minorUnits: BigInt(budget.limit_minor) - spent, currency: budget.currency },
   };
 }
 
@@ -76,7 +76,7 @@ export function totalsByCurrency(accounts: readonly LedgerAccount[], balances: R
     const balance = balances.get(account.id);
     if (balance) totals.set(account.currency, (totals.get(account.currency) ?? 0n) + BigInt(balance.minorUnits));
   }
-  return [...totals].map(([currency, total]) => moneyFromMinorUnits(Number(total), currency));
+  return [...totals].map(([currency, minorUnits]) => ({ currency, minorUnits }));
 }
 
 function rateRatio(rate: string) {
@@ -94,24 +94,24 @@ export function parseReferenceQuote(date: string, code: string, unitsPerEuro: st
   return { date: parseAccountingDate(date), currency, unitsPerEuro, source };
 }
 
-export function referenceTotal(totals: readonly Money[], quotes: readonly ReferenceQuote[] = [], target: CurrencyCode = 'EUR') {
+export function referenceTotal(totals: readonly (Money | ExactMoney)[], quotes: readonly ReferenceQuote[] = [], target: CurrencyCode = 'EUR') {
   const byCurrency = new Map(quotes.map(quote => [quote.currency, quote.unitsPerEuro]));
   byCurrency.set('EUR', '1');
   let total = 0n;
   for (const { currency, minorUnits } of totals) {
     if (currency === target) {
       total += BigInt(minorUnits);
-    } else if (minorUnits !== 0) {
+    } else if (BigInt(minorUnits) !== 0n) {
       const rateText = byCurrency.get(currency);
       const targetRateText = byCurrency.get(target);
       if (!rateText || !targetRateText) return null;
       const rate = rateRatio(rateText);
       const targetRate = rateRatio(targetRateText);
       const divisor = rate.value * targetRate.scale * 10n ** BigInt(currencyDecimals[currency]);
-      const units = BigInt(Math.abs(minorUnits)) * rate.scale * targetRate.value * 10n ** BigInt(currencyDecimals[target]);
+      const units = (minorUnits < 0 ? -BigInt(minorUnits) : BigInt(minorUnits)) * rate.scale * targetRate.value * 10n ** BigInt(currencyDecimals[target]);
       const rounded = (units + divisor / 2n) / divisor;
       total += minorUnits < 0 ? -rounded : rounded;
     }
   }
-  return moneyFromMinorUnits(Number(total), target);
+  return { currency: target, minorUnits: total };
 }

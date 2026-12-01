@@ -101,7 +101,7 @@ test('tracks personal loans in both directions without treating settlements as i
     assert.equal(snapshot.balances.get('cash-jpy').minorUnits, 250);
     assert.equal(snapshot.balances.get('cash-kwd').minorUnits, 195);
     assert.equal(snapshot.entries.length, 4);
-    await assert.rejects(copy.archive.deleteMovement('lent', 0), /opens a personal loan/);
+    await assert.rejects(copy.archive.deleteMovement('lent', 0, (await copy.archive.snapshot()).generation), /opens a personal loan/);
     const invalid = JSON.parse(await archive.exportBackup());
     invalid.tables.movements = invalid.tables.movements.filter(row => row.id !== 'lent');
     await assert.rejects(copy.archive.restoreBackup(JSON.stringify(invalid)), /invalid data/);
@@ -134,9 +134,9 @@ test('maps fresh ECB rates to exact units for currencies with different precisio
     assert.equal(cached.find(row => row.currency === 'CHF').source, 'ecb');
     assert.equal(cached.find(row => row.currency === 'USD').date, '2026-06-26');
     const amounts = [parseMoney('160', 'JPY'), parseMoney('0.350', 'KWD'), parseMoney('-0.45', 'CHF')];
-    assert.deepEqual(referenceTotal(amounts, rate), parseMoney('1.50', 'EUR'));
-    assert.deepEqual(referenceTotal(amounts, rate, 'JPY'), parseMoney('240', 'JPY'));
-    assert.deepEqual(referenceTotal(amounts, rate, 'KWD'), parseMoney('0.525', 'KWD'));
+    assert.deepEqual(referenceTotal(amounts, rate), { currency: 'EUR', minorUnits: 150n });
+    assert.deepEqual(referenceTotal(amounts, rate, 'JPY'), { currency: 'JPY', minorUnits: 240n });
+    assert.deepEqual(referenceTotal(amounts, rate, 'KWD'), { currency: 'KWD', minorUnits: 525n });
     assert.equal(referenceTotal([...amounts, parseMoney('1', 'USD')], rate), null);
   } finally {
     db.close();
@@ -390,7 +390,7 @@ test('budgets, savings allocations and reference currency are separate from reco
   const { accounts, balances, entries } = await archive.snapshot();
   const movements = entries.map(entry => entry.movement);
   const planning = await archive.planning();
-  assert.equal(budgetStatus(planning.budgets[0], cashFlow(movements, '2026-07')).remaining.minorUnits, 7500);
+  assert.equal(budgetStatus(planning.budgets[0], cashFlow(movements, '2026-07')).remaining.minorUnits, 7500n);
   assert.equal(savingsProgress(planning.goals.find(goal => goal.id === 'goal'), planning.allocations,
     new Map(movements.map(movement => [movement.id, movement])), 'USD').minorUnits, 1200);
   const currencyBalances = totalsByCurrency(accounts, balances);
@@ -398,7 +398,7 @@ test('budgets, savings allocations and reference currency are separate from reco
   const rate = parseEcbRates("CURRENCY,TIME_PERIOD,OBS_VALUE\nUSD,2026-07-11,1.2");
   await archive.cacheReferenceQuotes(rate);
   assert.deepEqual((await archive.planning()).quotes, rate);
-  assert.equal(referenceTotal(currencyBalances, rate).minorUnits, -2500);
+  assert.equal(referenceTotal(currencyBalances, rate).minorUnits, -2500n);
   assert.equal((await archive.snapshot()).entries.length, 2);
   const archiveCopy = open();
   await archiveCopy.archive.initialize();
@@ -479,8 +479,8 @@ test('one expense supports several people, partial repayments and different rece
   const moves = stored.entries.map(entry => entry.movement);
   const gross = cashFlow(moves, '2026-07');
   const personal = cashFlow(personalCashFlowMovements(moves, stored.reimbursements), '2026-07');
-  assert.equal(gross.find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 6000);
-  assert.equal(personal.find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 1000);
+  assert.equal(gross.find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 6000n);
+  assert.equal(personal.find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 1000n);
   assert.equal(personal.some(row => row.kind === 'income'), false);
   await assert.rejects(archive.saveMovement({ ...sampleExpense('expense', '49'), accountId: 'card' }, '', 'Salute', 0), /shares exceed/);
   await assert.rejects(archive.removeReimbursementShare(firstShare), /constraint/i);
@@ -574,7 +574,7 @@ test('personal reimbursements stay in spending and shared costs do not, even on 
     personalCashFlowMovements(entries.map(entry => entry.movement), reimbursements), '2026-07',
   );
   assert.equal(first.balances.get('cash').minorUnits, -6000);
-  assert.equal(report(first).find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 5000);
+  assert.equal(report(first).find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 5000n);
   const shareId = JSON.stringify(['mixed', 'supporter']);
   await archive.recordReimbursement({
     payment: { id: 'deposit', date: sampleDate, accountId: 'cash', amount: parseMoney('25', 'EUR'), note: 'Rimborso di prova' },
@@ -583,7 +583,7 @@ test('personal reimbursements stay in spending and shared costs do not, even on 
   const posted = await archive.snapshot();
   assert.equal(posted.balances.get('cash').minorUnits, -3500);
   assert.equal(shareProgress(posted.reimbursements).find(row => row.id === shareId).remaining, 1500);
-  assert.equal(report(posted).find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 5000);
+  assert.equal(report(posted).find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 5000n);
   assert.ok(!report(posted).some(row => row.kind === 'income'));
 
   await archive.saveMovement(sampleExpense('later', '20'), '', 'Salute');
@@ -592,7 +592,7 @@ test('personal reimbursements stay in spending and shared costs do not, even on 
   const updated = await archive.snapshot();
   assert.equal(updated.reimbursements.shares.find(row => row.expense_id === 'later').treatment, 'personal');
   assert.equal(updated.reimbursements.people.find(person => person.id === 'supporter').preferred_treatment, 'shared');
-  assert.equal(report(updated).find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 3000);
+  assert.equal(report(updated).find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 3000n);
 
   const restored = open();
   await restored.archive.initialize();
@@ -904,7 +904,7 @@ test('archive sync leaves a transfer unchanged when one device deletes it and an
     const remote = { pull: async () => remoteState, push: async () => { throw new Error('Unexpected push'); } };
     const connection = await connectArchive(b.archive, remote, recoveryCode);
     await a.archive.deleteMovement(transfer.id, 0);
-    await b.archive.saveMovement({ ...transfer, toAmount: parseMoney('13', 'USD') }, '', '', 0);
+    await b.archive.saveMovement({ ...transfer, toAmount: parseMoney('13', 'USD') }, '', '', 0, (await b.archive.snapshot()).generation);
     const [device, server] = await Promise.all([a.archive.exportBackup(), b.archive.exportBackup()]);
     assert.throws(() => mergeArchives(base, device, server),
       error => error instanceof ArchiveMergeConflict && error.tables.includes('movements'));
@@ -923,4 +923,128 @@ test('archive sync leaves a transfer unchanged when one device deletes it and an
     assert.equal(await b.archive.exportBackup(), device);
     assert.equal(await b.archive.previousBackup(), previous);
   } finally { a.db.close(); b.db.close(); }
+});
+
+test('rejects a stale edit, deletion and bulk update after restoring the same movement ID and revision', async () => {
+  const { archive, db } = open();
+  try {
+    await archive.initialize();
+    await addTestAccounts(archive);
+    const original = sampleExpense('same');
+    await archive.saveMovement(original, '', '');
+    const backup = JSON.parse(await archive.exportBackup());
+    const before = await archive.snapshot();
+    backup.tables.movements[0].payload = JSON.stringify({ ...original, note: 'nota del backup' });
+    await archive.restoreBackup(JSON.stringify(backup));
+    await assert.rejects(archive.saveMovement({ ...original, note: 'modifica vecchia' }, '', '', 0, before.generation), /Archive changed/);
+    await assert.rejects(archive.deleteMovement(original.id, 0, before.generation), /Archive changed/);
+    await assert.rejects(archive.updateMovementMetadata([{ id: original.id, revision: 0 }], { tag: 'vecchio' }, before.generation), /Archive changed/);
+    const restored = await archive.snapshot();
+    assert.equal(restored.entries[0].movement.note, 'nota del backup');
+    await archive.saveMovement({ ...original, note: 'modifica nuova' }, '', '', 0, restored.generation);
+  } finally {
+    db.close();
+  }
+});
+
+test('edits installments up to the principal and rolls back an excess on both transfer sides', async () => {
+  const { archive, db } = open();
+  try {
+    await archive.initialize();
+    await addTestAccounts(archive);
+    for (const type of ['liability', 'asset']) {
+      const id = 'loan-' + type;
+      await archive.openPersonalLoan({ id, name: id, date: sampleDate, type, person: 'Persona prova', amount: parseMoney('100', 'EUR') });
+      await archive.recordLoanSettlement({ id: type, loanId: id, cashAccountId: 'savings', date: sampleDate,
+        amount: parseMoney('40', 'EUR'), cashAmount: parseMoney('44', 'USD') });
+      const snapshot = await archive.snapshot();
+      const { movement, revision } = snapshot.entries.find(entry => entry.movement.id === type);
+      const update = value => type === 'liability'
+        ? { ...movement, fromAmount: parseMoney(String(value * 110 / 100), 'USD'), toAmount: parseMoney(String(value), 'EUR') }
+        : { ...movement, fromAmount: parseMoney(String(value), 'EUR'), toAmount: parseMoney(String(value * 110 / 100), 'USD') };
+      await assert.rejects(archive.saveMovement(update(150), '', '', revision), /Payment exceeds remaining loan/);
+      assert.deepEqual((await archive.snapshot()).balances, snapshot.balances);
+      await archive.saveMovement(update(50), '', '', revision);
+      assert.equal((await archive.snapshot()).balances.get(id).minorUnits, type === 'liability' ? -5000 : 5000);
+      await archive.saveMovement(update(100), '', '', revision + 1);
+      assert.equal((await archive.snapshot()).balances.get(id).minorUnits, 0);
+    }
+  } finally {
+    db.close();
+  }
+});
+
+test('copies all previous budgets atomically and preserves the target on retry', async () => {
+  const { archive, db } = open();
+  try {
+    await archive.initialize();
+    await archive.saveBudget('2026-07', parseMoney('100', 'EUR'), null);
+    await archive.saveBudget('2026-07', parseMoney('100', 'USD'), null);
+    db.exec(`CREATE TRIGGER reject_test_budget BEFORE INSERT ON budgets WHEN NEW.month = '2026-08'
+      AND (SELECT COUNT(*) FROM budgets WHERE month = NEW.month) > 0
+      BEGIN SELECT RAISE(ABORT, 'synthetic budget failure'); END;`);
+    await assert.rejects(archive.copyBudgets('2026-07', '2026-08'), /synthetic budget failure/);
+    assert.equal((await archive.planning()).budgets.filter(row => row.month === '2026-08').length, 0);
+    db.exec('DROP TRIGGER reject_test_budget');
+    await Promise.all([archive.copyBudgets('2026-07', '2026-08'), archive.copyBudgets('2026-07', '2026-08')]);
+    assert.equal((await archive.planning()).budgets.filter(row => row.month === '2026-08').length, 2);
+  } finally {
+    db.close();
+  }
+});
+
+test('restores version 10 and backs up the end of an ordinary recurrence with linked history', async () => {
+  const { archive, db } = open();
+  try {
+    await archive.initialize();
+    await addTestAccounts(archive);
+    const first = parseAccountingDate('2026-05-31');
+    const end = parseAccountingDate('2026-06-01');
+    const through = parseAccountingDate('2026-08-31');
+    const rule = { id: 'ordinary', account_id: 'cash', name: 'Utenza di prova', kind: 'expense', frequency: 'monthly',
+      starts_on: first, amount_minor: 40000, estimated: 0 };
+    await archive.saveRecurrence(rule);
+    await archive.saveMovement({ ...sampleExpense('first-bill', '400'), date: first }, '', '');
+    await archive.saveOccurrence({ recurrence_id: rule.id, date: first, amount_minor: null, skipped: 0, movement_id: 'first-bill' });
+    const legacy = JSON.parse(await archive.exportBackup());
+    legacy.version = 10;
+    for (const row of legacy.tables.recurrences) delete row.recurrence_ends_before;
+    await archive.restoreBackup(JSON.stringify(legacy));
+    const baseline = await archive.snapshot();
+    assert.equal(calendarOccurrences(baseline.recurrences, baseline.occurrenceExceptions, first, through).length, 4);
+    await archive.endRecurrence(baseline.recurrences[0], end, baseline.generation);
+    await archive.restoreBackup(await archive.exportBackup());
+    const restored = await archive.snapshot();
+    assert.deepEqual(calendarOccurrences(restored.recurrences, restored.occurrenceExceptions, first, through)
+      .map(item => [item.date, item.status]), [[first, 'linked']]);
+    assert.equal(restored.entries[0].movement.id, 'first-bill');
+  } finally {
+    db.close();
+  }
+});
+
+test('resolves duplicate import accounts, requires explicit archived use and revalidates the choice', async () => {
+  const { archive, db } = open();
+  try {
+    await archive.initialize();
+    const file = importFile(`${header}\n${first}\n`);
+    const name = first.split(',')[2].replace(/^"|"$/g, '');
+    for (const id of ['one', 'two']) await archive.saveAccount({ id, name, currency: 'EUR', type: 'asset' });
+    assert.equal((await archive.prepareImport(file)).preview.rows[0].status, 'review');
+    await archive.setAccountArchived('one', true);
+    assert.equal((await archive.prepareImport(file)).preview.rows[0].movement.accountId, 'existing:two');
+    await archive.setAccountArchived('two', true);
+    assert.equal((await archive.prepareImport(file)).preview.rows[0].status, 'review');
+    const chosen = { ...file, choices: { 2: { 'DAL CONTO': { id: 'one', archived: true } } } };
+    assert.equal((await archive.prepareImport(chosen)).preview.rows[0].movement.accountId, 'existing:one');
+    await archive.setAccountArchived('one', false);
+    await assert.rejects(archive.confirmImport(chosen), /Review the selected import accounts/);
+    await archive.setAccountArchived('one', true);
+    assert.equal((await archive.confirmImport(chosen)).written, 1);
+    assert.equal((await archive.confirmImport(chosen)).written, 0);
+    assert.equal((await archive.undo(await archive.prepareUndo(file.id))), 1);
+    assert.equal((await archive.snapshot()).balances.get('one').minorUnits, 0);
+  } finally {
+    db.close();
+  }
 });

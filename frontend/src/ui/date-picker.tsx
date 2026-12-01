@@ -15,7 +15,7 @@ function localToday() {
 }
 
 /** Month grid starting on Monday. Dates are YYYY-MM-DD strings. */
-export function CalendarGrid({ value, onChange, max }: { value: string; onChange: (date: string) => void; max?: string }) {
+export function CalendarGrid({ value, onChange, min, max }: { value: string; onChange: (date: string) => void; min?: string; max?: string }) {
   const { t, language } = useLanguage();
   const [month, setMonth] = useState(value.slice(0, 7));
   const first = new Date(`${month}-01T00:00:00Z`);
@@ -44,7 +44,7 @@ export function CalendarGrid({ value, onChange, max }: { value: string; onChange
         {cells.map((date, index) => {
           if (!date) return <View key={`empty-${index}`} style={styles.cell} />;
           const selected = date === value;
-          const disabled = Boolean(max && date > max);
+          const disabled = Boolean((min && date < min) || (max && date > max));
           return (
             <Pressable key={date} accessibilityRole="button" accessibilityLabel={dayLabel(date, language)} aria-selected={selected}
               disabled={disabled} onPress={() => onChange(date)} style={styles.cell}>
@@ -60,30 +60,30 @@ export function CalendarGrid({ value, onChange, max }: { value: string; onChange
 }
 
 /** Today / yesterday chips plus a button that opens the month calendar. */
-export function DatePicker({ value, onChange, max }: { value: string; onChange: (date: string) => void; max?: string }) {
+export function DatePicker({ value, onChange, min, max, label: fieldLabel }: { value: string; onChange: (date: string) => void; min?: string; max?: string; label?: string }) {
   const { t, language } = useLanguage();
   const [open, setOpen] = useState(false);
   const today = localToday();
   const yesterday = shiftDay(today, -1);
-  let label = value;
+  let label = value || fieldLabel || t('Scegli data');
   try {
-    label = dayLabel(value, language);
+    if (value) label = dayLabel(value, language);
   } catch {
     // Keep the raw value while it is incomplete.
   }
   return (
     <View style={{ gap: 8 }}>
       <View style={styles.row}>
-        <Chip label={t('Oggi')} selected={value === today} onPress={() => { onChange(today); setOpen(false); }} />
-        <Chip label={t('Ieri')} selected={value === yesterday} onPress={() => { onChange(yesterday); setOpen(false); }} />
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Scegli data')} accessibilityHint={label} aria-expanded={open}
+        {(!min || today >= min) && (!max || today <= max) && <Chip label={t('Oggi')} selected={value === today} onPress={() => { onChange(today); setOpen(false); }} />}
+        {(!min || yesterday >= min) && (!max || yesterday <= max) && <Chip label={t('Ieri')} selected={value === yesterday} onPress={() => { onChange(yesterday); setOpen(false); }} />}
+        <Pressable accessibilityRole="button" accessibilityLabel={fieldLabel ?? t('Scegli data')} accessibilityHint={label} aria-expanded={open}
           onPress={() => setOpen(!open)} style={[styles.dateButton, open && { borderColor: color.textSecondary }]}>
           <Icon name="calendar" size={15} tint={color.textSecondary} />
           <Text style={styles.dateText} numberOfLines={1}>{label}</Text>
           <Icon name={open ? 'close' : 'forward'} size={14} tint={color.textSecondary} />
         </Pressable>
       </View>
-      {open && <CalendarGrid value={value} max={max} onChange={date => { onChange(date); setOpen(false); }} />}
+      {open && <CalendarGrid value={value || today} min={min} max={max} onChange={date => { onChange(date); setOpen(false); }} />}
     </View>
   );
 }

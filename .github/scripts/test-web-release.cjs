@@ -39,7 +39,7 @@ async function verifyRelease(browser, url) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', locale: 'it-IT' });
   context.setDefaultTimeout(20000);
   const errors = [];
-  context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
+  context.on('page', page => page.on('pageerror', error => errors.push(`${page.url()}: ${error.message}`)));
   const page = await context.newPage();
 
   const button = (label, target = page) => target.getByRole('button', { name: label, exact: true });
@@ -116,6 +116,7 @@ async function verifyRelease(browser, url) {
   await concurrentTab.close();
   await page.goto(url + '/movements?period=all');
   await text('12 movimenti').waitFor();
+  await button('Filtri').click();
   await button('Revolut USD').click();
   await text('2 movimenti').waitFor();
   await text('Cambio valuta per viaggio').waitFor();
@@ -168,6 +169,8 @@ async function verifyRelease(browser, url) {
   await context.close();
 
   const languageContext = await browser.newContext();
+  const languageErrors = [];
+  languageContext.on('page', target => target.on('pageerror', error => languageErrors.push(`${target.url()}: ${error.message}`)));
   languageContext.setDefaultTimeout(20000);
   const settings = await languageContext.newPage();
   await settings.goto(url + '/explore');
@@ -178,9 +181,12 @@ async function verifyRelease(browser, url) {
   assert.equal(await settings.locator('html').getAttribute('lang'), 'en');
   await link('Try the demo', settings).click();
   await text('Quadra demo', settings).waitFor();
+  assert.deepEqual(languageErrors, []);
   await languageContext.close();
 
   const cleanContext = await browser.newContext({ locale: 'it-IT' });
+  const cleanErrors = [];
+  cleanContext.on('page', target => target.on('pageerror', error => cleanErrors.push(`${target.url()}: ${error.message}`)));
   cleanContext.setDefaultTimeout(20000);
   const clean = await cleanContext.newPage();
   await clean.goto(url);
@@ -203,7 +209,7 @@ async function verifyRelease(browser, url) {
   await text('Prima entrata sintetica', clean).waitFor();
   assert.equal(await button('Apri backup JSON', clean).count(), 0);
   await link('Nuovo movimento', clean).click();
-  await typeAmount('3,50', clean);
+  await typeAmount(await amountField(clean).count() ? '3.50' : '3,50', clean);
   await button('Nuova categoria', clean).click();
   await clean.getByPlaceholder('Nome della nuova categoria').fill('Spesa di prova');
   await field('Nota', clean).fill('Prima spesa sintetica');
@@ -294,6 +300,10 @@ async function verifyRelease(browser, url) {
   await clean.waitForURL(target => target.pathname === '/accounts');
   await link('Conto sintetico', clean).filter({ hasText: money('21,90 €') }).click();
   await text('Saldo registrato', clean).waitFor();
+  const secondAccountsTab = await cleanContext.newPage();
+  await secondAccountsTab.goto(url + '/accounts');
+  await link('Conto sintetico', secondAccountsTab).waitFor();
+  await clean.bringToFront();
   await button('Rinomina conto', clean).click();
   await field('Nome conto', clean).fill('Conto di test');
   await button('Salva nome', clean).click();
@@ -302,6 +312,10 @@ async function verifyRelease(browser, url) {
   await button('Indietro', clean).click();
   await clean.waitForURL(target => target.pathname === '/accounts');
   await link('Conto di test', clean).filter({ hasText: money('21,90 €') }).waitFor();
+  await secondAccountsTab.bringToFront();
+  await link('Conto di test', secondAccountsTab).waitFor();
+  await secondAccountsTab.close();
+  await clean.bringToFront();
   await clean.goto(url + '/archive');
   const firstBalance = button('Conto di test +21,90 EUR', clean);
   await firstBalance.waitFor();
@@ -381,6 +395,7 @@ async function verifyRelease(browser, url) {
   await text(/^Totale indicativo in euro/, clean).waitFor();
   await button('JPY', clean).first().click();
   await text(/^Totale indicativo in JPY/, clean).waitFor();
+  assert.deepEqual(cleanErrors, []);
   await cleanContext.close();
 }
 

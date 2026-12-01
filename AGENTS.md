@@ -42,7 +42,7 @@ Tutti i controlli sotto girano **in locale** (nessuna build EAS, nessun costo): 
    QUADRA_PLAYWRIGHT_PATH=<cartella>/node_modules/playwright node scripts/screenshots.cjs /tmp/quadra-shots "/,/movements,/analysis"
    ```
    Importa da solo un CSV sintetico con date recenti (`scripts/demo-data.mjs`). Playwright si installa una volta in una cartella temporanea come in [RILASCIO.md](project-docs/personal-finance-manager/RILASCIO.md#riprodurre-i-controlli).
-3. Una volta prima di aprire la PR (non a ogni modifica): il test end-to-end del Web, `node .github/scripts/test-web-release.cjs chromium`.
+3. Una volta prima di aprire la PR (non a ogni modifica): il test end-to-end dalla radice con Playwright temporaneo, `QUADRA_PLAYWRIGHT_PATH=<cartella>/node_modules/playwright node .github/scripts/test-web-release.cjs chromium`.
 4. La PR elenca la voce chiusa, gli screenshot e cosa resta da verificare su iPhone reale.
 
 **Non fare build native né EAS** (sono congelate). La CI di GitHub **non parte da sola sulle PR**: puoi pushare quando vuoi, senza costi. Avviala tu **una volta**, quando la voce è pronta o quando devi verificare qualcosa che in locale non puoi (per esempio il test del sync, che richiede Docker):
@@ -55,7 +55,7 @@ Non aggiungere test di infrastruttura per dimostrare una feature di interfaccia:
 
 ## Regole che evitano regressioni
 
-- **Etichette e test end-to-end.** `.github/scripts/test-web-release.cjs` e `test-sync-web.mjs` cercano i pulsanti per nome. Se cambi un'etichetta, un percorso o un campo, aggiorna questi script nella stessa PR. Aggiornarli è obbligatorio, non è "nuova infrastruttura".
+- **Etichette e test end-to-end.** `.github/scripts/test-web-release.cjs` e `.github/scripts/test-sync-web.mjs` cercano i pulsanti per nome. Se cambi un'etichetta, un percorso o un campo, aggiorna questi script nella stessa PR. Aggiornarli è obbligatorio, non è "nuova infrastruttura".
 - **Schema e backup.** Ogni cambio allo schema SQLite è una nuova migrazione in coda a `schema.ts` (mai modificare quelle esistenti). Se la tabella è nel backup, aggiorna `backupColumns`, alza la versione in `serializeBackup`, accetta le versioni precedenti in `readBackupTables` e aggiungi un test che ripristina un backup della versione precedente.
 - **Importi.** Leggi ciò che l'utente scrive con `normalizeAmountInput` (`src/ui/format.ts`), mai con `replace(',', '.')`: in inglese il punto è il separatore decimale.
 - **Compatibilità con l'iPhone (Hermes).** Expo Go su iPhone ha un `Intl` incompleto (manca `formatToParts`, e le date sono limitate): ciò che funziona sul Web può crashare lì. Per importi e date usa solo `src/ui/format.ts` e mai `Intl.*` direttamente. In `components/app-tabs.tsx` `<TabList>` deve restare figlio diretto di `<Tabs>`: se lo avvolgi in una `View` su iPhone le tab spariscono.

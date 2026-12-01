@@ -1,11 +1,12 @@
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
-import { Link, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import type { Money } from '@/domain/ledger/money';
 import { csvHeader } from '@/features/import-one-money/column-mapping';
 import type { CsvMapping } from '@/features/import-one-money/column-mapping';
 import CsvMappingForm from '@/features/import-one-money/csv-mapping-form';
@@ -13,8 +14,9 @@ import { pickLocalTextFile } from '@/features/local-ledger/pick-file';
 import { type OneMoneyPreview, previewOneMoneyImport } from '@/features/import-one-money/preview';
 import type { ImportFile, ImportOutcome, LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
-import { palette } from '@/features/local-ledger/presentation';
-import { PageHeader, Screen } from '@/ui/components';
+import { accountAppearance } from '@/features/insights/rows';
+import { Amount, Button, Card, CardHeader, Columns, ListRow, PageHeader, Screen } from '@/ui/components';
+import { color, space, type } from '@/ui/theme';
 
 type ReadyPreview = Extract<OneMoneyPreview, { status: 'preview' }>;
 type NativeImport = {
@@ -22,6 +24,7 @@ type NativeImport = {
   input: ImportFile;
   candidates: Awaited<ReturnType<LedgerArchive['prepareImport']>>['candidates'];
   recorded: number;
+  accountBalances: Map<string, Money>;
 };
 type InvalidRow = Extract<ReadyPreview['rows'][number], { status: 'invalid' }>;
 
@@ -45,7 +48,7 @@ const headerMessages: Record<Extract<OneMoneyPreview, { status: 'invalid_header'
 };
 
 export default function ImportScreen() {
-  const { t, formatDelta, dateFormat } = useLedgerPresentation();
+  const { t, dateFormat, formatDelta } = useLedgerPresentation();
   const router = useRouter();
   const picking = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -89,7 +92,7 @@ export default function ImportScreen() {
       const input = { name: selected.name, id, text, mapping };
       const prepared = await archive.prepareImport(input);
       preview = prepared.preview;
-      local = { archive, input, candidates: prepared.candidates, recorded: prepared.recorded };
+      local = { archive, input, candidates: prepared.candidates, recorded: prepared.recorded, accountBalances: new Map(prepared.accountBalances) };
     } else {
       preview = previewOneMoneyImport(selected.text, [], mapping);
     }
@@ -100,7 +103,7 @@ export default function ImportScreen() {
     setShowCategories(false);
     if (preview.status === 'invalid_header') {
       setFile(null);
-      const header = Platform.OS === 'web' && !mapping && preview.issue === 'invalid_header' ? csvHeader(selected.text) : null;
+      const header = !mapping && preview.issue === 'invalid_header' ? csvHeader(selected.text) : null;
       if (header && header.length >= 6) {
         setPendingMapping({ ...selected, header });
         setError(null);
@@ -144,16 +147,16 @@ export default function ImportScreen() {
     }
   }
 
-  async function reviewAgain() {
-    if (!nativeImport || picking.current) return;
+  async function reviewAgain(input = nativeImport?.input) {
+    if (!nativeImport || !input || picking.current) return;
     picking.current = true;
     setBusy(true);
     try {
-      const prepared = await nativeImport.archive.prepareImport(nativeImport.input);
+      const prepared = await nativeImport.archive.prepareImport(input);
       if (prepared.preview.status !== 'preview') throw new Error('Missing preview');
       setFile({ name: nativeImport.input.name, preview: prepared.preview });
-      setNativeImport({ ...nativeImport, candidates: prepared.candidates, recorded: prepared.recorded });
-      setSelectedLines([]);
+      setNativeImport({ ...nativeImport, input, candidates: prepared.candidates, recorded: prepared.recorded, accountBalances: new Map(prepared.accountBalances) });
+      setSelectedLines(current => current.filter(line => prepared.candidates.some(candidate => candidate.line === line)));
       setOutcome(null);
       setError(null);
     } catch {
@@ -177,10 +180,10 @@ export default function ImportScreen() {
   );
 
   return (
-    <Screen key={outcome ? 'result' : 'preview'} tabBar={false} maxWidth={900}>
+    <Screen key={outcome ? 'result' : preview ? 'preview' : pendingMapping ? 'mapping' : 'file'} tabBar={false} maxWidth={900}>
         <PageHeader title={t('Importa da 1Money')} subtitle={t('Porta qui lo storico esportato da 1Money in formato CSV')} back={goBack} />
         <View style={styles.steps}>
-          {['File', t('Anteprima'), t('Esito')].map((step, index) => {
+          {[t('File'), t('Anteprima'), t('Esito')].map((step, index) => {
             const activeStep = outcome ? 2 : preview ? 1 : 0;
             const current = index === activeStep;
             return (
@@ -198,20 +201,20 @@ export default function ImportScreen() {
         {error && <Text accessibilityRole="alert" style={styles.warning}>{error}</Text>}
 
         {outcome ? (
-          <View style={styles.summary}>
+          <Card>
             <Text accessibilityRole="header" style={styles.heading}>{t('Esito dell’importazione')}</Text>
             <Text accessibilityLiveRegion="polite" style={styles.count}>{outcome.written} {t('salvati')}</Text>
             <Text style={styles.body}>{outcome.skipped} {t('già registrati ·')} {outcome.invalid} {t('non validi ·')} {outcome.review} {t('da rivedere')}</Text>
             {outcome.review > 0 && (
-              <Pressable accessibilityRole="button" disabled={busy} onPress={reviewAgain} style={styles.textButton}>
+              <Pressable accessibilityRole="button" disabled={busy} onPress={() => void reviewAgain()} style={styles.textButton}>
                 <Text style={styles.link}>{t('Torna all’anteprima')}</Text>
               </Pressable>
             )}
-            <Link href="/archive" style={styles.link}>{t('Apri conti, storico e importazioni')}</Link>
-          </View>
+            <Button href="/archive" variant="secondary" label={t('Apri conti, storico e importazioni')} />
+          </Card>
         ) : file && preview ? (
           <>
-            <View style={styles.summary}>
+            <Card>
               <Text style={styles.secondary}>{file.name}</Text>
               {preview.period && (
                 <Text style={styles.secondary}>
@@ -224,10 +227,11 @@ export default function ImportScreen() {
               <Text style={styles.body}>
                 {preview.counts.expense} {t('spese ·')} {preview.counts.income} {t('entrate ·')} {preview.counts.transfer} {t('trasferimenti')}
               </Text>
-            </View>
+            </Card>
 
-            <View>
-              <Text accessibilityRole="header" style={styles.heading}>{t('Variazioni per conto')}</Text>
+            <Columns ratios={[1.18, 1]}>
+              {[<Card key="accounts">
+              <CardHeader icon="wallet" title={t('Variazioni per conto')} />
               <Text style={styles.secondary}>
                 {accountsToCreate === 1 ? t('1 conto da creare') : t('{0} conti da creare', accountsToCreate)}
               </Text>
@@ -236,16 +240,9 @@ export default function ImportScreen() {
               )}
               {accounts?.map((account) => {
                 const delta = deltas.get(account.id);
-                return (
-                  <View key={account.id} style={styles.row}>
-                    <Text style={styles.accountName}>{account.name} · {account.currency}</Text>
-                    {delta && (
-                      <Text style={[styles.amount, delta.minorUnits > 0 && styles.positive]}>
-                        {formatDelta(delta)}
-                      </Text>
-                    )}
-                  </View>
-                );
+                const look = accountAppearance({ name: account.name, type: 'unclassified' });
+                return <ListRow key={account.id} title={account.name} icon={look.icon} tint={look.color}
+                  right={delta ? <Amount value={delta} signed tone="auto" /> : <Text style={type.caption}>{account.currency}</Text>} />;
               })}
               {preview.accounts.length > 3 && (
                 <Pressable
@@ -259,10 +256,10 @@ export default function ImportScreen() {
                 </Pressable>
               )}
               {preview.accounts.length === 0 && <Text style={styles.secondary}>{t('Nessun conto nei movimenti validi.')}</Text>}
-            </View>
-
+              </Card>,
+              <View key="review" style={styles.stack}>
             {preview.categories.length > 0 && (
-              <View style={styles.section}>
+              <Card>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ expanded: showCategories }}
@@ -275,14 +272,18 @@ export default function ImportScreen() {
                 {showCategories && (
                   <Text style={styles.body}>{preview.categories.map(({ name }) => name).join(' · ')}</Text>
                 )}
-              </View>
+              </Card>
             )}
 
-            <View style={styles.section}>
+            <Card>
               <Text accessibilityRole="header" style={styles.heading}>{t('Righe da rivedere')}</Text>
               <Text style={styles.secondary}>
                 {preview.counts.invalid} {t('non valide ·')} {preview.counts.review} {t('da verificare')}
               </Text>
+              {nativeImport && Object.keys(nativeImport.input.choices ?? {}).length > 0 && (
+                <Button label={t('Azzera scelte dei conti')} variant="ghost" compact disabled={busy}
+                  onPress={() => void reviewAgain({ ...nativeImport.input, choices: undefined })} />
+              )}
               {preview.rows.map((row) => {
                 if (row.status === 'ready') return null;
                 if (row.status === 'invalid') {
@@ -294,16 +295,32 @@ export default function ImportScreen() {
                   );
                 }
                 return (
-                  <Text key={row.source.line} style={styles.warning}>
-                    {t('Riga')} {row.source.line}{t('. Più conti corrispondono a')}{' '}
-                    {row.ambiguousAccounts.map(({ name, currency }) => `${name} (${currency})`).join(', ')}.
-                  </Text>
+                  <View key={row.source.line} style={styles.stack}>
+                    {row.ambiguousAccounts.map(({ name, currency, column, candidates }) => (
+                      <View key={column} style={styles.stack}>
+                        <Text style={type.bodyStrong}>{t('Riga {0}. Scegli il conto {1} ({2}).', row.source.line, name, currency)}</Text>
+                        {candidates.map((candidate, index) => {
+                          const balance = nativeImport?.accountBalances.get(candidate.id);
+                          const name = balance ? `${candidate.name} · ${formatDelta(balance)}` : candidate.name;
+                          return <Button key={candidate.id} variant="secondary" compact disabled={busy || !nativeImport}
+                            label={candidate.archived ? t('Usa conto archiviato {0} · {1}', name, index + 1)
+                              : t('Usa {0} · {1}', name, index + 1)}
+                            onPress={() => {
+                              if (!nativeImport) return;
+                              const input = nativeImport.input;
+                              void reviewAgain({ ...input, choices: {
+                                ...input.choices, [row.source.line]: { ...input.choices?.[row.source.line], [column]: { id: candidate.id, archived: Boolean(candidate.archived) } },
+                              } });
+                            }} />;
+                        })}
+                      </View>
+                    ))}
+                  </View>
                 );
               })}
-            </View>
-
+            </Card>
             {nativeImport && nativeImport.candidates.length > 0 && (
-              <View style={styles.section}>
+              <Card>
                 <Text accessibilityRole="header" style={styles.heading}>{t('Possibili doppioni')}</Text>
                 <Text style={styles.secondary}>
                   {t('Quadra esclude queste righe. Seleziona soltanto i movimenti distinti.')}
@@ -322,14 +339,14 @@ export default function ImportScreen() {
                       <Text style={styles.accountName}>
                         {checked ? '☑' : '☐'} {t('Riga')} {line} · {dateFormat.format(new Date(date))} · {accountName}
                       </Text>
-                      <Text style={styles.amount}>{formatDelta(amount)}</Text>
+                      <Amount value={amount} signed />
                       <Text style={styles.secondary}>
                         {t('Già presenti:')} {matches.map(match => t('{0}, riga {1}', match.filename, match.line)).join(' · ')}
                       </Text>
                     </Pressable>
                   );
                 })}
-              </View>
+              </Card>
             )}
             {nativeImport && nativeImport.recorded > 0 && (
               <Text style={styles.secondary}>{nativeImport.recorded} {t('righe di questo file sono già state elaborate.')}</Text>
@@ -339,6 +356,8 @@ export default function ImportScreen() {
               <Text style={styles.warning}>{t('Gli importi descrivono il file, incluse le righe simili o già registrate.')}</Text>
               {Platform.OS === 'web' && !nativeImport && <Text style={styles.warning}>{t('Apri Quadra su HTTPS o localhost per usare l’archivio Web.')}</Text>}
             </View>
+              </View>]}
+            </Columns>
           </>
         ) : pendingMapping ? (
           <CsvMappingForm key={JSON.stringify(pendingMapping.header)} filename={pendingMapping.name}
@@ -348,63 +367,29 @@ export default function ImportScreen() {
         )}
 
         {!outcome && nativeImport && preview?.totals.status === 'ready' && preview.rows.length > 0 && (
-          <Pressable accessibilityRole="button" disabled={busy} onPress={confirm} style={styles.button}>
-            <Text style={styles.buttonText}>{busy ? t('Operazione in corso…') : t('Conferma importazione')}</Text>
-          </Pressable>
+          <Button disabled={busy} onPress={confirm} label={busy ? t('Operazione in corso…') : t('Conferma importazione')} />
         )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ busy, disabled: busy }}
-          disabled={busy}
-          onPress={selectFile}
-          style={[styles.button, busy && styles.busyButton]}>
-          <Text style={styles.buttonText}>
-            {busy ? t('Operazione in corso…') : file ? t('Scegli un altro CSV') : t('Scegli il CSV di 1Money')}
-          </Text>
-        </Pressable>
+        <Button disabled={busy} onPress={selectFile} variant={file || pendingMapping ? 'secondary' : 'primary'}
+          label={busy ? t('Operazione in corso…') : file ? t('Scegli un altro CSV') : t('Scegli il CSV di 1Money')} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: palette.background },
-  content: { alignSelf: 'center', width: '100%', maxWidth: 520, padding: 20, gap: 16 },
-  title: { color: palette.text, fontSize: 32, fontWeight: '700' },
-  heading: { color: palette.text, fontSize: 17, fontWeight: '700' },
-  section: { gap: 5 },
-  body: { color: palette.text, fontSize: 15 },
-  secondary: { color: palette.secondary, fontSize: 14 },
-  steps: { flexDirection: 'row', gap: 6 },
-  step: { flex: 1, alignItems: 'center', borderTopWidth: 3, borderColor: palette.border, paddingTop: 6 },
-  stepReached: { borderColor: palette.lavender },
-  currentStep: { color: palette.text, fontWeight: '700' },
-  summary: { backgroundColor: palette.panel, borderRadius: 16, padding: 14, gap: 4 },
-  count: { color: palette.text, fontSize: 29, fontWeight: '700' },
-  row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottomWidth: 1,
-    borderColor: palette.border,
-    paddingVertical: 10,
-  },
-  accountName: { flexShrink: 1, color: palette.text, fontSize: 15 },
-  amount: { color: palette.text, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  positive: { color: palette.positive },
+  heading: type.bodyStrong,
+  body: type.body,
+  secondary: type.caption,
+  stack: { gap: space.md },
+  steps: { flexDirection: 'row', gap: space.sm },
+  step: { flex: 1, alignItems: 'center', borderTopWidth: 3, borderColor: color.border, paddingTop: space.sm },
+  stepReached: { borderColor: color.orange },
+  currentStep: type.bodyStrong,
+  count: type.title,
+  row: { gap: space.sm, borderBottomWidth: 1, borderColor: color.border, paddingVertical: space.sm },
+  accountName: type.body,
   textButton: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  link: { color: palette.lavender, fontSize: 15, fontWeight: '600' },
-  warning: { color: palette.warning, fontSize: 14 },
-  notice: { backgroundColor: palette.warningPanel, borderRadius: 12, padding: 12, gap: 4 },
-  noticeTitle: { color: palette.warning, fontWeight: '700', fontSize: 15 },
-  button: {
-    minHeight: 48,
-    justifyContent: 'center',
-    backgroundColor: palette.accent,
-    borderRadius: 12,
-    padding: 12,
-  },
-  busyButton: { opacity: 0.65 },
-  buttonText: { color: palette.accentText, textAlign: 'center', fontSize: 16, fontWeight: '700' },
+  link: type.bodyStrong,
+  warning: { ...type.caption, color: color.warning },
+  notice: { gap: space.sm },
+  noticeTitle: type.bodyStrong,
 });

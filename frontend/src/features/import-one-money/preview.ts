@@ -9,7 +9,9 @@ import type { CsvMapping } from './column-mapping.ts';
 type Column = (typeof columns)[number];
 type ImportMovementType = 'expense' | 'income' | 'transfer';
 type AccountName = Pick<LedgerAccount, 'name' | 'currency'>;
-type ExistingAccount = Pick<LedgerAccount, 'id' | 'name' | 'currency'>;
+type ExistingAccount = Pick<LedgerAccount, 'id' | 'name' | 'currency'> & Partial<Pick<LedgerAccount, 'archived' | 'type' | 'openedOn'>>;
+type ImportAccountChoice = { id: string; archived: boolean };
+export type ImportAccountChoices = Readonly<Record<number, Partial<Record<AmbiguousAccount['column'], ImportAccountChoice>>>>;
 
 type PreviewAccount = AccountName & { id: string } & (
   | { status: 'existing'; accountId: string }
@@ -160,9 +162,8 @@ function accountKey(name: string, currency: CurrencyCode): string {
 
 function indexExistingAccounts(accounts: readonly ExistingAccount[]): Map<string, ExistingAccount[]> {
   const index = new Map<string, ExistingAccount[]>();
-  for (const { id, name, currency } of accounts) {
-    const account = { id, name, currency };
-    const key = accountKey(name, currency);
+  for (const account of accounts) {
+    const key = accountKey(account.name, account.currency);
     const matches = index.get(key);
     if (matches) {
       matches.push(account);
@@ -178,13 +179,13 @@ function resolveAccount(
   currency: CurrencyCode,
   column: AmbiguousAccount['column'],
   existing: ReadonlyMap<string, readonly ExistingAccount[]>,
+  choice?: ImportAccountChoice,
 ): PreviewAccount | AmbiguousAccount {
   const key = accountKey(name, currency);
   const matches = existing.get(key) ?? [];
-  if (matches.length > 1) {
-    return { name, currency, column, candidates: matches };
-  }
-  const [account] = matches;
+  const active = matches.filter(account => !account.archived);
+  const account = choice ? matches.find(item => item.id === choice.id && Boolean(item.archived) === choice.archived) : active.length === 1 ? active[0] : undefined;
+  if (!account && (matches.length || choice)) return { name, currency, column, candidates: matches };
   if (account) {
     return { id: `existing:${account.id}`, status: 'existing', accountId: account.id, name: account.name, currency };
   }
@@ -194,17 +195,18 @@ function resolveAccount(
 function buildDraft(
   source: ImportRow,
   existing: ReadonlyMap<string, readonly ExistingAccount[]>,
+  choices?: ImportAccountChoices[number],
 ):
   | { status: 'review'; ambiguousAccounts: AmbiguousAccount[] }
   | { status: 'ready'; accounts: PreviewAccount[]; category?: PreviewCategory; movement: Movement } {
-  const main = resolveAccount(source.accountName, source.amount.currency, 'DAL CONTO', existing);
+  const main = resolveAccount(source.accountName, source.amount.currency, 'DAL CONTO', existing, choices?.['DAL CONTO']);
   // Preview IDs are local to this file and are replaced by ledger IDs at confirmation.
   const id = `1money:${source.line}`;
   const { date, note, type, amount } = source;
 
   if (type === 'transfer') {
     const destination = resolveAccount(
-      source.destinationName, source.secondaryAmount.currency, 'AL CONTO/ALLA CATEGORIA', existing,
+      source.destinationName, source.secondaryAmount.currency, 'AL CONTO/ALLA CATEGORIA', existing, choices?.['AL CONTO/ALLA CATEGORIA'],
     );
     if ('candidates' in main || 'candidates' in destination) {
       return {
@@ -253,7 +255,7 @@ function extendPeriod(period: { from: AccountingDate; to: AccountingDate } | nul
 }
 
 /** Reads a decoded UTF-8 CSV and prepares a preview without changing the ledger. */
-export function previewOneMoneyImport(text: string, existingAccounts: readonly ExistingAccount[] = [], mapping?: CsvMapping): OneMoneyPreview {
+export function previewOneMoneyImport(text: string, existingAccounts: readonly ExistingAccount[] = [], mapping?: CsvMapping, choices?: ImportAccountChoices): OneMoneyPreview {
   const csvRows = readCsvRows(text);
   const header = csvRows.next().value;
   if (!header) {
@@ -299,7 +301,7 @@ export function previewOneMoneyImport(text: string, existingAccounts: readonly E
       continue;
     }
 
-    const draft = buildDraft(source, existing);
+    const draft = buildDraft(source, existing, choices?.[source.line]);
     if (draft.status === 'review') {
       rows.push({ status: 'review', source, ambiguousAccounts: draft.ambiguousAccounts });
       counts.review++;
