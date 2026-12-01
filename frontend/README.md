@@ -60,4 +60,18 @@ Su iPhone e Android, **Attiva promemoria** chiede il permesso di inviare notific
 
 Su un dispositivo di prova, parti da un archivio vuoto. Crea un movimento, prova la demo e importa la fixture. Riapri in modalità aereo e controlla che saldi e movimenti siano ancora visibili. Esporta un backup cifrato, ripristinalo in una copia pulita e verifica il saldo. Su iPhone prova le azioni principali con VoiceOver e testo ingrandito. Sul Web prova gli stessi passaggi con la tastiera.
 
-`pnpm exec expo export --platform android --no-bytecode` e `pnpm exec expo export --platform ios --no-bytecode` verificano i bundle JavaScript. Per un APK distribuibile servono Android SDK, l’identificativo Android definitivo e una chiave di firma. Per TestFlight servono macOS con Xcode, il bundle ID definitivo e un team Apple Developer che possa firmare e caricare la build.
+`pnpm exec expo export --platform android --no-bytecode` e `pnpm exec expo export --platform ios --no-bytecode` verificano i bundle JavaScript. La CI genera un APK di anteprima con ID `dev.quadra.preview` e compila per il simulatore iOS.
+
+### Build firmate
+
+Il profilo EAS `release` in `frontend/eas.json` usa l’identificativo `io.github.viganogabriele.quadra` su entrambe le piattaforme. Prepara un archivio iOS destinato ad App Store Connect e un APK Android per l’installazione diretta. I numeri di build sono in `app.json`. Incrementa `ios.buildNumber` e `android.versionCode` prima di distribuire un aggiornamento della rispettiva piattaforma.
+
+Dalla cartella `frontend/`, il titolare del progetto accede a Expo con `pnpm dlx eas-cli@27.11.0 login` e collega il proprio progetto con `pnpm dlx eas-cli@27.11.0 init`. Prepara quindi `credentials.json` con il profilo e il certificato di distribuzione del team Apple e con la chiave di firma Android. Conserva i materiali di firma fuori dal repository e mantieni una copia sicura della chiave Android, necessaria per gli aggiornamenti. La compilazione locale usa Node 22.23.2 e pnpm 11.15.1 installati sull’host, oltre a Xcode e CocoaPods per iOS oppure JDK e Android SDK per Android. [Credenziali locali](https://docs.expo.dev/app-signing/local-credentials/) · [Build EAS locale](https://docs.expo.dev/build-reference/local-builds/)
+
+```sh
+pnpm dlx eas-cli@27.11.0 build --local --profile release --platform ios --output ./quadra.ipa
+pnpm dlx eas-cli@27.11.0 build --local --profile release --platform android --output ./quadra.apk
+apksigner verify --print-certs ./quadra.apk
+```
+
+Confronta l’impronta dell’APK con quella della chiave di distribuzione. Per TestFlight, il titolare carica l’IPA nel proprio record App Store Connect e la rende disponibile al gruppo di test. Installa entrambe le build su dispositivi di prova e ripeti i percorsi sopra con la fixture sintetica. [Invio iOS ad App Store Connect](https://docs.expo.dev/submit/ios/)
