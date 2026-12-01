@@ -247,7 +247,10 @@ try {
   const edit = async (target, amount) => {
     const movement = target.getByRole('button', { name: /Ordine online/ }).filter({ visible: true });
     await movement.click();
-    await field(target, 'Importo · EUR').fill(amount);
+    // Phones edit the amount on the on-screen keypad: clear it, then type the new value.
+    await button(target, 'Salva modifiche').waitFor();
+    for (let index = 0; index < 8; index++) await button(target, 'Cancella').click();
+    for (const key of amount) await button(target, key === ',' ? 'Virgola' : key).click();
     await button(target, 'Salva modifiche').click();
     await movement.waitFor();
     await target.goto(origin + '/sync');
