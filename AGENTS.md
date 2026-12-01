@@ -34,17 +34,18 @@ Prendi la **prima voce aperta della "Coda per gli agenti"** nel [piano](project-
 
 ## Definizione di "fatto"
 
-Una consegna è chiusa quando:
+Tutti i controlli sotto girano **in locale** (nessuna build EAS, nessun costo): `tsc` e test richiedono secondi, l'export Web circa un minuto.
 
-1. `pnpm exec tsc --noEmit` e `pnpm test` passano in `frontend/`;
-2. `pnpm build:web` funziona;
-3. hai **guardato** le schermate toccate a 390 px e a 1280 px con dati sintetici e le hai confrontate con DESIGN.md. Usa lo script della repo (dentro `frontend/`, dopo `pnpm build:web`):
+1. Sempre: `pnpm exec tsc --noEmit` e `pnpm test` in `frontend/`.
+2. Se hai toccato schermate: `pnpm build:web`, poi **guarda** le schermate toccate a 390 px e 1280 px con dati sintetici e confrontale con DESIGN.md. Usa lo script della repo (dentro `frontend/`):
    ```bash
    QUADRA_PLAYWRIGHT_PATH=<cartella>/node_modules/playwright node scripts/screenshots.cjs /tmp/quadra-shots "/,/movements,/analysis"
    ```
-   Importa da solo un CSV sintetico con date recenti (`scripts/demo-data.mjs`). Playwright si installa in una cartella temporanea come in [RILASCIO.md](project-docs/personal-finance-manager/RILASCIO.md#riprodurre-i-controlli);
-4. il test end-to-end del Web passa (`node .github/scripts/test-web-release.cjs chromium`, vedi RILASCIO.md);
-5. la PR elenca la voce chiusa, gli screenshot e cosa resta da verificare su iPhone reale.
+   Importa da solo un CSV sintetico con date recenti (`scripts/demo-data.mjs`). Playwright si installa una volta in una cartella temporanea come in [RILASCIO.md](project-docs/personal-finance-manager/RILASCIO.md#riprodurre-i-controlli).
+3. Una volta prima di aprire la PR (non a ogni modifica): il test end-to-end del Web, `node .github/scripts/test-web-release.cjs chromium`.
+4. La PR elenca la voce chiusa, gli screenshot e cosa resta da verificare su iPhone reale.
+
+**Non fare build native né EAS** (sono congelate) e **non pushare a ogni piccolo commit**: ogni push su una PR fa ripartire la CI di GitHub, che consuma minuti del piano. Pusha quando la voce è pronta. La CI sulle PR esegue solo i controlli Linux; le build Android e iOS girano su `main` o a mano.
 
 Non aggiungere test di infrastruttura per dimostrare una feature di interfaccia: mostra lo screenshot.
 
