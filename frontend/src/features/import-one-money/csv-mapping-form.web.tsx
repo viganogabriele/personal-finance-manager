@@ -1,3 +1,4 @@
+import { useLanguage } from '@/i18n/use-language';
 import { useId, useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -21,6 +22,7 @@ function initialMapping(header: string[], storageKey: string): CsvMapping {
 }
 
 export default function CsvMappingForm({ filename, header, busy, onApply }: CsvMappingFormProps) {
+  const { t } = useLanguage();
   const storageKey = `quadra-csv-columns:${JSON.stringify(header)}`;
   const [mapping, setMapping] = useState(() => initialMapping(header, storageKey));
   const [status, setStatus] = useState('');
@@ -35,7 +37,7 @@ export default function CsvMappingForm({ filename, header, busy, onApply }: CsvM
         <select id={id} value={value ?? ''} disabled={busy}
           onChange={event => change(event.target.value === '' ? null : Number(event.target.value))}
           style={{ minHeight: 40, width: '100%', color: palette.text, background: palette.background, borderColor: palette.border, padding: 6 }}>
-          <option value="">Scegli una colonna</option>
+          <option value="">{t('Scegli una colonna')}</option>
           {header.map((name, index) => <option key={index} value={index}>{index + 1} · {name}</option>)}
         </select>
       </div>
@@ -44,24 +46,24 @@ export default function CsvMappingForm({ filename, header, busy, onApply }: CsvM
 
   return (
     <View style={controls.card}>
-      <Text accessibilityRole="header" style={controls.heading}>Associa le colonne CSV</Text>
+      <Text accessibilityRole="header" style={controls.heading}>{t('Associa le colonne CSV')}</Text>
       <Text style={controls.body}>{filename}</Text>
-      <Text style={controls.secondary}>Usa date GG.MM.AAAA e tipi Spesa, Entrata o Trasferimento. Associa i primi sei campi. Per i trasferimenti servono anche Importo 2 e Valuta 2.</Text>
+      <Text style={controls.secondary}>{t('Usa date GG.MM.AAAA e tipi Spesa, Entrata o Trasferimento. Associa i primi sei campi. Per i trasferimenti servono anche Importo 2 e Valuta 2.')}</Text>
       {columns.map((column, i) => pick(column, mapping.positions[i], index => {
         setMapping(current => ({ ...current, positions: current.positions.map((position, j) => j === i ? index : position) }));
         setStatus('');
       }))}
-      {pick('DESTINAZIONE DEI TRASFERIMENTI (se separata)', mapping.transferTarget, index => {
+      {pick(t('DESTINAZIONE DEI TRASFERIMENTI (se separata)'), mapping.transferTarget, index => {
         setMapping(current => ({ ...current, transferTarget: index ?? undefined }));
         setStatus('');
       })}
-      <LedgerAction label="Apri anteprima" disabled={!valid || busy} onPress={() => onApply(mapping)} />
-      <LedgerAction label="Salva associazioni per questi CSV" disabled={!valid || busy} onPress={() => {
+      <LedgerAction label={t('Apri anteprima')} disabled={!valid || busy} onPress={() => onApply(mapping)} />
+      <LedgerAction label={t('Salva associazioni per questi CSV')} disabled={!valid || busy} onPress={() => {
         try {
           localStorage.setItem(storageKey, JSON.stringify(mapping));
-          setStatus('Associazioni salvate in questo browser.');
+          setStatus(t('Associazioni salvate in questo browser.'));
         } catch {
-          setStatus('Il browser non ha salvato le associazioni. Puoi usarle per questo file.');
+          setStatus(t('Il browser non ha salvato le associazioni. Puoi usarle per questo file.'));
         }
       }} />
       {status && <Text accessibilityLiveRegion="polite" style={controls.body}>{status}</Text>}

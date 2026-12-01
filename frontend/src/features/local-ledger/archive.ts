@@ -19,6 +19,7 @@ import { backupColumns, backupTables, parseBackup, serializeBackup } from './bac
 import { canLinkOccurrence, validateOccurrenceException, validateRecurrence } from '../../domain/ledger/forecast.ts';
 import type { OccurrenceException, Recurrence } from '../../domain/ledger/forecast.ts';
 import type { BackupRow, BackupTables } from './backup.ts';
+import type { SyncCheckpoint, SyncLocalSnapshot } from '../sync/checkpoint.ts';
 import { migrations } from './schema.ts';
 
 type SqlValue = string | number | null;
@@ -813,18 +814,47 @@ export class LedgerArchive {
         'INSERT INTO restore_history (id, backup) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET backup = excluded.backup',
         await this.buildBackup(),
       );
-      for (const table of [...backupTables].reverse()) {
-        await this.db.runAsync(`DELETE FROM ${table}`);
-      }
-      for (const table of backupTables) {
-        const columns = backupColumns[table];
-        const insert = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`;
-        for (const row of tables[table]) {
-          await this.db.runAsync(insert, ...columns.map(column => row[column]));
-        }
-      }
-      await this.assertBalances();
+      await this.replaceBackupTables(tables);
+      await this.db.runAsync('DELETE FROM sync_checkpoint WHERE id = 1');
     });
+  }
+
+  private async readSyncCheckpoint() {
+    const [row] = await this.db.getAllAsync<{ state: string }>('SELECT state FROM sync_checkpoint WHERE id = 1');
+    return row ? JSON.parse(row.state) as SyncCheckpoint : null;
+  }
+
+  syncSnapshot(): Promise<SyncLocalSnapshot> {
+    return this.serial(async () => ({ backup: await this.buildBackup(), checkpoint: await this.readSyncCheckpoint() }));
+  }
+
+  applySyncCheckpoint(expected: SyncLocalSnapshot, checkpoint: SyncCheckpoint | null, backup = expected.backup) {
+    return this.atomic(async () => {
+      if (JSON.stringify(await this.readSyncCheckpoint()) !== JSON.stringify(expected.checkpoint)
+          || await this.buildBackup() !== expected.backup) return false;
+      if (backup !== expected.backup) await this.replaceBackupTables(parseBackup(backup));
+      if (checkpoint) {
+        await this.db.runAsync('INSERT INTO sync_checkpoint VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state',
+          JSON.stringify(checkpoint));
+      } else {
+        await this.db.runAsync('DELETE FROM sync_checkpoint WHERE id = 1');
+      }
+      return true;
+    });
+  }
+
+  private async replaceBackupTables(tables: BackupTables) {
+    for (const table of [...backupTables].reverse()) {
+      await this.db.runAsync(`DELETE FROM ${table}`);
+    }
+    for (const table of backupTables) {
+      const columns = backupColumns[table];
+      const insert = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`;
+      for (const row of tables[table]) {
+        await this.db.runAsync(insert, ...columns.map(column => row[column]));
+      }
+    }
+    await this.assertBalances();
   }
 
   private async assertBalances() {

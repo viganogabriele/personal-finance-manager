@@ -5,7 +5,10 @@
   "main": "index.js",
   "scripts": {
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/*.test.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "sync:serve": "node --experimental-strip-types src/sync-cli.ts serve",
+    "sync:provision": "node --experimental-strip-types src/sync-cli.ts provision",
+    "sync:issue-manager": "node --experimental-strip-types src/sync-cli.ts issue-manager"
   },
   "keywords": [],
   "author": "",

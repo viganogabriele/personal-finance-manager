@@ -43,7 +43,7 @@ test('migrates an empty database, saves the fixture and reopens it with all seve
     const filename = join(directory, 'ledger.db');
     let { db, archive } = open(filename);
     await archive.initialize();
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 8);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 9);
     const file = importFile();
     assert.deepEqual(await archive.confirmImport(file), { written: 12, skipped: 0, invalid: 0, review: 0 });
     db.close();
@@ -140,7 +140,7 @@ test('upgrades a version 1 archive while keeping its accounts', async () => {
   db.exec('PRAGMA user_version = 1');
   db.prepare('INSERT INTO accounts (id, name, currency, type) VALUES (?, ?, ?, ?)').run('test', 'Conto demo', 'EUR', 'asset');
   await archive.initialize();
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 8);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 9);
   assert.equal((await archive.snapshot()).balances.get('test').minorUnits, 0);
   assert.equal(db.prepare('SELECT count(*) AS n FROM reconciliations').get().n, 0);
   db.close();
@@ -635,4 +635,63 @@ test('calendar exceptions and unique links are atomic, portable and leave record
   assert.equal((await restored.archive.snapshot()).balances.get('cash').minorUnits, -4200);
   restored.db.close();
   db.close();
+});
+
+test('encrypted sync merges two offline draft confirmations into one debit and preserves a lost receipt across reopen', async () => {
+  const { connectArchive, prepareArchiveProvisioning, syncArchive } = await import('../src/features/sync/client.ts');
+  const { SyncHttpError } = await import('../src/features/sync/channel.ts');
+  const folder = await mkdtemp(join(tmpdir(), 'quadra-sync-client-'));
+  const filename = join(folder, 'first.db');
+  let first = open(filename);
+  const second = open();
+  try {
+    await Promise.all([first.archive.initialize(), second.archive.initialize()]);
+    await addTestAccounts(first.archive);
+    const details = { date: sampleDate, accountId: 'cash', amount: parseMoney('10', 'EUR'), merchant: 'Prova', note: '', category: '' };
+    const draftId = await first.archive.captureDraft({ source: 'manual', externalId: 'sync-fixture', details });
+    const random = { id: randomUUID, random: randomBytes };
+    const { provisioning, recoveryCode } = prepareArchiveProvisioning(await first.archive.exportBackup(), random);
+    let server = { ...provisioning, revision: 0 };
+    const receipts = new Map();
+    let loseReceipt = true;
+    const remote = {
+      async pull() { return server; },
+      async push(write) {
+        const previous = receipts.get(write.id);
+        if (previous) { assert.deepEqual(write, previous.write); return { revision: previous.revision }; }
+        if (write.expected !== server.revision) throw new SyncHttpError(409, 'archive_changed');
+        server = { ...server, envelope: write.envelope, revision: write.expected + 1 };
+        receipts.set(write.id, { write, revision: server.revision });
+        if (loseReceipt) { loseReceipt = false; throw new Error('simulated outage'); }
+        return { revision: server.revision };
+      },
+    };
+    const a = await connectArchive(first.archive, remote, recoveryCode);
+    const b = await connectArchive(second.archive, remote, recoveryCode);
+    const aExpense = await first.archive.resolveDraft(draftId, details);
+    const bExpense = await second.archive.resolveDraft(draftId, details);
+    assert.notEqual(aExpense, bExpense);
+    await assert.rejects(syncArchive(first.archive, remote, a.key, a.archiveId, random), /simulated outage/);
+    const pending = (await first.archive.syncSnapshot()).checkpoint.attempt.write;
+    first.db.close();
+    first = open(filename);
+    await first.archive.initialize();
+    assert.deepEqual((await first.archive.syncSnapshot()).checkpoint.attempt.write, pending);
+    assert.equal(await syncArchive(first.archive, remote, a.key, a.archiveId, random), 1);
+    assert.equal(await syncArchive(second.archive, remote, b.key, b.archiveId, random), 1);
+    const same = await second.archive.snapshot();
+    assert.equal(same.entries.length, 1);
+    assert.equal(same.entries[0].movement.id, aExpense);
+    assert.equal(same.balances.get('cash').minorUnits, -1000);
+    assert.equal(receipts.size, 1);
+    const candidate = await second.archive.syncSnapshot();
+    await second.archive.saveMovement(sampleExpense('intervening'), '', '');
+    assert.equal(await second.archive.applySyncCheckpoint(candidate, null), false);
+    await second.archive.restoreBackup(candidate.backup);
+    assert.equal((await second.archive.syncSnapshot()).checkpoint, null);
+  } finally {
+    first.db.close();
+    second.db.close();
+    await rm(folder, { recursive: true, force: true });
+  }
 });

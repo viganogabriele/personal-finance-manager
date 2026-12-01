@@ -1,0 +1,134 @@
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const { readFile } = require('node:fs/promises');
+const { createServer } = require('node:http');
+const { extname, join, relative, resolve } = require('node:path');
+const { chromium, webkit } = require(process.env.QUADRA_PLAYWRIGHT_PATH ?? 'playwright');
+
+const workspace = resolve(__dirname, '../..');
+const dist = join(workspace, 'frontend/dist');
+const fixture = join(workspace, 'project-docs/personal-finance-manager/fixtures/1money-sample-it.csv');
+const mimeTypes = {
+  '.css': 'text/css',
+  '.html': 'text/html',
+  '.ico': 'image/x-icon',
+  '.js': 'text/javascript',
+  '.png': 'image/png',
+  '.wasm': 'application/wasm',
+  '.webmanifest': 'application/manifest+json',
+};
+
+const server = createServer(async (request, response) => {
+  try {
+    const path = decodeURIComponent(new URL(request.url, 'http://127.0.0.1').pathname);
+    const file = path === '/' ? '/index.html' : extname(path) ? path : path + '.html';
+    const target = resolve(dist, '.' + file);
+    if (relative(dist, target).startsWith('..')) {
+      response.writeHead(404).end();
+      return;
+    }
+    const body = await readFile(target);
+    response.writeHead(200, { 'Content-Type': mimeTypes[extname(target)] ?? 'application/octet-stream' });
+    response.end(body);
+  } catch {
+    response.writeHead(404).end();
+  }
+});
+
+async function verifyRelease(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', locale: 'it-IT' });
+  context.setDefaultTimeout(20000);
+  const errors = [];
+  context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
+  const page = await context.newPage();
+
+  const button = (label, target = page) => target.getByRole('button', { name: label, exact: true });
+  const link = (label, target = page) => target.getByRole('link', { name: label, exact: true });
+  const text = (label, target = page) => target.getByText(label, { exact: true }).filter({ visible: true });
+  const importFixture = async target => {
+    const file = target.waitForEvent('filechooser');
+    await button('Scegli il CSV di 1Money', target).click();
+    await (await file).setFiles(fixture);
+    await button('Conferma importazione', target).click();
+  };
+
+  await page.goto(url);
+  assert.equal(await page.locator('html').getAttribute('lang'), 'it');
+  await link('Prova la demo').focus();
+  await page.keyboard.press('Enter');
+  await text('+110,00 EUR').waitFor();
+  await page.setViewportSize({ width: 320, height: 640 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await button('Simula una spesa di 180 €').focus();
+  await page.keyboard.press('Enter');
+  await text('−70,00 EUR').waitFor();
+  await button('Chiudi scenario demo').click();
+  await text('+110,00 EUR').waitFor();
+  await link('‹ Oggi').click();
+  await text('Inizia con un movimento o importa lo storico.').waitFor();
+
+  await page.waitForFunction(() => !!navigator.serviceWorker?.controller);
+  assert.ok(await page.evaluate(async () => (await caches.keys()).some(key => key.startsWith('quadra-web-'))));
+  await link('Importa storico da 1Money').click();
+  await importFixture(page);
+  await text('12 salvati').waitFor();
+  await page.goto(url + '/archive');
+  await text('+83,51 USD').waitFor();
+
+  const externalRequests = [];
+  context.on('request', request => {
+    const origin = new URL(request.url()).origin;
+    if (origin !== url) externalRequests.push(origin);
+  });
+  await context.setOffline(true);
+  await page.reload();
+  await text('+83,51 USD').waitFor();
+
+  const freshTab = await context.newPage();
+  await freshTab.goto(url + '/import');
+  await importFixture(freshTab);
+  await text('0 salvati', freshTab).waitFor();
+  await freshTab.goto(url + '/forecast?entry=offline');
+  await button('Previsione a 30 giorni', freshTab).click();
+  await text('Saldo minimo previsto', freshTab).waitFor();
+  assert.deepEqual(externalRequests, []);
+  assert.deepEqual(errors, []);
+  await context.close();
+
+  const languageContext = await browser.newContext();
+  const settings = await languageContext.newPage();
+  await settings.goto(url + '/explore');
+  await button('English', settings).click();
+  await settings.getByRole('heading', { name: 'Settings' }).waitFor();
+  await settings.reload();
+  await settings.getByRole('heading', { name: 'Settings' }).waitFor();
+  assert.equal(await settings.locator('html').getAttribute('lang'), 'en');
+  await link('Try the demo', settings).click();
+  await text('Quadra demo', settings).waitFor();
+  await languageContext.close();
+}
+
+async function main() {
+  const engine = process.argv[2] ?? 'chromium';
+  const engines = { chromium, webkit };
+  if (!Object.hasOwn(engines, engine)) throw new Error('Browser previsto: chromium oppure webkit');
+  const executablePath = process.env.QUADRA_BROWSER_EXECUTABLE;
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const browser = await engines[engine].launch({ executablePath });
+    try {
+      await verifyRelease(browser, `http://127.0.0.1:${server.address().port}`);
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+  console.log(`${engine}: demo da tastiera, ricarica offline, reimport senza doppioni e lingua persistente riusciti.`);
+}
+
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

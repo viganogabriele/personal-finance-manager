@@ -40,7 +40,8 @@
       "expo-sqlite",
       "expo-sharing",
       "expo-notifications",
-      "expo-app-intents"
+      "expo-app-intents",
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

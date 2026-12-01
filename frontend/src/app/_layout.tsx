@@ -25,6 +25,7 @@ export default function RootLayout() {
         <Stack.Screen name="demo" />
         <Stack.Screen name="reimbursements" />
         <Stack.Screen name="drafts" />
+        <Stack.Screen name="sync" />
       </Stack>
     </ThemeProvider>
   );

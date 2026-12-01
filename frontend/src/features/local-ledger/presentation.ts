@@ -14,15 +14,28 @@ export const palette = {
   warningPanel: '#392d30',
 };
 
-export const dateFormat = new Intl.DateTimeFormat('it-IT', { dateStyle: 'short', timeZone: 'UTC' });
-const integerFormat = new Intl.NumberFormat('it-IT', { useGrouping: 'always' });
+const locales = { it: 'it-IT', en: 'en-GB' } as const;
 
-export function formatDelta({ minorUnits, currency }: Money) {
+export const ledgerFormats = {
+  it: {
+    date: new Intl.DateTimeFormat(locales.it, { dateStyle: 'short', timeZone: 'UTC' }),
+    integer: new Intl.NumberFormat(locales.it, { useGrouping: 'always' }),
+    decimal: ',',
+  },
+  en: {
+    date: new Intl.DateTimeFormat(locales.en, { dateStyle: 'short', timeZone: 'UTC' }),
+    integer: new Intl.NumberFormat(locales.en, { useGrouping: 'always' }),
+    decimal: '.',
+  },
+};
+
+export function formatDelta({ minorUnits, currency }: Money, language: keyof typeof ledgerFormats = 'it') {
+  const format = ledgerFormats[language];
   const absolute = Math.abs(minorUnits);
   const cents = absolute % 100;
-  const wholeUnits = integerFormat.format((absolute - cents) / 100);
+  const wholeUnits = format.integer.format((absolute - cents) / 100);
   const sign = minorUnits < 0 ? '−' : minorUnits > 0 ? '+' : '';
-  return `${sign}${wholeUnits},${String(cents).padStart(2, '0')} ${currency}`;
+  return `${sign}${wholeUnits}${format.decimal}${String(cents).padStart(2, '0')} ${currency}`;
 }
 
 export function today() {
@@ -31,6 +44,9 @@ export function today() {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-export function amountInput(money: Money) {
-  return formatDelta(money).replace(/^\+/, '').replaceAll('.', '').split(' ')[0].replace('−', '-');
+export function amountInput({ minorUnits }: Money, language: keyof typeof ledgerFormats = 'it') {
+  const absolute = Math.abs(minorUnits);
+  const cents = absolute % 100;
+  const sign = minorUnits < 0 ? '-' : '';
+  return `${sign}${(absolute - cents) / 100}${ledgerFormats[language].decimal}${String(cents).padStart(2, '0')}`;
 }

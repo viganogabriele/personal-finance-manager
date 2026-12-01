@@ -21,7 +21,15 @@ Ogni archivio ha una chiave dati casuale. Il client la protegge con una seconda 
 
 Il prototipo conserva l’operazione e la busta inviata finché la ricevuta non arriva. Se il server ha scritto e la risposta si perde, il client riusa la stessa busta e lo stesso ID. Se la revisione è cambiata, il client legge di nuovo, decifra e decide se riconciliare o mostrare il conflitto. Le buste autenticano anche l’ID dell’archivio e la revisione. Un dispositivo con una revisione già verificata può rifiutare un ritorno indietro. Un dispositivo appena recuperato richiede un riferimento affidabile per rilevare il ripristino di una revisione più vecchia.
 
-Da verificare prima di usare dati familiari: custodia nativa delle chiavi, dispositivo appena autorizzato sul Web, rotazione dopo compromissione, ripristino con stato precedente, autorizzazioni e revoca sull’homelab. Revocare il token blocca nuove richieste. Chi ha già copiato una chiave e una versione cifrata può ancora aprire quella versione. Il passaggio da archivi sintetici a registri locali esistenti richiede anche il mapping degli altri dati di Quadra e la verifica completa dei conflitti. Node/PostgreSQL resta il primo candidato per questo percorso, dato che il prototipo con buste aggregate funziona con un servizio applicativo e PostgreSQL.
+L’app sincronizza l’archivio completo usando Node/PostgreSQL. Le modifiche indipendenti si uniscono e i conflitti di riga o tra entità fermano il sync lasciando disponibili le copie. Revocare il token blocca nuove richieste. Chi ha già copiato una chiave e una versione cifrata può ancora aprire quella versione. Restano da verificare la custodia delle chiavi su iPhone e Android, la rotazione dopo compromissione e i flussi sull’homelab prima di usare dati familiari.
+
+## Prova dall’app
+
+1. In **Sincronizzazione cifrata**, prepara la copia. Conserva la chiave di recupero sul dispositivo e scarica il file cifrato di configurazione.
+2. Sul server imposta `QUADRA_DATABASE_URL` sul database PostgreSQL dedicato. Da `backend/`, passa il file cifrato a `pnpm --silent sync:provision < sealed.json`. Il comando restituisce la credenziale del primo dispositivo. Conserva la credenziale come un segreto.
+3. Avvia `pnpm sync:serve`. L’API si lega a loopback sulla porta 3040 oppure a quella impostata in `QUADRA_SYNC_PORT`. Per una prova da telefono o browser configura il proxy HTTPS. Sul Web servi la build statica e inoltra `/sealed` e `/sealed/*` sulla stessa origine.
+4. Nell’app inserisci l’origine, la credenziale e la chiave di recupero. Da **Mostra dispositivi** puoi generare un invito monouso. Sul secondo dispositivo usa **Abbinamento** con l’invito e inserisci la chiave di recupero separatamente.
+5. Usa **Sincronizza ora** per inviare modifiche e ricevere l’ultima revisione. Sul Web le credenziali rimangono in memoria fino alla ricarica. I dati e la scrittura in attesa restano nell’archivio locale.
 
 ## Verifiche
 

@@ -1,3 +1,4 @@
+import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { randomUUID } from 'expo-crypto';
 import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -13,7 +14,7 @@ import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { ecbSource, fetchEcbRate } from '@/features/local-ledger/ecb-rate';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
-import { dateFormat, formatDelta, today } from '@/features/local-ledger/presentation';
+import { today } from '@/features/local-ledger/presentation';
 
 type State = {
   store: LedgerArchive;
@@ -28,6 +29,7 @@ async function load(store: LedgerArchive): Promise<State> {
 }
 
 export default function PlanScreen() {
+  const { t, formatDelta, dateFormat } = useLedgerPresentation();
   const router = useRouter();
   const [state, setState] = useState<State | null>();
   const [month, setMonth] = useState(() => today().slice(0, 7));
@@ -51,7 +53,7 @@ export default function PlanScreen() {
         const data = store ? await load(store) : null;
         if (active) setState(data);
       } catch {
-        if (active) setError('Impossibile aprire l’archivio locale.');
+        if (active) setError(t('Impossibile aprire l’archivio locale.'));
       }
     })();
     return () => { active = false; };
@@ -105,28 +107,28 @@ export default function PlanScreen() {
     <SafeAreaView style={controls.screen}>
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={controls.content} keyboardShouldPersistTaps="handled">
-        <LedgerAction label="‹ Home" onPress={() => router.dismissTo('/')} />
-        <Text accessibilityRole="header" style={controls.title}>Analisi e budget</Text>
-        {state === null && <Text style={controls.secondary}>L’analisi del registro è disponibile nell’app mobile.</Text>}
+        <LedgerAction label={t('‹ Home')} onPress={() => router.dismissTo('/')} />
+        <Text accessibilityRole="header" style={controls.title}>{t('Analisi e budget')}</Text>
+        {state === null && <Text style={controls.secondary}>{t('L’analisi del registro è disponibile nell’app mobile.')}</Text>}
         {error && <Text accessibilityRole="alert" style={controls.warning}>{error}</Text>}
         {planning && (
           <>
             <View style={controls.card}>
-              <Text accessibilityRole="header" style={controls.heading}>Entrate e spese</Text>
-              <LedgerField label="Periodo (AAAA-MM)" value={month} onChangeText={setMonth} />
-              {!monthly && <Text style={controls.warning}>Controlla il periodo o gli importi del riepilogo.</Text>}
-              {gross?.length === 0 && <Text style={controls.secondary}>Nessuna spesa o entrata nel periodo.</Text>}
+              <Text accessibilityRole="header" style={controls.heading}>{t('Entrate e spese')}</Text>
+              <LedgerField label={t('Periodo (AAAA-MM)')} value={month} onChangeText={setMonth} />
+              {!monthly && <Text style={controls.warning}>{t('Controlla il periodo o gli importi del riepilogo.')}</Text>}
+              {gross?.length === 0 && <Text style={controls.secondary}>{t('Nessuna spesa o entrata nel periodo.')}</Text>}
               {gross?.filter(row => row.categoryId === null).map(total => {
                 const personal = monthly?.find(row => row.categoryId === null && row.kind === total.kind && row.currency === total.currency);
                 return (
                   <View key={`${total.kind}:${total.currency}`}>
                     {total.kind === 'expense' && (
                       <Link href={{ pathname: '/archive', params: { kind: total.kind, currency: total.currency, period: month } }}
-                        style={controls.link}>Spesa lorda · {formatDelta(total.amount)}</Link>
+                        style={controls.link}>{t('Spesa lorda ·')} {formatDelta(total.amount)}</Link>
                     )}
                     <Link href={{ pathname: '/archive', params: { kind: total.kind, currency: total.currency, period: month, basis: 'personal' } }}
                       style={controls.link}>
-                      {total.kind === 'income' ? 'Entrate al netto dei rimborsi' : 'Quota personale'} · {formatDelta(personal?.amount ?? { currency: total.currency, minorUnits: 0 })}
+                      {total.kind === 'income' ? t('Entrate al netto dei rimborsi') : t('Quota personale')} · {formatDelta(personal?.amount ?? { currency: total.currency, minorUnits: 0 })}
                     </Link>
                     {gross.filter(row => row.categoryId !== null && row.kind === total.kind && row.currency === total.currency)
                       .map(row => {
@@ -135,12 +137,12 @@ export default function PlanScreen() {
                         const params = { kind: row.kind, currency: row.currency, period: month, category: row.categoryId || 'none' };
                         return (
                           <View key={row.categoryId} style={controls.row}>
-                            <Text style={controls.secondary}>{categories.get(row.categoryId ?? '') ?? 'Senza categoria'}</Text>
+                            <Text style={controls.secondary}>{categories.get(row.categoryId ?? '') ?? t('Senza categoria')}</Text>
                             {row.kind === 'expense' && <Link href={{ pathname: '/archive', params }} style={controls.secondary}>
-                              Lorda {formatDelta(row.amount)}
+                              {t('Lorda')} {formatDelta(row.amount)}
                             </Link>}
                             <Link href={{ pathname: '/archive', params: { ...params, basis: 'personal' } }} style={controls.secondary}>
-                              {row.kind === 'expense' ? 'Personale ' : ''}{formatDelta(personalCategory ?? { currency: row.currency, minorUnits: 0 })}
+                              {row.kind === 'expense' ? t('Personale ') : ''}{formatDelta(personalCategory ?? { currency: row.currency, minorUnits: 0 })}
                             </Link>
                           </View>
                         );
@@ -151,65 +153,65 @@ export default function PlanScreen() {
             </View>
 
             <View style={controls.card}>
-              <Text accessibilityRole="header" style={controls.heading}>Saldi per valuta</Text>
+              <Text accessibilityRole="header" style={controls.heading}>{t('Saldi per valuta')}</Text>
               {totals.map(total => <Text key={total.currency} style={controls.body}>{formatDelta(total)}</Text>)}
-              {totalsOverflow && <Text style={controls.warning}>Un totale supera il limite rappresentabile.</Text>}
+              {totalsOverflow && <Text style={controls.warning}>{t('Un totale supera il limite rappresentabile.')}</Text>}
               {!totalsOverflow && converted && totals.some(total => total.currency === 'USD' && total.minorUnits !== 0) && (
-                <Text style={controls.body}>Totale indicativo in euro · {formatDelta(converted)}</Text>
+                <Text style={controls.body}>{t('Totale indicativo in euro ·')} {formatDelta(converted)}</Text>
               )}
-              {!totalsOverflow && !converted && <Text style={controls.warning}>Cambio EUR/USD mancante. I saldi restano nelle valute originali.</Text>}
+              {!totalsOverflow && !converted && <Text style={controls.warning}>{t('Cambio EUR/USD mancante. I saldi restano nelle valute originali.')}</Text>}
               {rate && <Link href={ecbSource} style={controls.link}>
-                BCE · {dateFormat.format(new Date(rate.date))} · 1 EUR = {rate.usd_per_eur.replace('.', ',')} USD
+                {t('BCE ·')} {dateFormat.format(new Date(rate.date))} · 1 EUR = {rate.usd_per_eur.replace('.', ',')} USD
               </Link>}
-              <LedgerAction label="Aggiorna cambio BCE" disabled={busy} onPress={() => void run(async store => {
+              <LedgerAction label={t('Aggiorna cambio BCE')} disabled={busy} onPress={() => void run(async store => {
                 await store.cacheReferenceRate(await fetchEcbRate());
-              }, 'Cambio BCE non disponibile. Il cambio già salvato resta utilizzabile.')} />
+              }, t('Cambio BCE non disponibile. Il cambio già salvato resta utilizzabile.'))} />
             </View>
 
             <View style={controls.card}>
-              <Text accessibilityRole="header" style={controls.heading}>Budget del mese</Text>
-              <Text style={controls.secondary}>Il limite si applica alla quota personale.</Text>
+              <Text accessibilityRole="header" style={controls.heading}>{t('Budget del mese')}</Text>
+              <Text style={controls.secondary}>{t('Il limite si applica alla quota personale.')}</Text>
               {planning.budgets.filter(item => item.month === month).map(budget => {
                 if (!monthly) return null;
                 const { spent, remaining } = budgetStatus(budget, monthly);
                 return (
                   <View key={budget.id}>
-                    <Text style={controls.body}>{categories.get(budget.category_id ?? '') ?? 'Tutte le spese'} · {budget.currency}</Text>
+                    <Text style={controls.body}>{categories.get(budget.category_id ?? '') ?? t('Tutte le spese')} · {budget.currency}</Text>
                     <Link href={{ pathname: '/archive', params: { period: month, kind: 'expense', currency: budget.currency,
-                      category: budget.category_id ?? undefined, basis: 'personal' } }} style={controls.link}>Speso {formatDelta(spent)}</Link>
-                    <Text style={remaining.minorUnits < 0 ? controls.warning : controls.body}>Residuo {formatDelta(remaining)}</Text>
-                    <LedgerAction label="Rimuovi limite" disabled={busy} onPress={() => void run(async store => {
+                      category: budget.category_id ?? undefined, basis: 'personal' } }} style={controls.link}>{t('Speso')} {formatDelta(spent)}</Link>
+                    <Text style={remaining.minorUnits < 0 ? controls.warning : controls.body}>{t('Residuo')} {formatDelta(remaining)}</Text>
+                    <LedgerAction label={t('Rimuovi limite')} disabled={busy} onPress={() => void run(async store => {
                       await store.deleteBudget(budget.id);
-                    }, 'Impossibile rimuovere il limite.')} />
+                    }, t('Impossibile rimuovere il limite.'))} />
                   </View>
                 );
               })}
-              <LedgerField label="Limite mensile" value={budgetAmount} onChangeText={setBudgetAmount} inputMode="decimal" />
+              <LedgerField label={t('Limite mensile')} value={budgetAmount} onChangeText={setBudgetAmount} inputMode="decimal" />
               <View style={controls.row}>
                 {(['EUR', 'USD'] as const).map(code => <LedgerAction key={code} label={code} selected={budgetCurrency === code}
                   onPress={() => setBudgetCurrency(code)} />)}
               </View>
               <View style={controls.row}>
-                <LedgerAction label="Tutte le spese" selected={budgetCategory === null} onPress={() => setBudgetCategory(null)} />
+                <LedgerAction label={t('Tutte le spese')} selected={budgetCategory === null} onPress={() => setBudgetCategory(null)} />
                 {snapshot?.categories.filter(category => category.type === 'expense').map(category =>
                   <LedgerAction key={category.id} label={category.name} selected={budgetCategory === category.id}
                     onPress={() => setBudgetCategory(category.id)} />)}
               </View>
-              <LedgerAction label="Salva limite" disabled={busy} onPress={() => void run(async store => {
+              <LedgerAction label={t('Salva limite')} disabled={busy} onPress={() => void run(async store => {
                 await store.saveBudget(parseMonth(month), parseMoney(budgetAmount.trim().replace(',', '.'), budgetCurrency), budgetCategory);
                 setBudgetAmount('');
-              }, 'Controlla il mese e inserisci un limite positivo.')} />
+              }, t('Controlla il mese e inserisci un limite positivo.'))} />
             </View>
 
             <View style={controls.card}>
-              <Text accessibilityRole="header" style={controls.heading}>Obiettivi di risparmio</Text>
+              <Text accessibilityRole="header" style={controls.heading}>{t('Obiettivi di risparmio')}</Text>
               {planning.goals.map(goal => {
                 const account = snapshot?.accounts.find(item => item.id === goal.account_id);
                 if (!account) return null;
-                let displayProgress = 'Totale fuori limite';
+                let displayProgress = t('Totale fuori limite');
                 try {
                   const progress = savingsProgress(goal, planning.allocations, movementIndex, account.currency);
-                  displayProgress = `${formatDelta(progress)} di ${formatDelta({ currency: account.currency, minorUnits: goal.target_minor })}`;
+                  displayProgress = t('{0} di {1}', formatDelta(progress), formatDelta({ currency: account.currency, minorUnits: goal.target_minor }));
                 } catch (error) {
                   if (!(error instanceof RangeError)) throw error;
                 }
@@ -219,7 +221,7 @@ export default function PlanScreen() {
               })}
               {selectedGoal && (
                 <View style={controls.card}>
-                  <Text style={controls.body}>Accantona un trasferimento già registrato verso il conto dell’obiettivo.</Text>
+                  <Text style={controls.body}>{t('Accantona un trasferimento già registrato verso il conto dell’obiettivo.')}</Text>
                   {movements.filter(movement => movement.type === 'transfer' && movement.toAccountId === selectedGoal.account_id)
                     .map(movement => {
                       if (movement.type !== 'transfer') return null;
@@ -230,23 +232,23 @@ export default function PlanScreen() {
                           <Link href={{ pathname: '/archive', params: { entry: movement.id } }} style={controls.link}>
                             {dateFormat.format(new Date(movement.date))} · {formatDelta(movement.toAmount)}{movement.note ? ` · ${movement.note}` : ''}
                           </Link>
-                          <LedgerAction label={allocation ? 'Rimuovi accantonamento' : 'Accantona'} disabled={busy} onPress={() => void run(async store => {
+                          <LedgerAction label={allocation ? t('Rimuovi accantonamento') : t('Accantona')} disabled={busy} onPress={() => void run(async store => {
                             await store.setSavingsAllocation(selectedGoal.id, movement.id, !allocation);
-                          }, 'Impossibile modificare l’accantonamento.')} />
+                          }, t('Impossibile modificare l’accantonamento.'))} />
                         </View>
                       );
                     })}
                 </View>
               )}
-              <LedgerField label="Nome obiettivo" value={goalName} onChangeText={setGoalName} />
-              <LedgerField label={goalAccount ? `Traguardo · ${goalAccount.currency}` : 'Traguardo'} value={goalAmount}
+              <LedgerField label={t('Nome obiettivo')} value={goalName} onChangeText={setGoalName} />
+              <LedgerField label={goalAccount ? t('Traguardo · {0}', goalAccount.currency) : t('Traguardo')} value={goalAmount}
                 onChangeText={setGoalAmount} inputMode="decimal" />
-              <Text style={controls.secondary}>Conto di destinazione</Text>
+              <Text style={controls.secondary}>{t('Conto di destinazione')}</Text>
               <View style={controls.row}>
                 {accounts.map(account => <LedgerAction key={account.id} selected={goalAccountId === account.id}
                   label={`${account.name} · ${account.currency}`} onPress={() => setGoalAccountId(account.id)} />)}
               </View>
-              <LedgerAction label="Crea obiettivo" disabled={busy || !goalAccount} onPress={() => void run(async store => {
+              <LedgerAction label={t('Crea obiettivo')} disabled={busy || !goalAccount} onPress={() => void run(async store => {
                 if (!goalAccount) return;
                 goalId.current ??= randomUUID();
                 await store.saveSavingsGoal(goalId.current, goalName, goalAccount.id,
@@ -254,7 +256,7 @@ export default function PlanScreen() {
                 goalId.current = undefined;
                 setGoalName('');
                 setGoalAmount('');
-              }, 'Inserisci un nome e un traguardo positivo.')} />
+              }, t('Inserisci un nome e un traguardo positivo.'))} />
             </View>
           </>
         )}

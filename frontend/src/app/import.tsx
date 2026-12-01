@@ -1,3 +1,4 @@
+import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { Link, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -12,7 +13,7 @@ import { pickLocalTextFile } from '@/features/local-ledger/pick-file';
 import { type OneMoneyPreview, previewOneMoneyImport } from '@/features/import-one-money/preview';
 import type { ImportFile, ImportOutcome, LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
-import { dateFormat, formatDelta, palette } from '@/features/local-ledger/presentation';
+import { palette } from '@/features/local-ledger/presentation';
 
 type ReadyPreview = Extract<OneMoneyPreview, { status: 'preview' }>;
 type NativeImport = {
@@ -43,6 +44,7 @@ const headerMessages: Record<Extract<OneMoneyPreview, { status: 'invalid_header'
 };
 
 export default function ImportScreen() {
+  const { t, formatDelta, dateFormat } = useLedgerPresentation();
   const router = useRouter();
   const picking = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -69,7 +71,7 @@ export default function ImportScreen() {
       setFile(null);
       setNativeImport(null);
       setOutcome(null);
-      setError('Impossibile aprire il file o l’archivio locale. Riprova.');
+      setError(t('Impossibile aprire il file o l’archivio locale. Riprova.'));
     } finally {
       picking.current = false;
       setBusy(false);
@@ -103,7 +105,7 @@ export default function ImportScreen() {
         setError(null);
         return;
       }
-      setError(`Riga ${preview.line}. ${headerMessages[preview.issue]}`);
+      setError(t('Riga {0}. {1}', preview.line, headerMessages[preview.issue]));
     } else {
       setFile({ name: selected.name, preview });
       setNativeImport(local);
@@ -119,7 +121,7 @@ export default function ImportScreen() {
       await openPreview(pendingMapping, mapping);
       setPendingMapping(null);
     } catch {
-      setError('Impossibile applicare le associazioni. Riprova.');
+      setError(t('Impossibile applicare le associazioni. Riprova.'));
     } finally {
       picking.current = false;
       setBusy(false);
@@ -134,7 +136,7 @@ export default function ImportScreen() {
     try {
       setOutcome(await nativeImport.archive.confirmImport(nativeImport.input, selectedLines));
     } catch {
-      setError('Salvataggio non riuscito. L’archivio è rimasto intatto. Riprova.');
+      setError(t('Salvataggio non riuscito. L’archivio è rimasto intatto. Riprova.'));
     } finally {
       picking.current = false;
       setBusy(false);
@@ -154,7 +156,7 @@ export default function ImportScreen() {
       setOutcome(null);
       setError(null);
     } catch {
-      setError('Impossibile aggiornare l’anteprima. Riprova.');
+      setError(t('Impossibile aggiornare l’anteprima. Riprova.'));
     } finally {
       picking.current = false;
       setBusy(false);
@@ -179,18 +181,18 @@ export default function ImportScreen() {
       <ScrollView key={outcome ? 'result' : 'preview'} contentContainerStyle={styles.content}>
         <View>
           <Pressable accessibilityRole="button" onPress={goBack} style={styles.textButton}>
-            <Text style={styles.link}>‹ Torna alla Home</Text>
+            <Text style={styles.link}>{t('‹ Torna alla Home')}</Text>
           </Pressable>
-          <Text accessibilityRole="header" style={styles.title}>Importa storico</Text>
+          <Text accessibilityRole="header" style={styles.title}>{t('Importa storico')}</Text>
         </View>
         <View style={styles.steps}>
-          {['File', 'Anteprima', 'Esito'].map((step, index) => {
+          {['File', t('Anteprima'), t('Esito')].map((step, index) => {
             const activeStep = outcome ? 2 : preview ? 1 : 0;
             const current = index === activeStep;
             return (
               <View key={step} style={[styles.step, index <= activeStep && styles.stepReached]}>
                 <Text
-                  accessibilityLabel={current ? `${step}, passaggio corrente` : step}
+                  accessibilityLabel={current ? t('{0}, passaggio corrente', step) : step}
                   style={[styles.secondary, current && styles.currentStep]}>
                   {step}
                 </Text>
@@ -203,15 +205,15 @@ export default function ImportScreen() {
 
         {outcome ? (
           <View style={styles.summary}>
-            <Text accessibilityRole="header" style={styles.heading}>Esito dell’importazione</Text>
-            <Text accessibilityLiveRegion="polite" style={styles.count}>{outcome.written} salvati</Text>
-            <Text style={styles.body}>{outcome.skipped} già registrati · {outcome.invalid} non validi · {outcome.review} da rivedere</Text>
+            <Text accessibilityRole="header" style={styles.heading}>{t('Esito dell’importazione')}</Text>
+            <Text accessibilityLiveRegion="polite" style={styles.count}>{outcome.written} {t('salvati')}</Text>
+            <Text style={styles.body}>{outcome.skipped} {t('già registrati ·')} {outcome.invalid} {t('non validi ·')} {outcome.review} {t('da rivedere')}</Text>
             {outcome.review > 0 && (
               <Pressable accessibilityRole="button" disabled={busy} onPress={reviewAgain} style={styles.textButton}>
-                <Text style={styles.link}>Torna all’anteprima</Text>
+                <Text style={styles.link}>{t('Torna all’anteprima')}</Text>
               </Pressable>
             )}
-            <Link href="/archive" style={styles.link}>Apri conti, storico e importazioni</Link>
+            <Link href="/archive" style={styles.link}>{t('Apri conti, storico e importazioni')}</Link>
           </View>
         ) : file && preview ? (
           <>
@@ -223,20 +225,20 @@ export default function ImportScreen() {
                 </Text>
               )}
               <Text accessibilityLiveRegion="polite" style={styles.count}>
-                {count} {count === 1 ? 'movimento' : 'movimenti'}
+                {count} {count === 1 ? t('movimento') : t('movimenti')}
               </Text>
               <Text style={styles.body}>
-                {preview.counts.expense} spese · {preview.counts.income} entrate · {preview.counts.transfer} trasferimenti
+                {preview.counts.expense} {t('spese ·')} {preview.counts.income} {t('entrate ·')} {preview.counts.transfer} {t('trasferimenti')}
               </Text>
             </View>
 
             <View>
-              <Text accessibilityRole="header" style={styles.heading}>Variazioni per conto</Text>
+              <Text accessibilityRole="header" style={styles.heading}>{t('Variazioni per conto')}</Text>
               <Text style={styles.secondary}>
-                {accountsToCreate === 1 ? '1 conto da creare' : `${accountsToCreate} conti da creare`}
+                {accountsToCreate === 1 ? t('1 conto da creare') : t('{0} conti da creare', accountsToCreate)}
               </Text>
               {preview.totals.status === 'out_of_range' && (
-                <Text style={styles.warning}>Una variazione supera il limite rappresentabile.</Text>
+                <Text style={styles.warning}>{t('Una variazione supera il limite rappresentabile.')}</Text>
               )}
               {accounts?.map((account) => {
                 const delta = deltas.get(account.id);
@@ -258,11 +260,11 @@ export default function ImportScreen() {
                   onPress={() => setShowAllAccounts(!showAllAccounts)}
                   style={styles.textButton}>
                   <Text style={styles.link}>
-                    {showAllAccounts ? 'Mostra meno conti' : 'Mostra tutti i conti'}
+                    {showAllAccounts ? t('Mostra meno conti') : t('Mostra tutti i conti')}
                   </Text>
                 </Pressable>
               )}
-              {preview.accounts.length === 0 && <Text style={styles.secondary}>Nessun conto nei movimenti validi.</Text>}
+              {preview.accounts.length === 0 && <Text style={styles.secondary}>{t('Nessun conto nei movimenti validi.')}</Text>}
             </View>
 
             {preview.categories.length > 0 && (
@@ -273,7 +275,7 @@ export default function ImportScreen() {
                   onPress={() => setShowCategories(!showCategories)}
                   style={styles.textButton}>
                   <Text style={styles.link}>
-                    {preview.categories.length === 1 ? '1 categoria da creare' : `${preview.categories.length} categorie da creare`}
+                    {preview.categories.length === 1 ? t('1 categoria da creare') : t('{0} categorie da creare', preview.categories.length)}
                   </Text>
                 </Pressable>
                 {showCategories && (
@@ -283,9 +285,9 @@ export default function ImportScreen() {
             )}
 
             <View style={styles.section}>
-              <Text accessibilityRole="header" style={styles.heading}>Righe da rivedere</Text>
+              <Text accessibilityRole="header" style={styles.heading}>{t('Righe da rivedere')}</Text>
               <Text style={styles.secondary}>
-                {preview.counts.invalid} non valide · {preview.counts.review} da verificare
+                {preview.counts.invalid} {t('non valide ·')} {preview.counts.review} {t('da verificare')}
               </Text>
               {preview.rows.map((row) => {
                 if (row.status === 'ready') return null;
@@ -293,13 +295,13 @@ export default function ImportScreen() {
                   const column = 'column' in row.issue ? ` · ${row.issue.column}` : '';
                   return (
                     <Text key={row.source.line} style={styles.warning}>
-                      Riga {row.source.line}. {issueMessages[row.issue.code]}{column}
+                      {t('Riga')} {row.source.line}. {issueMessages[row.issue.code]}{column}
                     </Text>
                   );
                 }
                 return (
                   <Text key={row.source.line} style={styles.warning}>
-                    Riga {row.source.line}. Più conti corrispondono a{' '}
+                    {t('Riga')} {row.source.line}{t('. Più conti corrispondono a')}{' '}
                     {row.ambiguousAccounts.map(({ name, currency }) => `${name} (${currency})`).join(', ')}.
                   </Text>
                 );
@@ -308,9 +310,9 @@ export default function ImportScreen() {
 
             {nativeImport && nativeImport.candidates.length > 0 && (
               <View style={styles.section}>
-                <Text accessibilityRole="header" style={styles.heading}>Possibili doppioni</Text>
+                <Text accessibilityRole="header" style={styles.heading}>{t('Possibili doppioni')}</Text>
                 <Text style={styles.secondary}>
-                  Quadra esclude queste righe. Seleziona soltanto i movimenti distinti.
+                  {t('Quadra esclude queste righe. Seleziona soltanto i movimenti distinti.')}
                 </Text>
                 {nativeImport.candidates.map(({ line, date, accountName, amount, matches }) => {
                   const checked = selectedLines.includes(line);
@@ -324,11 +326,11 @@ export default function ImportScreen() {
                         ? current.filter(value => value !== line) : [...current, line])}
                       style={styles.row}>
                       <Text style={styles.accountName}>
-                        {checked ? '☑' : '☐'} Riga {line} · {dateFormat.format(new Date(date))} · {accountName}
+                        {checked ? '☑' : '☐'} {t('Riga')} {line} · {dateFormat.format(new Date(date))} · {accountName}
                       </Text>
                       <Text style={styles.amount}>{formatDelta(amount)}</Text>
                       <Text style={styles.secondary}>
-                        Già presenti: {matches.map(match => `${match.filename}, riga ${match.line}`).join(' · ')}
+                        {t('Già presenti:')} {matches.map(match => t('{0}, riga {1}', match.filename, match.line)).join(' · ')}
                       </Text>
                     </Pressable>
                   );
@@ -336,24 +338,24 @@ export default function ImportScreen() {
               </View>
             )}
             {nativeImport && nativeImport.recorded > 0 && (
-              <Text style={styles.secondary}>{nativeImport.recorded} righe di questo file sono già state elaborate.</Text>
+              <Text style={styles.secondary}>{nativeImport.recorded} {t('righe di questo file sono già state elaborate.')}</Text>
             )}
             <View style={styles.notice}>
-              <Text style={styles.noticeTitle}>Saldo di partenza da verificare</Text>
-              <Text style={styles.warning}>Gli importi descrivono il file, incluse le righe simili o già registrate.</Text>
-              {Platform.OS === 'web' && !nativeImport && <Text style={styles.warning}>Apri Quadra su HTTPS o localhost per usare l’archivio Web.</Text>}
+              <Text style={styles.noticeTitle}>{t('Saldo di partenza da verificare')}</Text>
+              <Text style={styles.warning}>{t('Gli importi descrivono il file, incluse le righe simili o già registrate.')}</Text>
+              {Platform.OS === 'web' && !nativeImport && <Text style={styles.warning}>{t('Apri Quadra su HTTPS o localhost per usare l’archivio Web.')}</Text>}
             </View>
           </>
         ) : pendingMapping ? (
           <CsvMappingForm key={JSON.stringify(pendingMapping.header)} filename={pendingMapping.name}
             header={pendingMapping.header} busy={busy} onApply={applyMapping} />
         ) : (
-          <Text style={styles.body}>Scegli il file CSV esportato da 1Money per esaminare i movimenti.</Text>
+          <Text style={styles.body}>{t('Scegli il file CSV esportato da 1Money per esaminare i movimenti.')}</Text>
         )}
 
         {!outcome && nativeImport && preview?.totals.status === 'ready' && preview.rows.length > 0 && (
           <Pressable accessibilityRole="button" disabled={busy} onPress={confirm} style={styles.button}>
-            <Text style={styles.buttonText}>{busy ? 'Operazione in corso…' : 'Conferma importazione'}</Text>
+            <Text style={styles.buttonText}>{busy ? t('Operazione in corso…') : t('Conferma importazione')}</Text>
           </Pressable>
         )}
         <Pressable
@@ -363,7 +365,7 @@ export default function ImportScreen() {
           onPress={selectFile}
           style={[styles.button, busy && styles.busyButton]}>
           <Text style={styles.buttonText}>
-            {busy ? 'Operazione in corso…' : file ? 'Scegli un altro CSV' : 'Scegli il CSV di 1Money'}
+            {busy ? t('Operazione in corso…') : file ? t('Scegli un altro CSV') : t('Scegli il CSV di 1Money')}
           </Text>
         </Pressable>
       </ScrollView>

@@ -1,3 +1,4 @@
+import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { randomUUID } from 'expo-crypto';
 import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -12,13 +13,14 @@ import type { CurrencyCode } from '@/domain/ledger/money';
 import type { LedgerArchive, ManualMovement } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
-import { amountInput, today } from '@/features/local-ledger/presentation';
+import { today } from '@/features/local-ledger/presentation';
 
 const movementTypes = { expense: 'Spesa', income: 'Entrata', transfer: 'Trasferimento' } as const;
 type Kind = keyof typeof movementTypes;
 type ArchiveSnapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
 
 export default function MovementScreen() {
+  const { t, amountInput } = useLedgerPresentation();
   const router = useRouter();
   const { id, duplicate, account } = useLocalSearchParams<{ id?: string; duplicate?: string; account?: string }>();
   const duplicateMode = duplicate === '1';
@@ -59,7 +61,7 @@ export default function MovementScreen() {
         if (!snapshot) return;
         const entry = id ? snapshot.entries.find(row => row.movement.id === id) : undefined;
         if (id && (!entry || entry.movement.type === 'opening' || entry.movement.type === 'adjustment')) {
-          setError('Il movimento è stato rimosso oppure appartiene alla riconciliazione.');
+          setError(t('Il movimento è stato rimosso oppure appartiene alla riconciliazione.'));
           return;
         }
         setData(snapshot);
@@ -93,7 +95,7 @@ export default function MovementScreen() {
           }
         }
       } catch {
-        if (active) setError('Impossibile aprire l’archivio locale.');
+        if (active) setError(t('Impossibile aprire l’archivio locale.'));
       }
     })();
     return () => { active = false; };
@@ -148,13 +150,13 @@ export default function MovementScreen() {
       setNewAccount(false);
       setAccountName('');
       newAccountId.current = undefined;
-    }, 'Inserisci un nome per il conto e riprova.');
+    }, t('Inserisci un nome per il conto e riprova.'));
   }
 
   function save() {
     void run(async store => {
       if (!source || (type === 'transfer' && (!destination || source.id === destination.id))) {
-        setError('Scegli i conti del movimento. Per un trasferimento, usa due conti diversi.');
+        setError(t('Scegli i conti del movimento. Per un trasferimento, usa due conti diversi.'));
         return;
       }
       newMovementId.current ??= randomUUID();
@@ -178,7 +180,7 @@ export default function MovementScreen() {
       }
       await store.saveMovement(movement, tag, category, editing ? revision : undefined);
       router.dismissTo('/archive');
-    }, 'Salvataggio non riuscito. Controlla data, importi positivi e conti. Se il movimento è cambiato, riaprilo e riprova.');
+    }, t('Salvataggio non riuscito. Controlla data, importi positivi e conti. Se il movimento è cambiato, riaprilo e riprova.'));
   }
 
   function saveAsDraft() {
@@ -194,15 +196,15 @@ export default function MovementScreen() {
         },
       });
       router.dismissTo({ pathname: '/drafts', params: { id: draftId } });
-    }, 'Impossibile salvare la bozza. Controlla conto, importo e data.');
+    }, t('Impossibile salvare la bozza. Controlla conto, importo e data.'));
   }
 
   return (
     <SafeAreaView style={controls.screen}>
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={controls.content} keyboardShouldPersistTaps="handled">
-        <LedgerAction label="‹ Conti e storico" onPress={() => router.dismissTo('/archive')} disabled={busy} />
-        <Text accessibilityRole="header" style={controls.title}>{editing ? 'Dettaglio movimento' : duplicateMode ? 'Duplica movimento' : 'Nuovo movimento'}</Text>
+        <LedgerAction label={t('‹ Conti e storico')} onPress={() => router.dismissTo('/archive')} disabled={busy} />
+        <Text accessibilityRole="header" style={controls.title}>{editing ? t('Dettaglio movimento') : duplicateMode ? t('Duplica movimento') : t('Nuovo movimento')}</Text>
         {data && (
           <>
             <View style={controls.row}>
@@ -211,20 +213,20 @@ export default function MovementScreen() {
                   onPress={() => selectType(value as Kind)} />
               ))}
             </View>
-            <LedgerField label={source ? `Importo · ${source.currency}` : 'Importo'} value={amount}
+            <LedgerField label={source ? t('Importo · {0}', source.currency) : t('Importo')} value={amount}
               onChangeText={setAmount} inputMode="decimal" placeholder="0,00" editable={!busy} autoFocus={!editing && Platform.OS !== 'web'} />
-            <LedgerField label="Data contabile" value={date} onChangeText={setDate} placeholder="AAAA-MM-GG" editable={!busy} />
+            <LedgerField label={t('Data contabile')} value={date} onChangeText={setDate} placeholder={t('AAAA-MM-GG')} editable={!busy} />
             <View style={controls.card}>
-              <Text style={controls.secondary}>{type === 'transfer' ? 'Conto di partenza' : 'Conto'}</Text>
-              <LedgerAction label={source ? `${source.name} · ${source.currency}` : 'Scegli conto'} disabled={busy}
+              <Text style={controls.secondary}>{type === 'transfer' ? t('Conto di partenza') : t('Conto')}</Text>
+              <LedgerAction label={source ? `${source.name} · ${source.currency}` : t('Scegli conto')} disabled={busy}
                 onPress={() => setAccountPicker(accountPicker === 'source' ? undefined : 'source')} />
               {type === 'transfer' && (
                 <>
-                  <Text style={controls.secondary}>Conto di destinazione</Text>
-                  <LedgerAction label={destination ? `${destination.name} · ${destination.currency}` : 'Scegli destinazione'} disabled={busy}
+                  <Text style={controls.secondary}>{t('Conto di destinazione')}</Text>
+                  <LedgerAction label={destination ? `${destination.name} · ${destination.currency}` : t('Scegli destinazione')} disabled={busy}
                     onPress={() => setAccountPicker(accountPicker === 'destination' ? undefined : 'destination')} />
                   {source && destination && source.currency !== destination.currency && (
-                    <LedgerField label={`Importo ricevuto · ${destination.currency}`} inputMode="decimal" value={destinationAmount}
+                    <LedgerField label={t('Importo ricevuto · {0}', destination.currency)} inputMode="decimal" value={destinationAmount}
                       onChangeText={setDestinationAmount} editable={!busy} />
                   )}
                 </>
@@ -233,29 +235,29 @@ export default function MovementScreen() {
                 <>
                   {accountPicker && available.filter(item =>
                     item.id !== (accountPicker === 'destination' ? accountId : type === 'transfer' ? destinationId : null),
-                  ).map(item => <LedgerAction key={item.id} label={`Usa ${item.name} · ${item.currency}`}
+                  ).map(item => <LedgerAction key={item.id} label={t('Usa {0} · {1}', item.name, item.currency)}
                     disabled={busy} onPress={() => changeAccount(item)} />)}
-                  <LedgerAction label="Crea conto" disabled={busy} onPress={() => setNewAccount(!newAccount)} />
+                  <LedgerAction label={t('Crea conto')} disabled={busy} onPress={() => setNewAccount(!newAccount)} />
                 </>
               )}
               {newAccount && (
                 <>
-                  <LedgerField label="Nome conto" value={accountName} onChangeText={setAccountName} editable={!busy} />
+                  <LedgerField label={t('Nome conto')} value={accountName} onChangeText={setAccountName} editable={!busy} />
                   <View style={controls.row}>
                     {(['EUR', 'USD'] as const).map(code => <LedgerAction key={code} label={code} disabled={busy}
                       selected={accountCurrency === code} onPress={() => setAccountCurrency(code)} />)}
-                    <LedgerAction label="Attività" selected={accountType === 'asset'} disabled={busy} onPress={() => setAccountType('asset')} />
-                    <LedgerAction label="Passività" selected={accountType === 'liability'} disabled={busy} onPress={() => setAccountType('liability')} />
+                    <LedgerAction label={t('Attività')} selected={accountType === 'asset'} disabled={busy} onPress={() => setAccountType('asset')} />
+                    <LedgerAction label={t('Passività')} selected={accountType === 'liability'} disabled={busy} onPress={() => setAccountType('liability')} />
                   </View>
-                  <LedgerAction label="Salva conto" disabled={busy} onPress={saveAccount} />
+                  <LedgerAction label={t('Salva conto')} disabled={busy} onPress={saveAccount} />
                 </>
               )}
             </View>
             {type !== 'transfer' && (
               <>
-                <LedgerField label="Categoria" value={category} onChangeText={setCategory} editable={!busy} />
+                <LedgerField label={t('Categoria')} value={category} onChangeText={setCategory} editable={!busy} />
                 {selectableCategories.length > 0 && (
-                  <LedgerAction label={categoryOpen ? 'Chiudi categorie' : 'Categorie esistenti'} disabled={busy}
+                  <LedgerAction label={categoryOpen ? t('Chiudi categorie') : t('Categorie esistenti')} disabled={busy}
                     onPress={() => setCategoryOpen(!categoryOpen)} />
                 )}
                 {categoryOpen && <View style={controls.row}>{selectableCategories.map(item => (
@@ -264,32 +266,32 @@ export default function MovementScreen() {
               </>
             )}
             <LedgerField label="Tag" value={tag} onChangeText={setTag} editable={!busy} />
-            <LedgerField label="Nota" value={note} onChangeText={setNote} editable={!busy} multiline />
-            <LedgerAction label={editing ? 'Salva modifiche' : 'Salva movimento'} primary disabled={busy} onPress={save} />
+            <LedgerField label={t('Nota')} value={note} onChangeText={setNote} editable={!busy} multiline />
+            <LedgerAction label={editing ? t('Salva modifiche') : t('Salva movimento')} primary disabled={busy} onPress={save} />
             {!editing && type === 'expense' && (
-              <LedgerAction label="Salva come bozza" disabled={busy} onPress={saveAsDraft} />
+              <LedgerAction label={t('Salva come bozza')} disabled={busy} onPress={saveAsDraft} />
             )}
             {editing && id && (
               <>
                 {data.entries.some(row => row.movement.id === id && row.movement.type === 'expense') && (
                   <Link href={{ pathname: '/reimbursements', params: { expense: id } }} style={controls.link}>
-                    Quote da rimborsare
+                    {t('Quote da rimborsare')}
                   </Link>
                 )}
-                <LedgerAction label="Duplica" disabled={busy} onPress={() => router.push({ pathname: '/movement', params: { id, duplicate: '1' } })} />
-                <LedgerAction label={pendingDelete ? 'Mantieni movimento' : 'Elimina movimento'} disabled={busy}
+                <LedgerAction label={t('Duplica')} disabled={busy} onPress={() => router.push({ pathname: '/movement', params: { id, duplicate: '1' } })} />
+                <LedgerAction label={pendingDelete ? t('Mantieni movimento') : t('Elimina movimento')} disabled={busy}
                   onPress={() => setPendingDelete(!pendingDelete)} />
                 {pendingDelete && revision !== undefined && (
-                  <LedgerAction label="Conferma eliminazione" disabled={busy} onPress={() => void run(async store => {
+                  <LedgerAction label={t('Conferma eliminazione')} disabled={busy} onPress={() => void run(async store => {
                     await store.deleteMovement(id, revision);
                     router.dismissTo('/archive');
-                  }, 'Impossibile eliminare il movimento. Potrebbe essere stato modificato o collegato.')} />
+                  }, t('Impossibile eliminare il movimento. Potrebbe essere stato modificato o collegato.'))} />
                 )}
               </>
             )}
           </>
         )}
-        {archive === null && <Text style={controls.secondary}>L’inserimento è disponibile nell’app mobile.</Text>}
+        {archive === null && <Text style={controls.secondary}>{t('L’inserimento è disponibile nell’app mobile.')}</Text>}
         {error && <Text accessibilityRole="alert" style={controls.warning}>{error}</Text>}
       </ScrollView>
     </SafeAreaView>

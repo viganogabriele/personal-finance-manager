@@ -153,4 +153,10 @@ export const migrations = [
     CHECK (movement_id IS NULL OR skipped = 0)
   );
   `,
+  `
+  CREATE TABLE sync_checkpoint (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    state TEXT NOT NULL
+  );
+  `,
 ];

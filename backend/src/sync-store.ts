@@ -9,6 +9,13 @@ import { execute, SyncError, validId, validateState } from '../../frontend/src/d
 import type { ArchiveState, Command } from '../../frontend/src/domain/ledger/sync-contract.ts';
 
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
+const randomCredential = () => randomBytes(32).toString('base64url');
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isSyncCredential(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
+}
+
 type SealedState = { envelope: SyncEnvelope; recovery: SyncEnvelope };
 type Archive =
   | { id: string; revision: number; state: ArchiveState; mode: 'plain' }
@@ -21,7 +28,8 @@ function checkedEnvelope(value: unknown) {
     throw new SyncError(400, 'invalid_envelope');
   }
 }
-type Device = { id: string; archive_id: string; revoked: boolean };
+type Device = { id: string; archive_id: string; revoked: boolean; can_manage: boolean; created_at: Date };
+type Pairing = { archive_id: string; issued_by: string; redeemed_device_id: string | null };
 type Receipt = { revision: number; movementId: string | null };
 
 export class SyncStore {
@@ -47,6 +55,17 @@ export class SyncStore {
         token_digest text NOT NULL UNIQUE,
         revoked boolean NOT NULL DEFAULT false
       );
+      ALTER TABLE quadra_sync_devices ADD COLUMN IF NOT EXISTS can_manage boolean NOT NULL DEFAULT false;
+      ALTER TABLE quadra_sync_devices ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+      CREATE INDEX IF NOT EXISTS quadra_sync_devices_archive_idx ON quadra_sync_devices (archive_id);
+      CREATE TABLE IF NOT EXISTS quadra_sync_pairing (
+        code_digest text PRIMARY KEY,
+        archive_id uuid NOT NULL REFERENCES quadra_sync_archives(id),
+        issued_by uuid NOT NULL REFERENCES quadra_sync_devices(id),
+        expires_at timestamptz NOT NULL,
+        redeemed_device_id uuid UNIQUE REFERENCES quadra_sync_devices(id)
+      );
+      CREATE INDEX IF NOT EXISTS quadra_sync_pairing_archive_idx ON quadra_sync_pairing (archive_id);
       CREATE TABLE IF NOT EXISTS quadra_sync_operations (
         device_id uuid NOT NULL REFERENCES quadra_sync_devices(id),
         operation_id text NOT NULL,
@@ -66,11 +85,46 @@ export class SyncStore {
   }
 
   async createSealedArchive(archiveId: string, input: { envelope: SyncEnvelope; recovery: SyncEnvelope }) {
+    await this.insertSealedArchive(this.pool, archiveId, input);
+  }
+
+  provisionSealedArchive(archiveId: string, input: { envelope: unknown; recovery: unknown }) {
+    return this.transaction(async client => {
+      await this.insertSealedArchive(client, archiveId, input);
+      return this.insertDevice(client, archiveId, true);
+    });
+  }
+
+  issueSealedManager(archiveId: string) {
+    if (!uuid.test(archiveId)) throw new SyncError(400, 'invalid_archive_id');
+    return this.transaction(async client => {
+      const [archive] = (await client.query<Pick<Archive, 'id' | 'mode'>>(
+        'SELECT id, mode FROM quadra_sync_archives WHERE id = $1 FOR UPDATE', [archiveId],
+      )).rows;
+      if (!archive || archive.mode !== 'sealed') throw new SyncError(409, 'sealed_archive_required');
+      return this.insertDevice(client, archive.id, true);
+    });
+  }
+
+  private async insertSealedArchive(client: Pool | PoolClient, archiveId: string, input: { envelope: unknown; recovery: unknown }) {
+    if (!uuid.test(archiveId)) throw new SyncError(400, 'invalid_archive_id');
     const state = { envelope: checkedEnvelope(input.envelope), recovery: checkedEnvelope(input.recovery) };
-    await this.pool.query(
-      "INSERT INTO quadra_sync_archives (id, revision, state, mode) VALUES ($1, 0, $2, 'sealed')",
+    const result = await client.query(
+      `INSERT INTO quadra_sync_archives (id, revision, state, mode) VALUES ($1, 0, $2, 'sealed')
+       ON CONFLICT (id) DO NOTHING`,
       [archiveId, state],
     );
+    if (!result.rowCount) throw new SyncError(409, 'archive_exists');
+  }
+
+  private async insertDevice(client: PoolClient, archiveId: string, canManage: boolean) {
+    const id = randomUUID();
+    const token = randomCredential();
+    await client.query(
+      'INSERT INTO quadra_sync_devices (id, archive_id, token_digest, can_manage) VALUES ($1, $2, $3, $4)',
+      [id, archiveId, digest(token), canManage],
+    );
+    return { id, token };
   }
 
   pullSealed(token: string) {
@@ -98,12 +152,119 @@ export class SyncStore {
     });
   }
 
-  // Provisioning is out of band until the production identity and recovery model is chosen.
+  // Trusted operator provisioning creates the first manager of a sealed archive.
   async issueDevice(archiveId: string) {
     const id = randomUUID();
-    const token = randomBytes(32).toString('base64url');
-    await this.pool.query('INSERT INTO quadra_sync_devices (id, archive_id, token_digest) VALUES ($1, $2, $3)', [id, archiveId, digest(token)]);
+    const token = randomCredential();
+    const result = await this.pool.query(
+      `INSERT INTO quadra_sync_devices (id, archive_id, token_digest, can_manage)
+       SELECT $1, id, $3, mode = 'sealed' FROM quadra_sync_archives WHERE id = $2`,
+      [id, archiveId, digest(token)],
+    );
+    if (!result.rowCount) throw new SyncError(401, 'invalid_device');
     return { id, token };
+  }
+
+  listSealedDevices(token: string) {
+    return this.withArchive(token, async (client, archive, device) => {
+      if (archive.mode !== 'sealed') throw new SyncError(409, 'sealed_archive_required');
+      const { rows } = await client.query<Device>(
+        `SELECT id, created_at, revoked, can_manage FROM quadra_sync_devices
+         WHERE archive_id = $1 AND ($2 OR id = $3) ORDER BY created_at, id`,
+        [archive.id, device.can_manage, device.id],
+      );
+      return {
+        currentDeviceId: device.id,
+        devices: rows.map(row => ({ id: row.id, createdAt: row.created_at.toISOString(), revoked: row.revoked, canManage: row.can_manage })),
+      };
+    });
+  }
+
+  createDevicePairing(token: string) {
+    return this.withArchive(token, async (client, archive, device) => {
+      if (archive.mode !== 'sealed') throw new SyncError(409, 'sealed_archive_required');
+      if (!device.can_manage) throw new SyncError(401, 'device_manager_required');
+      // Another invitation supersedes any pending one from the same manager.
+      await client.query(
+        `DELETE FROM quadra_sync_pairing WHERE archive_id = $1
+         AND (expires_at <= clock_timestamp() OR (issued_by = $2 AND redeemed_device_id IS NULL))`,
+        [archive.id, device.id],
+      );
+      const code = randomCredential();
+      const { rows } = await client.query<{ expires_at: Date }>(
+        `INSERT INTO quadra_sync_pairing (code_digest, archive_id, issued_by, expires_at)
+         VALUES ($1, $2, $3, clock_timestamp() + interval '15 minutes') RETURNING expires_at`,
+        [digest(code), archive.id, device.id],
+      );
+      return { code, expiresAt: rows[0]!.expires_at.toISOString() };
+    });
+  }
+
+  claimDevicePairing(code: unknown, token: unknown) {
+    if (!isSyncCredential(code) || !isSyncCredential(token) || code === token) {
+      throw new SyncError(400, 'invalid_pairing');
+    }
+    return this.transaction(async client => {
+      const codeDigest = digest(code);
+      const tokenDigest = digest(token);
+      const [lookup] = (await client.query<Pick<Pairing, 'archive_id'>>(
+        'SELECT archive_id FROM quadra_sync_pairing WHERE code_digest = $1', [codeDigest],
+      )).rows;
+      if (!lookup) throw new SyncError(401, 'invalid_pairing');
+      // Use the archive lock for both claims and authorized device changes.
+      const [archive] = (await client.query<Pick<Archive, 'id' | 'mode'>>(
+        'SELECT id, mode FROM quadra_sync_archives WHERE id = $1 FOR UPDATE', [lookup.archive_id],
+      )).rows;
+      if (!archive || archive.mode !== 'sealed') throw new SyncError(401, 'invalid_pairing');
+      const [pairing] = (await client.query<Pick<Pairing, 'redeemed_device_id'>>(
+        `SELECT p.redeemed_device_id FROM quadra_sync_pairing p
+         JOIN quadra_sync_devices d ON d.id = p.issued_by AND d.archive_id = p.archive_id
+         WHERE p.code_digest = $1 AND p.expires_at > clock_timestamp() AND d.can_manage AND NOT d.revoked`,
+        [codeDigest],
+      )).rows;
+      if (!pairing) throw new SyncError(401, 'invalid_pairing');
+      let id = pairing.redeemed_device_id;
+      if (id) {
+        const [claimed] = (await client.query<Device>(
+          'SELECT id FROM quadra_sync_devices WHERE id = $1 AND archive_id = $2 AND token_digest = $3 AND NOT revoked',
+          [id, archive.id, tokenDigest],
+        )).rows;
+        if (!claimed) throw new SyncError(401, 'invalid_pairing');
+      } else {
+        id = randomUUID();
+        const created = await client.query(
+          `INSERT INTO quadra_sync_devices (id, archive_id, token_digest) VALUES ($1, $2, $3)
+           ON CONFLICT (token_digest) DO NOTHING`,
+          [id, archive.id, tokenDigest],
+        );
+        if (!created.rowCount) throw new SyncError(401, 'invalid_pairing');
+        await client.query('UPDATE quadra_sync_pairing SET redeemed_device_id = $2 WHERE code_digest = $1', [codeDigest, id]);
+      }
+      return { id, archiveId: archive.id, canManage: false };
+    });
+  }
+
+  revokeSealedDevice(token: string, deviceId: unknown) {
+    if (typeof deviceId !== 'string' || !uuid.test(deviceId)) throw new SyncError(400, 'invalid_device_id');
+    const id = deviceId.toLowerCase();
+    return this.withArchive(token, async (client, archive, device) => {
+      if (archive.mode !== 'sealed') throw new SyncError(409, 'sealed_archive_required');
+      if (device.id !== id && !device.can_manage) throw new SyncError(401, 'device_manager_required');
+      const [target] = (await client.query<Device>(
+        'SELECT id, revoked, can_manage FROM quadra_sync_devices WHERE id = $1 AND archive_id = $2',
+        [id, archive.id],
+      )).rows;
+      if (!target) throw new SyncError(401, 'invalid_device');
+      if (target.can_manage && !target.revoked) {
+        const [other] = (await client.query<Device>(
+          'SELECT id FROM quadra_sync_devices WHERE archive_id = $1 AND id <> $2 AND can_manage AND NOT revoked LIMIT 1',
+          [archive.id, id],
+        )).rows;
+        if (!other) throw new SyncError(409, 'last_device_manager');
+      }
+      await client.query('UPDATE quadra_sync_devices SET revoked = true WHERE id = $1 AND archive_id = $2', [id, archive.id]);
+      return { id, revoked: true };
+    });
   }
 
   async revokeDevice(archiveId: string, deviceId: string) {
@@ -157,7 +318,7 @@ export class SyncStore {
       const lookup = (await client.query<Device>('SELECT id, archive_id, revoked FROM quadra_sync_devices WHERE token_digest = $1', [key])).rows[0];
       if (!lookup || lookup.revoked) throw new SyncError(401, 'invalid_device');
       const archive = (await client.query<Archive>('SELECT * FROM quadra_sync_archives WHERE id = $1 FOR UPDATE', [lookup.archive_id])).rows[0];
-      const device = (await client.query<Device>('SELECT id, archive_id, revoked FROM quadra_sync_devices WHERE id = $1', [lookup.id])).rows[0];
+      const device = (await client.query<Device>('SELECT id, archive_id, revoked, can_manage, created_at FROM quadra_sync_devices WHERE id = $1', [lookup.id])).rows[0];
       if (!archive || !device || device.revoked) throw new SyncError(401, 'invalid_device');
       return run(client, archive, device);
     });

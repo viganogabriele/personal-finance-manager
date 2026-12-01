@@ -29,14 +29,19 @@ function reply(response: ServerResponse, status: number, value: unknown) {
   response.end(JSON.stringify(value));
 }
 
-export function createSyncServer(store: SyncStore) {
+export function createSyncServer(store: SyncStore, { allowPlaintext = true } = {}) {
   return createServer(async (request, response) => {
     try {
+      if (request.method === 'POST' && request.url === '/sealed/devices/claim') {
+        const input = await readObject(request, 1024) as { code?: unknown; token?: unknown };
+        reply(response, 200, await store.claimDevicePairing(input.code, input.token));
+        return;
+      }
       const token = /^Bearer ([a-z0-9_-]{43})$/i.exec(request.headers.authorization ?? '')?.[1];
       if (!token) throw new SyncError(401, 'invalid_device');
-      if (request.method === 'GET' && request.url === '/snapshot') {
+      if (allowPlaintext && request.method === 'GET' && request.url === '/snapshot') {
         reply(response, 200, await store.pull(token));
-      } else if (request.method === 'POST' && request.url === '/operations') {
+      } else if (allowPlaintext && request.method === 'POST' && request.url === '/operations') {
         const { id, command } = await readObject(request, 64 * 1024) as { id: string; command: Command };
         if (typeof command?.kind !== 'string') throw new SyncError(400, 'invalid_operation');
         reply(response, 200, await store.push(token, id, command));
@@ -45,6 +50,13 @@ export function createSyncServer(store: SyncStore) {
       } else if (request.method === 'POST' && request.url === '/sealed') {
         const input = await readObject(request, 16 * 1024 * 1024 + 1024) as { id: string; expected: number; envelope: unknown };
         reply(response, 200, await store.pushSealed(token, input.id, input.expected, input.envelope));
+      } else if (request.method === 'GET' && request.url === '/sealed/devices') {
+        reply(response, 200, await store.listSealedDevices(token));
+      } else if (request.method === 'POST' && request.url === '/sealed/devices/pairing') {
+        reply(response, 200, await store.createDevicePairing(token));
+      } else if (request.method === 'POST' && request.url === '/sealed/devices/revoke') {
+        const input = await readObject(request, 1024) as { id?: unknown };
+        reply(response, 200, await store.revokeSealedDevice(token, input.id));
       } else {
         reply(response, 404, { code: 'not_found' });
       }

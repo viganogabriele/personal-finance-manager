@@ -1,3 +1,4 @@
+import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { getRandomBytesAsync } from 'expo-crypto';
 import { Link, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -17,7 +18,7 @@ import { exportLedgerCsv } from '@/features/local-ledger/export-csv';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { pickLocalTextFile } from '@/features/local-ledger/pick-file';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
-import { dateFormat, formatDelta, palette } from '@/features/local-ledger/presentation';
+import { palette } from '@/features/local-ledger/presentation';
 import { shareArchiveFile } from '@/features/local-ledger/share-backup';
 
 type ArchiveSnapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
@@ -46,6 +47,7 @@ function Action({ label, onPress, disabled = false }: {
 }
 
 export default function ArchiveScreen() {
+  const { t, formatDelta, dateFormat } = useLedgerPresentation();
   const router = useRouter();
   const report = useLocalSearchParams<{ period?: string; currency?: string; kind?: string; category?: string; entry?: string; account?: string; basis?: string }>();
   const [query, setQuery] = useState('');
@@ -94,7 +96,7 @@ export default function ArchiveScreen() {
           setData(snapshot);
         }
       } catch {
-        if (active) setError('Impossibile aprire l’archivio. Riprova dalla Home.');
+        if (active) setError(t('Impossibile aprire l’archivio. Riprova dalla Home.'));
       }
     })();
     return () => { active = false; };
@@ -213,60 +215,60 @@ export default function ArchiveScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <Action
-              label={account ? '‹ Tutti i conti' : '‹ Home'}
+              label={account ? t('‹ Tutti i conti') : t('‹ Home')}
               onPress={() => {
                 if (account) showAccount(undefined);
                 else router.dismissTo('/');
               }}
             />
-            <Text accessibilityRole="header" style={styles.title}>{account?.name ?? 'Archivio'}</Text>
+            <Text accessibilityRole="header" style={styles.title}>{account?.name ?? t('Archivio')}</Text>
             {error && <Text accessibilityRole="alert" style={styles.warning}>{error}</Text>}
             {message && <Text accessibilityLiveRegion="polite" style={styles.body}>{message}</Text>}
-            {archive === null && <Text style={styles.body}>L’archivio Web richiede HTTPS o localhost e l’accesso alla memoria del browser.</Text>}
+            {archive === null && <Text style={styles.body}>{t('L’archivio Web richiede HTTPS o localhost e l’accesso alla memoria del browser.')}</Text>}
             {Platform.OS === 'web' && data && (
-              <Text style={styles.secondary}>Archivio locale del browser. Conserva un backup prima di cancellare i dati del sito.</Text>
+              <Text style={styles.secondary}>{t('Archivio locale del browser. Conserva un backup prima di cancellare i dati del sito.')}</Text>
             )}
-            {archive === undefined && !error && <Text style={styles.secondary}>Apertura archivio…</Text>}
+            {archive === undefined && !error && <Text style={styles.secondary}>{t('Apertura archivio…')}</Text>}
             {data && (account ? (
               <>
                 <View style={styles.card}>
-                  <Text style={styles.secondary}>Saldo registrato</Text>
+                  <Text style={styles.secondary}>{t('Saldo registrato')}</Text>
                   <Text style={styles.heading}>{formatDelta(data.balances.get(account.id)!)}</Text>
                   {!accountEntries.some(({ movement }) => movement.type === 'opening') && (
-                    <Text style={styles.warning}>Non è stato registrato un saldo iniziale per questo conto.</Text>
+                    <Text style={styles.warning}>{t('Non è stato registrato un saldo iniziale per questo conto.')}</Text>
                   )}
                 </View>
                 <View>
-                  <Action label="Inserisci saldo iniziale" disabled={busy} onPress={() => openBalanceForm('opening')} />
-                  <Action label="Confronta con un saldo noto" disabled={busy} onPress={() => openBalanceForm('adjustment')} />
+                  <Action label={t('Inserisci saldo iniziale')} disabled={busy} onPress={() => openBalanceForm('opening')} />
+                  <Action label={t('Confronta con un saldo noto')} disabled={busy} onPress={() => openBalanceForm('adjustment')} />
                 </View>
                 {balanceKind && (
                   <View style={styles.card}>
-                    <Text accessibilityRole="header" style={styles.heading}>{balanceKind === 'opening' ? 'Saldo iniziale' : 'Riconciliazione'}</Text>
-                    <Text style={styles.secondary}>Data contabile</Text>
-                    <TextInput accessibilityLabel="Data contabile" placeholder="AAAA-MM-GG" placeholderTextColor={palette.secondary}
+                    <Text accessibilityRole="header" style={styles.heading}>{balanceKind === 'opening' ? t('Saldo iniziale') : t('Riconciliazione')}</Text>
+                    <Text style={styles.secondary}>{t('Data contabile')}</Text>
+                    <TextInput accessibilityLabel={t('Data contabile')} placeholder={t('AAAA-MM-GG')} placeholderTextColor={palette.secondary}
                       value={date} onChangeText={value => { setDate(value); setCheck(undefined); }} style={styles.input} editable={!busy} />
-                    <Text style={styles.secondary}>Saldo dichiarato · {account.currency}</Text>
-                    <TextInput accessibilityLabel="Saldo dichiarato" placeholder="0,00" placeholderTextColor={palette.secondary}
+                    <Text style={styles.secondary}>{t('Saldo dichiarato ·')} {account.currency}</Text>
+                    <TextInput accessibilityLabel={t('Saldo dichiarato')} placeholder="0,00" placeholderTextColor={palette.secondary}
                       inputMode="decimal" value={amount} onChangeText={value => { setAmount(value); setCheck(undefined); }}
                       style={styles.input} editable={!busy} />
-                    <Action label="Calcola variazione" disabled={busy} onPress={() => void perform(async store => {
+                    <Action label={t('Calcola variazione')} disabled={busy} onPress={() => void perform(async store => {
                       const parsedDate = parseAccountingDate(date.trim());
                       const reported = parseMoney(amount.trim().replace(',', '.'), account.currency);
                       setCheck(await store.prepareBalanceCheck(account.id, parsedDate, reported, balanceKind));
-                    }, 'Controlla data e importo. Il saldo iniziale va registrato una sola volta, entro la data del primo movimento.')} />
+                    }, t('Controlla data e importo. Il saldo iniziale va registrato una sola volta, entro la data del primo movimento.'))} />
                     {check && (
                       <>
-                        {check.kind === 'adjustment' && <Text style={styles.body}>Saldo registrato alla data · {formatDelta(check.book)}</Text>}
-                        <Text style={styles.body}>{check.kind === 'opening' ? 'Saldo iniziale' : 'Scarto da registrare'} · {formatDelta(check.difference)}</Text>
-                        <Action label={check.kind === 'opening' ? 'Conferma saldo iniziale' : 'Conferma riconciliazione'} disabled={busy}
+                        {check.kind === 'adjustment' && <Text style={styles.body}>{t('Saldo registrato alla data ·')} {formatDelta(check.book)}</Text>}
+                        <Text style={styles.body}>{check.kind === 'opening' ? t('Saldo iniziale') : t('Scarto da registrare')} · {formatDelta(check.difference)}</Text>
+                        <Action label={check.kind === 'opening' ? t('Conferma saldo iniziale') : t('Conferma riconciliazione')} disabled={busy}
                           onPress={() => void perform(async store => {
                             await store.confirmBalanceCheck(check);
                             setCheck(undefined);
                             setBalanceKind(undefined);
                             setData(await store.snapshot());
-                            setMessage('Saldo aggiornato.');
-                          }, 'Il saldo non è stato aggiornato. Calcola di nuovo la variazione.')} />
+                            setMessage(t('Saldo aggiornato.'));
+                          }, t('Il saldo non è stato aggiornato. Calcola di nuovo la variazione.'))} />
                       </>
                     )}
                   </View>
@@ -275,8 +277,8 @@ export default function ArchiveScreen() {
             ) : (
               <>
                 <View>
-                  <Text accessibilityRole="header" style={styles.heading}>Conti</Text>
-                  {data.accounts.length === 0 && <Text style={styles.secondary}>Nessun conto ancora registrato.</Text>}
+                  <Text accessibilityRole="header" style={styles.heading}>{t('Conti')}</Text>
+                  {data.accounts.length === 0 && <Text style={styles.secondary}>{t('Nessun conto ancora registrato.')}</Text>}
                   {data.accounts.map(entry => (
                     <Pressable key={entry.id} accessibilityRole="button" disabled={busy} onPress={() => showAccount(entry.id)} style={styles.row}>
                       <Text style={[styles.body, styles.wrap]}>{entry.name}</Text>
@@ -284,110 +286,110 @@ export default function ArchiveScreen() {
                     </Pressable>
                   ))}
                 </View>
-                <Link href="/import" style={styles.link}>Importa storico da 1Money</Link>
+                <Link href="/import" style={styles.link}>{t('Importa storico da 1Money')}</Link>
                 {data.batches.length > 0 && (
                   <View style={styles.card}>
-                    <Text accessibilityRole="header" style={styles.heading}>Importazioni</Text>
+                    <Text accessibilityRole="header" style={styles.heading}>{t('Importazioni')}</Text>
                     {data.batches.map(batch => (
-                      <Action key={batch.id} label={`Rivedi annullamento · ${batch.filename} · ${dateFormat.format(new Date(batch.created_at))}`}
+                      <Action key={batch.id} label={t('Rivedi annullamento · {0} · {1}', batch.filename, dateFormat.format(new Date(batch.created_at)))}
                         disabled={busy} onPress={() => void perform(async store => setUndo(await store.prepareUndo(batch.id)),
-                          'Impossibile calcolare gli effetti dell’annullamento.')} />
+                          t('Impossibile calcolare gli effetti dell’annullamento.'))} />
                     ))}
                     {undo && (
                       <>
-                        <Text style={styles.body}>{undo.removable} movimenti da rimuovere · {undo.protected} modificati o collegati da conservare</Text>
+                        <Text style={styles.body}>{undo.removable} {t('movimenti da rimuovere ·')} {undo.protected} {t('modificati o collegati da conservare')}</Text>
                         {undo.protectedRows.map(row => (
                           <Text key={row.line} style={styles.warning}>
-                            Riga {row.line} · {row.edited && row.linked ? 'Modificata e collegata' : row.edited ? 'Modificata' : 'Collegata'}
+                            {t('Riga')} {row.line} · {row.edited && row.linked ? t('Modificata e collegata') : row.edited ? t('Modificata') : t('Collegata')}
                           </Text>
                         ))}
                         {undo.changes.map(change => (
                           <Text key={change.account.id} style={styles.secondary}>{change.account.name} · {formatDelta(change.amount)}</Text>
                         ))}
-                        <Action label="Conferma annullamento" disabled={busy || undo.removable === 0}
+                        <Action label={t('Conferma annullamento')} disabled={busy || undo.removable === 0}
                           onPress={() => void perform(async store => {
                             const removed = await store.undo(undo);
                             setUndo(undefined);
                             setData(await store.snapshot());
-                            setMessage(`${removed} movimenti rimossi.`);
-                          }, 'L’annullamento non è riuscito. Rivedi gli effetti prima di riprovare.')} />
-                        <Action label="Chiudi riepilogo" disabled={busy} onPress={() => setUndo(undefined)} />
+                            setMessage(t('{0} movimenti rimossi.', removed));
+                          }, t('L’annullamento non è riuscito. Rivedi gli effetti prima di riprovare.'))} />
+                        <Action label={t('Chiudi riepilogo')} disabled={busy} onPress={() => setUndo(undefined)} />
                       </>
                     )}
                   </View>
                 )}
                 <View style={styles.card}>
                   <Text accessibilityRole="header" style={styles.heading}>Backup</Text>
-                  <Action label="Esporta registro CSV" disabled={busy} onPress={() => void perform(async store => {
+                  <Action label={t('Esporta registro CSV')} disabled={busy} onPress={() => void perform(async store => {
                     const snapshot = await store.snapshot();
                     await shareArchiveFile(exportLedgerCsv(snapshot.accounts, snapshot.categories, snapshot.entries), 'csv');
-                  }, 'Impossibile esportare il registro.')} />
-                  <Action label="Esporta backup cifrato" disabled={busy} onPress={() => {
+                  }, t('Impossibile esportare il registro.'))} />
+                  <Action label={t('Esporta backup cifrato')} disabled={busy} onPress={() => {
                     setEncryptedFile(undefined); setBackup(undefined);
                     setPassword(''); setPasswordAgain(''); setExportingBackup(!exportingBackup);
                   }} />
                   {exportingBackup && (
                     <>
-                      <LedgerField label="Password del backup" secureTextEntry autoCapitalize="none"
+                      <LedgerField label={t('Password del backup')} secureTextEntry autoCapitalize="none"
                         value={password} onChangeText={setPassword} editable={!busy} />
-                      <LedgerField label="Ripeti password" secureTextEntry autoCapitalize="none"
+                      <LedgerField label={t('Ripeti password')} secureTextEntry autoCapitalize="none"
                         value={passwordAgain} onChangeText={setPasswordAgain} editable={!busy} />
-                      <Text style={styles.secondary}>Usa almeno 12 caratteri. La password serve per riaprire il file.</Text>
-                      <Action label={Platform.OS === 'web' ? 'Cifra e scarica' : 'Cifra e condividi'}
+                      <Text style={styles.secondary}>{t('Usa almeno 12 caratteri. La password serve per riaprire il file.')}</Text>
+                      <Action label={Platform.OS === 'web' ? t('Cifra e scarica') : t('Cifra e condividi')}
                         disabled={busy || password !== passwordAgain || [...password].length < 12}
                         onPress={() => void perform(async store => {
                           const encrypted = await encryptBackup(await store.exportBackup(), password, await getRandomBytesAsync(28));
                           await shareArchiveFile(encrypted, 'json');
                           setPassword(''); setPasswordAgain(''); setExportingBackup(false);
-                        }, 'Impossibile creare o condividere il backup cifrato.')} />
+                        }, t('Impossibile creare o condividere il backup cifrato.'))} />
                     </>
                   )}
-                  <Action label="Apri backup JSON" disabled={busy} onPress={() => void perform(async () => {
+                  <Action label={t('Apri backup JSON')} disabled={busy} onPress={() => void perform(async () => {
                     setBackup(undefined); setExportingBackup(false); setEncryptedFile(undefined); setPassword(''); setPasswordAgain('');
                     const input = await pickLocalTextFile();
                     if (!input) return;
                     if (isEncryptedBackup(input.text)) setEncryptedFile(input);
                     else showBackup(input.text, input.name);
-                  }, 'Il backup non è leggibile o non è compatibile.')} />
+                  }, t('Il backup non è leggibile o non è compatibile.'))} />
                   {encryptedFile && (
                     <>
                       <Text style={styles.body}>{encryptedFile.name}</Text>
-                      <LedgerField label="Password del backup" secureTextEntry autoCapitalize="none"
+                      <LedgerField label={t('Password del backup')} secureTextEntry autoCapitalize="none"
                         value={password} onChangeText={setPassword} editable={!busy} />
-                      <Action label="Sblocca anteprima" disabled={busy || !password}
+                      <Action label={t('Sblocca anteprima')} disabled={busy || !password}
                         onPress={() => void perform(async () => {
                           showBackup(await decryptBackup(encryptedFile.text, password), encryptedFile.name);
                           setPassword(''); setEncryptedFile(undefined);
-                        }, 'Password errata oppure backup cifrato danneggiato.')} />
+                        }, t('Password errata oppure backup cifrato danneggiato.'))} />
                     </>
                   )}
                   {data.hasPreviousBackup && (
-                    <Action label="Rivedi l’archivio precedente" disabled={busy} onPress={() => void perform(async store => {
+                    <Action label={t('Rivedi l’archivio precedente')} disabled={busy} onPress={() => void perform(async store => {
                       setEncryptedFile(undefined); setExportingBackup(false); setPassword(''); setPasswordAgain('');
                       const previous = await store.previousBackup();
-                      if (previous) showBackup(previous, 'Archivio precedente');
-                    }, 'Impossibile aprire l’archivio precedente.')} />
+                      if (previous) showBackup(previous, t('Archivio precedente'));
+                    }, t('Impossibile aprire l’archivio precedente.'))} />
                   )}
                   {backup && (
                     <>
                       <Text style={styles.body}>{backup.title}</Text>
                       <Text style={styles.body}>
-                        Conti {backup.accounts} · Movimenti {backup.movements} · Importazioni {backup.imports}
+                        {t('Conti')} {backup.accounts} {t('· Movimenti')} {backup.movements} {t('· Importazioni')} {backup.imports}
                       </Text>
                       {backup.people > 0 && (
-                        <Text style={styles.body}>Persone {backup.people} · Quote da rimborsare {backup.shares}</Text>
+                        <Text style={styles.body}>{t('Persone')} {backup.people} {t('· Quote da rimborsare')} {backup.shares}</Text>
                       )}
-                      {backup.recurrences > 0 && <Text style={styles.body}>Scadenze programmate {backup.recurrences}</Text>}
-                      <Text style={styles.warning}>Il ripristino sostituirà l’archivio corrente e ne conserverà una copia locale.</Text>
-                      <Action label="Sostituisci archivio" disabled={busy} onPress={() => void perform(async store => {
+                      {backup.recurrences > 0 && <Text style={styles.body}>{t('Scadenze programmate')} {backup.recurrences}</Text>}
+                      <Text style={styles.warning}>{t('Il ripristino sostituirà l’archivio corrente e ne conserverà una copia locale.')}</Text>
+                      <Action label={t('Sostituisci archivio')} disabled={busy} onPress={() => void perform(async store => {
                         await store.restoreBackup(backup.text);
                         setBackup(undefined);
                         setUndo(undefined);
                         setData(await store.snapshot());
-                        setMessage('Archivio ripristinato.');
-                        void refreshReminders().catch(() => setError('Archivio ripristinato. Impossibile aggiornare i promemoria.'));
-                      }, 'Il ripristino non è riuscito. L’archivio corrente è rimasto intatto.')} />
-                      <Action label="Chiudi backup" disabled={busy} onPress={() => setBackup(undefined)} />
+                        setMessage(t('Archivio ripristinato.'));
+                        void refreshReminders().catch(() => setError(t('Archivio ripristinato. Impossibile aggiornare i promemoria.')));
+                      }, t('Il ripristino non è riuscito. L’archivio corrente è rimasto intatto.'))} />
+                      <Action label={t('Chiudi backup')} disabled={busy} onPress={() => setBackup(undefined)} />
                     </>
                   )}
                 </View>
@@ -395,22 +397,22 @@ export default function ArchiveScreen() {
             ))}
             {data && (
               <>
-                <Text accessibilityRole="header" style={styles.heading}>{account ? 'Movimenti del conto' : 'Storico movimenti'}</Text>
+                <Text accessibilityRole="header" style={styles.heading}>{account ? t('Movimenti del conto') : t('Storico movimenti')}</Text>
                 <Link href={account ? { pathname: '/movement', params: { account: account.id } } : '/movement'}
-                  style={styles.link}>＋ Nuovo movimento</Link>
-                {basis === 'personal' && <Text style={styles.secondary}>Quote personali ed entrate al netto dei rimborsi abbinati</Text>}
-                <LedgerField label="Cerca movimenti" value={query} onChangeText={setQuery} placeholder="Nota, tag, conto o categoria" />
-                <LedgerAction label={filterOpen ? 'Nascondi filtri' : 'Mostra filtri'}
+                  style={styles.link}>{t('＋ Nuovo movimento')}</Link>
+                {basis === 'personal' && <Text style={styles.secondary}>{t('Quote personali ed entrate al netto dei rimborsi abbinati')}</Text>}
+                <LedgerField label={t('Cerca movimenti')} value={query} onChangeText={setQuery} placeholder={t('Nota, tag, conto o categoria')} />
+                <LedgerAction label={filterOpen ? t('Nascondi filtri') : t('Mostra filtri')}
                   onPress={() => setFilterOpen(!filterOpen)} />
                 {filterOpen && (
                   <View style={styles.card}>
-                    <LedgerField label="Periodo (AAAA-MM)" value={period} onChangeText={setPeriod} />
-                    <Text style={styles.secondary}>Tipo</Text>
+                    <LedgerField label={t('Periodo (AAAA-MM)')} value={period} onChangeText={setPeriod} />
+                    <Text style={styles.secondary}>{t('Tipo')}</Text>
                     <View style={controls.row}>
                       {Object.entries(movementLabels).map(([key, label]) =>
                         <LedgerAction key={key} label={label} selected={kind === key} onPress={() => setKind(kind === key ? '' : key)} />)}
                     </View>
-                    <Text style={styles.secondary}>Categoria</Text>
+                    <Text style={styles.secondary}>{t('Categoria')}</Text>
                     <View style={controls.row}>
                       {data.categories.filter(item => !kind || item.type === kind).map(item =>
                         <LedgerAction key={item.id} label={item.name} selected={categoryId === item.id}
@@ -419,7 +421,7 @@ export default function ArchiveScreen() {
                     <View style={controls.row}>
                       {['EUR', 'USD'].map(code => <LedgerAction key={code} label={code} selected={currency === code}
                         onPress={() => setCurrency(currency === code ? '' : code)} />)}
-                      <LedgerAction label="Azzera filtri" onPress={() => {
+                      <LedgerAction label={t('Azzera filtri')} onPress={() => {
                         setPeriod(''); setKind(''); setCategoryId(''); setCurrency(''); setEntryId(''); setBasis('');
                       }} />
                     </View>
@@ -427,31 +429,31 @@ export default function ArchiveScreen() {
                 )}
                 {Platform.OS === 'web' && (
                   <View style={styles.card}>
-                    <Text style={styles.body}>Movimenti visibili · {entries.length}</Text>
+                    <Text style={styles.body}>{t('Movimenti visibili ·')} {entries.length}</Text>
                     {[...subtotal.values()].map(({ kind, currency, units }) => (
                       <Text key={`${kind}:${currency}`} style={styles.secondary}>
-                        {kind === 'expense' ? 'Spese' : 'Entrate'} · {Number.isSafeInteger(Number(units))
-                          ? formatDelta({ currency, minorUnits: Number(units) }) : 'Subtotale fuori limite'}
+                        {kind === 'expense' ? t('Spese') : t('Entrate')} · {Number.isSafeInteger(Number(units))
+                          ? formatDelta({ currency, minorUnits: Number(units) }) : t('Subtotale fuori limite')}
                       </Text>
                     ))}
-                    <LedgerAction label={bulk ? 'Chiudi selezione' : 'Seleziona movimenti'} onPress={() => {
+                    <LedgerAction label={bulk ? t('Chiudi selezione') : t('Seleziona movimenti')} onPress={() => {
                       setBulk(!bulk); setSelectedIds([]); setBulkPreview(undefined); setBulkCategory(undefined); setChangeTag(false);
                     }} />
                     {bulk && (
                       <>
-                        <Text style={styles.body}>Selezionati · {selection.length}</Text>
-                        <LedgerAction label="Seleziona tutti i visibili" onPress={() => {
+                        <Text style={styles.body}>{t('Selezionati ·')} {selection.length}</Text>
+                        <LedgerAction label={t('Seleziona tutti i visibili')} onPress={() => {
                           setSelectedIds(entries.map(({ movement }) => movement.id)); setBulkPreview(undefined);
                         }} />
-                        <LedgerAction label="Cambia tag" selected={changeTag} onPress={() => {
+                        <LedgerAction label={t('Cambia tag')} selected={changeTag} onPress={() => {
                           setChangeTag(!changeTag); setBulkPreview(undefined);
                         }} />
-                        {changeTag && <LedgerField label="Nuovo tag" value={bulkTag} onChangeText={value => {
+                        {changeTag && <LedgerField label={t('Nuovo tag')} value={bulkTag} onChangeText={value => {
                           setBulkTag(value); setBulkPreview(undefined);
                         }} />}
                         {selectCategory && (
                           <View style={controls.row}>
-                            <LedgerAction label="Rimuovi categoria" selected={bulkCategory === null} onPress={() => {
+                            <LedgerAction label={t('Rimuovi categoria')} selected={bulkCategory === null} onPress={() => {
                               setBulkCategory(null); setBulkPreview(undefined);
                             }} />
                             {data.categories.filter(item => item.type === selection[0].movement.type).map(item => (
@@ -461,27 +463,27 @@ export default function ArchiveScreen() {
                             ))}
                           </View>
                         )}
-                        <LedgerAction label="Anteprima modifiche" disabled={busy || selection.length === 0 || (!changeTag && (!selectCategory || bulkCategory === undefined))}
+                        <LedgerAction label={t('Anteprima modifiche')} disabled={busy || selection.length === 0 || (!changeTag && (!selectCategory || bulkCategory === undefined))}
                           onPress={() => setBulkPreview({
                             selection: selection.map(row => ({ id: row.movement.id, revision: row.revision })),
                             changes: { tag: changeTag ? bulkTag.trim() : undefined, categoryId: selectCategory ? bulkCategory : undefined },
                           })} />
                         {bulkPreview && (
                           <>
-                            <Text style={styles.body}>Movimenti da aggiornare · {bulkPreview.selection.length}</Text>
-                            {bulkPreview.changes.tag !== undefined && <Text style={styles.secondary}>Tag · {bulkPreview.changes.tag || 'Da rimuovere'}</Text>}
+                            <Text style={styles.body}>{t('Movimenti da aggiornare ·')} {bulkPreview.selection.length}</Text>
+                            {bulkPreview.changes.tag !== undefined && <Text style={styles.secondary}>Tag · {bulkPreview.changes.tag || t('Da rimuovere')}</Text>}
                             {bulkPreview.changes.categoryId !== undefined && (
-                              <Text style={styles.secondary}>Categoria · {categories.get(bulkPreview.changes.categoryId ?? '') ?? 'Da rimuovere'}</Text>
+                              <Text style={styles.secondary}>{t('Categoria ·')} {categories.get(bulkPreview.changes.categoryId ?? '') ?? t('Da rimuovere')}</Text>
                             )}
-                            <LedgerAction label="Applica modifiche" disabled={busy || selection.length !== bulkPreview.selection.length ||
+                            <LedgerAction label={t('Applica modifiche')} disabled={busy || selection.length !== bulkPreview.selection.length ||
                               selection.some(row => !bulkPreview.selection.some(item => item.id === row.movement.id))}
                               onPress={() => void perform(async store => {
                                 await store.updateMovementMetadata(bulkPreview.selection, bulkPreview.changes);
                                 setData(await store.snapshot());
                                 setBulkPreview(undefined);
                                 setSelectedIds([]);
-                                setMessage('Movimenti aggiornati.');
-                              }, 'Almeno un movimento è cambiato. Aggiorna l’archivio prima di riprovare.')} />
+                                setMessage(t('Movimenti aggiornati.'));
+                              }, t('Almeno un movimento è cambiato. Aggiorna l’archivio prima di riprovare.'))} />
                           </>
                         )}
                       </>
@@ -492,7 +494,7 @@ export default function ArchiveScreen() {
             )}
           </View>
         }
-        ListEmptyComponent={data && <Text style={styles.secondary}>Nessun movimento registrato.</Text>}
+        ListEmptyComponent={data && <Text style={styles.secondary}>{t('Nessun movimento registrato.')}</Text>}
         renderItem={({ item: { movement, tag } }) => {
           const description = movement.type === 'transfer'
             ? `${accounts.get(movement.fromAccountId)} → ${accounts.get(movement.toAccountId)}`
@@ -528,7 +530,7 @@ export default function ArchiveScreen() {
                 <Text style={styles.body}>{shown}</Text>
               </View>
               <Text style={styles.secondary}>{dateFormat.format(new Date(movement.date))} · {description}</Text>
-              {shown !== amount && <Text style={styles.secondary}>Importo registrato · {amount}</Text>}
+              {shown !== amount && <Text style={styles.secondary}>{t('Importo registrato ·')} {amount}</Text>}
               {movement.note ? <Text style={styles.body}>{movement.note}</Text> : null}
               {tag ? <Text style={styles.secondary}>{tag}</Text> : null}
             </Pressable>
