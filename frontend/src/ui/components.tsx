@@ -128,11 +128,10 @@ export function Amount({ value, size = 15, signed = false, tone, style, dim = tr
   const { sign, main, fraction } = amountParts(value, language, signed);
   const toneColor = tone === 'positive' || (tone === 'auto' && value.minorUnits > 0) ? color.positive
     : tone === 'negative' || (tone === 'auto' && value.minorUnits < 0) ? color.negative : color.text;
-  const weight = size >= 26 ? font.semibold : font.semibold;
   return (
     <Text accessibilityLabel={`${sign}${main}${fraction}`} numberOfLines={1}
-      style={[{ fontFamily: weight, fontSize: size, color: toneColor, letterSpacing: size >= 26 ? -1 : -0.2, fontVariant: ['tabular-nums'] }, style]}>
-      {sign}{main}<Text style={{ color: dim && size >= 20 ? color.textSecondary : toneColor }}>{fraction}</Text>
+      style={[{ fontFamily: font.semibold, fontSize: size, color: toneColor, letterSpacing: size >= 26 ? -1 : -0.2, fontVariant: ['tabular-nums'] }, style]}>
+      {sign}{main}{dim && size >= 20 ? <Text style={{ color: color.textSecondary }}>{fraction}</Text> : fraction}
     </Text>
   );
 }

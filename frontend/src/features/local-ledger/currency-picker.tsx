@@ -3,7 +3,9 @@ import { Text, View } from 'react-native';
 
 import { currencyCodes } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
-import { controls, LedgerAction, LedgerField } from './ledger-controls';
+import { Chip, SearchField } from '@/ui/components';
+import { type } from '@/ui/theme';
+
 import { useLedgerPresentation } from './use-ledger-presentation';
 
 const common: CurrencyCode[] = ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CAD', 'AUD', 'CNY'];
@@ -22,13 +24,15 @@ export function CurrencyPicker({ value, onChange, disabled }: {
     : [...new Set([value, ...common])];
 
   return (
-    <View style={controls.card}>
-      <LedgerField label={t('Cerca valuta')} value={query} onChangeText={setQuery} autoCapitalize="characters" editable={!disabled} />
-      {choices.length === 0 && <Text style={controls.secondary}>{t('Nessuna valuta trovata.')}</Text>}
-      <View style={controls.row}>
+    <View style={{ gap: 8 }}>
+      <Text style={type.label}>{t('Valuta')}{labels ? ` · ${labels.of(value) ?? value}` : ''}</Text>
+      <SearchField value={query} onChangeText={setQuery} autoCapitalize="characters" editable={!disabled}
+        placeholder={t('Cerca valuta')} accessibilityLabel={t('Cerca valuta')} />
+      {choices.length === 0 && <Text style={type.caption}>{t('Nessuna valuta trovata.')}</Text>}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {choices.map(code => (
-          <LedgerAction key={code} label={term && labels ? `${code} · ${labels.of(code) ?? code}` : code}
-            selected={code === value} disabled={disabled} onPress={() => {
+          <Chip key={code} label={term && labels ? `${code} · ${labels.of(code) ?? code}` : code}
+            selected={code === value} onPress={disabled ? undefined : () => {
               onChange(code);
               setQuery('');
             }} />
