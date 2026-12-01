@@ -71,4 +71,4 @@ Le etichette dell’azione Wallet seguono la lingua di iOS tramite il catalogo n
 
 Per le prove su telefoni ARM64, la CI compila un APK con l’identificativo `dev.quadra.preview` e la firma di test del progetto. Il job verifica la presenza del bundle JavaScript nell’APK e salva l’artefatto `quadra-android-preview-arm64`. La release per gli utenti usa un identificativo definitivo e una chiave di produzione custodita fuori dal repository. [Formato APK Expo](https://docs.expo.dev/build-reference/apk/)
 
-La CI registra compatibilità JavaScript e generazione dei progetti. La compilazione firmata, le prove di accessibilità native e i flussi su dispositivo restano verifiche del candidato di rilascio. [Piano 1.0](./PIANO_IMPLEMENTAZIONE.md#fase-10-distribuzione-e-decisioni-successive)
+La CI registra compatibilità JavaScript e generazione dei progetti. La compilazione firmata, le prove di accessibilità native e i flussi su dispositivo restano verifiche del candidato di rilascio. [Piano, fase P6](./PIANO_IMPLEMENTAZIONE.md#dopo-p1)

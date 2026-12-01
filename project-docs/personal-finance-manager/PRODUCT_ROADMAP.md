@@ -165,6 +165,6 @@ Caso sintetico per verificarlo. Partendo da 530 € sul conto corrente, con 420 
 | Condivisione | Archivio personale locale e poi sync per singolo utente | Spazi di coppia, permessi per ruolo, conti privati e condivisi, audit delle modifiche |
 | Banche italiane | CSV locale, riconciliazione, coda di revisione e supporto alle sovrapposizioni | Prova read-only di un fornitore dopo aver verificato banche, carte, data iniziale disponibile, revoca, contratto e costi. [Dettagli nella ricerca](./COMPETITIVE_RESEARCH.md#open-banking-in-italia) |
 
-## Prima attività di prodotto
+## Prossima attività di prodotto
 
-Dopo l’allineamento del template, costruire e verificare spesa EUR, entrata EUR, trasferimento EUR e trasferimento EUR → USD. Leggere la fixture con gli stessi calcoli e confrontare i delta per conto. Estendere poi il registro a salvataggio SQLite, anteprima di import e coda per le bozze. [Prima sessione e consegna iniziale](./PIANO_IMPLEMENTAZIONE.md#prima-sessione)
+La prossima attività è la prima voce aperta della checklist P1 nel [piano](./PIANO_IMPLEMENTAZIONE.md#p1--parità-1money-su-iphone-e-desktop-fase-attiva).
