@@ -10,5 +10,5 @@
 
 /* Desktop web: the sidebar replaces the floating tab bar (see components/app-tabs.tsx). */
 @media (min-width: 1024px) {
-  #quadra-tabbar { display: none !important; }
+  #quadra-tabbar, #quadra-fab { display: none !important; }
 }

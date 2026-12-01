@@ -1,44 +1,55 @@
-import { currencyDecimals } from '@/domain/ledger/money';
-import type { Money } from '@/domain/ledger/money';
+import { currencyDecimals } from '../domain/ledger/money.ts';
+import type { CurrencyCode, ExactMoney, Money } from '../domain/ledger/money.ts';
 
+/**
+ * Number and date formatting written by hand instead of Intl: Hermes on iPhone (Expo Go) lacks parts of
+ * Intl.NumberFormat (e.g. formatToParts) and has patchy DateTimeFormat support, and the output must be
+ * identical on every platform.
+ */
 export type Language = 'it' | 'en';
-const locales = { it: 'it-IT', en: 'en-GB' } as const;
-const formatters = new Map<string, Intl.NumberFormat>();
 
-function currencyFormat(language: Language, currency: string) {
-  const key = `${language}:${currency}`;
-  let format = formatters.get(key);
-  if (!format) {
-    const digits = currencyDecimals[currency as keyof typeof currencyDecimals] ?? 2;
-    format = new Intl.NumberFormat(locales[language], {
-      style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: 'always',
-    });
-    formatters.set(key, format);
-  }
-  return format;
+const separators = { it: { group: '.', decimal: ',' }, en: { group: ',', decimal: '.' } } as const;
+const symbols: Record<string, string> = { EUR: '€', USD: '$', GBP: '£', JPY: '¥', INR: '₹' };
+const months = {
+  it: ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+} as const;
+const weekdays = {
+  it: ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'],
+  en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+} as const;
+
+export function currencySymbol(currency: string) {
+  return symbols[currency] ?? currency;
+}
+
+/** 1234567 → "1.234.567" (it) or "1,234,567" (en). */
+export function groupDigits(value: number | bigint, language: Language = 'it') {
+  const digits = String(typeof value === 'bigint' ? (value < 0n ? -value : value) : Math.trunc(Math.abs(value)));
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, separators[language].group);
 }
 
 export type AmountParts = { sign: '' | '+' | '−'; main: string; fraction: string };
 
 /**
  * Splits an amount into the bright part and the dimmed decimals, e.g. "3.102," + "77 €".
- * `signed` adds an explicit + for positive values.
+ * `signed` adds an explicit + for positive values. Italian puts the symbol after ("1.234,56 €"), English before ("€1,234.56").
  */
-export function amountParts({ minorUnits, currency }: Money, language: Language = 'it', signed = false): AmountParts {
-  const digits = currencyDecimals[currency] ?? 2;
-  const value = Math.abs(minorUnits) / 10 ** digits;
-  const parts = currencyFormat(language, currency).formatToParts(value);
-  let main = '';
-  let fraction = '';
-  let seenFraction = false;
-  for (const part of parts) {
-    if (part.type === 'minusSign' || part.type === 'plusSign') continue;
-    if (part.type === 'fraction') seenFraction = true;
-    if (seenFraction) fraction += part.value;
-    else main += part.value;
-  }
-  const sign = minorUnits < 0 ? '−' : signed && minorUnits > 0 ? '+' : '';
-  return { sign, main: main.replace(/\s+$/, ''), fraction: fraction.replace(/^\s+/, ' ').trimEnd() };
+export function amountParts(money: Money | ExactMoney, language: Language = 'it', signed = false): AmountParts {
+  const { currency } = money;
+  const minorUnits = BigInt(money.minorUnits);
+  const precision = currencyDecimals[currency];
+  const scale = 10n ** BigInt(precision);
+  const absolute = minorUnits < 0n ? -minorUnits : minorUnits;
+  const whole = absolute / scale;
+  const fraction = precision ? String(absolute % scale).padStart(precision, '0') : '';
+  const { decimal } = separators[language];
+  const symbol = currencySymbol(money.currency);
+  const number = groupDigits(whole, language);
+  const sign = money.minorUnits < 0 ? '−' : signed && money.minorUnits > 0 ? '+' : '';
+  if (language === 'it') return { sign, main: `${number}${fraction ? decimal : ''}`, fraction: `${fraction} ${symbol}` };
+  const prefix = symbol.length > 1 ? `${symbol} ` : symbol;
+  return { sign, main: `${prefix}${number}${fraction ? decimal : ''}`, fraction };
 }
 
 export function formatAmount(money: Money, language: Language = 'it', signed = false) {
@@ -46,25 +57,44 @@ export function formatAmount(money: Money, language: Language = 'it', signed = f
   return `${sign}${main}${fraction}`;
 }
 
-export function formatCompact(value: number, language: Language = 'it') {
-  return new Intl.NumberFormat(locales[language], { notation: 'compact', maximumFractionDigits: 1 }).format(value);
+export function formatCompact(value: number, language: Language = 'it', decimals = 1) {
+  const absolute = Math.abs(value);
+  const decimal = separators[language].decimal;
+  const short = (scaled: number, suffix: string) => `${(Math.round(scaled * 10) / 10).toString().replace('.', decimal)}${suffix}`;
+  const sign = value < 0 ? '−' : '';
+  if (absolute >= 1_000_000) return `${sign}${short(absolute / 1_000_000, language === 'it' ? ' Mln' : 'M')}`;
+  if (absolute >= 1_000) return `${sign}${short(absolute / 1_000, language === 'it' ? ' k' : 'K')}`;
+  return `${sign}${String(Number(absolute.toFixed(decimals))).replace('.', decimal)}`;
 }
 
 const capitalize = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
+function parseDay(date: string) {
+  const [year, month, day] = date.split('-').map(Number);
+  return { year, month, day, weekday: new Date(Date.UTC(year, month - 1, day)).getUTCDay() };
+}
+
 export function monthLabel(month: string, language: Language = 'it', withYear = true) {
-  return capitalize(new Intl.DateTimeFormat(locales[language], { month: 'long', ...(withYear ? { year: 'numeric' } : {}), timeZone: 'UTC' })
-    .format(new Date(`${month}-01T00:00:00Z`)));
+  const { year, month: index } = parseDay(`${month}-01`);
+  return `${capitalize(months[language][index - 1])}${withYear ? ` ${year}` : ''}`;
 }
 
 export function dayLabel(date: string, language: Language = 'it') {
-  return capitalize(new Intl.DateTimeFormat(locales[language], { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
-    .format(new Date(`${date}T00:00:00Z`)));
+  const { month, day, weekday } = parseDay(date);
+  const names = `${capitalize(weekdays[language][weekday])} ${day} ${months[language][month - 1]}`;
+  return language === 'it' ? names : `${capitalize(weekdays.en[weekday])}, ${day} ${months.en[month - 1]}`;
 }
 
 export function shortDate(date: string, language: Language = 'it') {
-  return new Intl.DateTimeFormat(locales[language], { day: 'numeric', month: 'short', timeZone: 'UTC' })
-    .format(new Date(`${date}T00:00:00Z`));
+  const { month, day } = parseDay(date);
+  return `${day} ${months[language][month - 1].slice(0, 3)}`;
+}
+
+/** "26/12/01"-style short date used by legacy screens: dd/mm/yy (it) or dd/mm/yyyy (en). */
+export function numericDate(value: Date, language: Language = 'it') {
+  const pad = (number: number) => String(number).padStart(2, '0');
+  const year = value.getUTCFullYear();
+  return `${pad(value.getUTCDate())}/${pad(value.getUTCMonth() + 1)}/${language === 'it' ? pad(year % 100) : year}`;
 }
 
 export function shiftMonth(month: string, delta: number) {
@@ -79,8 +109,36 @@ export function shiftDay(date: string, delta: number) {
   return value.toISOString().slice(0, 10);
 }
 
-/** Turns what the person typed ("1.234,50" in Italian, "1,234.50" in English) into "1234.50" for parseMoney. */
-export function normalizeAmountInput(text: string, language: Language = 'it') {
-  const compact = text.trim().replace(/\s/g, '');
-  return (language === 'it' ? compact.replace(/\./g, '').replace(',', '.') : compact.replace(/,/g, '')).replace(/\.$/, '');
+/** Returns the canonical decimal accepted by parseMoney. */
+export function normalizeAmountInput(text: string, language: Language = 'it', currency: CurrencyCode = 'EUR') {
+  const value = text.trim().replace(/^−/, '-');
+  const { group, decimal } = separators[language];
+  const precision = currencyDecimals[currency];
+
+  function read(decimalMark: string, groupMark: string) {
+    const [whole, fraction, ...extra] = value.split(decimalMark);
+    if (extra.length || (fraction !== undefined && (!precision || !/^\d*$/.test(fraction) || fraction.length > precision))) {
+      return undefined;
+    }
+    const sign = whole.startsWith('-') ? '-' : '';
+    const groups = whole.slice(sign.length).split(groupMark);
+    const [first, ...rest] = groups;
+    if (!/^\d+$/.test(first) || (rest.length && (first.length > 3 || rest.some(part => !/^\d{3}$/.test(part))))) {
+      return undefined;
+    }
+    return sign + groups.join('') + (fraction ? '.' + fraction : '');
+  }
+
+  const local = read(decimal, group);
+  const alternate = read(group, decimal);
+  // A single three-digit group can also be a decimal for currencies such as KWD.
+  // The local decimal mark is explicit; require disambiguation for the local grouping mark.
+  if (local !== undefined && alternate !== undefined && local !== alternate && !value.includes(decimal)) {
+    throw new Error('Ambiguous amount. Use the local decimal mark or remove thousands separators.');
+  }
+  if (local !== undefined && (value.includes(decimal) || alternate === undefined)) return local;
+  if (alternate !== undefined && (!value.includes(decimal) || value.includes(group) || precision === 0 || value.split(decimal).length > 2)) {
+    return alternate;
+  }
+  throw new Error('Invalid amount or decimal precision.');
 }

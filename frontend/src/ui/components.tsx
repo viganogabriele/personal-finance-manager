@@ -1,14 +1,14 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Link } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { StyleProp, TextInputProps, TextStyle, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-import type { Money } from '@/domain/ledger/money';
+import type { ExactMoney, Money } from '@/domain/ledger/money';
 import { useLanguage } from '@/i18n/use-language';
 
 import { amountParts } from './format';
@@ -18,7 +18,9 @@ import { color, desktopBreakpoint, font, radius, space, type, withAlpha } from '
 
 const isWeb = Platform.OS === 'web';
 
-let hydrated = !isWeb;
+const subscribeToHydration = () => () => {};
+const clientLayout = () => true;
+const serverLayout = () => !isWeb;
 
 /**
  * Responsive layout flags. On the static Web build the first client render must match the
@@ -26,13 +28,9 @@ let hydrated = !isWeb;
  */
 export function useLayout() {
   const { width } = useWindowDimensions();
-  const [ready, setReady] = useState(hydrated);
-  useEffect(() => {
-    hydrated = true;
-    setReady(true);
-  }, []);
+  const ready = useSyncExternalStore(subscribeToHydration, clientLayout, serverLayout);
   const desktop = ready && width >= desktopBreakpoint;
-  return { width, desktop, wide: ready && width >= 1320 };
+  return { width, ready, desktop, wide: ready && width >= 1320 };
 }
 
 /** Scrollable page with the warm header glow, safe areas and room for the floating tab bar. */
@@ -44,7 +42,7 @@ export function Screen({ children, scroll = true, maxWidth = 1180, tabBar = true
 }) {
   const { desktop } = useLayout();
   const content = (
-    <View style={[styles.content, { maxWidth, paddingHorizontal: desktop ? 32 : 16, paddingBottom: tabBar && !desktop ? 120 : 40 }]}>
+    <View style={[styles.content, { maxWidth, flex: scroll ? undefined : 1, paddingHorizontal: desktop ? 32 : 16, paddingBottom: scroll ? (tabBar && !desktop ? 120 : 40) : 0 }]}>
       {children}
     </View>
   );
@@ -73,10 +71,11 @@ export function PageHeader({ title, subtitle, actions, back }: {
   actions?: ReactNode;
   back?: () => void;
 }) {
+  const { t } = useLanguage();
   return (
     <View style={styles.pageHeader}>
       <View style={styles.pageHeaderCopy}>
-        {back && <IconButton icon="back" label="Indietro" onPress={back} />}
+        {back && <IconButton icon="back" label={t('Indietro')} onPress={back} />}
         <View style={{ flexShrink: 1 }}>
           <Text accessibilityRole="header" style={type.title} numberOfLines={2}>{title}</Text>
           {subtitle && <Text style={[type.caption, styles.subtitle]}>{subtitle}</Text>}
@@ -119,7 +118,7 @@ export function Inset({ children, style }: { children: ReactNode; style?: StyleP
 }
 
 export function Amount({ value, size = 15, signed = false, tone, style, dim = true }: {
-  value: Money;
+  value: Money | ExactMoney;
   size?: number;
   signed?: boolean;
   tone?: 'positive' | 'negative' | 'auto';

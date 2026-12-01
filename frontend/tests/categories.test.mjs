@@ -57,13 +57,13 @@ test('summarises a month by flow, day and category without counting transfers', 
   const period = monthPeriod('2026-11');
   assert.deepEqual(period, { from: '2026-11-01', to: '2026-11-30' });
   const totals = flowTotals(movements, period, 'EUR');
-  assert.equal(totals.expense.minorUnits, 10000);
-  assert.equal(totals.income.minorUnits, 100000);
+  assert.equal(totals.expense.minorUnits, 10000n);
+  assert.equal(totals.income.minorUnits, 100000n);
   const days = dailyFlow(movements, period, 'EUR');
   assert.equal(days.length, 30);
-  assert.equal(days[2].expense, 4000);
+  assert.equal(days[2].expense, 4000n);
   const byCategory = totalsByCategory(movements, period, 'EUR', 'expense');
-  assert.deepEqual(byCategory.map(row => [row.categoryId, row.amount.minorUnits, row.share]), [['home', 6000, 0.6], ['food', 4000, 0.4]]);
+  assert.deepEqual(byCategory.map(row => [row.categoryId, row.amount.minorUnits, row.share]), [['home', 6000n, 0.6], ['food', 4000n, 0.4]]);
 });
 
 test('derives a stable icon and colour from category names', () => {
@@ -98,7 +98,7 @@ test('keeps a chosen category icon and colour through backup and restore, and re
   await assert.rejects(archive.setCategoryStyle(id, 'not an icon!', null));
   await assert.rejects(archive.setCategoryStyle(id, null, 'red'));
   const backup = await archive.exportBackup();
-  assert.equal(JSON.parse(backup).version, 10);
+  assert.equal(JSON.parse(backup).version, 11);
 
   const copy = open();
   await copy.initialize();
@@ -115,4 +115,18 @@ test('keeps a chosen category icon and colour through backup and restore, and re
   await older.restoreBackup(JSON.stringify(legacy));
   [restored] = (await older.snapshot()).categories;
   assert.deepEqual([restored.icon, restored.color], [null, null]);
+});
+
+test('keeps the exact net when gross amounts exceed safe integer precision', () => {
+  const available = parseMoney('90071992547409.91', 'EUR');
+  const first = expense('largest', '03', '90071992547409.91');
+  const movements = [
+    first,
+    { ...first, id: 'income', type: 'income', amount: available },
+    expense('cents', '03', '0.02'),
+  ];
+  const period = monthPeriod('2026-11');
+  assert.equal(flowTotals(movements, period, 'EUR').net.minorUnits, -2n);
+  assert.equal(flowTotals(movements, period, 'EUR').expense.minorUnits, 9007199254740993n);
+  assert.equal(totalsByCategory(movements, period, 'EUR', 'expense')[0].amount.minorUnits, 9007199254740993n);
 });

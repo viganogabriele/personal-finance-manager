@@ -1,3 +1,7 @@
+import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
+import { DatePicker } from '@/ui/date-picker';
+import { space } from '@/ui/theme';
+import { normalizeAmountInput } from '@/ui/format';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { Link, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -18,13 +22,13 @@ import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
 import { today } from '@/features/local-ledger/presentation';
 import { walletDraftsUpdated } from '@/features/local-ledger/wallet-intake';
-import { PageHeader, Screen } from '@/ui/components';
+import { Amount, Columns, PageHeader, Screen } from '@/ui/components';
 
 const states = { pending: 'Da rivedere', confirmed: 'Registrata', matched: 'Abbinata', discarded: 'Scartata' };
 type Data = Awaited<ReturnType<LedgerArchive['snapshot']>>;
 
 export default function DraftsScreen() {
-  const { t, formatDelta, amountInput } = useLedgerPresentation();
+  const { t, amountInput, language } = useLedgerPresentation();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const [archive, setArchive] = useState<LedgerArchive | null>();
@@ -63,7 +67,7 @@ export default function DraftsScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    void (async () => {
+    async function read(initialLoad = false) {
       try {
         const store = await getLocalArchive();
         if (!active) return;
@@ -77,17 +81,19 @@ export default function DraftsScreen() {
         setData(snapshot);
         setRules(localRules);
         const initial = records.find(draft => draft.id === id && draft.status === 'pending');
-        if (initial) open(initial);
+        if (initialLoad && initial) open(initial);
       } catch {
         if (active) setError('Impossibile aprire la coda locale.');
       }
-    })();
+    }
+    void read(true);
+    const stop = subscribeToArchiveChanges(() => void read());
     const subscription = DeviceEventEmitter.addListener(walletDraftsUpdated, () => {
       void getLocalArchive().then(store => store?.listDrafts()).then(records => {
         if (active && records) setDrafts(records);
       }).catch(() => {});
     });
-    return () => { active = false; subscription.remove(); };
+    return () => { active = false; stop(); subscription.remove(); };
   }, [id]));
 
   async function run(action: (store: LedgerArchive) => Promise<void>, failure: string) {
@@ -119,7 +125,7 @@ export default function DraftsScreen() {
     const cardAlias = drafts.find(draft => draft.id === selected)?.details.cardAlias;
     return {
       date: date.trim() ? parseAccountingDate(date.trim()) : null,
-      amount: amount.trim() ? parseMoney(amount.trim().replace(',', '.'), currency) : null,
+      amount: amount.trim() ? parseMoney(normalizeAmountInput(amount, language, currency), currency) : null,
       accountId: accountId || null, merchant, note, category: effectiveCategory, ...(cardAlias ? { cardAlias } : {}),
     };
   }
@@ -152,14 +158,15 @@ export default function DraftsScreen() {
         {error && <Text accessibilityRole="alert" style={controls.warning}>{t(error)}</Text>}
         {status && <Text accessibilityLiveRegion="polite" style={controls.body}>{status}</Text>}
         {archive && (
-          <>
+          <Columns ratios={[1, 1.3]}>{[
+            <View key="drafts" style={{ gap: space.md }}>
             {drafts.length === 0 && <Text style={controls.body}>{t('Nessuna bozza. Puoi salvarne una da Nuovo movimento.')}</Text>}
             {drafts.map(draft => (
               <View key={draft.id} style={controls.card}>
                 <Text style={controls.secondary}>{draft.source === 'wallet' ? 'Wallet' : t('Inserimento manuale')} · {t(states[draft.status])}</Text>
                 <Text style={controls.body}>{draft.details.merchant || draft.details.note || t('Spesa')}</Text>
                 {draft.details.cardAlias && <Text style={controls.secondary}>{t('Carta ·')} {draft.details.cardAlias}</Text>}
-                <Text style={controls.body}>{draft.details.amount ? formatDelta(draft.details.amount) : t('Importo da completare')}</Text>
+                {draft.details.amount ? <Amount value={draft.details.amount} /> : <Text style={controls.body}>{t('Importo da completare')}</Text>}
                 {!draft.details.amount && draft.original.reportedAmount && (
                   <Text style={controls.secondary}>{t('Dati ricevuti ·')} {draft.original.reportedAmount} {draft.original.reportedCurrency}</Text>
                 )}
@@ -170,14 +177,14 @@ export default function DraftsScreen() {
                 )}
               </View>
             ))}
-            {selection && (
-              <View style={controls.card}>
+            </View>,
+            selection && (
+              <View key="review" style={controls.card}>
                 <Text accessibilityRole="header" style={controls.heading}>{t('Rivedi spesa')}</Text>
                 <LedgerField label={t('Esercente')} value={merchant} onChangeText={value => { setMerchant(value); setSkipRule(false); }} editable={!busy} />
                 <LedgerField label={t('Importo')} value={amount} inputMode="decimal" onChangeText={setAmount} editable={!busy} />
                 <CurrencyPicker value={currency} disabled={busy} onChange={code => { setCurrency(code); setAccountId(''); }} />
-                <LedgerField label={t('Data contabile')} value={date} placeholder={t('AAAA-MM-GG')} onChangeText={setDate} editable={!busy} />
-                {!date && <LedgerAction label={t('Usa la data di oggi')} disabled={busy} onPress={() => setDate(today())} />}
+                <DatePicker label={t('Data contabile')} value={date} onChange={setDate} />
                 <Text style={controls.secondary}>{t('Conto di addebito')}</Text>
                 <View style={controls.row}>
                   {eligibleAccounts.map(account => (
@@ -238,8 +245,8 @@ export default function DraftsScreen() {
                   setStatus(t('Bozza scartata.'));
                 }, t('Impossibile scartare la bozza.'))} />
               </View>
-            )}
-          </>
+            ),
+          ]}</Columns>
         )}
     </Screen>
   );

@@ -1,9 +1,12 @@
+import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
+import { DatePicker } from '@/ui/date-picker';
+import { space } from '@/ui/theme';
+import { normalizeAmountInput } from '@/ui/format';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { randomUUID } from 'expo-crypto';
 import { Link, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import { calendarOccurrences, canLinkOccurrence, dayOffset, futureLedgerChanges, projectBalance } from '@/domain/ledger/forecast';
@@ -15,13 +18,13 @@ import { refreshReminders, remindersAvailable, remindersEnabled, setRemindersEna
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
 import { today } from '@/features/local-ledger/presentation';
-import { Button, PageHeader, Screen } from '@/ui/components';
+import { Button, Card, Columns, PageHeader, Screen } from '@/ui/components';
 
 type Snapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
 type RuleDraft = Pick<Recurrence, 'id' | 'name' | 'kind' | 'frequency' | 'estimated'> & { date: string; amount: string };
 
 export default function ForecastScreen() {
-  const { t, formatDelta, dateFormat, amountInput } = useLedgerPresentation();
+  const { t, formatDelta, dateFormat, amountInput, language } = useLedgerPresentation();
   const router = useRouter();
   const dateLabel = (date: string) => dateFormat.format(new Date(`${date}T00:00:00Z`));
   const route = useLocalSearchParams<{ account?: string; from?: string }>();
@@ -39,6 +42,7 @@ export default function ForecastScreen() {
     }
   });
   const [selectedId, setSelectedId] = useState('');
+  const [endingRule, setEndingRule] = useState<string>();
   const [editAmount, setEditAmount] = useState('');
   const [candidateSearch, setCandidateSearch] = useState('');
   const [scenarioOpen, setScenarioOpen] = useState(false);
@@ -53,7 +57,7 @@ export default function ForecastScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    void (async () => {
+    async function read() {
       try {
         const archive = await getLocalArchive();
         if (!archive) throw new Error('Archive unavailable');
@@ -65,8 +69,10 @@ export default function ForecastScreen() {
       } catch {
         if (active) setError('Impossibile aprire il calendario locale.');
       }
-    })();
-    return () => { active = false; };
+    }
+    void read();
+    const stop = subscribeToArchiveChanges(() => void read());
+    return () => { active = false; stop(); };
   }, []));
 
   const accounts = data?.accounts.filter(account => !account.archived) ?? [];
@@ -138,6 +144,7 @@ export default function ForecastScreen() {
 
   function showOccurrence(item: Occurrence) {
     setSelectedId(selectedId === item.id ? '' : item.id);
+    setEndingRule(undefined);
     setEditAmount(amountInput({ minorUnits: item.amountMinor, currency: account.currency }));
     setCandidateSearch('');
   }
@@ -161,7 +168,7 @@ export default function ForecastScreen() {
         }
         setScenario({ kind: 'move', id: moveId, date });
       } else {
-        const { minorUnits } = parseMoney(scenarioAmount.trim().replace(',', '.'), account.currency);
+        const { minorUnits } = parseMoney(normalizeAmountInput(scenarioAmount, language, account.currency), account.currency);
         if (minorUnits <= 0) throw new Error('Expected positive amount');
         setScenario({ kind: 'add', accountId: account.id, date, amountMinor: minorUnits });
       }
@@ -172,7 +179,7 @@ export default function ForecastScreen() {
   }
 
   return (
-    <Screen tabBar={false} maxWidth={900}>
+    <Screen tabBar={false}>
         <PageHeader title={t('Calendario e previsione')} subtitle={t('Scadenze future e saldo dei prossimi 30 giorni')}
           back={() => (router.canGoBack() ? router.back() : router.replace('/'))}
           actions={<Button label={t('Abbonamenti')} icon="subscription" variant="secondary" compact href="/subscriptions" />} />
@@ -192,7 +199,8 @@ export default function ForecastScreen() {
               </View>
             </View>
             {tab === 'calendar' ? (
-              <>
+              <Columns ratios={[1, 1.6]}>{[
+                <View key="calendar-controls" style={{ gap: space.md }}>
                 <View style={controls.card}>
                   <Text accessibilityRole="header" style={controls.heading}>{dateLabel(calendarFrom)} – {dateLabel(calendarThrough)}</Text>
                   <View style={controls.row}>
@@ -213,7 +221,7 @@ export default function ForecastScreen() {
                 {rule && <View style={controls.card}>
                   <Text accessibilityRole="header" style={controls.heading}>{t('Nuova scadenza')}</Text>
                   <LedgerField label={t('Nome')} value={rule.name} onChangeText={name => setRule({ ...rule, name })} editable={!busy} />
-                  <LedgerField label={t('Prima data (AAAA-MM-GG)')} value={rule.date} onChangeText={date => setRule({ ...rule, date })} editable={!busy} />
+                  <DatePicker label={t('Prima data')} value={rule.date} onChange={date => setRule({ ...rule, date })} />
                   <LedgerField label={t('Importo previsto')} value={rule.amount} onChangeText={amount => setRule({ ...rule, amount })} keyboardType="decimal-pad" editable={!busy} />
                   <View style={controls.row}>
                     <LedgerAction label={t('Uscita')} selected={rule.kind === 'expense'} disabled={busy} onPress={() => setRule({ ...rule, kind: 'expense' })} />
@@ -226,7 +234,7 @@ export default function ForecastScreen() {
                     onPress={() => void perform(async store => {
                       const starts_on = parseAccountingDate(rule.date.trim());
                       dayOffset(starts_on, 30);
-                      const amount = parseMoney(rule.amount.trim().replace(',', '.'), account.currency);
+                      const amount = parseMoney(normalizeAmountInput(rule.amount, language, account.currency), account.currency);
                       await store.saveRecurrence({
                         id: rule.id, name: rule.name.trim(), kind: rule.kind, frequency: rule.frequency,
                         estimated: rule.estimated, account_id: account.id, starts_on, amount_minor: amount.minorUnits,
@@ -236,6 +244,8 @@ export default function ForecastScreen() {
                     }, t('Impossibile salvare la scadenza. Controlla data e importo positivo.'), true)} />
                   <LedgerAction label={t('Annulla inserimento')} disabled={busy} onPress={() => setRule(undefined)} />
                 </View>}
+                </View>,
+                <View key="calendar-occurrences" style={{ gap: space.md }}>
                 {!occurrences.length && <Text style={controls.secondary}>{t('Nessuna scadenza in questo periodo.')}</Text>}
                 {occurrences.map(item => (
                   <View style={controls.card} key={item.id}>
@@ -256,7 +266,7 @@ export default function ForecastScreen() {
                         <LedgerField label={t('Importo di questa scadenza')} value={editAmount} onChangeText={setEditAmount} keyboardType="decimal-pad" editable={!busy} />
                         <LedgerAction label={t('Aggiorna importo')} disabled={busy} onPress={() => {
                           try {
-                            const { minorUnits } = parseMoney(editAmount.trim().replace(',', '.'), account.currency);
+                            const { minorUnits } = parseMoney(normalizeAmountInput(editAmount, language, account.currency), account.currency);
                             if (minorUnits <= 0) throw new Error('Expected positive amount');
                             changeOccurrence(item, { amount_minor: minorUnits });
                           } catch { setError(t('Inserisci un importo positivo.')); }
@@ -272,15 +282,32 @@ export default function ForecastScreen() {
                             : movement.date >= dayOffset(item.date, -7) && movement.date <= dayOffset(item.date, 7)),
                         ).slice(0, 15).map(({ movement }) => (movement.type === 'expense' || movement.type === 'income') && (
                           <LedgerAction key={movement.id} disabled={busy}
-                            label={t('Collega {0} · {1} · {2}', dateLabel(movement.date), formatDelta(movement.amount), movement.note || 'Movimento')}
+                            label={t('Collega {0} · {1} · {2}', dateLabel(movement.date), formatDelta(movement.amount), movement.note || t('Movimento'))}
                             onPress={() => changeOccurrence(item, { movement_id: movement.id })} />
                         ))}
                       </>)}
+                    {data && selected?.id === item.id && item.rule.frequency === 'monthly' &&
+                      !item.rule.subscription_months && !item.rule.recurrence_ends_before && (
+                        endingRule === item.id ? (
+                          <Card>
+                            <Text style={controls.body}>{t('Le scadenze non collegate da oggi in poi verranno rimosse. I movimenti collegati resteranno nel registro.')}</Text>
+                            <Button label={t('Conferma conclusione')} variant="danger" compact disabled={busy}
+                              onPress={() => void perform(async store => {
+                                await store.endRecurrence(item.rule, parseAccountingDate(today()), data.generation);
+                                setEndingRule(undefined);
+                              }, t('Impossibile concludere la ricorrenza. Riaprila e riprova.'), true)} />
+                            <Button label={t('Annulla')} variant="ghost" compact disabled={busy} onPress={() => setEndingRule(undefined)} />
+                          </Card>
+                        ) : <Button label={t('Concludi ricorrenza')} variant="secondary" compact disabled={busy}
+                          onPress={() => setEndingRule(item.id)} />
+                      )}
                   </View>
                 ))}
-              </>
+                </View>,
+              ]}</Columns>
             ) : (
-              <>
+              <Columns ratios={[1, 1.6]}>{[
+                <View key="forecast-controls" style={{ gap: space.md }}>
                 {forecastError && <Text accessibilityRole="alert" style={controls.warning}>{t('Il saldo previsto supera l’intervallo di calcolo.')}</Text>}
                 {base && balance && <View style={controls.card}>
                   <Text accessibilityRole="header" style={controls.heading}>{t('Saldo minimo previsto')}</Text>
@@ -295,11 +322,13 @@ export default function ForecastScreen() {
                   <LedgerAction label={t('Aggiungi uscita simulata')} selected={!moveId} onPress={() => setMoveId('')} />
                   {occurrences.filter(item => item.status === 'pending' && item.rule.kind === 'expense').map(item =>
                     <LedgerAction key={item.id} label={t('Sposta {0} · {1}', item.rule.name, dateLabel(item.date))} selected={moveId === item.id} onPress={() => setMoveId(item.id)} />)}
-                  <LedgerField label={t('Data scenario (AAAA-MM-GG)')} value={scenarioDate} onChangeText={setScenarioDate} />
+                  <DatePicker label={t('Data scenario')} value={scenarioDate} onChange={setScenarioDate} min={from} max={through} />
                   {!moveId && <LedgerField label={t('Importo scenario')} value={scenarioAmount} onChangeText={setScenarioAmount} keyboardType="decimal-pad" />}
                   <LedgerAction label={t('Calcola scenario')} primary onPress={previewScenario} />
                   {variant && <Text style={controls.heading}>{t('Minimo con scenario')} {formatDelta(variant.min)} · {dateLabel(variant.minDate)}</Text>}
                 </View>}
+                </View>,
+                <View key="forecast-results" style={{ gap: space.md }}>
                 <Text accessibilityRole="header" style={controls.heading}>{variant ? t('Movimenti nello scenario') : t('Cosa cambia il saldo')}</Text>
                 {(variant ?? base)?.days.length === 0 && <Text style={controls.secondary}>{t('Nessun movimento nei prossimi 30 giorni.')}</Text>}
                 {(variant ?? base)?.days.map(day => <View key={day.date} style={controls.card}>
@@ -309,7 +338,8 @@ export default function ForecastScreen() {
                     {change.estimated ? t(' · Stima') : change.registered ? t(' · Nel registro') : t(' · Programmata')}
                   </Text>)}
                 </View>)}
-              </>
+                </View>,
+              ]}</Columns>
             )}
           </>
         )}

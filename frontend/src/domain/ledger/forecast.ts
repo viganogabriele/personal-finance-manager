@@ -16,6 +16,7 @@ export type Recurrence = {
   estimated: 0 | 1;
   subscription_months?: 1 | 12 | null;
   ends_before?: AccountingDate | null;
+  recurrence_ends_before?: AccountingDate | null;
 };
 
 export type OccurrenceException = {
@@ -62,6 +63,10 @@ export function validateRecurrence(rule: Recurrence, account: LedgerAccount | un
     if (!rule.subscription_months) throw new Error('Invalid subscription end date');
     parseAccountingDate(rule.ends_before);
   }
+  if (rule.recurrence_ends_before != null) {
+    if (rule.subscription_months || rule.frequency !== 'monthly') throw new Error('Invalid recurrence end date');
+    parseAccountingDate(rule.recurrence_ends_before);
+  }
   if (moneyFromMinorUnits(rule.amount_minor, account.currency).minorUnits <= 0) throw new Error('Expected a positive amount');
 }
 
@@ -92,7 +97,8 @@ export function calendarOccurrences(
       if (date < from || date > through || date < rule.starts_on) return;
       const key = id(rule.id, date);
       const override = overrides.get(key);
-      if (rule.ends_before && date >= rule.ends_before && !override?.movement_id) return;
+      const endsBefore = rule.ends_before ?? rule.recurrence_ends_before;
+      if (endsBefore && date >= endsBefore && !override?.movement_id) return;
       occurrences.push({
         id: key, date, rule, amountMinor: override?.amount_minor ?? rule.amount_minor,
         status: override?.movement_id ? 'linked' : override?.skipped ? 'skipped' : 'pending',

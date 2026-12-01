@@ -1,3 +1,4 @@
+import { currencyDecimals } from '@/domain/ledger/money';
 import { Link } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -5,7 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { calendarOccurrences, dayOffset } from '@/domain/ledger/forecast';
 import { getMovementPostings } from '@/domain/ledger/ledger';
-import type { CurrencyCode } from '@/domain/ledger/money';
+import type { CurrencyCode, ExactMoney } from '@/domain/ledger/money';
 import { totalsByCurrency } from '@/domain/ledger/planning';
 import { categoryAppearance, categoryLook } from '@/features/categories/appearance';
 import { accountAppearance, lookups, MovementRow } from '@/features/insights/rows';
@@ -28,11 +29,11 @@ import { color, type } from '@/ui/theme';
 export default function HomeScreen() {
   const { t, language } = useLanguage();
   const { state, retry } = useLocalSnapshot();
-  const { desktop } = useLayout();
+  const { desktop, ready } = useLayout();
 
   return (
     <Screen>
-      <PageHeader title={t('Panoramica')} subtitle={dayLabel(today(), language)}
+      <PageHeader title={t('Panoramica')} subtitle={ready ? dayLabel(today(), language) : undefined}
         actions={!desktop && <IconButton icon="settings" label={t('Impostazioni')} href="/explore" />} />
       {state.status === 'ready' ? <Overview snapshot={state.snapshot} /> : (
         <Card>
@@ -97,31 +98,25 @@ function Overview({ snapshot }: { snapshot: LedgerSnapshot }) {
 
 function BalanceCard({ snapshot, currency }: { snapshot: LedgerSnapshot; currency: CurrencyCode }) {
   const { t } = useLanguage();
-  const totals = useMemo(() => {
-    try {
-      return totalsByCurrency(snapshot.accounts.filter(account => !account.archived), snapshot.balances);
-    } catch {
-      return [];
-    }
-  }, [snapshot]);
-  const main = totals.find(total => total.currency === currency) ?? { currency, minorUnits: 0 };
-  const others = totals.filter(total => total.currency !== currency && total.minorUnits !== 0);
+  const totals = useMemo(() => totalsByCurrency(snapshot.accounts, snapshot.balances), [snapshot]);
+  const main = totals.find(total => total.currency === currency) ?? { currency, minorUnits: 0n };
+  const others = totals.filter(total => total.currency !== currency && total.minorUnits !== 0n);
   const series = useMemo(() => {
     const accounts = new Map(snapshot.accounts.map(account => [account.id, account]));
     const from = today();
-    const daily = new Map<string, number>();
+    const daily = new Map<string, bigint>();
     for (const { movement } of snapshot.entries) {
       if (movement.date < dayOffset(from, -6)) continue;
       for (const posting of getMovementPostings(movement, accounts)) {
         if (posting.amount.currency !== currency || accounts.get(posting.accountId)?.archived) continue;
-        daily.set(movement.date, (daily.get(movement.date) ?? 0) + posting.amount.minorUnits);
+        daily.set(movement.date, (daily.get(movement.date) ?? 0n) + BigInt(posting.amount.minorUnits));
       }
     }
     let closing = main.minorUnits;
     for (const [date, value] of daily) if (date > from) closing -= value;
     const values = [closing];
     for (let offset = 0; offset < 6; offset++) {
-      closing -= daily.get(dayOffset(from, -offset)) ?? 0;
+      closing -= daily.get(dayOffset(from, -offset)) ?? 0n;
       values.unshift(closing);
     }
     return values;
@@ -136,7 +131,7 @@ function BalanceCard({ snapshot, currency }: { snapshot: LedgerSnapshot; currenc
           <Amount value={main} size={34} />
           {others.map(total => <Amount key={total.currency} value={total} size={15} style={{ color: color.textSecondary }} />)}
         </View>
-        <MiniBars values={series} />
+        <MiniBars values={series.map(Number)} />
       </Inset>
       <View style={styles.footer}>
         <Text style={type.caption}>{t('Ultimi 7 giorni')}</Text>
@@ -171,8 +166,8 @@ function MonthCard({ movements, currency }: { movements: LedgerSnapshot['entries
           href={{ pathname: '/movements', params: { kind: 'expense', period: month, currency } }} />
       </View>
       <Inset>
-        <Bars height={130} axis={value => formatCompact(value / 100, language)}
-          points={days.map(day => ({ key: day.date, label: String(Number(day.date.slice(8))), primary: day.expense, secondary: day.income }))} />
+        <Bars height={130} axis={value => formatCompact(value / 10 ** currencyDecimals[currency], language, currencyDecimals[currency])}
+          points={days.map(day => ({ key: day.date, label: String(Number(day.date.slice(8))), primary: Number(day.expense), secondary: Number(day.income) }))} />
         <View style={styles.legend}>
           <Legend tint={color.white} label={t('Uscite')} />
           <Legend tint="#5A5A5A" label={t('Entrate')} />
@@ -182,7 +177,7 @@ function MonthCard({ movements, currency }: { movements: LedgerSnapshot['entries
   );
 }
 
-function StatTile({ label, icon, tint, value, href }: { label: string; icon: 'arrowUp' | 'arrowDown'; tint: string; value: { currency: CurrencyCode; minorUnits: number }; href: Href }) {
+function StatTile({ label, icon, tint, value, href }: { label: string; icon: 'arrowUp' | 'arrowDown'; tint: string; value: ExactMoney; href: Href }) {
   return (
     <Link href={href} asChild>
       <Pressable accessibilityRole="link" accessibilityLabel={label} style={styles.tile}>
