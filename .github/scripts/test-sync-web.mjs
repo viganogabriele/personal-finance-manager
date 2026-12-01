@@ -113,8 +113,7 @@ try {
   assert.ok(browserCredential);
   assert.equal(browserCredential.includes(token) || browserCredential.includes(recovery), false);
 
-  await link(a, '‹ Oggi').click();
-  await link(a, 'Importa storico da 1Money').click();
+  await a.goto(origin + '/import');
   const chosen = a.waitForEvent('filechooser');
   await button(a, 'Scegli il CSV di 1Money').click();
   await (await chosen).setFiles(fixture);
@@ -147,13 +146,14 @@ try {
     await text(target, 'Dispositivo collegato.').waitFor();
   };
   await a.goto(origin + '/movement');
-  const selectedAccount = a.getByRole('button', { name: / · (EUR|USD)$/ }).filter({ visible: true }).first();
-  const currentAccount = await selectedAccount.textContent();
-  if (currentAccount !== 'Conto Corrente · EUR') {
+  await button(a, 'Salva come bozza').waitFor();
+  const selectedAccount = a.getByRole('button', { name: /^Conto: / }).filter({ visible: true }).first();
+  if (await selectedAccount.getAttribute('aria-label') !== 'Conto: Conto Corrente') {
     await selectedAccount.click();
-    await button(a, 'Usa Conto Corrente · EUR').click();
+    await button(a, 'Conto Corrente · EUR').click();
   }
-  await field(a, 'Importo · EUR').fill('8,40');
+  // Phones enter the amount on the on-screen keypad.
+  for (const key of '8,40') await button(a, key === ',' ? 'Virgola' : key).click();
   await field(a, 'Nota').fill('Bozza offline sintetica');
   await button(a, 'Salva come bozza').click();
   // The same note is still visible in the movement form during navigation.

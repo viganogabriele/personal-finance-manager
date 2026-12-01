@@ -222,7 +222,7 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
           {accountChips.length > 1 && accountChips}
         </ScrollView>
       )}
-      <Card>{summary}</Card>
+      <Card>{summary}<Text style={type.caption}>{t('{0} movimenti', filtered.length)}</Text></Card>
       {list}
     </Screen>
   );

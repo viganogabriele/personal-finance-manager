@@ -181,6 +181,11 @@ export default function MovementScreen() {
   }
 
   function close() {
+    if (duplicateMode) {
+      // The duplicate was opened from the original's detail: return past both screens.
+      router.dismissTo(origin === 'movements' ? '/movements' : origin === 'archive' ? '/archive' : '/');
+      return;
+    }
     if (router.canGoBack()) {
       router.back();
       return;
@@ -332,7 +337,7 @@ export default function MovementScreen() {
           const look = categoryAppearance(item.name, item.type);
           const selected = item.name === category && !newCategory;
           return (
-            <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.name} accessibilityState={{ selected }}
+            <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.name} accessibilityState={{ selected }} aria-selected={selected}
               onPress={() => { categoryEdited.current = true; setNewCategory(false); setCategory(item.name); }}
               style={[styles.tile, selected && { borderColor: look.color, backgroundColor: color.surfaceRaised }]}>
               <IconBadge icon={look.icon} tint={selected ? color.white : look.color} size={40} background={selected ? look.color : undefined} />
@@ -383,7 +388,7 @@ export default function MovementScreen() {
             <Button label={t('Quote da rimborsare')} icon="people" variant="secondary" compact href={{ pathname: '/reimbursements', params: { expense: id } }} />
           )}
           <Button label={t('Duplica')} icon="copy" variant="secondary" compact disabled={busy}
-            onPress={() => router.push({ pathname: '/movement', params: { id, duplicate: '1' } })} />
+            onPress={() => router.push({ pathname: '/movement', params: { id, duplicate: '1', origin } })} />
           {!loanOpening && !pendingDelete && <Button label={t('Elimina')} icon="trash" variant="danger" compact disabled={busy} onPress={() => setPendingDelete(true)} />}
           {pendingDelete && revision !== undefined && (
             <>
