@@ -24,7 +24,9 @@ Per la build Web distribuibile, esegui `pnpm build:web`. Servi la cartella `dist
 
 Su un archivio vuoto, dalla Home puoi creare il primo movimento, aprire **Importa storico da 1Money** o scegliere **Prova la demo**. La demo usa un esempio di saldo e previsione separato dal tuo archivio. Per verificare che la copia locale sia recuperabile, esporta un backup cifrato da **Conti e storico**, poi aprilo da un profilo pulito con **Apri backup JSON** e controlla i saldi dopo il ripristino.
 
-Su un iPhone con Expo Go compatibile con SDK 58, esegui `pnpm exec expo start --go` e scansiona il QR code. Una volta aperta l’app, verifica che lo splash ceda il posto a Home e che le schede native consentano di passare da Home a Explore e tornare indietro.
+Per l’anteprima su iPhone usa Expo Go compatibile con SDK 58. Esegui `pnpm exec expo start --go` sulla macchina che ospita il progetto e scansiona il QR code. Se l’iPhone non può raggiungere la macchina sulla rete locale, usa `pnpm exec expo start --go --tunnel` e condividi il QR con chi partecipa alla prova. Puoi provare lo stesso flusso sul Web senza installare nulla sul telefono. [Connessione a Expo Go](https://docs.expo.dev/get-started/start-developing/)
+
+Usa Expo Go e il Web per provare demo, import sintetico, registro locale, bozze manuali, rimborsi, budget, previsione e backup. Il sync facoltativo si prova quando l’API HTTPS è raggiungibile. L’automazione Wallet si verifica dalla build TestFlight. Su Web e in Expo Go puoi esercitare la stessa coda con una bozza manuale.
 
 Per provare l’anteprima, apri **Importa storico da 1Money** dalla Home e scegli la [fixture sintetica](../project-docs/personal-finance-manager/fixtures/1money-sample-it.csv) dal selettore. L’anteprima deve mostrare 12 movimenti e 7 conti. **Mostra tutti i conti** espande le variazioni per conto. I test di dominio e del CSV si eseguono con `pnpm test`.
 
@@ -42,7 +44,7 @@ Nei dettagli di una spesa, **Quote da rimborsare** consente di assegnare una par
 
 ### Prova Wallet su iPhone
 
-L’azione **Aggiungi bozza di spesa** richiede una build iOS nativa. Su un Mac con Xcode genera il progetto con `pnpm exec expo prebuild --platform ios` e avvia la build sul telefono con `pnpm exec expo run:ios --device`. In **Comandi Rapidi**, configura un’automazione personale **Transazione** per una carta di prova e aggiungi l’azione Quadra. Passa solo i campi esposti dal trigger. Usa un alias riconoscibile per la carta, la data contabile in formato AAAA-MM-GG e l’ID di transazione quando è disponibile. La bozza con campi mancanti si completa in **Da rivedere**.
+Installa Quadra da TestFlight per provare l’azione **Aggiungi bozza di spesa**. In **Comandi Rapidi**, configura un’automazione personale **Transazione** per una carta di prova e aggiungi l’azione Quadra. Passa solo i campi esposti dal trigger. Usa un alias riconoscibile per la carta, la data contabile in formato AAAA-MM-GG e l’ID di transazione quando è disponibile. La bozza con campi mancanti si completa in **Da rivedere**. [Disponibilità di App Intents](https://docs.expo.dev/versions/v58.0.0/sdk/app-intents/)
 
 Prima della prova con Wallet, esegui manualmente l’azione con dati sintetici e verifica che compaia una sola bozza, senza variazioni di saldo. Ripeti con lo stesso ID, poi controlla su iPhone app chiusa, schermo bloccato, rete assente e carta compatibile. Le azioni eseguite su iPhone restano nella coda nativa fino al salvataggio della bozza in Quadra.
 
@@ -68,12 +70,17 @@ Su un dispositivo con promemoria attivi, sincronizza una scadenza sintetica prev
 
 Il profilo EAS `release` in `frontend/eas.json` usa l’identificativo `io.github.viganogabriele.quadra` su entrambe le piattaforme. Prepara un archivio iOS destinato ad App Store Connect e un APK Android per l’installazione diretta. I numeri di build sono in `app.json`. Incrementa `ios.buildNumber` e `android.versionCode` prima di distribuire un aggiornamento della rispettiva piattaforma.
 
-Dalla cartella `frontend/`, il titolare del progetto accede a Expo con `pnpm dlx eas-cli@27.11.0 login` e collega il proprio progetto con `pnpm dlx eas-cli@27.11.0 init`. Prepara quindi `credentials.json` con il profilo e il certificato di distribuzione del team Apple e con la chiave di firma Android. Conserva i materiali di firma fuori dal repository e mantieni una copia sicura della chiave Android, necessaria per gli aggiornamenti. La compilazione locale usa Node 22.23.2 e pnpm 11.15.1 installati sull’host, oltre a Xcode e CocoaPods per iOS oppure JDK e Android SDK per Android. [Credenziali locali](https://docs.expo.dev/app-signing/local-credentials/) · [Build EAS locale](https://docs.expo.dev/build-reference/local-builds/)
+Il titolare ha un account Apple Developer e non dispone di un Mac. La build iOS avviene sui runner cloud di EAS e arriva su iPhone via TestFlight a fine collaudo. Da `frontend/`, accedi a Expo con `pnpm dlx eas-cli@27.11.0 login` e collega il progetto con `pnpm dlx eas-cli@27.11.0 init`. Al momento della build, autorizza EAS a gestire la firma nel team Apple e verifica che il record Quadra in App Store Connect usi il bundle ID di distribuzione. [Build EAS](https://docs.expo.dev/build/setup/) · [Invio iOS](https://docs.expo.dev/submit/ios/)
 
 ```sh
-pnpm dlx eas-cli@27.11.0 build --local --profile release --platform ios --output ./quadra.ipa
+pnpm dlx eas-cli@27.11.0 build --profile release --platform ios
+```
+
+Imposta `QUADRA_EAS_BUILD_ID` con l’ID della build iOS appena completata e inviala con `pnpm dlx eas-cli@27.11.0 submit --platform ios --id "$QUADRA_EAS_BUILD_ID"`. Dopo l’elaborazione in App Store Connect, assegna la build al gruppo TestFlight. Prova Wallet, notifiche, accessibilità e riapertura a freddo in modalità aereo con la fixture sintetica. Su Android la build di distribuzione usa la chiave in `credentials.json` e richiede JDK, Android SDK, Node 22.23.2 e pnpm 11.15.1 sull’host. Conserva i materiali di firma fuori dal repository. [Credenziali locali](https://docs.expo.dev/app-signing/local-credentials/)
+
+```sh
 pnpm dlx eas-cli@27.11.0 build --local --profile release --platform android --output ./quadra.apk
 apksigner verify --print-certs ./quadra.apk
 ```
 
-Confronta l’impronta dell’APK con quella della chiave di distribuzione. Per TestFlight, il titolare carica l’IPA nel proprio record App Store Connect e la rende disponibile al gruppo di test. Installa entrambe le build su dispositivi di prova e ripeti i percorsi sopra con la fixture sintetica. [Invio iOS ad App Store Connect](https://docs.expo.dev/submit/ios/)
+Confronta l’impronta dell’APK con quella della chiave di distribuzione e ripeti i percorsi con la fixture sintetica su Android.

@@ -32,6 +32,8 @@ Develop iOS first and deliver the shared product on iOS, Web, and Android. Keep 
 
 ## Development Mode
 
+The project owner has an Apple Developer account and no Mac. Use Expo Go on iPhone and the Web for routine previews. Use EAS cloud and TestFlight for the late iOS release candidate and for device-only checks such as the Wallet App Intent and standalone cold launch offline.
+
 The user has chosen agent-led implementation. Use the [implementation plan](./PIANO_IMPLEMENTAZIONE.md) to pick and verify one usable increment at a time. The [product proposal](./QUADRA_PROPOSTA.pdf) covers the experience and scope options. Explain design and engineering choices in plain Italian.
 
 ## Privacy

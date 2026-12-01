@@ -98,6 +98,7 @@ Usa la galleria per la gerarchia, le azioni e gli stati visivi. Usa la checklist
 
 ## Fase 1.0 Distribuzione e decisioni successive
 
+- Usa Expo Go su iPhone e la build Web per le anteprime quotidiane. Il titolare dispone di un account Apple Developer e non ha un Mac. Prepara la build iOS su EAS cloud e installala via TestFlight verso la fine del collaudo, per provare Wallet e l’avvio offline dell’app autonoma.
 - Verifica onboarding da zero, import da storico e demo. Copri VoiceOver, testo dinamico, tastiera Web, italiano e inglese. Prepara TestFlight e build Android, guida per export e ripristino e azioni di gestione account se il sync è attivo.
 - **Accettazione.** Una persona nuova completa i tre percorsi con dati sintetici. Sono disponibili gli esiti di import, calcolo, ripristino, funzionamento offline e sincronizzazione per i flussi inclusi nella release.
 - Usa il backlog per scegliere le estensioni in base all’uso. Investimenti, OCR, condivisione e collegamento alle banche italiane hanno ciascuno una propria prova e dipendenze. [Backlog di prodotto](./PRODUCT_ROADMAP.md#idee-da-conservare-nel-backlog)
