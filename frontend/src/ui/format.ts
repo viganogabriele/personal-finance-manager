@@ -110,10 +110,10 @@ export function shiftDay(date: string, delta: number) {
 }
 
 /** Returns the canonical decimal accepted by parseMoney. */
-export function normalizeAmountInput(text: string, language: Language = 'it', currency: CurrencyCode = 'EUR') {
+export function normalizeAmountInput(text: string, language: Language = 'it', currency: CurrencyCode = 'EUR', precision: number = currencyDecimals[currency]) {
   const value = text.trim().replace(/^−/, '-');
   const { group, decimal } = separators[language];
-  const precision = currencyDecimals[currency];
+
 
   function read(decimalMark: string, groupMark: string) {
     const [whole, fraction, ...extra] = value.split(decimalMark);

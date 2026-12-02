@@ -175,6 +175,17 @@ async function verifyRelease(browser, url) {
   await languageContext.close();
 
   const cleanContext = await browser.newContext({ locale: 'it-IT' });
+  const quoteDate = new Date().toISOString().slice(0, 10);
+  const allowOrigin = { 'access-control-allow-origin': '*' };
+  await cleanContext.route(url => url.hostname === 'data-api.ecb.europa.eu', route => route.fulfill({
+    headers: allowOrigin,
+    contentType: 'text/csv',
+    body: `CURRENCY,TIME_PERIOD,OBS_VALUE\nJPY,${quoteDate},160\nUSD,${quoteDate},1.20`,
+  }));
+  await cleanContext.route(url => url.hostname === 'api.frankfurter.dev', route => route.fulfill({
+    headers: allowOrigin,
+    json: [{ date: quoteDate, base: 'EUR', quote: 'KWD', rate: 0.35 }],
+  }));
   const cleanErrors = [];
   cleanContext.on('page', target => target.on('pageerror', error => cleanErrors.push(`${target.url()}: ${error.message}`)));
   cleanContext.setDefaultTimeout(20000);
@@ -184,7 +195,7 @@ async function verifyRelease(browser, url) {
   await link('Crea conto', clean).click();
   await clean.waitForURL(target => target.pathname === '/accounts');
   await field('Nome conto', clean).fill('Conto sintetico');
-  await button('Salva conto', clean).click();
+  await button('Crea conto', clean).click();
   await button('Conto sintetico', clean).filter({ hasText: money('0,00 €') }).waitFor();
   await link('Categorie', clean).click();
   await link('Nuova spesa', clean).click();
@@ -297,9 +308,9 @@ async function verifyRelease(browser, url) {
   await secondAccountsTab.goto(url + '/accounts');
   await button('Conto sintetico', secondAccountsTab).waitFor();
   await clean.bringToFront();
-  await button('Rinomina conto', clean).click();
+  await button('Modifica conto', clean).click();
   await field('Nome conto', clean).fill('Conto di test');
-  await button('Salva nome', clean).click();
+  await button('Salva modifiche', clean).click();
   await clean.getByRole('heading', { name: 'Conto di test' }).waitFor();
   await text('Prima spesa sintetica', clean).waitFor();
   await button('Indietro', clean).click();
@@ -339,8 +350,9 @@ async function verifyRelease(browser, url) {
 
   await clean.goto(url + '/accounts?create=1');
   await field('Nome conto', clean).fill('Conto yen');
+  await button('Valuta del conto', clean).click();
   await button('JPY', clean).click();
-  await button('Salva conto', clean).click();
+  await button('Crea conto', clean).click();
   await button('Conto yen', clean).filter({ hasText: money('0 ¥') }).waitFor();
   await clean.goto(url + '/debts');
   await button('Nuovo debito', clean).click();
@@ -368,21 +380,11 @@ async function verifyRelease(browser, url) {
 
   await clean.goto(url + '/accounts?create=1');
   await field('Nome conto', clean).fill('Conto dinari');
+  await button('Valuta del conto', clean).click();
   await field('Cerca valuta', clean).fill('KWD');
   await button(/^KWD( ·|$)/, clean).click();
-  await button('Salva conto', clean).click();
+  await button('Crea conto', clean).click();
   await button('Conto dinari', clean).filter({ hasText: money('0,000') }).waitFor();
-  const quoteDate = new Date().toISOString().slice(0, 10);
-  const allowOrigin = { 'access-control-allow-origin': '*' };
-  await cleanContext.route(url => url.hostname === 'data-api.ecb.europa.eu', route => route.fulfill({
-    headers: allowOrigin,
-    contentType: 'text/csv',
-    body: `CURRENCY,TIME_PERIOD,OBS_VALUE\nJPY,${quoteDate},160\nUSD,${quoteDate},1.20`,
-  }));
-  await cleanContext.route(url => url.hostname === 'api.frankfurter.dev', route => route.fulfill({
-    headers: allowOrigin,
-    json: [{ date: quoteDate, base: 'EUR', quote: 'KWD', rate: 0.35 }],
-  }));
   await clean.goto(url + '/plan');
   await link(/BCE.*JPY/, clean).waitFor();
   await link(/Frankfurter.*KWD/, clean).waitFor();

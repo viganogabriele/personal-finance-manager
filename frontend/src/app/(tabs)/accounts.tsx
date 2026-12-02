@@ -1,8 +1,9 @@
 import { useValuationCurrency } from '@/features/local-ledger/use-valuation-currency';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
-import { randomUUID } from 'expo-crypto';
+import { AccountEditor } from '@/features/local-ledger/account-editor';
+import { parseReferenceQuote } from '@/domain/ledger/planning';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { LedgerAccount } from '@/domain/ledger/ledger';
@@ -10,14 +11,14 @@ import type { CurrencyCode } from '@/domain/ledger/money';
 import { referenceTotal, totalsByCurrency } from '@/domain/ledger/planning';
 import { accountAppearance } from '@/features/insights/rows';
 import { accountBalanceHistory } from '@/features/local-ledger/account-balance-history';
-import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
+
 import { today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
 import { BalanceLine } from '@/ui/balance-line';
 import { MiniBars } from '@/ui/charts';
 import {
-  Amount, Button, Card, CardHeader, Columns, EmptyState, Field, IconBadge, IconButton, Inset, ListRow, PageHeader, Screen, Segmented, useLayout,
+  Amount, Button, Card, CardHeader, Columns, EmptyState, IconBadge, IconButton, Inset, ListRow, PageHeader, Screen, useLayout,
 } from '@/ui/components';
 import { color, space, type } from '@/ui/theme';
 
@@ -37,12 +38,12 @@ export default function AccountsScreen() {
   const { t } = useLanguage();
   const router = useRouter();
   const { desktop, ready } = useLayout();
-  const { create } = useLocalSearchParams<{ create?: string }>();
+  const { create, edit } = useLocalSearchParams<{ create?: string; edit?: string }>();
   const { state, setState, retry } = useLocalSnapshot();
   const [draftOrder, setDraftOrder] = useState<string[]>();
   const [savingOrder, setSavingOrder] = useState(false);
   const [orderFailed, setOrderFailed] = useState(false);
-  const formOpen = ready && create === '1';
+  const formOpen = ready && (create === '1' || !!edit);
   const editingOrder = draftOrder !== undefined;
   const snapshot = state.status === 'ready' ? state.snapshot : undefined;
   const end = today();
@@ -113,17 +114,13 @@ export default function AccountsScreen() {
   }
 
   const { archive } = state;
-  const form = formOpen && (
-    <CreateAccount onCancel={() => router.setParams({ create: undefined })} onSave={async account => {
-      await archive.saveAccount(account);
-      router.setParams({ create: undefined });
-      try {
-        setState({ status: 'ready', archive, snapshot: await archive.snapshot() });
-      } catch {
-        retry();
-      }
-    }} />
-  );
+  const closeEditor = () => router.setParams({ create: undefined, edit: undefined });
+  const form = formOpen && <AccountEditor key={edit ?? 'new'} account={snapshot.accounts.find(a => a.id === edit)}
+    archive={archive} snapshot={snapshot} desktop={desktop} close={closeEditor} saved={async () => {
+      setState({ status: 'ready', archive, snapshot: await archive.snapshot() });
+      closeEditor();
+    }} />;
+  if (formOpen && !desktop) return form;
   function moveAccount(id: string, neighborId: string) {
     setDraftOrder(current => {
       if (!current || !snapshot) return current;
@@ -220,6 +217,7 @@ export default function AccountsScreen() {
             <View key="r" style={{ gap: space.lg }}>{form}{selected && <Card><CardHeader title={selected.name} />
               <Amount value={snapshot.balances.get(selected.id) ?? { currency: selected.currency, minorUnits: 0 }} size={32} />
               <BalanceLine values={history?.get(selected.id)?.map(point => point.value) ?? []} height={120} />
+              <Button label={t('Modifica conto')} variant="secondary" onPress={() => router.setParams({ edit: selected.id })} />
               <Button label={t('Dettaglio conto')} href={{ pathname: '/account', params: { id: selected.id } }} /></Card>}</View>]}
         </Columns>
       ) : (
@@ -261,8 +259,21 @@ function NetWorth({ snapshot }: { snapshot: LedgerSnapshot }) {
   const [preferredCurrency] = useValuationCurrency();
   const totals = totalsByCurrency(snapshot.accounts.filter(account => account.includeInTotal !== 0), snapshot.balances);
   const currency = preferredCurrency;
-  const converted = referenceTotal(totals, snapshot.quotes, currency);
+
   const included = snapshot.accounts.filter(account => !account.archived && account.includeInTotal !== 0);
+  const manualQuotes = new Map(snapshot.manualRates.map(rate => [rate.account_id,
+    parseReferenceQuote(rate.date, rate.currency, rate.units_per_eur, 'manual')]));
+  function convert(balances: LedgerSnapshot['balances']) {
+    let total = 0n;
+    for (const account of included) {
+      const manual = manualQuotes.get(account.id);
+      const value = referenceTotal(totalsByCurrency([account], balances), manual ? [...snapshot.quotes, manual] : snapshot.quotes, currency);
+      if (!value) return null;
+      total += value.minorUnits;
+    }
+    return { currency, minorUnits: total };
+  }
+  const converted = convert(snapshot.balances);
   const excluded = snapshot.accounts.filter(account => !account.archived && account.includeInTotal === 0).length;
   const trend = useMemo(() => {
     const history = accountBalanceHistory(snapshot, snapshot.entries, included.map(account => account.id), today(), 30);
@@ -270,11 +281,11 @@ function NetWorth({ snapshot }: { snapshot: LedgerSnapshot }) {
       const byAccount = new Map(included.map(account => [account.id, {
         currency: account.currency, minorUnits: history.get(account.id)?.[index].value ?? 0,
       }]));
-      return referenceTotal(totalsByCurrency(included, byAccount), snapshot.quotes, currency);
+      return convert(byAccount);
     });
   }, [snapshot, currency]);
   const foreignTotals = totals.filter(total => total.currency !== currency && total.minorUnits !== 0n);
-  const quotes = snapshot.quotes.filter(quote => foreignTotals.some(total => total.currency === quote.currency) ||
+  const quotes = snapshot.quotes.filter(quote => included.some(account => account.currency !== currency && account.currency === quote.currency && !manualQuotes.has(account.id)) ||
     (quote.currency === currency && foreignTotals.length > 0));
   return (
     <Card>
@@ -288,48 +299,15 @@ function NetWorth({ snapshot }: { snapshot: LedgerSnapshot }) {
         ))}
       </Inset>
       <Text style={type.caption}>{(excluded === 1 ? t('1 conto fuori dal totale') : t('{0} conti fuori dal totale', excluded))}</Text>
+      {included.map(account => {
+        const rate = manualQuotes.get(account.id);
+        return rate && account.currency !== currency && <Text key={account.id} style={type.caption}>{account.name} · {t('Cambio manuale')} · {rate.date}</Text>;
+      })}
       {converted && quotes.map(quote => (
         <Text key={quote.currency} style={type.caption}>
           {quote.currency} · {quote.source === 'ecb' ? 'BCE' : 'Frankfurter'} · {dateFormat.format(new Date(quote.date))}
         </Text>
       ))}
-    </Card>
-  );
-}
-
-function CreateAccount({ onSave, onCancel }: {
-  onSave: (account: { id: string; name: string; currency: CurrencyCode; type: 'asset' | 'liability' }) => Promise<void>;
-  onCancel: () => void;
-}) {
-  const { t } = useLanguage();
-  const [name, setName] = useState('');
-  const [currency, setCurrency] = useState<CurrencyCode>('EUR');
-  const [kind, setKind] = useState<'asset' | 'liability'>('asset');
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const id = useRef(randomUUID());
-  return (
-    <Card>
-      <CardHeader icon="plus" title={t('Crea conto')} />
-      <Field label={t('Nome conto')} value={name} onChangeText={setName} placeholder={t('Es. Conto corrente, Carta, Contanti')} editable={!saving} />
-      <Segmented value={kind} onChange={setKind}
-        options={[{ value: 'asset', label: t('Conto o contanti') }, { value: 'liability', label: t('Carta di credito o debito') }]} />
-      <CurrencyPicker value={currency} onChange={setCurrency} disabled={saving} />
-      {failed && <Text accessibilityRole="alert" style={{ color: color.negative }}>{t('Impossibile creare il conto. Riprova.')}</Text>}
-      <View style={styles.actions}>
-        <Button label={t('Annulla')} variant="ghost" compact disabled={saving} onPress={onCancel} />
-        <Button label={t('Salva conto')} variant="light" compact disabled={saving || !name.trim()} onPress={async () => {
-          setSaving(true);
-          setFailed(false);
-          try {
-            await onSave({ id: id.current, name, currency, type: kind });
-          } catch {
-            setFailed(true);
-          } finally {
-            setSaving(false);
-          }
-        }} />
-      </View>
     </Card>
   );
 }

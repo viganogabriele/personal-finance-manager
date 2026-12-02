@@ -9,6 +9,7 @@ import { accountAppearance, lookups, MovementRow } from '@/features/insights/row
 import { flowTotals, monthPeriod } from '@/features/insights/summary';
 import { accountBalanceHistory } from '@/features/local-ledger/account-balance-history';
 import type { BalanceCheck, LedgerArchive } from '@/features/local-ledger/archive';
+import { AccountEditor } from '@/features/local-ledger/account-editor';
 import { today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
@@ -55,8 +56,8 @@ function AccountDetail({ account, snapshot, archive, refresh, back }: {
 }) {
   const { t, language } = useLanguage();
   const { desktop } = useLayout();
-  const [panel, setPanel] = useState<'rename' | 'opening' | 'adjustment'>();
-  const [name, setName] = useState(account.name);
+  const [panel, setPanel] = useState<'opening' | 'adjustment'>();
+  const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const look = accountAppearance(account);
@@ -92,9 +93,11 @@ function AccountDetail({ account, snapshot, archive, refresh, back }: {
     }
   }
 
+  if (editing) return <AccountEditor account={account} snapshot={snapshot} archive={archive} desktop={desktop}
+    close={() => setEditing(false)} saved={async () => { await refresh(); setEditing(false); }} />;
   const header = (
     <PageHeader title={account.name} subtitle={`${t(account.type === 'liability' ? 'Passività' : 'Attività')} · ${account.currency}${account.archived ? ` · ${t('Archiviato')}` : ''}`}
-      back={back} actions={<IconButton icon="edit" label={t('Rinomina conto')} onPress={() => { setPanel(panel === 'rename' ? undefined : 'rename'); setName(account.name); }} />} />
+      back={back} actions={<IconButton icon="edit" label={t('Modifica conto')} onPress={() => setEditing(true)} />} />
   );
 
   const balanceCard = (
@@ -133,18 +136,6 @@ function AccountDetail({ account, snapshot, archive, refresh, back }: {
         <Button label={t(account.archived ? 'Riattiva conto' : 'Archivia conto')} variant="ghost" compact disabled={busy}
           onPress={() => void perform(() => archive.setAccountArchived(account.id, !account.archived), t('Impossibile aggiornare il conto.'))} />
       </View>
-      {panel === 'rename' && (
-        <View style={styles.panel}>
-          <Field label={t('Nome conto')} value={name} onChangeText={setName} editable={!busy} autoFocus />
-          <View style={styles.panelActions}>
-            <Button label={t('Annulla')} variant="ghost" compact onPress={() => setPanel(undefined)} />
-            <Button label={t('Salva nome')} variant="light" compact disabled={busy || !name.trim()} onPress={() => void perform(async () => {
-              await archive.renameAccount(account.id, account.name, name);
-              setPanel(undefined);
-            }, t('Impossibile rinominare il conto. Riaprilo e riprova.'))} />
-          </View>
-        </View>
-      )}
       {(panel === 'opening' || panel === 'adjustment') && (
         <BalanceForm key={panel} kind={panel} account={account} archive={archive} onDone={async () => { setPanel(undefined); await refresh(); }} />
       )}
