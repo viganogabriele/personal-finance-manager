@@ -43,15 +43,17 @@ Ogni voce è una consegna piccola, chiusa con screenshot a 390 px e 1280 px. L'o
 
 ### Coda per gli agenti
 
-Lavora in quest'ordine, una voce per PR. Ogni voce segue la definizione di "fatto" di [AGENTS.md](../../AGENTS.md). Il proprietario ha rimandato tutti i collaudi su iPhone reale alla fine. Nel frattempo proseguono i controlli Web.
+Tutte le voci di sviluppo di P1 sono chiuse e verificate su Web a 390 e 1280 px. Restano solo i collaudi su iPhone reale con Expo Go, che spettano al proprietario. Gli agenti non hanno altre voci da prendere: se la coda non ha voci aperte, fermati e chiedi al proprietario.
 
-1. **Import da 1Money (P1.10), collaudo su iPhone.** File → Anteprima → Esito, totali per conto, righe da rivedere, associazione delle colonne e conferma usano i componenti condivisi. Verificati su Web a 390 e 1280 px la fixture (12 movimenti, 7 conti, 0 salvati al reimport), l’associazione delle colonne e la scelta tra conti omonimi. Anche al reimport con conti omonimi le righe già registrate vengono saltate senza riproporre la scelta. Resta da ripetere la prova su iPhone con Expo Go.
-2. **Da ricevere (P1.10), ridisegno verificato su Web.** Card per persona con residuo, quote con icona categoria e accredito con calendario e chip dei conti. Il caso della [roadmap](./PRODUCT_ROADMAP.md#rimborsi-personali) (60 €, quota 40 €, accredito 25 €) mostra 15 € da ricevere a 390 e 1280 px. Resta la prova in Expo Go su iPhone.
-3. **Backup ed export (P1.10), ridisegno verificato su Web.** Card per esportazione CSV, backup cifrato, ripristino e importazioni con annullamento. Storico e modifica in blocco hanno intestazioni dedicate. Resta la prova in Expo Go su iPhone.
-4. **Previsione e Da rivedere (P1.10), ridisegno verificato su Web.** Calendario per le date, importi con `Amount` e chip dei conti con icona. Verificati scadenza, scenario e conferma della bozza a 390 e 1280 px. Resta la prova in Expo Go su iPhone.
-5. **Unione e archiviazione delle categorie (P1.3), verificato su Web.** L’unione sposta movimenti e budget e somma i limiti dello stesso mese e valuta. Le categorie archiviate si possono riattivare e restano nello storico. Gli archivi con sole categorie attive usano il formato v11. Prima di archiviare una categoria, aggiorna tutti i dispositivi che condividono l’archivio al lettore v12. Resta la prova in Expo Go su iPhone.
-6. **Movimenti su desktop (P1.6), verificato su Web.** Pannello dettaglio a destra da 1024 px, con accesso all’editor. Il selettore offre giorno, settimana, mese, anno, intervallo e tutti i periodi. Resta la prova del selettore in Expo Go su iPhone.
-7. **Rifiniture dalla prova personale (P1.11).** Il proprietario annota cosa non va mentre usa Quadra con i suoi dati; le voci entrano qui in cima alla coda.
+1. **Collaudo su iPhone (Expo Go).** Spuntare ogni punto quando provato:
+   - Navigazione: tab flottanti e pulsante `+` (P1.2).
+   - Inserimento rapido: cronometrare 20 spese (P1.4).
+   - Categorie: unione e archiviazione (P1.3).
+   - Movimenti: selettore del periodo (P1.6).
+   - Analisi: selettore Spesa lorda / Quota personale, fette e righe delle categorie (P1.7).
+   - Conti: riordino manuale e mini grafico a sette giorni (P1.9).
+   - Schermate secondarie (P1.10): Import da 1Money, Da ricevere, Backup ed export, Previsione e Da rivedere.
+2. **Prova personale (P1.11).** Importare il proprio export 1Money e usare Quadra al posto di 1Money per due settimane. Le rifiniture che emergono entrano qui in cima alla coda.
 
 Il proprietario ha autorizzato l’avvio di P2 con P1.11 ancora aperta. La prova personale e i collaudi iPhone restano da completare.
 
