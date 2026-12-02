@@ -1,30 +1,28 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import type { LedgerAccount } from '@/domain/ledger/ledger';
-import { currencyDecimals, parseMoney } from '@/domain/ledger/money';
+import { moneyFromMinorUnits } from '@/domain/ledger/money';
+import { BalanceChart, balancePeriods, type BalancePeriod } from '@/features/accounts/balance-chart';
+import { BalanceSheet } from '@/features/accounts/balance-sheet';
 import { accountAppearance, lookups, MovementRow } from '@/features/insights/rows';
-import { flowTotals, monthPeriod } from '@/features/insights/summary';
 import { accountBalanceHistory } from '@/features/local-ledger/account-balance-history';
-import type { BalanceCheck, LedgerArchive } from '@/features/local-ledger/archive';
+import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { AccountEditor } from '@/features/local-ledger/account-editor';
 import { today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
-import { Bars } from '@/ui/charts';
 import {
-  Amount, Button, Card, CardHeader, EmptyState, Field, IconButton, Inset, PageHeader, Screen, Segmented, useLayout,
+  ActionButton, Amount, Button, Card, CardHeader, EmptyState, IconBadge, IconButton, PageHeader, Screen, useLayout,
 } from '@/ui/components';
-import { DatePicker } from '@/ui/date-picker';
-import { dayLabel, normalizeAmountInput } from '@/ui/format';
+import { dayLabel, formatAmount } from '@/ui/format';
 import { color, font, space, type } from '@/ui/theme';
 
 export default function AccountScreen() {
   const { t } = useLanguage();
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, balance } = useLocalSearchParams<{ id?: string; balance?: string }>();
   const { state, setState, retry } = useLocalSnapshot();
   const back = () => (router.canGoBack() ? router.back() : router.replace('/accounts'));
 
@@ -44,50 +42,66 @@ export default function AccountScreen() {
   const refresh = async () => {
     setState({ status: 'ready', archive: state.archive, snapshot: await state.archive.snapshot() });
   };
-  return <AccountDetail account={account} snapshot={state.snapshot} archive={state.archive} refresh={refresh} back={back} />;
+  return <AccountDetail account={account} snapshot={state.snapshot} archive={state.archive} refresh={refresh} back={back} openBalance={balance === '1'} />;
 }
 
-function AccountDetail({ account, snapshot, archive, refresh, back }: {
+function AccountDetail({ account, snapshot, archive, refresh, back, openBalance }: {
   account: LedgerAccount;
   snapshot: LedgerSnapshot;
   archive: LedgerArchive;
   refresh: () => Promise<void>;
   back: () => void;
+  openBalance: boolean;
 }) {
   const { t, language } = useLanguage();
   const { desktop } = useLayout();
-  const [panel, setPanel] = useState<'opening' | 'adjustment'>();
   const [editing, setEditing] = useState(false);
+  const [balancing, setBalancing] = useState(openBalance);
+  const [period, setPeriod] = useState<BalancePeriod>('1M');
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const look = accountAppearance(account);
-  const balance = snapshot.balances.get(account.id) ?? { currency: account.currency, minorUnits: 0 };
+  const balance = snapshot.balances.get(account.id) ?? moneyFromMinorUnits(0, account.currency);
   const lookup = useMemo(() => lookups(snapshot), [snapshot]);
   const entries = useMemo(() => snapshot.entries
     .filter(({ movement }) => movement.type === 'transfer'
       ? movement.fromAccountId === account.id || movement.toAccountId === account.id
       : movement.accountId === account.id)
     .sort((a, b) => b.movement.date.localeCompare(a.movement.date)), [snapshot.entries, account.id]);
-  const hasOpening = entries.some(({ movement }) => movement.type === 'opening');
 
   const end = today();
-  const history = useMemo(() => accountBalanceHistory(snapshot, entries, [account.id], end, 30)
-    .get(account.id) ?? [], [snapshot, entries, account.id, end]);
-  const lowest = Math.min(...history.map(point => point.value));
+  const days = balancePeriods.find(item => item.key === period)!.days;
+  const history = useMemo(() => accountBalanceHistory(snapshot, entries, [account.id], end, days)
+    .get(account.id) ?? [], [snapshot, entries, account.id, end, days]);
+  // Change since the last day of the previous month, whatever the chart period is.
+  const sinceMonthStart = useMemo(() => {
+    const points = accountBalanceHistory(snapshot, entries, [account.id], end, Number(end.slice(8)) + 1).get(account.id) ?? [];
+    return points.length ? balance.minorUnits - points[0].value : 0;
+  }, [snapshot, entries, account.id, end, balance.minorUnits]);
 
-  const month = end.slice(0, 7);
-  const accountMovements = entries.map(entry => entry.movement);
-  const monthTotals = flowTotals(accountMovements, monthPeriod(month), account.currency);
-
-  async function perform(work: () => Promise<unknown>, failure: string) {
+  async function toggleFavorite() {
     if (busy) return;
     setBusy(true);
     setError(undefined);
     try {
-      await work();
+      await archive.setAccountFavorite(account.id, !account.favorite);
       await refresh();
     } catch {
-      setError(failure);
+      setError(t('Impossibile aggiornare il conto.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleArchived() {
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await archive.setAccountArchived(account.id, !account.archived);
+      await refresh();
+    } catch {
+      setError(t('Impossibile aggiornare il conto.'));
     } finally {
       setBusy(false);
     }
@@ -95,159 +109,112 @@ function AccountDetail({ account, snapshot, archive, refresh, back }: {
 
   if (editing) return <AccountEditor account={account} snapshot={snapshot} archive={archive} desktop={desktop}
     close={() => setEditing(false)} saved={async () => { await refresh(); setEditing(false); }} />;
+
+  // Transfers between accounts open the add card on "transfer": top up pulls from another account, withdraw sends to cash.
+  const others = snapshot.accounts.filter(item => item.id !== account.id && !item.archived);
+  const preferredSource = others.find(item => item.id === snapshot.preferences.default_account) ?? others[0];
+  const cash = others.find(item => item.kind === 'cash');
+  const transfer = (params: { from?: string; to?: string }) => ({
+    pathname: '/movement' as const, params: { kind: 'transfer', origin: 'account', ...params },
+  });
+
   const header = (
-    <PageHeader title={account.name} subtitle={`${t(account.type === 'liability' ? 'Passività' : 'Attività')} · ${account.currency}${account.archived ? ` · ${t('Archiviato')}` : ''}`}
-      back={back} actions={<IconButton icon="edit" label={t('Modifica conto')} onPress={() => setEditing(true)} />} />
+    <PageHeader title={account.name}
+      subtitle={account.archived ? `${account.currency} · ${t('Archiviato')}` : account.currency}
+      back={back} />
   );
 
-  const balanceCard = (
-    <Card>
-      <CardHeader icon={look.icon} title={t('Saldo registrato')} />
-      <Inset style={{ gap: 14 }}>
-        <Amount value={balance} size={34} tone={balance.minorUnits < 0 ? 'negative' : undefined} />
-        <Bars height={90} primaryColor={look.color}
-          points={history.map(point => ({ key: point.date, label: String(Number(point.date.slice(8))), primary: Math.max(0, point.value - Math.min(0, lowest)) }))} />
-      </Inset>
-      <View style={styles.stats}>
-        <View style={styles.stat}>
-          <Text style={type.label}>{t('Entrate del mese')}</Text>
-          <Amount value={monthTotals.income} size={17} />
-        </View>
-        <View style={styles.stat}>
-          <Text style={type.label}>{t('Uscite del mese')}</Text>
-          <Amount value={monthTotals.expense} size={17} />
-        </View>
+  const hero = (
+    <View style={styles.hero}>
+      <View style={styles.heroLabel}>
+        <IconBadge icon={look.icon} tint={look.color} size={24} />
+        <Text style={type.caption}>{t(account.includeInTotal === 0 ? 'Saldo · fuori dal totale' : 'Saldo · conta nel totale')}</Text>
       </View>
-      {!hasOpening && (
-        <Text style={[type.caption, { color: color.warning }]}>{t('Non è stato registrato un saldo iniziale per questo conto.')}</Text>
-      )}
+      <Amount value={balance} size={desktop ? 48 : 44} tone={balance.minorUnits < 0 ? 'negative' : undefined} style={{ textAlign: 'center' }} />
+      <Text style={[type.caption, { color: sinceMonthStart === 0 ? color.textSecondary : sinceMonthStart > 0 ? color.positive : color.negative }]}>
+        {t('{0} questo mese', formatAmount(moneyFromMinorUnits(sinceMonthStart, account.currency), language, true))}
+      </Text>
+    </View>
+  );
+
+  const chart = (
+    <Card>
+      <BalanceChart values={history.map(point => point.value)} period={period} onPeriod={setPeriod} tint={look.color} />
     </Card>
   );
 
   const actions = (
-    <Card>
-      <CardHeader icon="tools" title={t('Azioni')} />
-      <View style={styles.actions}>
-        {!account.archived && (
-          <Button label={t('Aggiungi movimento')} icon="plus" compact href={{ pathname: '/movement', params: { account: account.id, origin: 'account' } }} />
-        )}
-        {!hasOpening && <Button label={t('Saldo iniziale')} variant="secondary" compact onPress={() => setPanel(panel === 'opening' ? undefined : 'opening')} />}
-        <Button label={t('Confronta con un saldo noto')} variant="secondary" compact onPress={() => setPanel(panel === 'adjustment' ? undefined : 'adjustment')} />
-        <Button label={t(account.archived ? 'Riattiva conto' : 'Archivia conto')} variant="ghost" compact disabled={busy}
-          onPress={() => void perform(() => archive.setAccountArchived(account.id, !account.archived), t('Impossibile aggiornare il conto.'))} />
+    <View style={styles.actions}>
+      <ActionButton icon="arrowDown" label={t('Ricarica')} disabled={!others.length || account.archived} href={transfer({ from: preferredSource?.id, to: account.id })} />
+      <ActionButton icon="arrowUp" label={t('Preleva')} disabled={!others.length || account.archived} href={transfer({ from: account.id, to: cash?.id })} />
+      <ActionButton icon="transfer" label={t('Trasferisci')} disabled={!others.length || account.archived} href={transfer({ from: account.id })} />
+      <ActionButton icon="balance" label={t('Bilancio')} onPress={() => setBalancing(true)} />
+      <ActionButton icon="edit" label={t('Modifica')} onPress={() => setEditing(true)} />
+      <ActionButton icon="star" label={t('Preferito')} active={!!account.favorite} disabled={busy} onPress={() => void toggleFavorite()} />
+    </View>
+  );
+
+  const shown = entries.slice(0, desktop ? 20 : 8);
+  const list = (
+    <Card padded={false}>
+      <View style={{ padding: space.lg, paddingBottom: space.sm }}>
+        <CardHeader title={t('Movimenti')} right={(
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+            <Link href="/movements" style={styles.all}>{t('Tutti')}</Link>
+            {!account.archived && <IconButton icon="plus" label={t('Aggiungi movimento')}
+              href={{ pathname: '/movement', params: { account: account.id, origin: 'account' } }} />}
+          </View>
+        )} />
       </View>
-      {(panel === 'opening' || panel === 'adjustment') && (
-        <BalanceForm key={panel} kind={panel} account={account} archive={archive} onDone={async () => { setPanel(undefined); await refresh(); }} />
-      )}
-      {!!error && <Text accessibilityRole="alert" style={{ color: color.negative, fontFamily: font.regular }}>{error}</Text>}
+      {!shown.length && <View style={{ padding: space.lg }}><EmptyState icon="list" title={t('Nessun movimento registrato.')}
+        body={t('Con Bilancio scrivi il saldo che hai davvero: Quadra parte da lì.')}
+        action={<Button label={t('Bilancio')} variant="secondary" compact onPress={() => setBalancing(true)} />} /></View>}
+      <View style={{ paddingHorizontal: space.sm, paddingBottom: space.sm }}>
+        {shown.map(({ movement }, index) => (
+          <View key={movement.id} style={{ gap: space.xs }}>
+            {shown[index - 1]?.movement.date !== movement.date && <Text style={styles.day}>{dayLabel(movement.date, language)}</Text>}
+            <MovementRow movement={movement} lookup={lookup} showDate={false} accountId={account.id} />
+          </View>
+        ))}
+      </View>
     </Card>
   );
 
-  const list = (
-    <FlatList style={{ flex: desktop ? 1.5 : 1, minWidth: 0 }}
-      contentContainerStyle={{ gap: space.sm, paddingBottom: space.xxl }}
-      keyboardShouldPersistTaps="handled" data={entries} keyExtractor={({ movement }) => movement.id}
-      ListHeaderComponent={desktop ? undefined : <View style={{ gap: space.lg }}>{header}{balanceCard}{actions}</View>}
-      ListEmptyComponent={<Card><EmptyState icon="list" title={t('Nessun movimento registrato.')} /></Card>}
-      renderItem={({ item: { movement }, index }) => (
-        <View style={{ gap: space.xs }}>
-          {entries[index - 1]?.movement.date !== movement.date && <Text style={styles.day}>{dayLabel(movement.date, language)}</Text>}
-          <MovementRow movement={movement} lookup={lookup} showDate={false} accountId={account.id} />
-        </View>
-      )} />
+  const footer = (
+    <View style={{ gap: space.sm, alignItems: 'center' }}>
+      {!!error && <Text accessibilityRole="alert" style={{ color: color.negative, fontFamily: font.regular }}>{error}</Text>}
+      <Button label={t(account.archived ? 'Riattiva conto' : 'Archivia conto')} variant="ghost" compact disabled={busy} onPress={() => void toggleArchived()} />
+    </View>
   );
 
-  if (!desktop) return <Screen tabBar={false} scroll={false}>{list}</Screen>;
+  const sheet = <BalanceSheet visible={balancing} onClose={() => setBalancing(false)} account={account} snapshot={snapshot} archive={archive}
+    onDone={async () => { setBalancing(false); await refresh(); }} />;
+
+  if (!desktop) {
+    return (
+      <Screen tabBar={false}>
+        {header}{hero}{chart}{actions}{list}{footer}{sheet}
+      </Screen>
+    );
+  }
   return (
     <Screen tabBar={false} scroll={false}>
       {header}
       <View style={{ flex: 1, flexDirection: 'row', gap: space.lg }}>
-        {list}
         <ScrollView style={{ flex: 1, minWidth: 0 }} contentContainerStyle={{ gap: space.lg, paddingBottom: space.xxl }}>
-          {balanceCard}{actions}
+          {hero}{chart}{actions}{footer}
         </ScrollView>
+        <ScrollView style={{ flex: 1.2, minWidth: 0 }} contentContainerStyle={{ paddingBottom: space.xxl }}>{list}</ScrollView>
       </View>
+      {sheet}
     </Screen>
   );
 }
 
-function BalanceForm({ kind, account, archive, onDone }: {
-  kind: BalanceCheck['kind'];
-  account: LedgerAccount;
-  archive: LedgerArchive;
-  onDone: () => Promise<void>;
-}) {
-  const { t, language } = useLanguage();
-  const [date, setDate] = useState(today());
-  const [amount, setAmount] = useState('');
-  const [sign, setSign] = useState<'positive' | 'negative'>(account.type === 'liability' ? 'negative' : 'positive');
-  const [check, setCheck] = useState<BalanceCheck>();
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const decimals = currencyDecimals[account.currency];
-
-  async function run(work: () => Promise<void>, failure: string) {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await work();
-    } catch {
-      setError(failure);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <View style={styles.panel}>
-      <Text style={type.cardTitle}>{t(kind === 'opening' ? 'Saldo iniziale' : 'Confronta con un saldo noto')}</Text>
-      <Text style={type.caption}>{t(kind === 'opening'
-        ? 'Il saldo del conto prima del primo movimento registrato.'
-        : 'Inserisci il saldo che vedi in banca a una data: Quadra registra la differenza come rettifica.')}</Text>
-      <DatePicker value={date} max={today()} onChange={value => { setDate(value); setCheck(undefined); }} />
-      <Segmented value={sign} onChange={value => { setSign(value); setCheck(undefined); }}
-        options={[{ value: 'positive', label: t('In positivo') }, { value: 'negative', label: t('In negativo') }]} />
-      <Field label={t('Saldo dichiarato · {0}', account.currency)} value={amount} inputMode="decimal"
-        placeholder={decimals ? `0,${'0'.repeat(decimals)}` : '0'}
-        onChangeText={value => { setAmount(value); setCheck(undefined); }} editable={!busy} />
-      {check && (
-        <Inset style={{ gap: 6 }}>
-          {check.kind === 'adjustment' && (
-            <View style={styles.checkRow}><Text style={type.caption}>{t('Saldo registrato alla data')}</Text><Amount value={check.book} /></View>
-          )}
-          <View style={styles.checkRow}>
-            <Text style={type.caption}>{t(check.kind === 'opening' ? 'Saldo iniziale' : 'Differenza da registrare')}</Text>
-            <Amount value={check.difference} signed tone="auto" />
-          </View>
-        </Inset>
-      )}
-      {!!error && <Text accessibilityRole="alert" style={{ color: color.negative, fontFamily: font.regular }}>{error}</Text>}
-      <View style={styles.panelActions}>
-        {!check ? (
-          <Button label={t('Calcola variazione')} variant="light" compact disabled={busy || !amount.trim()} onPress={() => void run(async () => {
-            const value = parseMoney(normalizeAmountInput(amount, language, account.currency), account.currency);
-            const reported = { ...value, minorUnits: sign === 'negative' ? -value.minorUnits : value.minorUnits };
-            setCheck(await archive.prepareBalanceCheck(account.id, parseAccountingDate(date), reported, kind));
-          }, t('Controlla data e importo. Il saldo iniziale va registrato una sola volta, entro la data del primo movimento.'))} />
-        ) : (
-          <Button label={t(kind === 'opening' ? 'Conferma saldo iniziale' : 'Conferma riconciliazione')} variant="light" compact disabled={busy}
-            onPress={() => void run(async () => {
-              await archive.confirmBalanceCheck(check);
-              await onDone();
-            }, t('Il saldo non è stato aggiornato. Calcola di nuovo la variazione.'))} />
-        )}
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  stats: { flexDirection: 'row', gap: 10 },
-  stat: { flex: 1, gap: 6, padding: 12, borderRadius: 16, backgroundColor: color.surfaceRaised },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  panel: { gap: 10, padding: 12, borderRadius: 16, backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.border },
-  panelActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
-  checkRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  day: { fontFamily: font.semibold, fontSize: 13, color: color.textSecondary, paddingHorizontal: 4 },
+  hero: { alignItems: 'center', gap: 6, paddingVertical: space.sm },
+  heroLabel: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  actions: { flexDirection: 'row', justifyContent: 'space-between', gap: space.xs },
+  all: { fontFamily: font.medium, fontSize: 13, color: color.textSecondary },
+  day: { fontFamily: font.semibold, fontSize: 13, color: color.textSecondary, paddingHorizontal: 12, paddingTop: space.sm },
 });
-

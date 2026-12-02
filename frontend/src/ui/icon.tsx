@@ -41,6 +41,7 @@ export const icons = {
   inbox: { ios: 'tray.full.fill', android: 'inbox' },
   language: { ios: 'globe', android: 'language' },
   edit: { ios: 'pencil', android: 'edit' },
+  star: { ios: 'star.fill', android: 'star' },
   trash: { ios: 'trash', android: 'delete' },
   copy: { ios: 'doc.on.doc', android: 'content_copy' },
   // Categories
