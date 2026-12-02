@@ -1,20 +1,21 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { Link } from 'expo-router';
+import { Link, usePathname } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { StyleProp, TextInputProps, TextStyle, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import type { ExactMoney, Money } from '@/domain/ledger/money';
+import { usePendingDraftCount } from '@/features/local-ledger/use-pending-drafts';
 import { useLanguage } from '@/i18n/use-language';
 
 import { amountParts } from './format';
 import { Icon } from './icon';
 import type { IconName } from './icon';
-import { color, desktopBreakpoint, font, radius, space, type, withAlpha } from './theme';
+import { color, desktopBreakpoint, font, radius, size, space, type, withAlpha } from './theme';
 
 const isWeb = Platform.OS === 'web';
 
@@ -65,6 +66,19 @@ export function Screen({ children, scroll = true, maxWidth = 1180, tabBar = true
   );
 }
 
+/** Round header icons shown on every page: the review queue (with its count) and the settings. */
+export function HeaderIcons() {
+  const { t } = useLanguage();
+  const path = usePathname();
+  const pending = usePendingDraftCount(path);
+  return (
+    <>
+      {path !== '/drafts' && <IconButton icon="inbox" label={t('Da rivedere')} href="/drafts" badge={pending} />}
+      {path !== '/settings' && <IconButton icon="settings" label={t('Impostazioni')} href="/settings" />}
+    </>
+  );
+}
+
 export function PageHeader({ title, subtitle, actions, back }: {
   title: string;
   subtitle?: string;
@@ -81,7 +95,10 @@ export function PageHeader({ title, subtitle, actions, back }: {
           {!!subtitle && <Text style={[type.caption, styles.subtitle]}>{subtitle}</Text>}
         </View>
       </View>
-      {actions && <View style={styles.row}>{actions}</View>}
+      <View style={styles.row}>
+        {actions}
+        <HeaderIcons />
+      </View>
     </View>
   );
 }
@@ -173,25 +190,119 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, hr
   );
 }
 
-export function IconButton({ icon, label, onPress, href, filled, disabled }: {
+export function IconButton({ icon, label, onPress, href, filled, disabled, badge }: {
   icon: IconName;
   label: string;
   onPress?: () => void;
   href?: Href;
   filled?: boolean;
   disabled?: boolean;
+  badge?: number;
 }) {
   const body = (
     <View style={[styles.iconButton, filled && { backgroundColor: color.white }, disabled && { opacity: 0.4 }]}>
       <Icon name={icon} size={18} tint={filled ? color.black : color.text} />
+      {!!badge && (
+        <View style={styles.iconBadge}><Text style={styles.iconBadgeText}>{badge > 99 ? '99+' : badge}</Text></View>
+      )}
+    </View>
+  );
+  const name = badge ? `${label} (${badge})` : label;
+  if (href) {
+    return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={name} hitSlop={6}
+      accessibilityState={{ disabled }} disabled={disabled}>{body}</Pressable></Link>;
+  }
+  return <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onPress} hitSlop={6}
+    accessibilityState={{ disabled }} disabled={disabled}>{body}</Pressable>;
+}
+
+/** Round action with a one-word label under it (account and person actions). One of them may be `active`. */
+export function ActionButton({ icon, label, onPress, href, active, disabled }: {
+  icon: IconName;
+  label: string;
+  onPress?: () => void;
+  href?: Href;
+  active?: boolean;
+  disabled?: boolean;
+}) {
+  const body = (
+    <View style={[styles.action, disabled && { opacity: 0.4 }]}>
+      <View style={[styles.actionCircle, active && { backgroundColor: color.white }]}>
+        <Icon name={icon} size={22} tint={active ? color.black : color.text} />
+      </View>
+      <Text numberOfLines={1} style={styles.actionLabel}>{label}</Text>
     </View>
   );
   if (href) {
-    return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={label} hitSlop={6}
-      accessibilityState={{ disabled }} disabled={disabled}>{body}</Pressable></Link>;
+    return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={label} disabled={disabled}>{body}</Pressable></Link>;
   }
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6}
-    accessibilityState={{ disabled }} disabled={disabled}>{body}</Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} aria-pressed={active} onPress={onPress} disabled={disabled}>{body}</Pressable>;
+}
+
+/** Number tile: icon and label on top, amount below. Fixed height so tiles line up across pages. */
+export function KpiTile({ icon, tint = color.text, label, children, href, onPress }: {
+  icon: IconName;
+  tint?: string;
+  label: string;
+  children: ReactNode;
+  href?: Href;
+  onPress?: () => void;
+}) {
+  const body = (
+    <View style={styles.kpi}>
+      <View style={styles.kpiTop}>
+        <IconBadge icon={icon} tint={tint} size={28} />
+        <Text numberOfLines={1} style={[type.label, { flexShrink: 1 }]}>{label}</Text>
+      </View>
+      {children}
+    </View>
+  );
+  if (href) return <Link href={href} asChild><Pressable accessibilityRole="link" style={styles.kpiWrap}>{body}</Pressable></Link>;
+  if (onPress) return <Pressable accessibilityRole="button" onPress={onPress} style={styles.kpiWrap}>{body}</Pressable>;
+  return <View style={styles.kpiWrap}>{body}</View>;
+}
+
+/** Round avatar with the person's initial on one of the category palette colours. */
+export function PersonAvatar({ name, tint = color.warning, size: diameter = 40 }: { name: string; tint?: string; size?: number }) {
+  const initial = name.trim().charAt(0).toLocaleUpperCase() || '?';
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      style={{ width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ fontFamily: font.bold, fontSize: diameter * 0.4, color: color.black }}>{initial}</Text>
+    </View>
+  );
+}
+
+/**
+ * Card over the page: slides up from the bottom on phones and is a centred window on desktop.
+ * Closing it (scrim, Esc, close button) leaves the user where they were.
+ */
+export function Sheet({ visible, onClose, title, children, width = 440 }: {
+  visible: boolean;
+  onClose: () => void;
+  title?: string;
+  children: ReactNode;
+  width?: number;
+}) {
+  const { desktop } = useLayout();
+  const { t } = useLanguage();
+  return (
+    <Modal visible={visible} transparent animationType={desktop ? 'fade' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
+      <View style={[styles.scrim, desktop ? styles.scrimCentered : styles.scrimBottom]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Chiudi')} onPress={onClose} style={StyleSheet.absoluteFill} />
+        <View accessibilityViewIsModal style={[desktop ? styles.dialog : styles.sheet, desktop && { width }]}>
+          {!desktop && <View style={styles.grab} />}
+          {(title || desktop) && (
+            <View style={styles.sheetHeader}>
+              <Text accessibilityRole="header" style={[type.heading, { flex: 1 }]}>{title}</Text>
+              {desktop && <IconButton icon="close" label={t('Chiudi')} onPress={onClose} />}
+            </View>
+          )}
+          {children}
+        </View>
+      </View>
+    </Modal>
+  );
 }
 
 export function Chip({ label, selected, onPress, icon, tint }: {
@@ -358,8 +469,28 @@ const styles = StyleSheet.create({
   buttonLight: { backgroundColor: color.white },
   buttonSecondary: { backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
   buttonText: { fontFamily: font.semibold, fontSize: 15 },
-  iconButton: { width: 40, height: 40, borderRadius: 13, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1, borderColor: color.border },
+  iconButton: { width: size.iconButton, height: size.iconButton, borderRadius: radius.round, backgroundColor: color.surfaceRaised,
+    alignItems: 'center', justifyContent: 'center' },
+  iconBadge: { position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: color.accentTo,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.bg },
+  iconBadgeText: { fontFamily: font.bold, fontSize: 10, color: color.white },
+  action: { alignItems: 'center', gap: 6, minWidth: 56 },
+  actionCircle: { width: size.actionButton, height: size.actionButton, borderRadius: radius.round, backgroundColor: color.surfaceRaised,
+    alignItems: 'center', justifyContent: 'center' },
+  actionLabel: { fontFamily: font.medium, fontSize: 11, color: color.text },
+  kpiWrap: { flexGrow: 1, flexBasis: 150, minWidth: 0 },
+  kpi: { height: size.kpiHeight, borderRadius: 20, borderWidth: 1, borderColor: color.border, backgroundColor: color.surface, padding: 12,
+    justifyContent: 'space-between' },
+  kpiTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.62)' },
+  scrimBottom: { justifyContent: 'flex-end' },
+  scrimCentered: { alignItems: 'center', justifyContent: 'center' },
+  sheet: { backgroundColor: color.sheet, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, borderTopWidth: 1, borderColor: color.border,
+    paddingHorizontal: space.lg, paddingTop: 8, paddingBottom: 28, gap: space.md, maxHeight: '94%' },
+  dialog: { maxWidth: '92%', maxHeight: '92%', backgroundColor: color.sheet, borderRadius: radius.dialog, borderWidth: 1, borderColor: color.border,
+    padding: 18, gap: space.md },
+  grab: { width: 38, height: 5, borderRadius: 3, backgroundColor: color.surfacePressed, alignSelf: 'center', marginBottom: 4 },
+  sheetHeader: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   chip: { minHeight: 34, borderRadius: radius.chip, paddingHorizontal: 13, backgroundColor: color.surfaceRaised, flexDirection: 'row',
     alignItems: 'center', gap: 6, borderWidth: 1, borderColor: color.border },
   chipSelected: { backgroundColor: color.white, borderColor: color.white },

@@ -19,6 +19,7 @@ I token vivono in `frontend/src/ui/theme.ts` e i componenti in `frontend/src/ui/
 | `surface` | `#161616` | Card |
 | `surfaceInset` | `#0F0F0F` | Pannello dentro una card (cifra, grafico, righe) |
 | `surfaceRaised` | `#1F1F1F` | Righe di lista, chip, pulsanti secondari |
+| `sheet` | `#141414` | Card dal basso e finestre al centro |
 | `border` | `#242424` | Bordo sottile delle card (1 px) |
 | `text` | `#F5F5F5` | Testo principale |
 | `textSecondary` | `#8C8C8C` | Etichette, date, decimali |

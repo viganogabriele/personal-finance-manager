@@ -161,7 +161,7 @@ async function verifyRelease(browser, url) {
   languageContext.on('page', target => target.on('pageerror', error => languageErrors.push(`${target.url()}: ${error.message}`)));
   languageContext.setDefaultTimeout(20000);
   const settings = await languageContext.newPage();
-  await settings.goto(url + '/explore');
+  await settings.goto(url + '/settings');
   // The desktop sidebar appears after hydration, when the language tabs can handle clicks.
   await link('Impostazioni', settings).waitFor();
   await tab('English', settings).click();
@@ -169,7 +169,7 @@ async function verifyRelease(browser, url) {
   await settings.reload();
   await settings.getByRole('heading', { name: 'Settings' }).waitFor();
   assert.equal(await settings.locator('html').getAttribute('lang'), 'en');
-  await link('Categories', settings).click();
+  await link('Categories', settings).last().click();
   await text('Manage expense and income categories.', settings).waitFor();
   assert.deepEqual(languageErrors, []);
   await languageContext.close();
@@ -186,8 +186,8 @@ async function verifyRelease(browser, url) {
   await field('Nome conto', clean).fill('Conto sintetico');
   await button('Salva conto', clean).click();
   await link('Conto sintetico', clean).filter({ hasText: money('0,00 €') }).waitFor();
-  await link('Home', clean).click();
-  await link('Nuovo movimento', clean).click();
+  await link('Categorie', clean).click();
+  await link('Nuova spesa', clean).click();
   await tab('Entrata', clean).click();
   await typeAmount('25,40', clean);
   await field('Nota', clean).fill('Prima entrata sintetica');
@@ -198,19 +198,19 @@ async function verifyRelease(browser, url) {
   await clean.waitForURL(target => target.pathname === '/movements' && target.searchParams.get('kind') === 'income');
   await text('Prima entrata sintetica', clean).waitFor();
   assert.equal(await button('Apri backup JSON', clean).count(), 0);
-  await link('Nuovo movimento', clean).click();
+  await link('Nuova spesa', clean).click();
   await typeAmount(await amountField(clean).count() ? '3.50' : '3,50', clean);
   await button('Nuova categoria', clean).click();
   await clean.getByPlaceholder('Nome della nuova categoria').fill('Spesa di prova');
   await field('Nota', clean).fill('Prima spesa sintetica');
   await button('Salva', clean).click();
   await clean.waitForURL(target => target.pathname === '/movements');
-  await link('Home', clean).click();
+  await link('Categorie', clean).click();
   await link('Uscite', clean).filter({ hasText: money('3,50 €') }).waitFor();
   await link('Prima spesa sintetica', clean).filter({ hasText: money('−3,50 €') }).waitFor();
   await clean.waitForFunction(() => !!navigator.serviceWorker?.controller);
   await cleanContext.setOffline(true);
-  await link('Nuovo movimento', clean).click();
+  await link('Nuova spesa', clean).click();
   assert.equal(await button('Spesa di prova', clean).getAttribute('aria-selected'), 'true');
   await typeAmount('2', clean);
   await button('Salva', clean).click();

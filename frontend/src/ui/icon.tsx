@@ -10,6 +10,8 @@ export const icons = {
   list: { ios: 'list.bullet.rectangle', android: 'receipt_long' },
   chart: { ios: 'chart.pie.fill', android: 'donut_large' },
   wallet: { ios: 'wallet.bifold.fill', android: 'account_balance_wallet' },
+  grid: { ios: 'square.grid.2x2.fill', android: 'grid_view' },
+  commitments: { ios: 'handshake.fill', android: 'handshake' },
   settings: { ios: 'gearshape.fill', android: 'settings' },
   plus: { ios: 'plus', android: 'add' },
   close: { ios: 'xmark', android: 'close' },

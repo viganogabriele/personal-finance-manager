@@ -29,12 +29,11 @@ import { color, type } from '@/ui/theme';
 export default function HomeScreen() {
   const { t, language } = useLanguage();
   const { state, retry } = useLocalSnapshot();
-  const { desktop, ready } = useLayout();
+  const { ready } = useLayout();
 
   return (
     <Screen>
-      <PageHeader title={t('Panoramica')} subtitle={ready ? dayLabel(today(), language) : undefined}
-        actions={!desktop && <IconButton icon="settings" label={t('Impostazioni')} href="/explore" />} />
+      <PageHeader title={t('Panoramica')} subtitle={ready ? dayLabel(today(), language) : undefined} />
       {state.status === 'ready' ? <Overview snapshot={state.snapshot} /> : (
         <Card>
           <EmptyState icon={state.status === 'error' ? 'close' : 'inbox'}
