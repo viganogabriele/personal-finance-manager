@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -6,6 +6,7 @@ import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import type { Movement } from '@/domain/ledger/ledger';
 import { currencyDecimals } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
+import { personalCashFlowMovements } from '@/domain/ledger/reimbursements';
 import { categoryLook } from '@/features/categories/appearance';
 import { today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
@@ -77,7 +78,9 @@ function matchesCategory(movement: Movement, categoryId: string) {
 function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
   const { t, language } = useLanguage();
   const { desktop } = useLayout();
-  const params = useLocalSearchParams<{ kind?: string; period?: string; currency?: string; category?: string; account?: string }>();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ kind?: string; period?: string; currency?: string; category?: string; account?: string; basis?: string }>();
+  const personal = params.basis === 'personal';
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<Kind>('');
   const [periodMode, setPeriodMode] = useState<PeriodMode>('month');
@@ -105,6 +108,13 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
     if (params.currency !== undefined) setCurrency(Object.hasOwn(currencyDecimals, params.currency) ? params.currency as CurrencyCode : '');
   }, [params.kind, params.period, params.category, params.account, params.currency]);
 
+  useEffect(() => {
+    if (params.basis === 'gross' || params.basis === 'personal') {
+      setAccountId(params.account ?? '');
+      setQuery('');
+    }
+  }, [params.kind, params.period, params.category, params.account, params.currency, params.basis]);
+
   const lookup = useMemo(() => lookups(snapshot), [snapshot]);
   const period = useMemo(() => visiblePeriod(periodMode, anchor, range), [periodMode, anchor, range]);
   const term = query.trim().toLocaleLowerCase('it-IT');
@@ -131,11 +141,21 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
       : [lookup.accounts.get(movement.accountId)?.name];
     return [movement.note, tag, category, ...accounts].some(value => (value ?? '').toLocaleLowerCase('it-IT').includes(term));
   }).sort((a, b) => b.movement.date.localeCompare(a.movement.date)), [snapshot.entries, kind, period, accountId, categoryId, currency, term, lookup]);
+  const reportEntries = useMemo(() => {
+    if (!personal) return filtered;
+    const projection = new Map(personalCashFlowMovements(filtered.map(entry => entry.movement), snapshot.reimbursements)
+      .map(movement => [movement.id, movement]));
+    return filtered.flatMap(entry => {
+      const movement = projection.get(entry.movement.id);
+      return movement ? [{ ...entry, movement }] : [];
+    });
+  }, [filtered, personal, snapshot.reimbursements]);
 
   const selectedAccount = lookup.accounts.get(accountId);
-  const selected = desktop && selectedId ? filtered.find(row => row.movement.id === selectedId) : undefined;
+  const selected = desktop && selectedId && reportEntries.some(row => row.movement.id === selectedId)
+    ? filtered.find(row => row.movement.id === selectedId) : undefined;
   const currencies = [...new Set([...snapshot.accounts.map(account => account.currency), ...(currency ? [currency] : [])])].sort();
-  const movements = useMemo(() => filtered.map(row => row.movement), [filtered]);
+  const movements = useMemo(() => reportEntries.map(row => row.movement), [reportEntries]);
   const aggregate = useMemo(() => {
     const days = new Map<string, Map<CurrencyCode, bigint>>();
     const usedCurrencies = new Set<CurrencyCode>();
@@ -151,10 +171,11 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
       usedCurrencies.size ? [...usedCurrencies].sort() : [primaryCurrency(snapshot.accounts)];
     return { days, totals: codes.map(code => ({ code, ...flowTotals(movements, null, code) })) };
   }, [movements, selectedAccount, currency, snapshot.accounts]);
-  const filtersActive = Boolean(kind || accountId || categoryId || currency || term);
+  const filtersActive = Boolean(kind || accountId || categoryId || currency || term || personal);
 
   function reset() {
     setKind(''); setAccountId(''); setCategoryId(''); setCurrency(''); setQuery('');
+    if (personal) router.setParams({ basis: undefined });
   }
 
   function movePeriod(delta: number) {
@@ -216,14 +237,17 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
 
   const summary = (
     <Card>
+      {personal && <View style={styles.wrap}>
+        <Chip label={t('Quota personale')} icon="close" selected onPress={() => router.setParams({ basis: undefined })} />
+      </View>}
       {aggregate.totals.map(({ code, income, expense, net }) => (
         <View key={code} style={[styles.summary, (income.minorUnits > 999999999n || expense.minorUnits > 999999999n) && styles.largeSummary]}>
-          <SummaryItem label={t('Entrate')} value={<Amount value={income} size={17} />} />
+          <SummaryItem label={t(personal ? 'Entrate al netto dei rimborsi' : 'Entrate')} value={<Amount value={income} size={17} />} />
           <SummaryItem label={t('Uscite')} value={<Amount value={expense} size={17} />} />
           <SummaryItem label={t('Netto')} value={<Amount value={net} size={17} signed tone="auto" />} />
         </View>
       ))}
-      <Text style={type.caption}>{filtered.length === 1 ? t('1 movimento') : t('{0} movimenti', filtered.length)}</Text>
+      <Text style={type.caption}>{reportEntries.length === 1 ? t('1 movimento') : t('{0} movimenti', reportEntries.length)}</Text>
     </Card>
   );
 
@@ -287,7 +311,7 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
       style={{ flex: desktop ? 1.7 : 1, minWidth: 0 }}
       contentContainerStyle={{ paddingBottom: desktop ? space.xxl : 120, gap: space.sm }}
       keyboardShouldPersistTaps="handled"
-      data={filtered}
+      data={reportEntries}
       keyExtractor={({ movement }) => movement.id}
       ListHeaderComponent={desktop ? search : (
         <View style={{ gap: space.md }}>
@@ -308,7 +332,7 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
         body={filtersActive ? t('Prova a togliere qualche filtro o a cambiare periodo.') : t('Registra una spesa con il pulsante +.')} /></Card>}
       renderItem={({ item: { movement }, index }) => (
         <View style={{ gap: space.xs }}>
-          {filtered[index - 1]?.movement.date !== movement.date && (
+          {reportEntries[index - 1]?.movement.date !== movement.date && (
             <View style={styles.dayHeader}>
               <Text style={styles.dayLabel}>{dayLabel(movement.date, language)}</Text>
               <View style={{ alignItems: 'flex-end' }}>
@@ -333,7 +357,7 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
         {list}
         <ScrollView style={{ flex: 1, minWidth: 0 }} contentContainerStyle={{ gap: space.md, paddingBottom: space.xxl }}>
           {periodPicker}
-          {selected && <MovementDetail entry={selected} lookup={lookup} onClose={() => setSelectedId(undefined)} />}
+          {selected && <MovementDetail entry={selected} lookup={lookup} showRecordedAmount={personal} onClose={() => setSelectedId(undefined)} />}
           {summary}
           {filters}
           <Button label={t('Modifica in blocco e riconciliazione')} variant="secondary" icon="edit" href="/archive" />
@@ -343,8 +367,8 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
   );
 }
 
-function MovementDetail({ entry, lookup, onClose }: {
-  entry: LedgerSnapshot['entries'][number]; lookup: Lookups; onClose: () => void;
+function MovementDetail({ entry, lookup, showRecordedAmount, onClose }: {
+  entry: LedgerSnapshot['entries'][number]; lookup: Lookups; showRecordedAmount: boolean; onClose: () => void;
 }) {
   const { t, language } = useLanguage();
   const { movement, tag } = entry;
@@ -366,6 +390,7 @@ function MovementDetail({ entry, lookup, onClose }: {
         </View>
       ) : (
         <>
+          {showRecordedAmount && <Text style={type.label}>{t('Importo registrato')}</Text>}
           <Amount size={36} signed tone="auto" value={movement.type === 'expense'
             ? { ...movement.amount, minorUnits: -movement.amount.minorUnits } : movement.amount} />
           <ListRow title={lookup.accounts.get(movement.accountId)?.name ?? t('Conto')} subtitle={t('Conto')} />

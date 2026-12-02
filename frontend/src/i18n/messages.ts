@@ -589,6 +589,7 @@ const english: Readonly<Record<string, string>> = {
   "Movimenti aggiornati.": "Transactions updated.",
   "Almeno un movimento è cambiato. Aggiorna l’archivio prima di riprovare.": "At least one transaction changed. Refresh the archive before trying again.",
   "Nessun movimento registrato.": "No transactions recorded.",
+  "Importo registrato": "Recorded amount",
   "Importo registrato ·": "Recorded amount ·",
   "Registrata": "Recorded",
   "Abbinata": "Matched",

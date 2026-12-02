@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -56,8 +56,10 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
 }) {
   const { t, language } = useLanguage();
   const { desktop } = useLayout();
+  const router = useRouter();
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [flow, setFlow] = useState<Flow>('expense');
+  const [basis, setBasis] = useState<'gross' | 'personal'>('gross');
   const [selected, setSelected] = useState<string>();
   const [budgetForm, setBudgetForm] = useState(false);
   const [budgetBusy, setBudgetBusy] = useState(false);
@@ -86,17 +88,25 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   const [currencyChoice, setCurrency] = useState<CurrencyCode>();
   const currency = currencyChoice ?? primaryCurrency(snapshot.accounts);
   const movements = useMemo(() => snapshot.entries.map(entry => entry.movement), [snapshot.entries]);
+  const personalMovements = useMemo(() => personalCashFlowMovements(movements, snapshot.reimbursements),
+    [movements, snapshot.reimbursements]);
+  const reportMovements = basis === 'personal' ? personalMovements : movements;
+  const incomeLabel = t(basis === 'personal' ? 'Entrate al netto dei rimborsi' : 'Entrate');
   const period = monthPeriod(month);
-  const totals = flowTotals(movements, period, currency);
-  const rows = totalsByCategory(movements, period, currency, flow);
+  const totals = flowTotals(reportMovements, period, currency);
+  const rows = totalsByCategory(reportMovements, period, currency, flow);
   const names = new Map(snapshot.categories.map(category => [category.id, category.name]));
   const byId = new Map(snapshot.categories.map(category => [category.id, category]));
   const looks = rows.map(row => categoryLook(row.categoryId ? byId.get(row.categoryId) : undefined, flow));
   const total = flow === 'expense' ? totals.expense : totals.income;
   const selectedRow = rows.find(row => (row.categoryId ?? 'none') === selected);
-  const history = monthlyHistory(movements, month, 6, currency);
+  const history = monthlyHistory(reportMovements, month, 6, currency);
   const days = Number(period.to.slice(8));
   const elapsed = month === today().slice(0, 7) ? Number(today().slice(8)) : days;
+
+  function categoryMovements(category: string | null) {
+    return { pathname: '/movements', params: { kind: flow, period: month, currency, category: category ?? 'none', basis } } as const;
+  }
 
   const header = (
     <PageHeader title={t('Analisi')} subtitle={monthLabel(month, language)} actions={(
@@ -109,7 +119,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
 
   const summary = (
     <View style={styles.tiles}>
-      <Tile label={t('Entrate')} full={totals.income.minorUnits > 999999999n} value={<Amount value={totals.income} size={20} />} />
+      <Tile label={incomeLabel} full={totals.income.minorUnits > 999999999n} value={<Amount value={totals.income} size={20} />} />
       <Tile label={t('Uscite')} full={totals.expense.minorUnits > 999999999n} value={<Amount value={totals.expense} size={20} />} />
       <Tile label={t('Risparmio')} full={totals.net.minorUnits > 999999999n || totals.net.minorUnits < -999999999n} value={<Amount value={totals.net} size={20} tone="auto" signed />} />
       <Tile label={t('Media al giorno')} value={<Amount value={{ currency, minorUnits: (totals.expense.minorUnits + BigInt(Math.floor(elapsed / 2))) / BigInt(Math.max(1, elapsed)) }} size={20} />} />
@@ -132,7 +142,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
         <>
           <View style={styles.donutWrap}>
             <Donut size={desktop ? 240 : 220} label={t('Ripartizione per categoria')} selected={selected}
-              onSelect={key => setSelected(selected === key ? undefined : key)}
+              onSelect={key => { setSelected(key); router.push(categoryMovements(key)); }}
               slices={rows.map((row, index) => ({ key: row.categoryId ?? 'none', value: Number(row.amount.minorUnits), color: looks[index].color }))}>
               <Text style={type.label}>{selectedRow ? (selectedRow.categoryId ? names.get(selectedRow.categoryId) : t('Senza categoria')) : t('Totale')}</Text>
               <Amount value={selectedRow?.amount ?? total} size={24} />
@@ -147,7 +157,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
                   <ListRow icon={looks[index].icon} tint={looks[index].color} selected={selected === key}
                     title={row.categoryId ? names.get(row.categoryId) ?? '?' : t('Senza categoria')}
                     subtitle={`${Math.round(row.share * 100)}% · ${row.count} ${t(row.count === 1 ? 'movimento' : 'movimenti')}`}
-                    href={{ pathname: '/movements', params: { kind: flow, period: month, currency, category: row.categoryId ?? 'none' } }}
+                    href={categoryMovements(row.categoryId)}
                     right={<Amount value={row.amount} />} />
                 </View>
               );
@@ -160,11 +170,12 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
 
   const monthBudgets = budgets.filter(budget => budget.month === month);
   const previousBudgets = budgets.filter(budget => budget.month === shiftMonth(month, -1));
-  const personal = cashFlow(personalCashFlowMovements(movements, snapshot.reimbursements), month);
+  const personal = cashFlow(personalMovements, month);
   const budgetCard = (
     <Card>
       <CardHeader icon="target" title={t('Budget del mese')} action={budgetForm ? undefined : t('Aggiungi')}
         onAction={() => setBudgetForm(true)} />
+      {monthBudgets.length > 0 && <Text style={type.caption}>{t('Il limite si applica alla quota personale.')}</Text>}
       {budgetForm && (
         <BudgetForm snapshot={snapshot} currency={currency} onCancel={() => setBudgetForm(false)} onSave={async (limit, category) => {
           await archive.saveBudget(month, limit, category);
@@ -223,7 +234,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
         points={history.map(item => ({ key: item.month, label: monthLabel(item.month, language, false).slice(0, 3), primary: Number(item.expense), secondary: Number(item.income) }))} />
       <View style={styles.legend}>
         <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: color.white }]} /><Text style={type.caption}>{t('Uscite')}</Text></View>
-        <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: '#5A5A5A' }]} /><Text style={type.caption}>{t('Entrate')}</Text></View>
+        <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: '#5A5A5A' }]} /><Text style={type.caption}>{incomeLabel}</Text></View>
       </View>
     </Card>
   );
@@ -231,6 +242,8 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   return (
     <Screen>
       {header}
+      <Segmented value={basis} onChange={value => { setBasis(value); setSelected(undefined); }}
+        options={[{ value: 'gross', label: t('Spesa lorda') }, { value: 'personal', label: t('Quota personale') }]} />
       {summary}
       <Columns ratios={[1.2, 1]}>
         {[<View key="l" style={styles.stack}>{donut}</View>, <View key="r" style={styles.stack}>{budgetCard}{trend}</View>]}
