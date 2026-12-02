@@ -1,6 +1,6 @@
 # Piano di implementazione di Quadra
 
-Aggiornato il 1 dicembre 2026. Sostituisce la versione per fasi 0 → 1.0 del 30 novembre, che si trova nella cronologia Git.
+Aggiornato il 2 dicembre 2026. Sostituisce la versione per fasi 0 → 1.0 del 30 novembre, che si trova nella cronologia Git.
 
 ## Perché questo piano è cambiato
 
@@ -21,7 +21,23 @@ Il piano precedente metteva la parità con 1Money (fase 0.2) prima di Wallet, sy
 
 **Cosa manca davvero per sostituire 1Money**: aspetto curato e coerente, categorie con icone e colori gestibili, inserimento rapido con tastierino e griglia categorie, selettore di data e periodo, ciambella per categoria, budget leggibili, layout desktop vero, schermate senza moduli grezzi.
 
-## P1 — Parità 1Money su iPhone e desktop (fase attiva)
+## P1 riaperta: ridisegno (2 dicembre 2026)
+
+Il proprietario ha provato l'app: funziona e somiglia a 1Money, ma è scomoda e poco chiara (gerarchia, coerenza delle card, Impostazioni non sempre raggiungibili, pulsanti con scritte, aggiunta lenta, rimborsi e debiti nascosti). **P1 è riaperta** con una riprogettazione completa dell'interfaccia. Priorità, in ordine:
+
+1. Parità di funzioni con 1Money e una grafica migliore.
+2. Poi le altre funzioni (abbonamenti, Apple Pay, ecc.), che la proposta ha già messo al loro posto.
+
+La proposta grafica è in [RIDISEGNO.md](./RIDISEGNO.md), con il prototipo [ridisegno/index.html](./ridisegno/index.html) e gli screenshot a 390 e 1280 px. Le regole visive nuove sono in [DESIGN.md](./DESIGN.md).
+
+**P2 è in pausa** fino alla fine del ridisegno: la deroga che la rendeva attiva cade con la riapertura di P1. Le parti congelate restano congelate.
+
+| Voce | Stato |
+| --- | --- |
+| R0 Proposta grafica (mappa, flussi, schermate, concorrenti, modifiche ai dati, errori trovati) | Approvata dal proprietario il 2 dicembre 2026 |
+| Voci del ridisegno, una per PR, divise per aree parallele | In coda qui sotto |
+
+## P1 — Parità 1Money su iPhone e desktop (fase attiva, prima versione)
 
 Ogni voce è una consegna piccola, chiusa con screenshot a 390 px e 1280 px. L'ordine conta: le prime tre sono fondamenta per le altre.
 
@@ -43,19 +59,66 @@ Ogni voce è una consegna piccola, chiusa con screenshot a 390 px e 1280 px. L'o
 
 ### Coda per gli agenti
 
-Tutte le voci di sviluppo di P1 sono chiuse e verificate su Web a 390 e 1280 px. Restano solo i collaudi su iPhone reale con Expo Go, che spettano al proprietario. Gli agenti non hanno altre voci da prendere: se la coda non ha voci aperte, fermati e chiedi al proprietario.
+Ridisegno approvato il 2 dicembre 2026. Ogni voce è **una PR**, segue [RIDISEGNO.md](./RIDISEGNO.md) e [DESIGN.md](./DESIGN.md), e si confronta con la schermata corrispondente del [prototipo](./ridisegno/index.html) (gli screenshot di riferimento sono in [ridisegno/shots/](./ridisegno/shots/)). Vale la definizione di "fatto" di [AGENTS.md](../../AGENTS.md): screenshot a 390 e 1280 px, `tsc`, test, e gli script end-to-end aggiornati se cambiano etichette o percorsi.
 
-1. **Collaudo su iPhone (Expo Go).** Spuntare ogni punto quando provato:
-   - Navigazione: tab flottanti e pulsante `+` (P1.2).
-   - Inserimento rapido: cronometrare 20 spese (P1.4).
-   - Categorie: unione e archiviazione (P1.3).
-   - Movimenti: selettore del periodo (P1.6).
-   - Analisi: selettore Spesa lorda / Quota personale, fette e righe delle categorie (P1.7).
-   - Conti: riordino manuale e mini grafico a sette giorni (P1.9).
-   - Schermate secondarie (P1.10): Import da 1Money, Da ricevere, Backup ed export, Previsione e Da rivedere.
-2. **Prova personale (P1.11).** Importare il proprio export 1Money e usare Quadra al posto di 1Money per due settimane. Le rifiniture che emergono entrano qui in cima alla coda.
+**Come prendere una voce**
 
-Il proprietario ha autorizzato l’avvio di P2 con P1.11 ancora aperta. La prova personale e i collaudi iPhone restano da completare.
+- Prima le due voci della **base** (R1, R2), in ordine. Finché non sono unite, nessun'altra voce parte.
+- Dopo la base, le **aree A–E si fanno in parallelo**. Dentro un'area le voci vanno in ordine. Prendi la prima voce aperta di un'area che nessun altro sta facendo e scrivi nella PR quale voce chiudi.
+- "Dipende da" indica voci di altre aree che devono essere già unite.
+- **Migrazioni in parallelo.** Le voci con lo schema (segnate ⛁) aggiungono migrazioni in coda a `schema.ts` e toccano il backup. Due PR con migrazioni non si uniscono nello stesso momento: chi unisce per secondo aggiorna il ramo, mette la propria migrazione dopo quella appena unita, alza di nuovo la versione del backup e rilancia i test.
+- Quando una voce è unita, segna "Fatta" nella colonna Stato con il numero della PR.
+
+**Base comune (in ordine)**
+
+| # | Consegna | Accettazione | Stato |
+| --- | --- | --- | --- |
+| R1 | **Navigazione e intestazione.** Cinque sezioni (Categorie, Conti, Movimenti, Analisi, Impegni) nella barra flottante con icona ed etichetta e nella barra laterale; "Nuova spesa" (tasto N) in cima alla barra laterale; "Da rivedere" con il numero e Impostazioni nell'intestazione di **ogni** pagina. Componenti nuovi in `src/ui/`: `IconButton` tondo 40, `ActionButton` rotondo con etichetta, `KpiTile` (altezza 96), `PersonAvatar`, `Sheet` (card dal basso su mobile, finestra al centro su desktop). Le schermate esistenti si spostano al loro posto nuovo (Debiti, Da ricevere, Abbonamenti dentro Impegni come elenco provvisorio; Budget e Previsione in Analisi; Import, Backup, Categorie in Impostazioni); "Altro"/Explore sparisce. Si apre su Categorie (all'inizio l'attuale griglia o schermata Categorie, ridisegnata in A1). | Da ogni pagina, a 390 e 1280 px, Impostazioni e Da rivedere sono a un tocco. Nessuna schermata esistente resta irraggiungibile. `<TabList>` resta figlio diretto di `<Tabs>`. Script end-to-end aggiornati. | Aperta |
+| R2 | ⛁ **Preferenze e Impostazioni.** Tabella `preferences (key, value)` nel backup: conto predefinito, valuta principale, persona e quota predefinita del rimborso (tutto / metà / niente), giorno di inizio del mese, ultima categoria usata per tipo. Schermata Impostazioni come nel prototipo (Inserimento rapido, Organizza, Dati, App), con la riga **Profilo demo** collegata al lavoro dell'altro agente (se non è ancora pronto, la riga c'è ma è disattivata con "In arrivo"). Pagina **Persone** per creare e rinominare persone, con colore (⛁ `people.color`). | Le preferenze sopravvivono a backup e ripristino (test con backup della versione precedente). Impostazioni a 390 e 1280 px come gli screenshot `settings-*`. | Aperta |
+
+**Area A · Aggiunta rapida e Categorie**
+
+| # | Consegna | Accettazione | Dipende da | Stato |
+| --- | --- | --- | --- | --- |
+| A1 | ⛁ **Griglia delle categorie come prima pagina.** Quattro colonne su mobile, sei su desktop; ciambella del periodo al centro (2 × 2) con "Hai pagato" e "di tasca tua" (finché C1 non è unita, mostra solo il totale); tocco sulla ciambella → categorie di entrata; periodo ("Novembre ▾") e filtro conto in alto; chip Saldo e Ti devono; casella "Nuova"; riordino delle caselle (⛁ `categories.sort_order`). Desktop: colonna laterale con saldo, Da confermare e ultimi movimenti. | Screenshot come `home-*` e `homeInc-390`. Gli importi delle caselle corrispondono ai movimenti del periodo; toccando un importo da Analisi si arriva agli stessi movimenti. | — | Aperta |
+| A2 | **Card di aggiunta senza scorrimento.** Riquadri "Dal conto" e "Categoria" (preimpostati da preferenze e casella toccata), importo grande con tastierino calcolatrice (`+ − × ÷`), un solo campo "Nota o #etichetta" (le parole con `#` vanno in `tag`; l'import 1Money unisce TAG e NOTE), chip data che apre il calendario dentro la card, Salva sempre visibile, avviso con Annulla. Su desktop finestra al centro, Invio salva, Esc chiude. Stessa card per modificare e duplicare. Il pulsante `+` apre la card con l'ultima categoria usata. | A 390 × 844 la card non scorre. Nessun pulsante Oggi / Ieri / Seleziona. Importi letti con `normalizeAmountInput`. Screenshot come `qa1`, `qa3`, `qaDate`, `home-dlg-1280`. | — | Aperta |
+| A3 | **Rimborso durante l'inserimento.** Chip "Qualcuno ti rimborsa?": un tocco applica persona e quota predefinite; riga verde con "di tasca tua"; "Cambia" apre "Chi ti rimborsa?" con più persone, Tutto / Metà / Importo e il riepilogo. Salva le quote in `reimbursement_shares`. | Una spesa con rimborso predefinito si registra con un solo tocco in più. Le quote non superano la spesa. Screenshot come `qa2`, `qaSplit`. | A2, R2 | Aperta |
+
+**Area B · Conti**
+
+| # | Consegna | Accettazione | Dipende da | Stato |
+| --- | --- | --- | --- | --- |
+| B1 | ⛁ **Lista dei conti.** Colonne `kind`, `include_in_total`, `favorite`, `sort_order`, `description`, `icon`, `color` sui conti; l'ordine salvato oggi sul dispositivo passa nel database. Schermata: saldo totale (bianco, non verde) con andamento e "N conti fuori dal totale", conti in evidenza, tutti i conti; su desktop lista + dettaglio. | Il totale esclude i conti fuori dal totale e converte le valute con la fonte del cambio visibile. Ordine e preferiti sopravvivono a backup e ripristino. Screenshot come `accounts-*`. | — | Aperta |
+| B2 | ⛁ **Nuovo conto, valute e cambio.** Pagina intera su mobile, finestra su desktop: icona, nome, tipo (Contanti, Conto, Carta, Risparmi), saldo attuale con tastierino, righe Valuta del conto (predefinita già scelta), Conta nel saldo totale, In evidenza, Descrizione. Selettore valute: predefinita, recenti con cambio, tutte le ISO 4217 con ricerca. Cambi BCE scaricati una volta al giorno all'apertura (Frankfurter come riserva), ultimo cambio con data se offline, cambio a mano per conto (⛁ fonte `manual` in `reference_rates`). Stessa pagina per Modifica. | Si crea un conto in USD e il totale lo converte indicando data e fonte. Nessuna scelta Attività/Passività in vista. Screenshot come `newAccount-*`, `currency-390`. | B1 | Aperta |
+| B3 | **Dettaglio conto e Bilancio.** Saldo, grafico con periodo (1S, 1M, 6M, 1A), sei azioni rotonde (Ricarica, Preleva, Trasferisci, Bilancio, Modifica, Preferito), movimenti del conto. Bilancio: saldo vero, differenza, scelta tra spesa, entrata o correzione (`adjustment`). Dopo l'import da 1Money, Quadra propone il Bilancio per ogni conto importato. | Il Bilancio porta il saldo esattamente al valore scritto in tutti e tre i casi; la correzione non compare in Analisi. Screenshot come `accountDetail-390`, `balance-390`. Ricarica/Preleva da confermare con gli screenshot di 1Money del proprietario. | B2, A2 | Aperta |
+
+**Area C · Movimenti e Analisi**
+
+| # | Consegna | Accettazione | Dipende da | Stato |
+| --- | --- | --- | --- | --- |
+| C1 | **Calcoli dei rimborsi e Analisi.** Nel dominio: "Hai pagato", "Di tasca tua", "Restituiti", "In attesa" per periodo e per categoria, entrate senza i rimborsi; sostituiscono `personalCashFlowMovements` (si correggono gli errori 1 e 2 di RIDISEGNO.md; `treatment` resta nel database ma non si usa più). Schermata Riepilogo: due numeri, barra a tre colori, categorie "Di tasca tua / Tutto", ultimi 6 mesi. | Test di dominio con i casi: rimborso totale, parziale, più persone, spesa per altri, rimborso arrivato dopo su un altro conto, quota non ancora ricevuta. Con i dati del prototipo: 3.129,27 / 1.801,67 / 500,00 / 827,60. Screenshot come `analysis-*`. | — | Aperta |
+| C2 | **Movimenti.** Filtri a chip (periodo, tipo, conto, categoria, persona), ricerca, riepilogo con uscite, entrate, rimborsi e barre per giorno (tocco su un giorno = filtro), lista per giorno con la pillola dello stato del rimborso; desktop con dettaglio a destra (modifica, duplica, elimina, stato del rimborso). | Il totale filtrato corrisponde alla somma delle righe. Screenshot come `movements-*`. | C1 | Aperta |
+| C3 | ⛁ **Budget ricorrente.** Un budget vale da un mese in poi finché non cambia; scheda Budget in Analisi con "ti restano", barre per categoria e nuovo budget; basato su "Di tasca tua". | Un budget creato a ottobre vale anche a novembre. I budget esistenti si conservano dopo la migrazione e il ripristino. Screenshot come `budget-390`. | C1 | Aperta |
+
+**Area D · Persone, debiti e ricorrenti**
+
+| # | Consegna | Accettazione | Dipende da | Stato |
+| --- | --- | --- | --- | --- |
+| D1 | **Sezione Impegni.** Quattro riquadri (Da ricevere, Prestiti fatti, Da pagare, Ricorrenti al mese), persone con quanto ti devono, quote aperte, prossimi addebiti; desktop su tre colonne. Riusa i dati di oggi (rimborsi, `personal_loans`, debiti, abbonamenti). Pagine vuote con spiegazione e pulsante per ogni voce. | I totali dei riquadri corrispondono alle liste. Screenshot come `commit-*`, `commitEmpty-390`. | R2 | Aperta |
+| D2 | **Pagina persona e rimborso ricevuto.** Pagina persona (quanto ti deve, quote aperte con barra, saldate, ultimi rimborsi, azioni Ha pagato · Prestito · Riepilogo). "Ha pagato": importo, conto, data; spunta le quote dalla più vecchia, modificabili; salva in `reimbursement_receipts`. Casella tratteggiata "Rimborso" tra le categorie di entrata. | Un rimborso di 500 € chiude le quote nell'ordine giusto e sale il saldo del conto scelto; le Entrate in Analisi non cambiano. Screenshot come `person-390`, `receive-390`. | D1, C1, A1 | Aperta |
+| D3 | ⛁ **Ricorrenti con calendario.** Elenco con prossima data, conto e costo al mese (gli annuali divisi per 12), calendario a due settimane su desktop, frequenze settimanale, trimestrale, annuale anche per le ricorrenze non abbonamento. Il calendario esistente di P2 si riusa. | Ogni frequenza genera le date giuste nei test di dominio. Screenshot come la colonna Ricorrenti di `commit-1280`. | D1 | Aperta |
+| D4 | **Da rivedere.** Card di conferma per `payment_drafts`: negozio, importo, conto, categoria proposta da `merchant_rules`, Scarta · Modifica · Conferma, "Qualcuno ti rimborsa?". Banner in Categorie e riquadro "Da confermare" su desktop. Nessun lavoro su Wallet o App Intents (congelati). | Confermare una bozza crea la spesa e toglie il numero dal badge. Screenshot come `review-390` (senza la notifica, che è futura). | A1, A3 | Aperta |
+
+**Area E · Rifinitura e collaudo**
+
+| # | Consegna | Accettazione | Dipende da | Stato |
+| --- | --- | --- | --- | --- |
+| E1 | **Pagine vuote e coerenza.** Stati vuoti di Categorie, Conti, Movimenti, Analisi e Impegni come nel prototipo; controllo che pagine simili usino le stesse card nello stesso ordine; rimozione delle schermate e dei componenti vecchi non più usati. | Screenshot di ogni pagina vuota a 390 e 1280 px con un archivio nuovo. | Tutte le voci A–D | Aperta |
+| E2 | **Collaudo su iPhone (Expo Go) e prova personale.** Il proprietario prova tutte le schermate ridisegnate, cronometra 20 spese (obiettivo: mediana sotto 5 secondi), importa il proprio export 1Money, fa il Bilancio dei conti e usa Quadra al posto di 1Money per due settimane. Le correzioni che emergono entrano in cima a questa coda. | Saldi uguali a 1Money dopo il Bilancio; lista dei problemi chiusa. Spetta al proprietario. | E1 | Aperta |
+
+Il **Profilo demo** lo prepara un altro agente con un incarico separato: non è una voce di questa coda. I collaudi su iPhone della prima versione (P1.2–P1.10) e la vecchia P1.11 sono sostituiti da E2. Se nessuna voce è aperta e libera, fermati e chiedi al proprietario.
+
+### Prima versione di P1 (storico)
 
 | # | Consegna | Accettazione |
 | --- | --- | --- |
@@ -73,7 +136,7 @@ Il proprietario ha autorizzato l’avvio di P2 con P1.11 ancora aperta. La prova
 
 ## Dopo P1
 
-P2 è attiva per la deroga sopra. Le fasi successive restano in attesa della chiusura di P1.11 e seguono quest’ordine.
+P2 è in pausa durante il ridisegno. Le fasi successive restano in attesa della chiusura di P1 e seguono quest’ordine.
 
 1. **P2 — Ricorrenze e previsione nell’interfaccia nuova**, verificata su Web: calendario con scadenze selezionabili per giorno, prossimi pagamenti in Home collegati alla singola scadenza, grafico del saldo previsto a 30 giorni e confronto con lo scenario. Resta la prova in Expo Go su iPhone.
 2. **P3 — Wallet su TestFlight**: build EAS e prova dell'App Intent su iPhone reale.

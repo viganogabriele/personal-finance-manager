@@ -1,0 +1,932 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quadra · Proposta di ridisegno</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400..600,0..1,0&display=block" rel="stylesheet">
+<style>
+:root{
+  --bg:#0A0A0A;--surface:#161616;--inset:#0F0F0F;--raised:#1F1F1F;--pressed:#262626;--border:#242424;
+  --text:#F5F5F5;--text2:#8C8C8C;--muted:#5C5C5C;
+  --a1:#F26A2E;--a2:#E5484D;--accent:linear-gradient(135deg,#F26A2E,#E5484D);
+  --pos:#3DD68C;--neg:#F0605D;--warn:#F5B935;--blue:#2F6BEA;--purple:#7C4DFF;--orange:#F07A2A;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#050505;color:var(--text);font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.ms{font-family:'Material Symbols Rounded';font-weight:500;font-style:normal;font-size:20px;line-height:1;letter-spacing:normal;text-transform:none;display:inline-block;white-space:nowrap;direction:ltr;-webkit-font-feature-settings:'liga';font-feature-settings:'liga';font-variation-settings:'FILL' 1,'wght' 500,'opsz' 24;user-select:none}
+.ms.o{font-variation-settings:'FILL' 0,'wght' 500,'opsz' 24}
+
+/* ---------- documento ---------- */
+.doc{max-width:1360px;margin:0 auto;padding:40px 24px 120px}
+.doc h1{font-size:40px;letter-spacing:-1.4px;margin:0 0 8px}
+.doc h2{font-size:28px;letter-spacing:-.8px;margin:72px 0 6px;padding-top:24px;border-top:1px solid #1c1c1c}
+.doc h3{font-size:18px;margin:36px 0 10px}
+.doc p,.doc li{color:#bdbdbd;font-size:15px;line-height:1.6;max-width:880px}
+.doc .lead{font-size:17px;color:#d6d6d6}
+.doc strong{color:#fff}
+.doc a{color:#F59A6B}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 0}
+.toc a{background:#151515;border:1px solid #242424;border-radius:17px;padding:7px 14px;color:#ddd;text-decoration:none;font-size:13px;font-weight:500}
+.gallery{display:flex;flex-wrap:wrap;gap:28px;margin-top:20px;align-items:flex-start}
+.fig{display:flex;flex-direction:column;gap:10px;min-width:0;max-width:100%}
+.fig figcaption{font-size:13px;color:#9a9a9a;line-height:1.45;max-width:390px}
+.fig figcaption b{color:#eee;font-weight:600;display:block;font-size:14px;margin-bottom:2px}
+.scaler{position:relative;overflow:hidden}
+.scaler>.scr{transform-origin:0 0;position:absolute;left:0;top:0}
+body.shot .scaler>.scr{transform:none!important}
+.flow{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;margin-top:16px}
+.flow .arrow{align-self:center;color:#555;font-size:28px}
+.step{font:600 12px Inter;color:#F59A6B;letter-spacing:.4px;text-transform:uppercase}
+table.t{border-collapse:collapse;width:100%;max-width:1200px;margin-top:12px;font-size:14px}
+table.t th,table.t td{border-bottom:1px solid #222;padding:10px 12px;text-align:left;vertical-align:top;color:#c9c9c9;line-height:1.5}
+table.t th{color:#fff;font-weight:600;background:#111}
+table.t td:first-child{color:#fff;font-weight:600;white-space:nowrap}
+.tw{overflow-x:auto}
+.note{background:#141414;border:1px solid #262626;border-left:3px solid var(--a1);border-radius:12px;padding:14px 16px;margin:16px 0;max-width:900px;color:#cfcfcf;font-size:14px;line-height:1.6}
+.note.warn{border-left-color:var(--warn)}
+.note.ok{border-left-color:var(--pos)}
+
+/* ---------- mappa ---------- */
+.map{display:grid;grid-template-columns:repeat(5,minmax(180px,1fr));gap:14px;margin-top:18px;max-width:1300px}
+.mcol{background:#111;border:1px solid #232323;border-radius:18px;padding:14px}
+.mcol h4{margin:0 0 4px;display:flex;align-items:center;gap:8px;font-size:15px}
+.mcol h4 .ms{width:30px;height:30px;border-radius:9px;background:#1f1f1f;display:grid;place-items:center;font-size:18px}
+.mcol .home{font-size:11px;color:var(--a1);font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+.mcol ul{margin:10px 0 0;padding:0;list-style:none}
+.mcol li{font-size:13px;color:#bbb;padding:7px 0;border-top:1px solid #1d1d1d;display:flex;gap:8px;align-items:flex-start;line-height:1.4}
+.mcol li .ms{font-size:16px;color:#777;margin-top:1px}
+.mcol li em{font-style:normal;color:#F59A6B;font-size:11px;margin-left:auto;white-space:nowrap}
+.mapglob{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:14px;max-width:1300px}
+.mapglob div{background:#0f0f0f;border:1px dashed #2c2c2c;border-radius:16px;padding:12px 14px;font-size:13px;color:#bbb;line-height:1.5}
+.mapglob b{color:#fff;display:flex;gap:8px;align-items:center;margin-bottom:4px}
+@media (max-width:900px){.map{grid-template-columns:1fr 1fr}.mapglob{grid-template-columns:1fr}}
+@media (max-width:560px){.doc{padding:28px 16px 80px}.map{grid-template-columns:1fr}.doc h1{font-size:32px}.flow .arrow{display:none}.toc a{font-size:12px}}
+
+/* ---------- schermate ---------- */
+.scr{position:relative;overflow:hidden;background:var(--bg);color:var(--text);font-family:Inter,sans-serif;font-variant-numeric:tabular-nums}
+.phone{width:390px;height:844px;border-radius:44px;box-shadow:0 0 0 1px #262626,0 30px 80px rgba(0,0,0,.6)}
+.desk{width:1280px;height:800px;border-radius:14px;box-shadow:0 0 0 1px #262626,0 30px 80px rgba(0,0,0,.6);display:grid;grid-template-columns:240px 1fr}
+.glow{position:absolute;top:-170px;right:-150px;width:420px;height:420px;background:radial-gradient(closest-side,rgba(242,106,46,.20),transparent);pointer-events:none}
+.sb{height:50px;display:flex;align-items:center;justify-content:space-between;padding:6px 30px 0 36px;font-weight:600;font-size:16px;position:relative;z-index:2}
+.sb .ms{font-size:18px;margin-left:4px}
+.body{position:absolute;left:0;right:0;top:50px;bottom:0;overflow:hidden;padding:0 16px}
+.hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0 14px;position:relative}
+.hdr h1{font-size:28px;font-weight:700;letter-spacing:-.8px;margin:0;line-height:1.1}
+.hdr .sub{font-size:13px;color:var(--text2);margin-top:3px}
+.hicons{display:flex;gap:8px}
+.ib{width:40px;height:40px;border-radius:20px;background:var(--raised);display:grid;place-items:center;position:relative;color:var(--text);flex:none}
+.ib .ms{font-size:20px}
+.ib.ghost{background:transparent}
+.badge{position:absolute;top:-2px;right:-2px;min-width:18px;height:18px;border-radius:9px;background:var(--a2);font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 5px;border:2px solid var(--bg)}
+.back{display:flex;align-items:center;gap:6px}
+.pp{display:inline-flex;align-items:center;gap:4px;font-size:22px;font-weight:700;letter-spacing:-.5px}
+.pp .ms{font-size:22px;color:var(--text2)}
+
+.tabbar{position:absolute;left:16px;right:16px;bottom:26px;display:flex;gap:10px;z-index:5}
+.pill{flex:1;height:66px;border-radius:33px;background:rgba(22,22,22,.92);border:1px solid var(--border);display:flex;align-items:center;justify-content:space-around;padding:0 6px;backdrop-filter:blur(12px)}
+.tab{min-width:50px;padding:0 5px;height:52px;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--text2);font-size:10px;font-weight:600}
+.tab .ms{font-size:22px}
+.tab.on{background:#fff;color:#000}
+.fab{width:66px;height:66px;border-radius:33px;background:var(--accent);display:grid;place-items:center;box-shadow:0 10px 30px rgba(238,94,55,.35)}
+.fab .ms{font-size:30px;color:#fff}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:22px;padding:14px}
+.ch{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.ch .chi{width:30px;height:30px;border-radius:9px;background:var(--raised);display:grid;place-items:center}
+.ch .chi .ms{font-size:17px}
+.ch .t{font-size:15px;font-weight:600;flex:1}
+.ch .a{font-size:13px;color:var(--text2);display:flex;align-items:center}
+.ch .a .ms{font-size:18px}
+.inset{background:var(--inset);border-radius:16px;padding:12px}
+.lbl{font-size:12px;font-weight:500;color:var(--text2)}
+.cap{font-size:12px;color:var(--text2)}
+.amt{font-weight:600;letter-spacing:-.3px;white-space:nowrap}
+.amt .d{color:var(--text2)}
+.pos{color:var(--pos)}.neg{color:var(--neg)}.warn{color:var(--warn)}
+
+.row{display:flex;align-items:center;gap:12px;min-height:58px;padding:9px 0}
+.row+.row{border-top:1px solid #1d1d1d}
+.ci{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none}
+.ci .ms{font-size:20px}
+.rt{flex:1;min-width:0}
+.rt .a1{font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rt .a2{font-size:12px;color:var(--text2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
+.rr{text-align:right;font-size:15px}
+.rr .cap{margin-top:2px}
+.tagp{display:inline-flex;align-items:center;gap:4px;height:20px;border-radius:10px;padding:0 7px 0 3px;font-size:11px;font-weight:600}
+.av{width:16px;height:16px;border-radius:8px;display:inline-grid;place-items:center;font-size:9px;font-weight:700;color:#000}
+.avl{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;font-size:16px;font-weight:700;color:#0A0A0A;flex:none}
+
+.chip{height:34px;border-radius:17px;background:var(--raised);display:inline-flex;align-items:center;gap:6px;padding:0 12px;font-size:13px;font-weight:500;white-space:nowrap;color:var(--text)}
+.chip .ms{font-size:17px;color:var(--text2)}
+.chip.on{background:#fff;color:#000}.chip.on .ms{color:#000}
+.chip.out{background:transparent;border:1px dashed #3a3a3a;color:var(--text2)}
+.chips{display:flex;gap:8px;overflow:hidden}
+.seg{display:flex;background:var(--inset);border:1px solid var(--border);border-radius:14px;padding:3px;gap:3px}
+.seg div{flex:1;height:32px;border-radius:11px;display:grid;place-items:center;font-size:13px;font-weight:600;color:var(--text2)}
+.seg div.on{background:#fff;color:#000}
+.btn{height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:600}
+.btn.p{background:var(--accent);color:#fff}
+.btn.w{background:#fff;color:#000}
+.btn.s{background:var(--raised);color:var(--text)}
+.btn .ms{font-size:20px}
+.tog{width:46px;height:28px;border-radius:14px;background:#333;position:relative;flex:none}
+.tog::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:11px;background:#fff}
+.tog.on{background:var(--pos)}.tog.on::after{left:21px}
+.lrow{display:flex;align-items:center;gap:12px;min-height:52px;padding:0 14px}
+.lrow+.lrow{border-top:1px solid #222}
+.lrow .k{flex:1;font-size:15px}
+.lrow .v{font-size:15px;color:var(--text2);display:flex;align-items:center;gap:4px}
+.lrow .v .ms{font-size:18px;color:var(--muted)}
+.lrow>.ms{font-size:20px;color:var(--text2)}
+.group{background:var(--surface);border:1px solid var(--border);border-radius:18px;overflow:hidden}
+.gtitle{font-size:12px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin:18px 4px 8px}
+
+/* griglia categorie */
+.cgrid{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-flow:dense;row-gap:2px;column-gap:4px}
+.ct{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 0 3px;border-radius:18px;min-width:0}
+.cti{width:48px;height:48px;border-radius:24px;display:grid;place-items:center;position:relative}
+.cti .ms{font-size:24px}
+.ctn{font-size:12px;font-weight:500;color:#d8d8d8;max-width:86px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cta{font-size:12px;font-weight:600;color:var(--text)}
+.cta.z{color:var(--muted);font-weight:500}
+.ct.on{background:var(--raised);box-shadow:inset 0 0 0 1px #3a3a3a}
+.ct.add .cti{background:transparent;border:1.5px dashed #3a3a3a;color:var(--text2)}
+.dn{grid-column:2/4;grid-row:2/4;display:grid;place-items:center;position:relative}
+.dn .ctr{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.dn .k{font-size:11px;color:var(--text2);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.dn .v{font-size:19px;font-weight:700;letter-spacing:-.5px;margin:3px 0 2px}
+.dn .s{font-size:11px;color:var(--text2)}
+.dn .sw{margin-top:6px;height:24px;border-radius:12px;background:var(--raised);display:inline-flex;align-items:center;gap:4px;padding:0 9px;font-size:11px;font-weight:600;color:#ddd}
+.dn .sw .ms{font-size:14px}
+
+/* sheet */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.62);z-index:8}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#141414;border-top:1px solid #2a2a2a;border-radius:30px 30px 0 0;z-index:9;padding:8px 16px 30px}
+.grab{width:38px;height:5px;border-radius:3px;background:#3a3a3a;margin:0 auto 12px}
+.dialog{position:absolute;z-index:9;background:#141414;border:1px solid #2a2a2a;border-radius:26px;padding:18px;box-shadow:0 40px 120px rgba(0,0,0,.7)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pick{border-radius:18px;padding:10px 12px;display:flex;align-items:center;gap:10px;min-width:0}
+.pick .ci{width:36px;height:36px;border-radius:11px}
+.pick .k{font-size:11px;color:rgba(255,255,255,.65);font-weight:500}
+.pick .v{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick .ms.dd{font-size:18px;margin-left:auto;color:rgba(255,255,255,.5)}
+.bigamt{text-align:center;padding:16px 0 10px}
+.bigamt .ex{font-size:13px;color:var(--text2);height:16px}
+.bigamt .n{font-size:46px;font-weight:600;letter-spacing:-1.6px;line-height:1.15}
+.bigamt .n .d{color:var(--text2)}
+.notef{height:44px;border-radius:14px;background:var(--inset);border:1px solid var(--border);display:flex;align-items:center;gap:10px;padding:0 12px;font-size:15px;color:var(--muted)}
+.notef .ms{font-size:18px}
+.notef b{color:var(--text);font-weight:400}
+.notef i{font-style:normal;color:#F59A6B}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.key{height:52px;border-radius:14px;background:var(--raised);display:grid;place-items:center;font-size:22px;font-weight:500}
+.key.op{background:#1a1a1a;color:var(--text2);font-size:20px}
+.key .ms{font-size:22px}
+.reimb{background:rgba(61,214,140,.08);border:1px solid rgba(61,214,140,.25);border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px;font-size:13px}
+.toast{position:absolute;left:16px;right:16px;bottom:108px;z-index:6;background:#fff;color:#000;border-radius:16px;height:52px;display:flex;align-items:center;gap:10px;padding:0 8px 0 14px;font-size:14px;font-weight:600;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+.toast .u{margin-left:auto;background:#eee;border-radius:12px;height:36px;padding:0 12px;display:grid;place-items:center;font-size:13px}
+
+/* azioni conto */
+.acts{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.act{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:500;color:#cfcfcf}
+.act .c{width:48px;height:48px;border-radius:24px;background:var(--raised);display:grid;place-items:center}
+.act .c .ms{font-size:22px}
+.act.on .c{background:#fff;color:#000}
+
+/* kpi */
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:12px;height:96px;display:flex;flex-direction:column;justify-content:space-between}
+.kpi .top{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:500;color:var(--text2)}
+.kpi .top .ci{width:28px;height:28px;border-radius:9px}
+.kpi .top .ci .ms{font-size:16px}
+.kpi .v{font-size:22px;font-weight:600;letter-spacing:-.6px}
+.bar{height:6px;border-radius:3px;background:#262626;overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+.sbar{height:10px;border-radius:5px;overflow:hidden;display:flex;gap:2px}
+.sbar i{display:block;height:100%;border-radius:2px}
+.leg{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text2);margin-top:8px}
+.leg span{display:inline-flex;align-items:center;gap:6px}
+.leg i{width:8px;height:8px;border-radius:4px;display:inline-block}
+
+/* desktop */
+.side{background:#0C0C0C;border-right:1px solid #1d1d1d;padding:22px 16px;display:flex;flex-direction:column;gap:6px;position:relative;z-index:2}
+.logo{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;margin:0 6px 18px}
+.logo b{width:32px;height:32px;border-radius:10px;background:var(--accent);display:grid;place-items:center;color:#fff;font-size:17px}
+.nav{height:44px;border-radius:14px;display:flex;align-items:center;gap:12px;padding:0 12px;font-size:14px;font-weight:500;color:var(--text2)}
+.nav .ms{font-size:20px}
+.nav.on{background:#fff;color:#000}
+.nav .cnt{margin-left:auto;background:var(--a2);color:#fff;border-radius:9px;font-size:11px;font-weight:700;padding:2px 7px}
+.main{position:relative;overflow:hidden;padding:24px 32px}
+.dhdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;position:relative;z-index:2}
+.dhdr h1{font-size:28px;font-weight:700;letter-spacing:-.8px;margin:0}
+.kbd{font-size:11px;color:var(--text2);border:1px solid #333;border-radius:6px;padding:1px 6px;margin-left:6px}
+</style>
+</head>
+<body>
+<div class="doc" id="doc"></div>
+
+<script>
+/* =========================================================
+   Dati sintetici (nessun dato reale). Oggi nel prototipo: sabato 28 novembre 2026.
+   ========================================================= */
+const hex = (c,a)=>c+Math.round(a*255).toString(16).padStart(2,'0');
+const CAT = {
+  spesa:{n:'Spesa',i:'shopping_cart',c:'#F07A2A',paid:312.40,mine:312.40},
+  rist:{n:'Ristoranti',i:'restaurant',c:'#E5484D',paid:186.50,mine:105.10},
+  bar:{n:'Bar e caffè',i:'local_cafe',c:'#F5B935',paid:42.80,mine:42.80},
+  trasp:{n:'Trasporti',i:'directions_bus',c:'#22B8CF',paid:64.00,mine:64.00},
+  auto:{n:'Auto',i:'directions_car',c:'#2F6BEA',paid:95.30,mine:95.30},
+  casa:{n:'Casa',i:'home',c:'#7C4DFF',paid:120.00,mine:120.00},
+  boll:{n:'Bollette',i:'bolt',c:'#A3E635',paid:88.20,mine:88.20},
+  salute:{n:'Salute',i:'medical_services',c:'#3DD68C',paid:34.90,mine:34.90},
+  svago:{n:'Svago',i:'sports_esports',c:'#E35D9B',paid:48.00,mine:48.00},
+  abbigl:{n:'Abbigliamento',i:'checkroom',c:'#FF8A65',paid:0,mine:0},
+  fam:{n:'Famiglia',i:'family_restroom',c:'#22B8CF',paid:846.20,mine:0},
+  tech:{n:'Tecnologia',i:'smartphone',c:'#7C4DFF',paid:1229.00,mine:829.00},
+  regali:{n:'Regali',i:'redeem',c:'#E35D9B',paid:25.00,mine:25.00},
+  abbon:{n:'Abbonamenti',i:'subscriptions',c:'#F07A2A',paid:24.97,mine:24.97},
+  altro:{n:'Altro',i:'category',c:'#8E8E93',paid:12.00,mine:12.00},
+};
+const ORDER=['spesa','rist','bar','trasp','auto','casa','boll','salute','svago','abbigl','fam','tech','regali','abbon','altro'];
+const INC = {
+  stip:{n:'Stipendio',i:'work',c:'#3DD68C',paid:2150},
+  regric:{n:'Regali ricevuti',i:'card_giftcard',c:'#E35D9B',paid:50},
+  vend:{n:'Vendite',i:'sell',c:'#F5B935',paid:120},
+  inter:{n:'Interessi',i:'savings',c:'#2F6BEA',paid:3.12},
+  altroi:{n:'Altro',i:'category',c:'#8E8E93',paid:0},
+};
+const ACC = {
+  cc:{n:'Conto corrente',i:'account_balance',c:'#2F6BEA',b:5230.45,k:'Conto bancario'},
+  carta:{n:'Carta',i:'credit_card',c:'#F07A2A',b:-642.30,k:'Carta di credito'},
+  cash:{n:'Contanti',i:'payments',c:'#3DD68C',b:84.50,k:'Contanti'},
+  risp:{n:'Risparmi',i:'savings',c:'#7C4DFF',b:3200.00,k:'Risparmi'},
+  usd:{n:'Conto USD',i:'attach_money',c:'#22B8CF',b:412.80,k:'Conto bancario',cur:'$'},
+  buoni:{n:'Buoni pasto',i:'lunch_dining',c:'#F5B935',b:56.00,k:'Altro',out:true},
+};
+const PEOPLE={mamma:{n:'Mamma',c:'#F5B935',l:'M',owe:806.60},luca:{n:'Luca',c:'#22B8CF',l:'L',owe:21.00},giulia:{n:'Giulia',c:'#E35D9B',l:'G',owe:150.00}};
+const PAID_TOT=3129.27, MINE_TOT=1801.67, BACK_TOT=1327.60, BACK_RECV=500.00, BACK_WAIT=827.60;
+
+/* ---------- helper ---------- */
+function nf(v){const neg=v<0;v=Math.abs(v);const [i,d]=v.toFixed(2).split('.');return {neg,i:i.replace(/\B(?=(\d{3})+(?!\d))/g,'.'),d};}
+function amt(v,o={}){const {neg,i,d}=nf(v);const sign=o.sign?(v>0?'+':neg?'−':''):(neg?'−':'');const cur=o.cur||'€';
+  const cls=o.cls?` ${o.cls}`:'';const st=o.size?` style="font-size:${o.size}px"`:'';
+  if(o.plain) return `<span class="amt${cls}"${st}>${sign}${i},${d} ${cur}</span>`;
+  return `<span class="amt${cls}"${st}>${sign}${i},<span class="d">${d} ${cur}</span></span>`;}
+const ic=(n,s,c,o)=>`<span class="ms${o?' o':''}" style="${s?`font-size:${s}px;`:''}${c?`color:${c}`:''}">${n}</span>`;
+const ci=(c,i,s)=>`<div class="ci" style="background:${hex(c,.18)};color:${c}${s?`;width:${s}px;height:${s}px;border-radius:${Math.round(s*.32)}px`:''}">${ic(i)}</div>`;
+const av=p=>`<span class="av" style="background:${PEOPLE[p].c}">${PEOPLE[p].l}</span>`;
+const avl=(p,s)=>`<div class="avl" style="background:${PEOPLE[p].c}${s?`;width:${s}px;height:${s}px;border-radius:${s/2}px;font-size:${s*.38}px`:''}">${PEOPLE[p].l}</div>`;
+const sbar=()=>`<div class="sb"><span>9:41</span><span>${ic('signal_cellular_alt',17)}${ic('wifi',17)}${ic('battery_full',19)}</span></div>`;
+const hicons=(extra='',n=2)=>`<div class="hicons">${extra}<div class="ib">${ic('inbox')}${n?`<span class="badge">${n}</span>`:''}</div><div class="ib">${ic('settings')}</div></div>`;
+const TABS=[['cat','grid_view','Categorie'],['acc','account_balance_wallet','Conti'],['mov','receipt_long','Movimenti'],['an','donut_large','Analisi'],['imp','handshake','Impegni']];
+const tabbar=a=>`<div class="tabbar"><div class="pill">${TABS.map(t=>`<div class="tab${t[0]===a?' on':''}">${ic(t[1])}<span>${t[2]}</span></div>`).join('')}</div><div class="fab">${ic('add')}</div></div>`;
+const NAV=[['cat','grid_view','Categorie'],['acc','account_balance_wallet','Conti'],['mov','receipt_long','Movimenti'],['an','donut_large','Analisi'],['imp','handshake','Impegni']];
+const side=a=>`<div class="side"><div class="logo"><b>Q</b>Quadra</div>
+  <div class="btn p" style="height:46px;font-size:14px;margin-bottom:14px">${ic('add')}Nuova spesa<span class="kbd" style="color:#fff;border-color:rgba(255,255,255,.4)">N</span></div>
+  ${NAV.map(n=>`<div class="nav${n[0]===a?' on':''}">${ic(n[1])}${n[2]}</div>`).join('')}
+  <div class="nav${a==='inbox'?' on':''}" style="margin-top:14px">${ic('inbox')}Da rivedere<span class="cnt">2</span></div>
+  <div style="flex:1"></div>
+  <div class="nav${a==='set'?' on':''}">${ic('settings')}Impostazioni</div></div>`;
+
+function donut(segs,size,sw,gap=2){const r=(size-sw)/2,C=2*Math.PI*r,tot=segs.reduce((s,x)=>s+x.v,0);let off=0;
+  const arcs=segs.filter(s=>s.v>0).map(s=>{const len=Math.max(0,s.v/tot*C-gap);const a=`<circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${s.c}" stroke-width="${sw}" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-off}" stroke-linecap="butt"/>`;off+=s.v/tot*C;return a;}).join('');
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg)"><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="#1d1d1d" stroke-width="${sw}"/>${arcs}</svg>`;}
+function line(pts,w,h,col='#2F6BEA',fill=true){const mn=Math.min(...pts),mx=Math.max(...pts),sx=w/(pts.length-1);const y=v=>h-6-(v-mn)/(mx-mn||1)*(h-14);
+  const d=pts.map((v,i)=>`${i?'L':'M'}${(i*sx).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="lg${col.slice(1)}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${fill?`<path d="${d} L${w},${h} L0,${h} Z" fill="url(#lg${col.slice(1)})"/>`:''}<path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/><circle cx="${w}" cy="${y(pts[pts.length-1])}" r="4" fill="${col}"/></svg>`;}
+function bars(vals,w,h,col='#fff',hi=-1,gap=3){const mx=Math.max(...vals),bw=(w-gap*(vals.length-1))/vals.length;
+  return `<svg width="${w}" height="${h}">${vals.map((v,i)=>{const bh=Math.max(3,v/mx*h);return `<rect x="${i*(bw+gap)}" y="${h-bh}" width="${bw}" height="${bh}" rx="${Math.min(3,bw/2)}" fill="${i===hi?'#F26A2E':col}" opacity="${i===hi||hi<0?1:.85}"/>`}).join('')}</svg>`;}
+
+/* ---------- blocchi riusabili ---------- */
+function catTile(k,o={}){const c=CAT[k]||INC[k];const v=o.inc?c.paid:c.paid;
+  return `<div class="ct${o.on===k?' on':''}"><div class="cti" style="background:${hex(c.c,.18)};color:${c.c}">${ic(c.i)}</div><div class="ctn">${c.n}</div><div class="cta${v?'':' z'}">${v?amt(v,{plain:true}).replace('class="amt"','class="amt" style="font-weight:600"'):'0 €'}</div></div>`;}
+function catGrid(o={}){
+  const inc=o.inc;
+  const keys=inc?['stip','regric','vend','inter','altroi']:ORDER;
+  const segs=inc?Object.values(INC).map(c=>({v:c.paid,c:c.c})):ORDER.map(k=>({v:CAT[k].paid,c:CAT[k].c}));
+  const tiles=keys.map(k=>catTile(k,o)).join('');
+  const special=inc?`<div class="ct"><div class="cti" style="background:transparent;border:1.5px dashed rgba(61,214,140,.6);color:#3DD68C">${ic('assignment_return')}</div><div class="ctn">Rimborso</div><div class="cta" style="color:#3DD68C">500,00 €</div></div>`:'';
+  const add=`<div class="ct add"><div class="cti">${ic('add')}</div><div class="ctn" style="color:var(--text2)">Nuova</div><div class="cta z">&nbsp;</div></div>`;
+  const ds=o.dsize||176;
+  const center=`<div class="dn"${o.dpos?` style="${o.dpos}"`:''}>${donut(segs,ds,inc?16:18)}<div class="ctr"><div class="k" style="color:${inc?'#3DD68C':'var(--text2)'}">${inc?'Entrate':'Spese'}</div><div class="v">${amt(inc?2323.12:PAID_TOT)}</div><div class="s">${inc?'rimborsi esclusi':`di tasca tua ${nf(MINE_TOT).i},${nf(MINE_TOT).d} €`}</div><div class="sw">${ic('swap_horiz')}${inc?'Spese':'Entrate'}</div></div></div>`;
+  return `<div class="cgrid"${o.cols?` style="grid-template-columns:repeat(${o.cols},1fr)"`:''}>${center}${tiles}${special}${add}</div>`;}
+function mrow(m){const c=m.cat?(CAT[m.cat]||INC[m.cat]):null;
+  const icon=m.transfer?ci('#8C8C8C','swap_horiz'):m.reimb?ci('#3DD68C','assignment_return'):ci(c.c,c.i);
+  const tags=(m.tags||[]).join('');
+  return `<div class="row">${icon}<div class="rt"><div class="a1">${m.t}</div><div class="a2">${m.s}${tags}</div></div><div class="rr">${amt(m.v,{sign:m.v>0,cls:m.v>0?'pos':''})}${m.c?`<div class="cap">${m.c}</div>`:''}</div></div>`;}
+const tagWait=(p,v)=>`<span class="tagp" style="background:${hex(PEOPLE[p].c,.16)};color:${PEOPLE[p].c}">${av(p)}${v}</span>`;
+const tagDone=(p,v)=>`<span class="tagp" style="background:rgba(61,214,140,.14);color:#3DD68C">${ic('check',13)}${v}</span>`;
+
+const MOV_TODAY=[
+  {cat:'rist',t:'Pizzeria con Luca',s:'Carta',v:-42.00,tags:[tagWait('luca','21,00 da ricevere')]},
+  {cat:'bar',t:'Colazione',s:'Contanti',v:-3.20},
+  {cat:'spesa',t:'Supermercato',s:'Carta · #casa',v:-38.60},
+];
+const MOV_YDAY=[
+  {reimb:1,t:'Rimborso da Mamma',s:'Conto corrente · copre 4 spese',v:500.00},
+  {cat:'auto',t:'Benzina',s:'Carta',v:-60.00},
+  {cat:'fam',t:'Volo per Mamma',s:'Carta',v:-800.00,tags:[tagWait('mamma','406,60 in attesa')]},
+];
+const MOV_26=[
+  {cat:'stip',t:'Stipendio',s:'Conto corrente',v:2150.00},
+  {cat:'tech',t:'iPhone',s:'Carta',v:-1229.00,tags:[tagWait('mamma','400,00 in attesa')]},
+  {transfer:1,t:'Conto corrente → Risparmi',s:'Trasferimento',v:-300.00,c:''},
+];
+const dayHead=(t,v)=>`<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;color:var(--text2);margin:14px 2px 2px;text-transform:uppercase;letter-spacing:.4px"><span>${t}</span><span>${v}</span></div>`;
+
+/* =========================================================
+   Schermate
+   ========================================================= */
+const P={}; // mobile
+const D={}; // desktop
+
+/* ---- Categorie (home) ---- */
+function homeTop(o={}){return `<div class="hdr"><div><div class="pp">Novembre ${ic('expand_more')}</div><div class="sub" style="display:flex;gap:6px;align-items:center">${ic('account_balance_wallet',15)} Tutti i conti ${ic('expand_more',15)}</div></div>${hicons('',o.n===0?0:2)}</div>`;}
+P.home=()=>`${sbar()}<div class="glow"></div><div class="body">${homeTop()}
+  <div class="card" style="padding:10px 12px;display:flex;align-items:center;gap:10px;margin-bottom:10px;border-color:#3a2a20;background:linear-gradient(90deg,rgba(242,106,46,.10),rgba(22,22,22,1) 70%)">
+    ${ci('#F26A2E','contactless',34)}<div class="rt"><div class="a1" style="font-size:14px;font-weight:600">2 pagamenti da confermare</div><div class="a2">Supermercato Centrale 23,40 € · Bar Roma 2,80 €</div></div>${ic('chevron_right',20,'#8C8C8C')}</div>
+  <div class="chips" style="margin-bottom:10px"><div class="chip">${ic('account_balance')}Saldo ${amt(8252.77,{plain:true})}</div><div class="chip" style="color:#3DD68C">${ic('assignment_return','', '#3DD68C')}Ti devono 977,60 €</div></div>
+  ${catGrid()}
+</div>${tabbar('cat')}`;
+P.homeInc=()=>`${sbar()}<div class="glow"></div><div class="body">${homeTop()}
+  <div class="chips" style="margin-bottom:10px"><div class="chip">${ic('account_balance')}Saldo ${amt(8252.77,{plain:true})}</div><div class="chip" style="color:#3DD68C">${ic('assignment_return','','#3DD68C')}Ti devono 977,60 €</div></div>
+  ${catGrid({inc:true})}
+  <div class="note" style="margin:16px 0 0;font-size:12.5px;padding:10px 12px;line-height:1.5">I rimborsi non sono entrate: la casella <b style="color:#3DD68C">Rimborso</b> registra soldi che ti restituiscono per spese già fatte.</div>
+</div>${tabbar('cat')}`;
+P.homeEmpty=()=>`${sbar()}<div class="glow"></div><div class="body">${homeTop({n:0})}
+  <div class="card" style="margin-bottom:12px;display:flex;gap:12px;align-items:center">${ci('#F26A2E','touch_app',40)}<div class="rt"><div class="a1" style="font-weight:600;white-space:normal">Tocca una categoria per registrare la prima spesa</div><div class="a2" style="white-space:normal">Il conto e la data sono già pronti. Scrivi solo l'importo.</div></div></div>
+  <div style="opacity:1">${catGrid().replace(/\d{1,3}(\.\d{3})*,\d{2} €<\/span><\/div><\/div>/g,'0 €</span></div></div>')}</div>
+</div>${tabbar('cat')}`;
+
+/* ---- Inserimento rapido ---- */
+function quickAdd(o={}){
+  const c=CAT[o.cat||'rist'];const a=ACC[o.acc||'carta'];
+  const amount=o.amount;
+  const big=amount==null?`0,<span class="d">00 €</span>`:(()=>{const x=nf(amount);return `${x.i},<span class="d">${x.d} €</span>`})();
+  const rb=o.reimb?`<div class="reimb">${avl('mamma',28)}<div style="flex:1"><div style="font-weight:600">${o.reimbText||'Mamma ti restituisce tutto'}</div><div class="cap">${o.reimbSub||'Di tasca tua: 0,00 €'}</div></div><div class="chip" style="height:30px;background:rgba(255,255,255,.08)">${ic('tune')}Cambia</div></div>`:'';
+  return `<div class="grab"></div>
+  <div class="pair">
+    <div class="pick" style="background:${hex(a.c,.16)}">${ci(a.c,a.i)}<div style="min-width:0"><div class="k">Dal conto</div><div class="v">${a.n}</div></div>${ic('expand_more',18,'','')}</div>
+    <div class="pick" style="background:${hex(c.c,.16)}">${ci(c.c,c.i)}<div style="min-width:0"><div class="k">Categoria</div><div class="v">${c.n}</div></div>${ic('expand_more',18)}</div>
+  </div>
+  <div class="bigamt"><div class="ex">${o.expr||''}</div><div class="n">${big}</div></div>
+  <div class="notef">${ic('edit_note')}${o.note?`<b>${o.note}</b>`:'Nota o #etichetta'}</div>
+  <div class="chips" style="margin:10px 0">
+    <div class="chip">${ic('calendar_today')}Oggi, sab 28 nov${ic('expand_more')}</div>
+    <div class="chip${o.reimb?' on':''}" style="${o.reimb?'background:#3DD68C;color:#000':''}">${ic('group',17,o.reimb?'#000':'')}${o.reimb?'Rimborso':'Qualcuno ti rimborsa?'}</div>
+  </div>
+  ${rb?`<div style="margin-bottom:10px">${rb}</div>`:''}
+  ${o.noKeys?'':`<div class="keys">${['7','8','9','÷','4','5','6','×','1','2','3','−',',','0','⌫','+'].map(k=>`<div class="key${'÷×−+'.includes(k)?' op':''}">${k==='⌫'?ic('backspace',22,'','o'):k}</div>`).join('')}</div>`}
+  <div class="btn p" style="margin-top:10px">${ic('check')}${o.save||'Salva spesa'}</div>`;}
+P.qa1=()=>`${sbar()}<div class="body">${homeTop()}${catGrid({on:'rist'})}</div>${tabbar('cat')}<div class="scrim"></div><div class="sheet">${quickAdd({})}</div>`;
+P.qa2=()=>`${sbar()}<div class="body">${homeTop()}${catGrid({on:'rist'})}</div>${tabbar('cat')}<div class="scrim"></div><div class="sheet">${quickAdd({amount:18.40,expr:'',reimb:true,reimbSub:'18,40 € · di tasca tua 0,00 €',note:'Cena #famiglia'})}</div>`;
+P.qa3=()=>{let g=catGrid().replace('186,50 €','204,90 €');return `${sbar()}<div class="glow"></div><div class="body">${homeTop()}${g}</div><div class="toast">${ic('check_circle',22,'#1a9e5f')}Spesa salvata · Mamma 18,40 €<div class="u">Annulla</div></div>${tabbar('cat')}`;};
+P.qaSplit=()=>`${sbar()}<div class="body">${homeTop()}${catGrid({on:'tech'})}</div><div class="scrim"></div><div class="sheet">
+  <div class="grab"></div>
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px">${ic('arrow_back',22)}<div style="font-size:17px;font-weight:600">Chi ti rimborsa?</div><div style="margin-left:auto" class="cap">iPhone · 1.229,00 €</div></div>
+  <div class="card" style="margin-top:12px;padding:6px 14px">
+    <div class="row">${avl('mamma',38)}<div class="rt"><div class="a1">Mamma</div><div class="a2">predefinita</div></div><div class="rr">${amt(400)}</div></div>
+    <div style="padding:0 0 10px"><div class="seg"><div>Tutto</div><div>Metà</div><div class="on">Importo</div></div></div>
+    <div class="row">${avl('luca',38)}<div class="rt"><div class="a1">Luca</div><div class="a2">&nbsp;</div></div><div class="rr" style="color:var(--muted)">—</div></div>
+    <div class="row" style="color:var(--text2)"><div class="ci" style="border:1.5px dashed #3a3a3a">${ic('person_add')}</div><div class="rt"><div class="a1" style="color:var(--text2)">Aggiungi persona</div></div></div>
+  </div>
+  <div class="inset" style="margin-top:12px">
+    <div style="display:flex;justify-content:space-between;font-size:14px"><span class="cap" style="font-size:14px">Hai pagato</span>${amt(1229)}</div>
+    <div style="display:flex;justify-content:space-between;font-size:14px;margin-top:8px"><span class="cap" style="font-size:14px">Ti restituiscono</span>${amt(-400,{cls:'pos'})}</div>
+    <div style="height:1px;background:#262626;margin:10px 0"></div>
+    <div style="display:flex;justify-content:space-between;font-size:16px;font-weight:600"><span>Di tasca tua</span>${amt(829)}</div>
+  </div>
+  <div class="keys" style="margin-top:12px">${['1','2','3','⌫','4','5','6',',','7','8','9','0'].map(k=>`<div class="key" style="height:46px">${k==='⌫'?ic('backspace',22,'','o'):k}</div>`).join('')}</div>
+  <div class="btn w" style="margin-top:10px">${ic('check')}Fatto</div></div>`;
+P.qaDate=()=>`${sbar()}<div class="body">${homeTop()}${catGrid({on:'rist'})}</div><div class="scrim"></div><div class="sheet">
+  <div class="grab"></div><div style="display:flex;align-items:center;gap:10px">${ic('arrow_back',22)}<div style="font-size:17px;font-weight:600">Data</div></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin:16px 4px 8px"><div style="font-size:17px;font-weight:600">Novembre 2026</div><div style="display:flex;gap:8px"><div class="ib">${ic('chevron_left')}</div><div class="ib">${ic('chevron_right')}</div></div></div>
+  <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center">
+   ${['L','M','M','G','V','S','D'].map(d=>`<div class="cap" style="padding:6px 0">${d}</div>`).join('')}
+   ${Array.from({length:6},()=>'<div></div>').join('')}
+   ${Array.from({length:30},(_,i)=>{const d=i+1;const on=d===27;const today=d===28;return `<div style="height:44px;display:grid;place-items:center;border-radius:22px;font-size:16px;font-weight:${on||today?700:500};${on?'background:#fff;color:#000;':''}${today&&!on?'box-shadow:inset 0 0 0 1.5px #F26A2E;':''}${d>28?'color:#4a4a4a':''}">${d}</div>`}).join('')}
+  </div>
+  <div class="leg" style="margin:10px 4px 0"><span><i style="background:transparent;box-shadow:inset 0 0 0 1.5px #F26A2E"></i>oggi</span><span>I giorni futuri si possono scegliere per le spese programmate.</span></div>
+  <div class="btn w" style="margin-top:16px">Venerdì 27 novembre</div></div>`;
+
+/* ---- Conti ---- */
+P.accounts=()=>`${sbar()}<div class="glow"></div><div class="body">
+  <div class="hdr"><h1>Conti</h1>${hicons(`<div class="ib">${ic('add_card')}</div>`)}</div>
+  <div class="card" style="margin-bottom:12px">
+    <div class="lbl">Saldo totale</div>
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:6px">${amt(8252.77,{size:34})}<div style="margin-bottom:6px">${line([7820,7905,7780,7690,8410,8350,8252],96,34,'#2F6BEA')}</div></div>
+    <div class="cap" style="margin-top:6px">${ic('trending_up',14,'#3DD68C')} <span class="pos">+432,40 €</span> in 30 giorni · 1 conto fuori dal totale</div>
+  </div>
+  <div class="gtitle">In evidenza</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+    ${['cc','carta'].map(k=>{const a=ACC[k];return `<div class="card" style="padding:12px;height:112px;display:flex;flex-direction:column;justify-content:space-between">${ci(a.c,a.i,34)}<div><div class="cap">${a.n}</div><div style="font-size:19px;margin-top:2px">${amt(a.b)}</div></div></div>`}).join('')}
+  </div>
+  <div class="gtitle">Tutti i conti</div>
+  <div class="card" style="padding:2px 14px">
+    ${['cc','carta','cash','risp','usd'].map(k=>{const a=ACC[k];return `<div class="row">${ci(a.c,a.i)}<div class="rt"><div class="a1">${a.n}${k==='cc'||k==='carta'?` ${ic('star',14,'#F5B935')}`:''}</div><div class="a2">${a.k}${k==='usd'?' · ≈ 380,12 €':''}${k==='risp'?' · obiettivo 64 %':''}</div></div><div class="rr">${amt(a.b,{cur:a.cur})}</div></div>`}).join('')}
+  </div>
+</div>${tabbar('acc')}`;
+P.accountsEmpty=()=>`${sbar()}<div class="glow"></div><div class="body">
+  <div class="hdr"><h1>Conti</h1>${hicons(`<div class="ib">${ic('add_card')}</div>`,0)}</div>
+  <div class="card" style="text-align:center;padding:26px 18px"><div style="display:grid;place-items:center">${ci('#2F6BEA','account_balance_wallet',56)}</div>
+    <div style="font-size:19px;font-weight:600;margin-top:14px">Dove tieni i tuoi soldi?</div>
+    <div class="cap" style="font-size:14px;margin-top:6px;line-height:1.5">Aggiungi i conti che usi. Il saldo totale e i grafici si riempiono da soli.</div></div>
+  <div class="gtitle">Inizia da uno di questi</div>
+  <div class="card" style="padding:2px 14px">
+    ${[['Contanti','payments','#3DD68C'],['Conto corrente','account_balance','#2F6BEA'],['Carta di credito','credit_card','#F07A2A'],['Risparmi','savings','#7C4DFF']].map(x=>`<div class="row">${ci(x[2],x[1])}<div class="rt"><div class="a1">${x[0]}</div></div>${ic('add_circle',24,'#8C8C8C')}</div>`).join('')}
+  </div>
+  <div class="btn s" style="margin-top:14px">${ic('download')}Importa da 1Money</div>
+</div>${tabbar('acc')}`;
+P.newAccount=()=>`${sbar()}<div class="body">
+  <div class="hdr"><div class="ib">${ic('close')}</div><div style="font-size:17px;font-weight:600">Nuovo conto</div><div style="width:40px"></div></div>
+  <div class="card" style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px">
+    <div style="position:relative">${ci('#2F6BEA','account_balance',64)}<div style="position:absolute;right:-4px;bottom:-4px;width:24px;height:24px;border-radius:12px;background:#fff;color:#000;display:grid;place-items:center">${ic('edit',14)}</div></div>
+    <div style="font-size:24px;font-weight:600;letter-spacing:-.5px;border-bottom:2px solid #F26A2E;padding:2px 6px">Conto online<span style="color:#F26A2E;font-weight:300">|</span></div>
+    <div class="chips" style="flex-wrap:wrap;justify-content:center;margin-top:4px">
+      <div class="chip">${ic('payments')}Contanti</div><div class="chip on">${ic('account_balance')}Conto</div><div class="chip">${ic('credit_card')}Carta</div><div class="chip">${ic('savings')}Risparmi</div>
+    </div>
+  </div>
+  <div class="gtitle">Saldo</div>
+  <div class="group"><div class="lrow">${ic('account_balance_wallet')}<div class="k">Saldo attuale</div><div class="v" style="color:var(--text);font-weight:600">1.250,00 €${ic('chevron_right')}</div></div></div>
+  <div class="gtitle">Opzioni</div>
+  <div class="group">
+    <div class="lrow">${ic('euro')}<div class="k">Valuta del conto</div><div class="v">EUR · Euro${ic('chevron_right')}</div></div>
+    <div class="lrow">${ic('functions')}<div class="k">Conta nel saldo totale</div><div class="tog on"></div></div>
+    <div class="lrow">${ic('star')}<div class="k">In evidenza</div><div class="tog"></div></div>
+    <div class="lrow">${ic('notes')}<div class="k">Descrizione</div><div class="v">Facoltativa${ic('chevron_right')}</div></div>
+  </div>
+  <div class="btn p" style="position:absolute;left:16px;right:16px;bottom:34px">${ic('check')}Crea conto</div>
+</div>`;
+P.currency=()=>`${P.newAccount()}<div class="scrim"></div><div class="sheet" style="top:120px">
+  <div class="grab"></div><div style="font-size:17px;font-weight:600;margin-bottom:12px">Valuta del conto</div>
+  <div class="notef" style="margin-bottom:12px">${ic('search')}Cerca: nome, sigla o paese</div>
+  <div class="gtitle" style="margin-top:6px">Predefinita</div>
+  <div class="group">${[['EUR','Euro','€',1]].map(x=>`<div class="lrow"><div class="ci" style="background:#1f1f1f;font-size:12px;font-weight:700">${x[0]}</div><div class="k">${x[1]}</div><div class="v">${x[2]}</div>${ic('check',20,'#3DD68C')}</div>`).join('')}</div>
+  <div class="gtitle">Usate di recente</div>
+  <div class="group">${[['USD','Dollaro statunitense','1 € = 1,086 $'],['GBP','Sterlina britannica','1 € = 0,834 £'],['CHF','Franco svizzero','1 € = 0,941 CHF']].map(x=>`<div class="lrow"><div class="ci" style="background:#1f1f1f;font-size:12px;font-weight:700">${x[0]}</div><div class="k">${x[1]}</div><div class="v" style="font-size:12px">${x[2]}</div></div>`).join('')}</div>
+  <div class="gtitle">Tutte le valute · 161</div>
+  <div class="group">${[['AED','Dirham degli Emirati'],['AFN','Afghani'],['ALL','Lek albanese']].map(x=>`<div class="lrow"><div class="ci" style="background:#1f1f1f;font-size:12px;font-weight:700">${x[0]}</div><div class="k">${x[1]}</div></div>`).join('')}</div>
+</div>`;
+P.accountDetail=()=>`${sbar()}<div class="glow"></div><div class="body">
+  <div class="hdr"><div class="back"><div class="ib">${ic('arrow_back')}</div></div><div style="font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px">${ci('#2F6BEA','account_balance',28)}Conto corrente</div>${hicons('',0).replace('<div class="ib">'+ic('inbox')+'</div>','')}</div>
+  <div style="text-align:center;margin:2px 0 12px"><div class="cap">Saldo · conta nel totale</div><div style="margin-top:4px">${amt(5230.45,{size:38})}</div><div class="cap" style="margin-top:4px"><span class="pos">+1.354,20 €</span> questo mese</div></div>
+  <div class="card" style="padding:12px 12px 8px">${line([3870,3870,3820,3790,3760,3700,3690,3650,4150,4120,4050,4010,3980,3940,3900,3880,3870,3850,3820,3790,3760,3740,3735,5885,5585,5560,5230,5230],332,112,'#2F6BEA')}
+    <div class="chips" style="justify-content:center;margin-top:8px"><div class="chip" style="height:28px">1S</div><div class="chip on" style="height:28px">1M</div><div class="chip" style="height:28px">6M</div><div class="chip" style="height:28px">1A</div></div></div>
+  <div class="acts" style="margin:16px 0 6px">
+    ${[['south_west','Ricarica'],['north_east','Preleva'],['swap_horiz','Trasferisci'],['balance','Bilancio'],['edit','Modifica'],['star','Preferito',1]].map(x=>`<div class="act${x[2]?' on':''}"><div class="c">${ic(x[0])}</div>${x[1]}</div>`).join('')}
+  </div>
+  <div class="card" style="padding:12px 14px 4px;margin-top:12px"><div class="ch" style="margin-bottom:0"><div class="t">Movimenti</div><div class="a">Tutti ${ic('chevron_right')}</div></div>
+    ${mrow({reimb:1,t:'Rimborso da Mamma',s:'Ieri · copre 4 spese',v:500})}${mrow({cat:'stip',t:'Stipendio',s:'Gio 26 nov',v:2150})}
+  </div>
+</div>`;
+P.balance=()=>`${P.accountDetail()}<div class="scrim"></div><div class="sheet">
+  <div class="grab"></div>
+  <div style="display:flex;align-items:center;gap:10px">${ci('#2F6BEA','balance',36)}<div><div style="font-size:17px;font-weight:600">Bilancio</div><div class="cap">Quanto c'è davvero su Conto corrente?</div></div></div>
+  <div class="bigamt" style="padding:14px 0 4px"><div class="ex">In Quadra: 5.230,45 €</div><div class="n">5.217,<span class="d">95 €</span></div></div>
+  <div style="text-align:center;margin-bottom:12px"><span class="chip" style="background:rgba(240,96,93,.14);color:#F0605D">Differenza −12,50 €</span></div>
+  <div class="group">
+    <div class="lrow" style="min-height:58px"><div class="ci" style="background:#fff;color:#000;width:24px;height:24px;border-radius:12px">${ic('check',16)}</div><div class="k"><div>Registra come spesa</div><div class="cap">Categoria Altro · appare nelle analisi</div></div>${ci('#8E8E93','category',30)}</div>
+    <div class="lrow" style="min-height:58px"><div class="ci" style="border:1.5px solid #444;width:24px;height:24px;border-radius:12px"></div><div class="k"><div style="color:var(--text2)">Registra come entrata</div><div class="cap">Solo se il saldo vero è più alto</div></div></div>
+    <div class="lrow" style="min-height:58px"><div class="ci" style="border:1.5px solid #444;width:24px;height:24px;border-radius:12px"></div><div class="k"><div>Non registrare</div><div class="cap">Correggi il saldo senza toccare le analisi</div></div></div>
+  </div>
+  <div class="btn p" style="margin-top:14px">${ic('check')}Aggiorna saldo</div></div>`;
+
+/* ---- Movimenti ---- */
+P.movements=()=>`${sbar()}<div class="glow"></div><div class="body">
+  <div class="hdr"><h1>Movimenti</h1>${hicons(`<div class="ib">${ic('search')}</div>`)}</div>
+  <div class="chips" style="margin-bottom:12px"><div class="chip on">${ic('calendar_month')}Novembre</div><div class="chip">Tipo${ic('expand_more')}</div><div class="chip">Conto${ic('expand_more')}</div><div class="chip">Categoria${ic('expand_more')}</div><div class="chip">Persona</div></div>
+  <div class="card" style="padding:12px">
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+      <div><div class="cap">Uscite</div><div style="font-size:16px;margin-top:2px">${amt(-3129.27)}</div></div>
+      <div><div class="cap">Entrate</div><div style="font-size:16px;margin-top:2px">${amt(2323.12,{sign:1,cls:'pos'})}</div></div>
+      <div><div class="cap">Rimborsi</div><div style="font-size:16px;margin-top:2px">${amt(500,{sign:1,cls:'pos'})}</div></div>
+    </div>
+    <div style="margin-top:12px">${bars([22,40,8,95,31,12,60,18,44,9,25,70,15,33,48,12,90,26,14,38,52,11,20,1300,30,1229,860,84],334,46,'#3a3a3a',27,2)}</div>
+    <div style="display:flex;justify-content:space-between" class="cap"><span>1 nov</span><span>Tocca un giorno per filtrarlo</span><span>28</span></div>
+  </div>
+  ${dayHead('Oggi · sab 28 nov','−83,80 €')}<div class="card" style="padding:0 14px">${MOV_TODAY.map(mrow).join('')}</div>
+  ${dayHead('Ieri · ven 27 nov','−360,00 €')}<div class="card" style="padding:0 14px">${MOV_YDAY.map(mrow).join('')}</div>
+</div>${tabbar('mov')}`;
+
+/* ---- Analisi ---- */
+P.analysis=()=>`${sbar()}<div class="glow"></div><div class="body">
+  <div class="hdr"><h1>Analisi</h1>${hicons()}</div>
+  <div style="display:flex;gap:8px;margin-bottom:12px"><div class="seg" style="flex:1"><div class="on">Riepilogo</div><div>Budget</div></div><div class="chip" style="height:40px;border-radius:14px">${ic('chevron_left')}Nov${ic('chevron_right')}</div></div>
+  <div class="card">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div><div class="lbl">Hai pagato</div><div style="font-size:22px;margin-top:4px">${amt(PAID_TOT)}</div></div>
+      <div><div class="lbl" style="color:#fff">Di tasca tua</div><div style="font-size:22px;margin-top:4px">${amt(MINE_TOT)}</div></div>
+    </div>
+    <div class="sbar" style="margin-top:14px"><i style="width:57.6%;background:#F5F5F5"></i><i style="width:16%;background:#3DD68C"></i><i style="width:26.4%;background:#F5B935"></i></div>
+    <div class="leg"><span><i style="background:#F5F5F5"></i>Tua 1.801,67</span><span><i style="background:#3DD68C"></i>Restituiti 500,00</span><span><i style="background:#F5B935"></i>In attesa 827,60</span></div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <div class="ch"><div class="t">Spese per categoria</div><div class="seg" style="width:150px;padding:2px"><div class="on" style="height:26px;font-size:12px">Di tasca tua</div><div style="height:26px;font-size:12px">Tutto</div></div></div>
+    <div style="display:flex;gap:14px;align-items:center">
+      <div style="position:relative;flex:none">${donut(ORDER.map(k=>({v:CAT[k].mine,c:CAT[k].c})),118,16)}<div style="position:absolute;inset:0;display:grid;place-items:center;text-align:center"><div><div class="cap" style="font-size:10px">TUA</div><div style="font-size:14px;font-weight:700">1.801 €</div></div></div></div>
+      <div style="flex:1">${['tech','spesa','casa','rist'].map(k=>{const c=CAT[k];return `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px"><i style="width:8px;height:8px;border-radius:4px;background:${c.c}"></i><span style="flex:1">${c.n}</span><b style="font-weight:600">${Math.round(c.mine/MINE_TOT*100)} %</b></div>`}).join('')}</div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:12px;padding:4px 14px">
+    ${['tech','spesa','casa','rist'].map(k=>{const c=CAT[k];const pct=c.mine/829*100;return `<div class="row">${ci(c.c,c.i)}<div class="rt"><div style="display:flex;justify-content:space-between"><span class="a1">${c.n}</span>${amt(c.mine)}</div><div class="bar" style="margin-top:7px"><i style="width:${pct}%;background:${c.c}"></i></div>${c.paid!==c.mine?`<div class="cap" style="margin-top:5px">hai pagato ${amt(c.paid,{plain:true})} · ${amt(c.paid-c.mine,{plain:true})} rimborsati</div>`:''}</div></div>`}).join('')}
+  </div>
+</div>${tabbar('an')}`;
+P.budget=()=>`${sbar()}<div class="glow"></div><div class="body">
+  <div class="hdr"><h1>Analisi</h1>${hicons()}</div>
+  <div style="display:flex;gap:8px;margin-bottom:12px"><div class="seg" style="flex:1"><div>Riepilogo</div><div class="on">Budget</div></div><div class="chip" style="height:40px;border-radius:14px">${ic('chevron_left')}Nov${ic('chevron_right')}</div></div>
+  <div class="card"><div class="lbl">Ti restano questo mese</div><div style="font-size:30px;margin:4px 0 10px">${amt(412.80)}</div>
+    <div class="bar" style="height:10px;border-radius:5px"><i style="width:72%;background:linear-gradient(90deg,#3DD68C,#F5B935)"></i></div>
+    <div class="cap" style="margin-top:8px">Su 1.500,00 € · basato su "di tasca tua" · 2 giorni alla fine del mese</div></div>
+  <div class="card" style="margin-top:12px;padding:4px 14px">
+    ${[['spesa',312.4,350],['rist',105.1,100],['svago',48,80],['trasp',64,70],['bar',42.8,60]].map(([k,s,l])=>{const c=CAT[k];const p=s/l;const col=p>1?'#F0605D':p>.85?'#F07A2A':'#3DD68C';return `<div class="row">${ci(c.c,c.i)}<div class="rt"><div style="display:flex;justify-content:space-between;font-size:15px"><span class="a1">${c.n}</span><span class="amt" style="color:${p>1?'#F0605D':'inherit'}">${p>1?'+'+nf(s-l).i+','+nf(s-l).d+' oltre':nf(l-s).i+','+nf(l-s).d+' rimasti'}</span></div><div class="bar" style="margin-top:7px"><i style="width:${Math.min(100,p*100)}%;background:${col}"></i></div><div class="cap" style="margin-top:5px">${amt(s,{plain:true})} di ${amt(l,{plain:true})} · ogni mese</div></div></div>`}).join('')}
+    <div class="row" style="color:var(--text2)"><div class="ci" style="border:1.5px dashed #3a3a3a">${ic('add')}</div><div class="rt"><div class="a1" style="color:var(--text2)">Nuovo budget</div></div></div>
+  </div>
+</div>${tabbar('an')}`;
+
+/* ---- Impegni ---- */
+P.commit=()=>`${sbar()}<div class="glow"></div><div class="body">
+  <div class="hdr"><h1>Impegni</h1>${hicons()}</div>
+  <div class="kpis">
+    <div class="kpi"><div class="top">${ci('#3DD68C','assignment_return')}Da ricevere</div><div class="v pos">${amt(827.60)}</div></div>
+    <div class="kpi"><div class="top">${ci('#22B8CF','volunteer_activism')}Prestiti fatti</div><div class="v">${amt(150)}</div></div>
+    <div class="kpi"><div class="top">${ci('#F0605D','account_balance')}Da pagare</div><div class="v">${amt(3150)}</div></div>
+    <div class="kpi"><div class="top">${ci('#7C4DFF','autorenew')}Ricorrenti</div><div class="v">${amt(99.87)}<span class="cap"> /mese</span></div></div>
+  </div>
+  <div class="gtitle">Persone</div>
+  <div style="display:flex;gap:10px">${['mamma','luca','giulia'].map(p=>`<div class="card" style="padding:12px;flex:1;display:flex;flex-direction:column;align-items:center;gap:6px">${avl(p)}<div style="font-size:13px;font-weight:600">${PEOPLE[p].n}</div><div class="pos" style="font-size:12.5px;font-weight:600;white-space:nowrap">+${nf(PEOPLE[p].owe).i},${nf(PEOPLE[p].owe).d} €</div></div>`).join('')}<div class="card" style="padding:12px;width:64px;display:grid;place-items:center;border-style:dashed">${ic('person_add',22,'#8C8C8C')}</div></div>
+  <div class="card" style="margin-top:12px;padding:12px 14px 4px"><div class="ch" style="margin-bottom:0"><div class="chi">${ic('assignment_return','', '#3DD68C')}</div><div class="t">Da ricevere</div><div class="a">Tutto ${ic('chevron_right')}</div></div>
+    <div class="row">${avl('mamma',38)}<div class="rt"><div class="a1">Volo per Mamma</div><div class="a2">27 nov · restano 406,60 di 800,00</div></div><div class="rr">${amt(406.60)}</div></div>
+    <div class="row">${avl('mamma',38)}<div class="rt"><div class="a1">iPhone</div><div class="a2">26 nov · parte di 1.229,00</div></div><div class="rr">${amt(400)}</div></div>
+  </div>
+  <div class="card" style="margin-top:12px;padding:12px 14px 4px"><div class="ch" style="margin-bottom:0"><div class="chi">${ic('autorenew','','#7C4DFF')}</div><div class="t">Prossimi addebiti</div><div class="a">Calendario ${ic('chevron_right')}</div></div>
+    <div class="row">${ci('#E35D9B','music_note')}<div class="rt"><div class="a1">Musica in streaming</div><div class="a2">mar 1 dic · Carta</div></div><div class="rr">${amt(10.99)}</div></div>
+  </div>
+</div>${tabbar('imp')}`;
+P.commitEmpty=()=>`${sbar()}<div class="glow"></div><div class="body">
+  <div class="hdr"><h1>Impegni</h1>${hicons('',0)}</div>
+  <div class="cap" style="font-size:14px;line-height:1.5;margin:-4px 2px 14px">Qui trovi i soldi che devono tornare a te, quelli che devi tu e le spese che si ripetono.</div>
+  ${[['#3DD68C','assignment_return','Da ricevere','Quando paghi per qualcuno, scegli "Qualcuno ti rimborsa?" mentre registri la spesa.','Come funziona'],
+     ['#22B8CF','volunteer_activism','Prestiti fatti','Soldi che hai prestato a un amico e che ti deve restituire.','Nuovo prestito'],
+     ['#F0605D','account_balance','Da pagare','Un mutuo, un finanziamento o un debito verso qualcuno.','Nuovo debito'],
+     ['#7C4DFF','autorenew','Ricorrenti','Abbonamenti, affitto, bollette: Quadra ti avvisa prima.','Nuovo abbonamento']].map(x=>`<div class="card" style="margin-bottom:10px;display:flex;gap:12px;align-items:flex-start">${ci(x[0],x[1],40)}<div style="flex:1"><div style="font-size:15px;font-weight:600">${x[2]}</div><div class="cap" style="font-size:13px;margin-top:3px;line-height:1.45">${x[3]}</div><div style="margin-top:10px"><span class="chip" style="height:30px">${ic('add')}${x[4]}</span></div></div></div>`).join('')}
+</div>${tabbar('imp')}`;
+P.person=()=>`${sbar()}<div class="glow"></div><div class="body">
+  <div class="hdr"><div class="ib">${ic('arrow_back')}</div><div></div><div class="ib">${ic('more_horiz')}</div></div>
+  <div style="display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:14px">${avl('mamma',64)}<div style="font-size:20px;font-weight:600;margin-top:4px">Mamma</div><div class="cap">Ti deve</div><div class="pos">${amt(806.60,{size:32})}</div></div>
+  <div class="acts" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px">${[['assignment_return','Ha pagato',1],['volunteer_activism','Prestito'],['ios_share','Riepilogo']].map(x=>`<div class="act${x[2]?' on':''}"><div class="c">${ic(x[0])}</div>${x[1]}</div>`).join('')}</div>
+  <div class="seg" style="margin-bottom:12px"><div class="on">Da ricevere · 2</div><div>Saldati · 14</div></div>
+  <div class="card" style="padding:2px 14px">
+    <div class="row">${ci(CAT.fam.c,CAT.fam.i)}<div class="rt"><div class="a1">Volo per Mamma</div><div class="a2">27 nov · ricevuti 393,40 di 800,00</div><div class="bar" style="margin-top:7px"><i style="width:49%;background:#3DD68C"></i></div></div><div class="rr">${amt(406.60)}</div></div>
+    <div class="row">${ci(CAT.tech.c,CAT.tech.i)}<div class="rt"><div class="a1">iPhone</div><div class="a2">26 nov · 400,00 di 1.229,00</div><div class="bar" style="margin-top:7px"><i style="width:0%;background:#3DD68C"></i></div></div><div class="rr">${amt(400)}</div></div>
+  </div>
+  <div class="gtitle">Ultimi rimborsi</div>
+  <div class="card" style="padding:2px 14px">${mrow({reimb:1,t:'Bonifico',s:'Ieri · Conto corrente · 4 spese',v:500})}</div>
+</div>`;
+P.receive=()=>`${P.person()}<div class="scrim"></div><div class="sheet">
+  <div class="grab"></div>
+  <div style="display:flex;align-items:center;gap:10px">${avl('mamma',36)}<div><div style="font-size:17px;font-weight:600">Mamma ti ha dato</div><div class="cap">Non è un'entrata: chiude le spese che ti doveva</div></div></div>
+  <div class="bigamt" style="padding:12px 0 6px"><div class="n">500,<span class="d">00 €</span></div></div>
+  <div class="pair" style="margin-bottom:12px"><div class="pick" style="background:${hex('#2F6BEA',.16)}">${ci('#2F6BEA','account_balance')}<div><div class="k">Sul conto</div><div class="v">Conto corrente</div></div></div><div class="pick" style="background:#1f1f1f">${ci('#8C8C8C','calendar_today')}<div><div class="k">Data</div><div class="v">Ieri</div></div></div></div>
+  <div class="lbl" style="margin:4px 2px 6px">Copre, dalla più vecchia</div>
+  <div class="group">
+    ${[['spesa','Spesa per Mamma','46,20',1],['rist','Cena','18,40',1],['rist','Cena','42,00',1],['fam','Volo per Mamma','393,40 di 800,00',.5]].map(x=>`<div class="lrow" style="min-height:50px"><div class="ci" style="width:22px;height:22px;border-radius:7px;background:${x[3]===1?'#3DD68C':'transparent'};${x[3]===1?'':'border:2px solid #3DD68C;'}color:#000">${x[3]===1?ic('check',15):ic('remove',15,'#3DD68C')}</div><div class="k" style="font-size:14px">${x[1]}</div><div class="v" style="font-size:14px;color:var(--text)">${x[2]} €</div></div>`).join('')}
+  </div>
+  <div class="btn p" style="margin-top:14px">${ic('check')}Registra rimborso</div></div>`;
+
+/* ---- Da rivedere (Apple Pay, futuro) ---- */
+P.review=()=>`${sbar()}<div class="body">${homeTop()}${catGrid()}</div><div class="scrim" style="background:rgba(0,0,0,.4)"></div>
+  <div style="position:absolute;left:10px;right:10px;top:56px;z-index:9;background:rgba(40,40,40,.92);backdrop-filter:blur(20px);border-radius:22px;padding:12px 14px;display:flex;gap:10px;align-items:flex-start">
+    <div style="width:38px;height:38px;border-radius:10px;background:var(--accent);display:grid;place-items:center;font-weight:700;flex:none">Q</div>
+    <div style="flex:1;font-size:14px;line-height:1.35"><div style="display:flex;justify-content:space-between"><b>Quadra</b><span class="cap">ora</span></div>Hai pagato 23,40 € con la Carta da Supermercato Centrale. Aggiungo la spesa?</div></div>
+  <div class="sheet">
+  <div class="grab"></div>
+  <div style="display:flex;align-items:center;justify-content:space-between"><div class="lbl" style="display:flex;align-items:center;gap:6px">${ic('contactless',16)}Da confermare · 1 di 2</div><div class="cap">oggi 18:32</div></div>
+  <div style="display:flex;flex-direction:column;align-items:center;margin:16px 0 14px;gap:8px">${ci(CAT.spesa.c,CAT.spesa.i,60)}<div style="font-size:16px;font-weight:600">Supermercato Centrale</div><div>${amt(23.40,{size:40})}</div><div class="cap">Carta · Spesa, come le ultime 6 volte</div></div>
+  <div class="chips" style="justify-content:center;margin-bottom:14px"><div class="chip">${ic('category')}Spesa${ic('expand_more')}</div><div class="chip">${ic('group')}Qualcuno ti rimborsa?</div></div>
+  <div style="display:grid;grid-template-columns:52px 52px 1fr;gap:10px"><div class="btn s">${ic('delete','', '#F0605D')}</div><div class="btn s">${ic('edit')}</div><div class="btn p">${ic('check')}Conferma</div></div>
+  </div>`;
+
+/* ---- Impostazioni ---- */
+P.settings=()=>`${sbar()}<div class="body">
+  <div class="hdr"><div class="ib">${ic('arrow_back')}</div><div style="font-size:17px;font-weight:600">Impostazioni</div><div style="width:40px"></div></div>
+  <div class="gtitle" style="margin-top:4px">Inserimento rapido</div>
+  <div class="group">
+    <div class="lrow">${ic('credit_card')}<div class="k">Conto predefinito</div><div class="v">Carta${ic('chevron_right')}</div></div>
+    <div class="lrow">${ic('group')}<div class="k">Chi ti rimborsa di solito</div><div class="v">Mamma · tutto${ic('chevron_right')}</div></div>
+    <div class="lrow">${ic('euro')}<div class="k">Valuta principale</div><div class="v">EUR${ic('chevron_right')}</div></div>
+    <div class="lrow">${ic('event')}<div class="k">Il mese inizia il</div><div class="v">1${ic('chevron_right')}</div></div>
+  </div>
+  <div class="gtitle">Organizza</div>
+  <div class="group">
+    <div class="lrow">${ic('grid_view')}<div class="k">Categorie</div><div class="v">15 + 5${ic('chevron_right')}</div></div>
+    <div class="lrow">${ic('group')}<div class="k">Persone</div><div class="v">3${ic('chevron_right')}</div></div>
+  </div>
+  <div class="gtitle">Dati</div>
+  <div class="group">
+    <div class="lrow">${ic('download')}<div class="k">Importa da 1Money</div><div class="v">${ic('chevron_right')}</div></div>
+    <div class="lrow">${ic('shield_lock')}<div class="k">Backup ed export</div><div class="v">ieri${ic('chevron_right')}</div></div>
+    <div class="lrow">${ic('science')}<div class="k">Profilo demo</div><div class="v" style="color:#F59A6B">Prova con dati finti${ic('chevron_right')}</div></div>
+  </div>
+  <div class="gtitle">App</div>
+  <div class="group">
+    <div class="lrow">${ic('language')}<div class="k">Lingua</div><div class="v">Italiano${ic('chevron_right')}</div></div>
+    <div class="lrow">${ic('cloud_sync')}<div class="k">Sincronizzazione</div><div class="v">In arrivo</div></div>
+  </div>
+</div>`;
+
+/* =========================================================
+   Desktop 1280
+   ========================================================= */
+const dIcons=(n=2)=>`<div class="hicons"><div class="ib">${ic('search')}</div><div class="ib">${ic('inbox')}${n?`<span class="badge">${n}</span>`:''}</div><div class="ib">${ic('settings')}</div></div>`;
+D.home=(dialog)=>`${side('cat')}<div class="main"><div class="glow"></div>
+  <div class="dhdr"><div style="display:flex;align-items:center;gap:14px"><div class="pp" style="font-size:28px">Novembre ${ic('expand_more')}</div><div class="chip">${ic('account_balance_wallet')}Tutti i conti${ic('expand_more')}</div></div>${dIcons()}</div>
+  <div style="display:grid;grid-template-columns:1fr 340px;gap:20px;position:relative;z-index:1">
+    <div class="card" style="padding:20px 18px;align-self:start">${catGrid({cols:6,on:dialog?'rist':'',dsize:190,dpos:'grid-column:3/5;grid-row:2/4'})}</div>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="card"><div class="lbl">Saldo totale</div><div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:6px">${amt(8252.77,{size:30})}${line([7820,7905,7780,7690,8410,8350,8252],90,32)}</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px"><div class="inset"><div class="cap">Hai pagato</div><div style="margin-top:3px">${amt(PAID_TOT)}</div></div><div class="inset"><div class="cap">Di tasca tua</div><div style="margin-top:3px">${amt(MINE_TOT)}</div></div></div></div>
+      <div class="card" style="padding:12px 14px 4px;border-color:#3a2a20"><div class="ch" style="margin-bottom:0"><div class="chi">${ic('contactless','','#F26A2E')}</div><div class="t">Da confermare</div><div class="a">2</div></div>
+        <div class="row">${ci(CAT.spesa.c,CAT.spesa.i)}<div class="rt"><div class="a1">Supermercato Centrale</div><div class="a2">oggi 18:32 · Spesa?</div></div><div style="display:flex;gap:6px"><div class="ib" style="width:34px;height:34px">${ic('close',18)}</div><div class="ib" style="width:34px;height:34px;background:#fff;color:#000">${ic('check',18)}</div></div></div>
+        <div class="row">${ci(CAT.bar.c,CAT.bar.i)}<div class="rt"><div class="a1">Bar Roma</div><div class="a2">oggi 08:10 · Bar e caffè?</div></div><div style="display:flex;gap:6px"><div class="ib" style="width:34px;height:34px">${ic('close',18)}</div><div class="ib" style="width:34px;height:34px;background:#fff;color:#000">${ic('check',18)}</div></div></div></div>
+      <div class="card" style="padding:12px 14px 4px"><div class="ch" style="margin-bottom:0"><div class="chi">${ic('receipt_long')}</div><div class="t">Ultimi movimenti</div><div class="a">Tutti ${ic('chevron_right')}</div></div>${MOV_TODAY.slice(0,3).map(m=>mrow({...m,tags:[]})).join('')}</div>
+    </div>
+  </div>
+  ${dialog?`<div class="scrim"></div><div class="dialog" style="left:50%;top:50%;transform:translate(-50%,-50%);width:420px">${quickAdd({amount:18.40,reimb:true,reimbSub:'18,40 € · di tasca tua 0,00 €',note:'Cena #famiglia'}).replace('<div class="grab"></div>','<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><div style="font-size:17px;font-weight:600">Nuova spesa</div><div class="ib">'+ic('close')+'</div></div>')}<div class="cap" style="text-align:center;margin-top:10px">Scrivi l\'importo con la tastiera · <span class="kbd">Invio</span> salva · <span class="kbd">Esc</span> chiude</div></div>`:''}
+</div>`;
+D.accounts=()=>`${side('acc')}<div class="main"><div class="glow"></div>
+  <div class="dhdr"><h1>Conti</h1><div style="display:flex;gap:10px"><div class="chip" style="height:40px;border-radius:20px">${ic('add_card')}Nuovo conto</div>${dIcons()}</div></div>
+  <div style="display:grid;grid-template-columns:380px minmax(0,1fr);gap:20px;position:relative;z-index:1">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="card"><div class="lbl">Saldo totale</div><div style="margin-top:6px">${amt(8252.77,{size:30})}</div><div class="cap" style="margin-top:6px"><span class="pos">+432,40 €</span> in 30 giorni · 1 conto fuori dal totale</div></div>
+      <div class="card" style="padding:2px 14px">
+        ${['cc','carta','cash','risp','usd','buoni'].map((k,i)=>{const a=ACC[k];return `<div class="row" style="${i===0?'background:#1f1f1f;margin:6px -8px 0;padding:9px 8px;border-radius:14px':''}">${ci(a.c,a.i)}<div class="rt"><div class="a1">${a.n}${k==='cc'||k==='carta'?` ${ic('star',14,'#F5B935')}`:''}</div><div class="a2">${a.k}${k==='usd'?' · ≈ 380,12 €':''}${a.out?' · fuori dal totale':''}</div></div><div class="rr">${amt(a.b,{cur:a.cur})}</div></div>`}).join('')}
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="card" style="padding:18px">
+        <div style="display:flex;align-items:center;gap:12px">${ci('#2F6BEA','account_balance',44)}<div style="flex:1"><div style="font-size:20px;font-weight:600">Conto corrente</div><div class="cap">Conto bancario · EUR · conta nel totale</div></div>${amt(5230.45,{size:30})}</div>
+        <div class="acts" style="margin:18px 0 8px">${[['south_west','Ricarica'],['north_east','Preleva'],['swap_horiz','Trasferisci'],['balance','Bilancio'],['edit','Modifica'],['star','Preferito',1]].map(x=>`<div class="act${x[2]?' on':''}"><div class="c">${ic(x[0])}</div>${x[1]}</div>`).join('')}</div>
+        <div class="inset" style="margin-top:8px">${line([3870,3870,3820,3790,3760,3700,3690,3650,4150,4120,4050,4010,3980,3940,3900,3880,3870,3850,3820,3790,3760,3740,3735,5885,5585,5560,5230,5230],528,150)}</div>
+      </div>
+      <div class="card" style="padding:12px 14px 4px"><div class="ch" style="margin-bottom:0"><div class="t">Movimenti del conto</div><div class="a">Tutti ${ic('chevron_right')}</div></div>
+        ${mrow({reimb:1,t:'Rimborso da Mamma',s:'Ieri · copre 4 spese',v:500})}${mrow({cat:'stip',t:'Stipendio',s:'Gio 26 nov',v:2150})}${mrow({transfer:1,t:'Conto corrente → Risparmi',s:'Gio 26 nov · Trasferimento',v:-300})}</div>
+    </div>
+  </div></div>`;
+D.movements=()=>`${side('mov')}<div class="main"><div class="glow"></div>
+  <div class="dhdr"><h1>Movimenti</h1><div style="display:flex;gap:10px"><div class="notef" style="width:300px;height:40px;border-radius:20px">${ic('search')}Cerca nota, importo o #etichetta</div>${dIcons().replace('<div class="ib">'+ic('search')+'</div>','')}</div></div>
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;position:relative;z-index:1">
+    <div>
+      <div style="display:flex;gap:8px;margin-bottom:12px"><div class="chip on">${ic('calendar_month')}Novembre</div><div class="chip">Tipo${ic('expand_more')}</div><div class="chip">Conto${ic('expand_more')}</div><div class="chip">Categoria${ic('expand_more')}</div><div class="chip">Persona${ic('expand_more')}</div></div>
+      <div class="card" style="padding:12px 16px;display:flex;gap:22px;align-items:center;overflow:hidden">
+        <div><div class="cap">Uscite</div><div style="font-size:18px">${amt(-3129.27)}</div></div><div><div class="cap">Entrate</div><div style="font-size:18px">${amt(2323.12,{sign:1,cls:'pos'})}</div></div><div><div class="cap">Rimborsi</div><div style="font-size:18px">${amt(500,{sign:1,cls:'pos'})}</div></div>
+        <div style="margin-left:auto">${bars([22,40,8,95,31,12,60,18,44,9,25,70,15,33,48,12,90,26,14,38,52,11,20,1300,30,1229,860,84],170,44,'#3a3a3a',27,2)}</div></div>
+      ${dayHead('Oggi · sab 28 nov','−83,80 €')}<div class="card" style="padding:0 14px">${MOV_TODAY.map((m,i)=>i===0?mrow(m).replace('class="row"','class="row" style="background:#1f1f1f;margin:6px -8px;padding:9px 8px;border-radius:14px"'):mrow(m)).join('')}</div>
+      ${dayHead('Ieri · ven 27 nov','−360,00 €')}<div class="card" style="padding:0 14px">${MOV_YDAY.map(mrow).join('')}</div>
+    </div>
+    <div class="card" style="padding:18px;align-self:start">
+      <div style="display:flex;justify-content:space-between"><div class="lbl">Spesa · oggi 20:14</div><div style="display:flex;gap:6px"><div class="ib" style="width:34px;height:34px">${ic('content_copy',17)}</div><div class="ib" style="width:34px;height:34px">${ic('delete',17)}</div></div></div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px;margin:14px 0">${ci(CAT.rist.c,CAT.rist.i,52)}<div style="font-size:16px;font-weight:600">Pizzeria con Luca</div>${amt(42,{size:32})}</div>
+      <div class="group" style="background:var(--inset)">
+        <div class="lrow">${ic('credit_card')}<div class="k">Conto</div><div class="v">Carta</div></div>
+        <div class="lrow">${ic('restaurant')}<div class="k">Categoria</div><div class="v">Ristoranti</div></div>
+        <div class="lrow">${ic('calendar_today')}<div class="k">Data</div><div class="v">Oggi</div></div>
+      </div>
+      <div class="lbl" style="margin:14px 2px 8px">Rimborso</div>
+      <div class="inset"><div style="display:flex;align-items:center;gap:10px">${avl('luca',32)}<div style="flex:1"><div style="font-size:14px;font-weight:600">Luca · 21,00 €</div><div class="cap">ancora da ricevere</div></div><span class="tagp" style="background:rgba(245,185,53,.14);color:#F5B935;padding:0 8px">In attesa</span></div>
+        <div class="sbar" style="margin-top:12px"><i style="width:50%;background:#F5F5F5"></i><i style="width:50%;background:#F5B935"></i></div><div class="leg"><span><i style="background:#F5F5F5"></i>Tua 21,00</span><span><i style="background:#F5B935"></i>In attesa 21,00</span></div></div>
+    </div>
+  </div></div>`;
+D.analysis=()=>`${side('an')}<div class="main"><div class="glow"></div>
+  <div class="dhdr"><div style="display:flex;gap:14px;align-items:center"><h1>Analisi</h1><div class="seg" style="width:240px"><div class="on">Riepilogo</div><div>Budget</div></div></div><div style="display:flex;gap:10px"><div class="chip" style="height:40px;border-radius:20px">${ic('chevron_left')}Novembre 2026${ic('chevron_right')}</div>${dIcons()}</div></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:14px;position:relative;z-index:1">
+    <div class="kpi" style="height:104px"><div class="top">${ci('#F5F5F5','payments')}Hai pagato</div><div class="v">${amt(PAID_TOT)}</div></div>
+    <div class="kpi" style="height:104px;border-color:#444"><div class="top">${ci('#F26A2E','person')}Di tasca tua</div><div class="v">${amt(MINE_TOT)}</div></div>
+    <div class="kpi" style="height:104px"><div class="top">${ci('#3DD68C','south_west')}Entrate</div><div class="v pos">${amt(2323.12)}</div></div>
+    <div class="kpi" style="height:104px"><div class="top">${ci('#F5B935','hourglass_top')}Rimborsi in attesa</div><div class="v warn">${amt(827.60)}</div></div>
+  </div>
+  <div style="display:grid;grid-template-columns:1.1fr 1fr;gap:14px;margin-top:14px;position:relative;z-index:1">
+    <div class="card"><div class="ch"><div class="t">Spese per categoria</div><div class="seg" style="width:190px;padding:2px"><div class="on" style="height:26px;font-size:12px">Di tasca tua</div><div style="height:26px;font-size:12px">Tutto</div></div></div>
+      <div style="display:flex;gap:20px;align-items:center">
+        <div style="position:relative;flex:none">${donut(ORDER.map(k=>({v:CAT[k].mine,c:CAT[k].c})),200,24)}<div style="position:absolute;inset:0;display:grid;place-items:center;text-align:center"><div><div class="cap">Di tasca tua</div><div style="font-size:20px;font-weight:700">1.801,67 €</div></div></div></div>
+        <div style="flex:1">${['tech','spesa','casa','rist','auto','boll'].map(k=>{const c=CAT[k];return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;font-size:13px;border-bottom:1px solid #1d1d1d">${ci(c.c,c.i,28)}<span style="flex:1">${c.n}</span><span class="cap">${Math.round(c.mine/MINE_TOT*100)} %</span><b style="font-weight:600;width:84px;text-align:right">${nf(c.mine).i},${nf(c.mine).d} €</b></div>`}).join('')}</div>
+      </div></div>
+    <div class="card"><div class="ch"><div class="t">Ultimi 6 mesi</div><div class="leg" style="margin:0"><span><i style="background:#555"></i>Hai pagato</span><span><i style="background:#F5F5F5"></i>Di tasca tua</span></div></div>
+      <svg width="100%" height="236" viewBox="0 0 440 236">${[['Giu',1420,1180],['Lug',1650,1390],['Ago',2210,1520],['Set',1380,1210],['Ott',1590,1330],['Nov',3129,1801]].map((m,i)=>{const x=20+i*72,s=3300,h=190;return `<rect x="${x}" y="${200-m[1]/s*h}" width="22" height="${m[1]/s*h}" rx="5" fill="#3a3a3a"/><rect x="${x+26}" y="${200-m[2]/s*h}" width="22" height="${m[2]/s*h}" rx="5" fill="${i===5?'#F26A2E':'#F5F5F5'}"/><text x="${x+24}" y="222" fill="#8C8C8C" font-size="12" text-anchor="middle" font-family="Inter">${m[0]}</text>`}).join('')}</svg>
+      <div class="cap">A novembre hai anticipato 1.327,60 € per altri: senza rimborsi la spesa sembrerebbe quasi doppia.</div></div>
+  </div>
+  <div class="card" style="margin-top:14px;position:relative;z-index:1"><div class="ch"><div class="chi">${ic('savings')}</div><div class="t">Budget di novembre</div><div class="a">Ti restano 412,80 € su 1.500,00 € ${ic('chevron_right')}</div></div>
+    <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:16px">${[['spesa',312.4,350],['rist',105.1,100],['svago',48,80],['trasp',64,70],['bar',42.8,60]].map(([k,v,l])=>{const c=CAT[k],p=v/l,col=p>1?'#F0605D':p>.85?'#F07A2A':'#3DD68C';return `<div><div style="display:flex;align-items:center;gap:8px;font-size:13px">${ci(c.c,c.i,26)}<span style="flex:1">${c.n}</span><span class="cap" style="color:${p>1?'#F0605D':''}">${Math.round(p*100)} %</span></div><div class="bar" style="margin-top:8px"><i style="width:${Math.min(100,p*100)}%;background:${col}"></i></div></div>`}).join('')}</div></div>
+  </div>`;
+D.commit=()=>`${side('imp')}<div class="main"><div class="glow"></div>
+  <div class="dhdr"><h1>Impegni</h1>${dIcons()}</div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;position:relative;z-index:1">
+    <div class="kpi"><div class="top">${ci('#3DD68C','assignment_return')}Da ricevere</div><div class="v pos">${amt(827.60)}</div></div>
+    <div class="kpi"><div class="top">${ci('#22B8CF','volunteer_activism')}Prestiti fatti</div><div class="v">${amt(150)}</div></div>
+    <div class="kpi"><div class="top">${ci('#F0605D','account_balance')}Da pagare</div><div class="v">${amt(3150)}</div></div>
+    <div class="kpi"><div class="top">${ci('#7C4DFF','autorenew')}Ricorrenti</div><div class="v">${amt(99.87)}<span class="cap"> /mese</span></div></div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:14px;position:relative;z-index:1">
+    <div class="card" style="padding:12px 14px 4px"><div class="ch" style="margin-bottom:4px"><div class="chi">${ic('assignment_return','','#3DD68C')}</div><div class="t">Da ricevere</div><div class="chip" style="height:30px">${ic('add')}Ha pagato</div></div>
+      <div style="display:flex;align-items:center;gap:10px;padding:8px 0">${avl('mamma',32)}<b style="flex:1;font-size:14px">Mamma</b><span class="pos amt">806,60 €</span></div>
+      <div class="row">${ci(CAT.fam.c,CAT.fam.i)}<div class="rt"><div class="a1">Volo per Mamma</div><div class="a2">27 nov · ricevuti 393,40</div><div class="bar" style="margin-top:6px"><i style="width:49%;background:#3DD68C"></i></div></div><div class="rr">${amt(406.6)}</div></div>
+      <div class="row">${ci(CAT.tech.c,CAT.tech.i)}<div class="rt"><div class="a1">iPhone</div><div class="a2">26 nov · parte di 1.229,00</div></div><div class="rr">${amt(400)}</div></div>
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 0 8px;border-top:1px solid #222">${avl('luca',32)}<b style="flex:1;font-size:14px">Luca</b><span class="pos amt">21,00 €</span></div>
+      <div class="row">${ci(CAT.rist.c,CAT.rist.i)}<div class="rt"><div class="a1">Pizzeria con Luca</div><div class="a2">oggi · metà</div></div><div class="rr">${amt(21)}</div></div></div>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="card" style="padding:12px 14px 4px"><div class="ch" style="margin-bottom:0"><div class="chi">${ic('volunteer_activism','','#22B8CF')}</div><div class="t">Prestiti fatti</div><div class="a">${ic('add')}</div></div>
+        <div class="row">${avl('giulia',38)}<div class="rt"><div class="a1">Giulia</div><div class="a2">restituiti 150 di 300 · 10 ott</div><div class="bar" style="margin-top:6px"><i style="width:50%;background:#22B8CF"></i></div></div><div class="rr">${amt(150)}</div></div></div>
+      <div class="card" style="padding:12px 14px 4px"><div class="ch" style="margin-bottom:0"><div class="chi">${ic('account_balance','','#F0605D')}</div><div class="t">Da pagare</div><div class="a">${ic('add')}</div></div>
+        <div class="row">${ci('#F0605D','directions_car')}<div class="rt"><div class="a1">Prestito auto</div><div class="a2">rata 175,00 € · 5 dic · 18 rate</div><div class="bar" style="margin-top:6px"><i style="width:47.5%;background:#F0605D"></i></div></div><div class="rr">${amt(3150)}</div></div></div>
+    </div>
+    <div class="card" style="padding:12px 14px 4px"><div class="ch" style="margin-bottom:4px"><div class="chi">${ic('autorenew','','#7C4DFF')}</div><div class="t">Ricorrenti</div><div class="a">${ic('add')}</div></div>
+      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:6px">${Array.from({length:14},(_,i)=>{const d=i+29>30?i-1:i+29;const dot={1:'#E35D9B',5:'#F0605D',2:'#7C4DFF'}[d];return `<div style="height:40px;border-radius:10px;background:${i===0?'#fff':'#0F0F0F'};color:${i===0?'#000':'#ccc'};display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;font-weight:600">${d}${dot?`<i style="width:5px;height:5px;border-radius:3px;background:${dot};margin-top:3px"></i>`:''}</div>`}).join('')}</div>
+      ${[['#E35D9B','music_note','Musica in streaming','mar 1 dic',10.99],['#7C4DFF','movie','Film e serie','gio 3 dic',12.99],['#22B8CF','cloud','Spazio cloud','lun 28 dic',0.99],['#3DD68C','fitness_center','Palestra','ven 1 gen',39.90],['#2F6BEA','shield','Assicurazione auto','ogni anno · 14 mar',35.00]].map(x=>`<div class="row">${ci(x[0],x[1])}<div class="rt"><div class="a1">${x[2]}</div><div class="a2">${x[3]}</div></div><div class="rr">${amt(x[4])}${x[2]==='Assicurazione auto'?'<div class="cap">/mese · 420/anno</div>':''}</div></div>`).join('')}</div>
+  </div></div>`;
+D.newAccount=()=>`${D.accounts()}<div class="scrim" style="left:0"></div><div class="dialog" style="left:50%;top:50%;transform:translate(-50%,-50%);width:460px;padding:20px">
+  <div style="display:flex;justify-content:space-between;align-items:center"><div style="font-size:18px;font-weight:600">Nuovo conto</div><div class="ib">${ic('close')}</div></div>
+  <div style="display:flex;align-items:center;gap:14px;margin:16px 0">${ci('#2F6BEA','account_balance',56)}<div style="flex:1"><div class="cap">Nome</div><div style="font-size:22px;font-weight:600;border-bottom:2px solid #F26A2E;padding:2px 0">Conto online</div></div></div>
+  <div class="chips" style="margin-bottom:6px"><div class="chip">${ic('payments')}Contanti</div><div class="chip on">${ic('account_balance')}Conto</div><div class="chip">${ic('credit_card')}Carta</div><div class="chip">${ic('savings')}Risparmi</div></div>
+  <div class="gtitle">Saldo</div><div class="group" style="background:var(--inset)"><div class="lrow">${ic('account_balance_wallet')}<div class="k">Saldo attuale</div><div class="v" style="color:#fff;font-weight:600">1.250,00 €</div></div></div>
+  <div class="gtitle">Opzioni</div><div class="group" style="background:var(--inset)">
+    <div class="lrow">${ic('euro')}<div class="k">Valuta del conto</div><div class="v">EUR · Euro${ic('chevron_right')}</div></div>
+    <div class="lrow">${ic('functions')}<div class="k">Conta nel saldo totale</div><div class="tog on"></div></div>
+    <div class="lrow">${ic('star')}<div class="k">In evidenza</div><div class="tog"></div></div>
+    <div class="lrow">${ic('notes')}<div class="k">Descrizione</div><div class="v">Facoltativa${ic('chevron_right')}</div></div></div>
+  <div class="btn p" style="margin-top:16px">${ic('check')}Crea conto</div></div>`;
+D.settings=()=>`${side('set')}<div class="main"><div class="glow"></div>
+  <div class="dhdr"><h1>Impostazioni</h1>${dIcons()}</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;position:relative;z-index:1;max-width:980px">
+   <div>${P.settings().split('<div class="gtitle" style="margin-top:4px">')[1].split('<div class="gtitle">Dati</div>')[0].replace(/^/,'<div class="gtitle" style="margin-top:0">')}</div>
+   <div><div class="gtitle" style="margin-top:0">Dati</div>${P.settings().split('<div class="gtitle">Dati</div>')[1].split('</div>\n</div>')[0]}</div></div>
+  </div></div>`;
+
+/* =========================================================
+   Pagina
+   ========================================================= */
+function frame(kind,id,html,cap){const w=kind==='p'?390:1280,h=kind==='p'?844:800;
+  return `<figure class="fig" style="margin:0"><div class="scaler" data-w="${w}" data-h="${h}" style="width:${w}px;height:${h}px"><div class="scr ${kind==='p'?'phone':'desk'}" id="${id}">${html}</div></div>${cap?`<figcaption>${cap}</figcaption>`:''}</figure>`;}
+const pf=(id,cap)=>frame('p','m-'+id,P[id](),cap);
+const df=(id,cap,arg)=>frame('d','d-'+id+(arg?'-dlg':''),D[id](arg),cap);
+const arrow=`<div class="arrow">${ic('arrow_forward',28)}</div>`;
+
+document.getElementById('doc').innerHTML=`
+<div class="step">Proposta grafica · da approvare · 2 dicembre 2026</div>
+<h1>Quadra, ridisegnata</h1>
+<p class="lead">Si apre sulla griglia delle categorie e una spesa si registra con <strong>un tocco, l'importo e Salva</strong>. Il resto (saldi, grafici, rimborsi, abbonamenti) è a un tocco di distanza, con un posto chiaro per ognuno.</p>
+<p>Tutte le schermate sono a 390 px (iPhone) e 1280 px (desktop), in tema scuro, con dati finti. Oggi nel prototipo è sabato 28 novembre 2026. Il testo completo delle scelte è in <a href="../RIDISEGNO.md">RIDISEGNO.md</a>.</p>
+<div class="toc">${[['principi','Principi'],['mappa','Mappa e navigazione'],['aggiunta','Aggiunta rapida'],['conti','Conti'],['movimenti','Movimenti e analisi'],['impegni','Impegni: persone, debiti, abbonamenti'],['futuro','Apple Pay e funzioni future'],['vuote','Pagine vuote'],['desktop','Desktop 1280'],['concorrenti','Concorrenti'],['dati','Modifiche ai dati'],['errori','Errori trovati']].map(x=>`<a href="#${x[0]}">${x[1]}</a>`).join('')}</div>
+
+<h2 id="principi">Principi</h2>
+<ul>
+<li><strong>Veloce come 1Money.</strong> La prima schermata è la griglia delle categorie. Tocco una categoria, scrivo l'importo, salvo. Conto e data sono già scelti.</li>
+<li><strong>Card sopra la pagina, non pagine nuove.</strong> Aggiunta, data, rimborso, bilancio e conferme Apple Pay sono card dal basso (iPhone) o finestre al centro (desktop). Si chiudono e sei dove eri.</li>
+<li><strong>Una gerarchia sola.</strong> Ogni pagina ha: titolo a sinistra, icone Ricerca · Da rivedere · Impostazioni a destra, poi un numero principale, poi le liste. Le card hanno tre misure fisse (riquadro numero, lista, grafico).</li>
+<li><strong>Azioni con icone.</strong> Pulsanti rotondi con icona e una parola sotto. Un solo pulsante colorato per schermata (Salva, Crea, Conferma).</li>
+<li><strong>Due numeri chiari per i rimborsi.</strong> "Hai pagato" e "Di tasca tua". Il saldo dei conti resta sempre vero.</li>
+</ul>
+
+<h2 id="mappa">Mappa delle schermate e navigazione</h2>
+<p>Cinque sezioni, sempre visibili: nella barra in basso su iPhone e nella barra laterale su desktop. Il pulsante <strong>+</strong> apre l'aggiunta rapida da qualunque pagina.</p>
+<div class="map">
+ ${[['grid_view','Categorie','Si apre qui',[['add','Aggiunta rapida (card)'],['swap_horiz','Spese ⇄ Entrate (tocco sul grafico)'],['calendar_month','Periodo e conto in alto'],['edit','Modifica e riordina categorie'],['assignment_return','Rimborso ricevuto (casella nelle entrate)']]],
+    ['account_balance_wallet','Conti','',[['star','In evidenza'],['add_card','Nuovo conto (pagina intera)'],['monitoring','Dettaglio: grafico + 6 azioni'],['balance','Bilancio (card)'],['savings','Obiettivi di risparmio nel conto']]],
+    ['receipt_long','Movimenti','',[['search','Ricerca e filtri a chip'],['bar_chart','Barre per giorno'],['edit_note','Dettaglio e modifica'],['content_copy','Duplica, elimina'],['group','Stato del rimborso nella riga']]],
+    ['donut_large','Analisi','',[['pie_chart','Riepilogo: Hai pagato / Di tasca tua'],['category','Categorie con barre'],['bar_chart','Ultimi 6 mesi'],['savings','Budget (seconda scheda)'],['trending_up','Previsione (dove già esiste)']]],
+    ['handshake','Impegni','',[['assignment_return','Da ricevere (quote di spese)'],['volunteer_activism','Prestiti fatti'],['account_balance','Da pagare'],['autorenew','Ricorrenti e abbonamenti'],['person','Pagina persona']]]].map(c=>`<div class="mcol"><div class="home">${c[2]||'&nbsp;'}</div><h4>${ic(c[0])}${c[1]}</h4><ul>${c[3].map(l=>`<li>${ic(l[0])}${l[1]}</li>`).join('')}</ul></div>`).join('')}
+</div>
+<div class="mapglob">
+ <div><b>${ic('settings',18)}Impostazioni, in ogni pagina</b>Icona in alto a destra su iPhone, in fondo alla barra laterale su desktop. Dentro: scelte predefinite (conto, persona e quota del rimborso, valuta), categorie, persone, import 1Money, backup, <b style="display:inline;color:#F59A6B">Profilo demo</b>, lingua.</div>
+ <div><b>${ic('inbox',18)}Da rivedere, in ogni pagina</b>Icona con il numero accanto alle Impostazioni e banner in cima alle Categorie quando c'è qualcosa. È la casa dei pagamenti Apple Pay da confermare (<code>payment_drafts</code>).</div>
+ <div><b>${ic('add',18)}Pulsante +</b>Su iPhone a destra della barra; su desktop "Nuova spesa" in cima alla barra laterale (tasto N). Apre la stessa card dell'aggiunta, con l'ultima categoria usata.</div>
+</div>
+
+<h2 id="aggiunta">Aggiungere un movimento: istantaneo</h2>
+<p>La card non scorre: conto, categoria, importo, nota, data, rimborso e tastierino stanno tutti in una schermata da 390 × 844. Conto e data arrivano dalle scelte predefinite. Nota ed etichette sono un solo campo (<code>#etichetta</code> dentro il testo).</p>
+<h3>Flusso 1 · Spesa normale con rimborso di default (4 tocchi + cifre)</h3>
+<div class="flow">
+ ${pf('home','<b>1. Si apre sulle Categorie</b>Al centro il totale del periodo e "di tasca tua". Sopra: saldo e quanto ti devono. Il banner arancio appare solo se ci sono pagamenti da confermare.')}${arrow}
+ ${pf('qa1','<b>2. Tocco Ristoranti</b>La card si apre sopra la griglia. Conto (predefinito) e categoria (quella toccata) sono già scelti: si cambiano toccandoli.')}${arrow}
+ ${pf('qa2','<b>3. Scrivo 18,40 e tocco "Qualcuno ti rimborsa?"</b>Un tocco applica la scelta predefinita delle Impostazioni (Mamma, tutto). "Cambia" apre i dettagli.')}${arrow}
+ ${pf('qa3','<b>4. Salva</b>La card si chiude, la casella si aggiorna e un avviso permette di annullare. Nessun cambio di pagina.')}
+</div>
+<h3>Flusso 2 · Rimborso parziale o con più persone</h3>
+<div class="flow">
+ ${pf('qaSplit','<b>Chi ti rimborsa?</b>Una riga per persona: Tutto, Metà o un importo. Sotto, il conto è chiaro: hai pagato, ti restituiscono, di tasca tua.')}
+ ${pf('qaDate','<b>Data: un solo pulsante</b>"Oggi, sab 28 nov" apre il calendario dentro la card. Niente pulsanti Oggi / Ieri / Seleziona.')}
+ ${pf('homeInc','<b>Entrate</b>Tocco il grafico al centro: la griglia passa alle categorie di entrata. La casella tratteggiata "Rimborso" registra soldi restituiti, che non sono entrate.')}
+</div>
+
+<h2 id="conti">Conti</h2>
+<p>La lista mostra il saldo totale e i conti in evidenza. Il dettaglio mostra prima il grafico, poi sei azioni con icona: Ricarica, Preleva, Trasferisci, Bilancio, Modifica, Preferito. Creare un conto apre una pagina intera con una gerarchia: nome e tipo in alto, saldo, poi le opzioni come righe. La valuta è una riga con quella predefinita: le altre compaiono solo se la tocchi.</p>
+<div class="flow">
+ ${pf('accounts','<b>Conti</b>Saldo totale con andamento, conti in evidenza come riquadri, poi tutti. L\'icona con la carta in alto crea un conto.')}
+ ${pf('newAccount','<b>Nuovo conto</b>Nome e tipo prima di tutto. "Saldo attuale" apre il tastierino. Valuta, totale, evidenza e descrizione sono righe semplici.')}
+ ${pf('currency','<b>Valuta del conto</b>Prima quella predefinita, poi le recenti con il cambio del giorno, poi tutte le valute ISO (oltre 160) con ricerca.')}
+</div>
+<div class="flow">
+ ${pf('accountDetail','<b>Dettaglio conto</b>Saldo, grafico con periodo, sei azioni rotonde e gli ultimi movimenti del conto.')}${arrow}
+ ${pf('balance','<b>Bilancio</b>Scrivi il saldo vero. Quadra mostra la differenza e chiede se registrarla come spesa, come entrata o se correggere solo il saldo.')}
+</div>
+<div class="note">Ricarica = soldi che entrano nel conto da un altro conto. Preleva = soldi che escono verso un altro conto (per esempio i Contanti). Trasferisci = verso qualunque conto, anche in un'altra valuta. Da confermare con gli screenshot di 1Money.</div>
+<p><strong>Cambio.</strong> Una volta al giorno, all'apertura con la rete, Quadra scarica i cambi BCE (Frankfurter come riserva) e li salva con la data. Senza rete usa l'ultimo cambio e lo dice ("cambio del 27 nov"). In ogni conto in valuta si può scrivere un cambio a mano.</p>
+
+<h2 id="movimenti">Movimenti, Analisi e Budget</h2>
+<div class="flow">
+ ${pf('movements','<b>Movimenti</b>Filtri a chip in alto, poi un riepilogo del periodo con le barre per giorno (tocchi un giorno e filtri). Le righe mostrano lo stato del rimborso con la persona.')}
+ ${pf('analysis','<b>Analisi · Riepilogo</b>Due numeri: Hai pagato e Di tasca tua. La barra mostra cosa ti è già tornato e cosa è in attesa. Le categorie si leggono "di tasca tua" o "tutto".')}
+ ${pf('budget','<b>Analisi · Budget</b>Quanto resta nel mese, poi una barra per categoria. Il budget vale ogni mese finché non lo cambi.')}
+</div>
+<div class="note ok"><b>Perché due numeri.</b> Il volo da 800 € comprato per la mamma e il ristorante che ti rimborsa contano in "Hai pagato" (è uscito dal conto), ma non in "Di tasca tua". Il saldo del conto resta vero: la spesa esce il giorno in cui paghi, il rimborso entra il giorno e sul conto in cui arriva.</div>
+
+<h2 id="impegni">Impegni: persone, debiti e abbonamenti</h2>
+<p>Una sezione propria, con quattro riquadri sempre uguali: <strong>Da ricevere</strong> (quote di spese), <strong>Prestiti fatti</strong>, <strong>Da pagare</strong>, <strong>Ricorrenti</strong>. Le persone hanno una pagina con tutto quello che le riguarda.</p>
+<div class="flow">
+ ${pf('commit','<b>Impegni</b>I quattro totali in alto, le persone con quanto ti devono, poi le quote aperte e i prossimi addebiti.')}${arrow}
+ ${pf('person','<b>Persona</b>Quanto ti deve, le spese ancora aperte con la barra di quanto è tornato. "Ha pagato" registra un rimborso.')}${arrow}
+ ${pf('receive','<b>Registra rimborso</b>Importo, conto e data reali. Quadra chiude le spese dalla più vecchia; puoi togliere o aggiungere spunte.')}
+</div>
+
+<h2 id="futuro">Apple Pay e funzioni future</h2>
+<p>Non si implementa ora (Wallet e App Intents restano congelati), ma il posto c'è già: la notifica apre la stessa card di conferma usata da "Da rivedere". La categoria è proposta dall'ultima volta allo stesso negozio.</p>
+<div class="flow">
+ ${pf('review','<b>Conferma un pagamento</b>Notifica → card con importo, negozio, categoria proposta. Scarta, Modifica o Conferma. Anche qui si può aggiungere un rimborso.')}
+ ${pf('settings','<b>Impostazioni</b>Prima le scelte che rendono veloce l\'aggiunta, poi categorie e persone, poi i dati. Il pulsante del <b>Profilo demo</b> è già previsto.')}
+</div>
+<div class="tw"><table class="t"><tr><th>Funzione</th><th>Dove va</th><th>Cosa c'è già nel disegno</th></tr>
+<tr><td>Pagamenti Apple Pay</td><td>Da rivedere (icona in ogni pagina) e banner in Categorie</td><td>Card di conferma, categoria proposta, rimborso</td></tr>
+<tr><td>Abbonamenti e ricorrenti</td><td>Impegni → Ricorrenti, con calendario</td><td>Totale al mese, prossimi addebiti, costo annuo diviso per mese</td></tr>
+<tr><td>Debiti degli amici verso di te</td><td>Impegni → Prestiti fatti e pagina persona</td><td>Barra di quanto è tornato, "Ha pagato"</td></tr>
+<tr><td>Riepilogo da mandare a una persona</td><td>Pagina persona → Riepilogo</td><td>Pulsante previsto, testo da condividere</td></tr>
+<tr><td>Sincronizzazione</td><td>Impostazioni → Sincronizzazione</td><td>Riga "In arrivo"</td></tr>
+</table></div>
+
+<h2 id="vuote">Pagine vuote</h2>
+<p>Ogni pagina vuota spiega in una frase a cosa serve e offre l'azione giusta. La griglia delle categorie c'è anche senza dati.</p>
+<div class="flow">
+ ${pf('homeEmpty','<b>Primo avvio</b>Le categorie predefinite sono già lì, a zero. Un suggerimento dice cosa toccare.')}
+ ${pf('accountsEmpty','<b>Nessun conto</b>Quattro conti tipici da aggiungere con un tocco, oppure import da 1Money.')}
+ ${pf('commitEmpty','<b>Impegni vuoti</b>Le quattro voci spiegate in una riga, ognuna con il suo pulsante.')}
+</div>
+
+<h2 id="desktop">Desktop 1280 px</h2>
+<p>Barra laterale fissa con le stesse cinque sezioni, "Nuova spesa" in alto, Da rivedere e Impostazioni sempre visibili. Il contenuto usa la larghezza: griglia e colonna laterale, lista e dettaglio affiancati. L'aggiunta rapida è una finestra al centro e funziona da tastiera.</p>
+<div class="gallery" style="flex-direction:column">
+ ${df('home','<b>Categorie</b>Griglia a sei colonne con il grafico al centro; a destra saldo, Da confermare (con conferma in un clic) e ultimi movimenti.')}
+ ${df('home','<b>Aggiunta rapida</b>Finestra al centro: scrivi l\'importo, Invio salva, Esc chiude.',true)}
+ ${df('accounts','<b>Conti</b>Lista a sinistra, dettaglio del conto selezionato a destra con azioni e grafico.')}
+ ${df('newAccount','<b>Nuovo conto</b>Stessa gerarchia del telefono, in una finestra.')}
+ ${df('movements','<b>Movimenti</b>Ricerca e filtri in alto, lista per giorno, dettaglio a destra con lo stato del rimborso.')}
+ ${df('analysis','<b>Analisi</b>Quattro numeri in alto, categorie e andamento a sei mesi affiancati.')}
+ ${df('commit','<b>Impegni</b>Quattro totali, poi tre colonne: da ricevere per persona, prestiti e debiti, ricorrenti con calendario.')}
+ ${df('settings','<b>Impostazioni</b>Due colonne, stesse voci del telefono.')}
+</div>
+
+<h2 id="concorrenti">Cosa prendo e cosa scarto dai concorrenti</h2>
+<div class="tw"><table class="t">
+<tr><th>App</th><th>Prendo</th><th>Scarto</th></tr>
+<tr><td>1Money</td><td>Griglia delle categorie come prima pagina, grafico al centro che passa alle entrate, card sopra la pagina, calcolatrice, azioni del conto (bilancio, ricarica, preleva, preferito), filtro del periodo in alto.</td><td>Aspetto datato, troppi colori pieni, nessun modo di gestire i rimborsi, impostazioni lunghe senza ordine.</td></tr>
+<tr><td>Revolut</td><td>Minimalismo: un numero grande, azioni rotonde con icona sotto il saldo, liste pulite, card dal basso.</td><td>Funzioni nascoste dietro "Altro" e menu che cambiano. In Quadra ogni sezione è nella barra e Impostazioni e Da rivedere sono in ogni pagina.</td></tr>
+<tr><td>Splitwise</td><td>Saldo per persona ("ti deve"), registrare un pagamento che chiude più spese.</td><td>Gruppi e divisioni complesse: qui basta "chi ti rimborsa e quanto".</td></tr>
+<tr><td>Copilot / Monarch</td><td>Coda "da rivedere" per i movimenti arrivati da fuori, categoria proposta dalla volta precedente.</td><td>Dipendenza dal collegamento con la banca.</td></tr>
+<tr><td>Cashew</td><td>Budget leggibili con barre e "ti restano", abbonamenti con prossima data.</td><td>Stile giocoso e molte opzioni in vista nello stesso momento.</td></tr>
+<tr><td>Wallet (BudgetBakers)</td><td>Pagamenti pianificati in un calendario.</td><td>Schermate dense e pubblicità delle funzioni a pagamento.</td></tr>
+<tr><td>FinEye</td><td>Dopo il pagamento con Apple Pay chiede la categoria.</td><td>Interfaccia chiara: la nostra resta in tema scuro, con le nostre card.</td></tr>
+</table></div>
+
+<h2 id="dati">Modifiche ai dati che serviranno</h2>
+<p>Si fanno dopo l'approvazione, ognuna con la sua migrazione in coda a <code>schema.ts</code> e il backup aggiornato. Il dettaglio è in <a href="../RIDISEGNO.md#modifiche-ai-dati">RIDISEGNO.md</a>.</p>
+<div class="tw"><table class="t">
+<tr><th>Area</th><th>Modifica</th><th>Serve per</th></tr>
+<tr><td>Preferenze</td><td>Nuova tabella <code>preferences</code> (chiave, valore): conto predefinito, valuta principale, persona e quota del rimborso, inizio del mese, ultima categoria per tipo.</td><td>Aggiunta in un tocco, impostazioni</td></tr>
+<tr><td>Conti</td><td>Nuove colonne <code>kind</code> (contanti, conto, carta, risparmi, altro), <code>include_in_total</code>, <code>favorite</code>, <code>sort_order</code>, <code>description</code>, <code>icon</code>, <code>color</code>. L'ordine passa dal dispositivo al database.</td><td>Nuovo conto, evidenza, totale</td></tr>
+<tr><td>Categorie</td><td>Colonna <code>sort_order</code> per l'ordine della griglia.</td><td>Griglia personalizzabile</td></tr>
+<tr><td>Rimborsi</td><td>Le quote valgono tutte allo stesso modo: si toglie dalla schermata la scelta "condivisa/personale" (<code>treatment</code>) e i calcoli usano "di tasca tua". Nessuna tabella nuova: bastano <code>reimbursement_shares</code> e <code>reimbursement_receipts</code>.</td><td>Hai pagato / Di tasca tua</td></tr>
+<tr><td>Persone</td><td>Colonna <code>color</code>. Quota predefinita nelle preferenze.</td><td>Avatar, rimborso in un tocco</td></tr>
+<tr><td>Cambi</td><td>Accettare la fonte <code>manual</code> in <code>reference_rates</code>, aggiornamento giornaliero all'apertura.</td><td>Valute e cambio</td></tr>
+<tr><td>Budget</td><td>Un budget vale per tutti i mesi da quello di partenza (oggi vale per un solo mese).</td><td>Budget</td></tr>
+<tr><td>Note</td><td>Un solo campo: le parole con <code>#</code> diventano etichette (<code>tag</code>). L'import 1Money unisce TAG e NOTE.</td><td>Aggiunta rapida</td></tr>
+<tr><td>Ricorrenti</td><td>Più frequenze (settimana, trimestre, anno) per le ricorrenze, non solo per gli abbonamenti.</td><td>Impegni</td></tr>
+</table></div>
+
+<h2 id="errori">Errori e dubbi trovati nei dati</h2>
+<p>Ho letto il codice dei calcoli, non ho rifatto i conti sui tuoi dati reali.</p>
+<div class="note warn"><b>1. Le quote "personali" fanno sparire il rimborso.</b> Con la scelta "personale", la spesa resta intera ma il rimborso ricevuto viene tolto dalle entrate. Risultato: in "Quota personale" quei soldi non compaiono da nessuna parte e la spesa sembra più alta del vero (<code>personalCashFlowMovements</code> in <code>reimbursements.ts</code>).</div>
+<div class="note warn"><b>2. Le quote attese contano come già restituite.</b> "Quota personale" toglie subito la parte da rimborsare, anche se i soldi non sono arrivati, e non lo mostra. Nella proposta il valore "in attesa" è sempre visibile.</div>
+<div class="note warn"><b>3. Conti importati da 1Money con saldo negativo.</b> L'export di 1Money non ha il saldo iniziale, quindi i conti partono da zero: nello screenshot attuale <code>conti-390.png</code> i Contanti sono a −1.243,42 €. Dopo l'import serve un passo "Bilancio" per ogni conto.</div>
+<div class="note warn"><b>4. Un rimborso deve avere la stessa valuta della spesa.</b> Se paghi in dollari e la mamma ti rimborsa in euro, oggi non si può collegare.</div>
+<div class="note warn"><b>5. L'ordine dei conti è salvato solo sul dispositivo.</b> Non entra nel backup: dopo un ripristino si perde.</div>
+<div class="note warn"><b>6. Il budget vale per un solo mese.</b> Va ricreato ogni mese (da verificare nell'uso).</div>
+<div class="note"><b>Piccole cose.</b> Il patrimonio netto è verde anche se non è un guadagno; creando un conto si sceglie "Attività/Passività", parole da contabile.</div>
+`;
+
+/* scala le schermate per farle stare nella pagina */
+function fit(){document.querySelectorAll('.scaler').forEach(s=>{const w=+s.dataset.w,h=+s.dataset.h;const parentW=s.parentElement.parentElement.clientWidth||w;
+  const max=Math.min(w,document.getElementById('doc').clientWidth-(innerWidth<=560?32:48));const sc=document.body.classList.contains('shot')?1:Math.min(1,max/w);
+  s.style.width=w*sc+'px';s.style.height=h*sc+'px';s.firstElementChild.style.transform=`scale(${sc})`;});}
+fit();addEventListener('resize',fit);
+</script>
+</body>
+</html>
