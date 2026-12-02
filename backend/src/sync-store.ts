@@ -199,10 +199,11 @@ export class SyncStore {
       const archive = await client.query<{ mode: string }>(
         'SELECT mode FROM quadra_sync_archives WHERE id = $1 FOR KEY SHARE', [archiveId],
       );
-      if (!archive.rowCount) throw new SyncError(401, 'invalid_device');
+      const archiveRow = archive.rows[0];
+      if (!archiveRow) throw new SyncError(401, 'invalid_device');
       await client.query(
         'INSERT INTO quadra_sync_devices (id, archive_id, token_digest, can_manage) VALUES ($1, $2, $3, $4)',
-        [id, archiveId, digest(token), archive.rows[0].mode === 'sealed'],
+        [id, archiveId, digest(token), archiveRow.mode === 'sealed'],
       );
       return { id, token };
     });
