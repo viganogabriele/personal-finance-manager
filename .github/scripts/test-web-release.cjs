@@ -267,6 +267,7 @@ async function verifyRelease(browser, url) {
   await button('›', clean).click();
   await button('Entrate', clean).filter({ hasText: money('3,50 €') }).waitFor();
   await clean.goto(url + '/analysis');
+  await tab('Budget', clean).click();
   await button('Crea budget', clean).click();
   await field('Limite mensile · EUR', clean).fill('20');
   await button('Salva limite', clean).click();

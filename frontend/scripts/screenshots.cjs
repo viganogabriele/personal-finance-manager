@@ -2,7 +2,7 @@
 // Usage (from frontend/, after `pnpm build:web`):
 //   QUADRA_PLAYWRIGHT_PATH=<dir>/node_modules/playwright node scripts/screenshots.cjs <out-dir> [routes]
 // routes: comma separated, e.g. "/,/movements,/analysis". "@/accounts>Conto Corrente" opens /accounts and clicks
-// the link "Conto Corrente"; prefix a step with # to click a button instead of a link.
+// the link "Conto Corrente"; prefix a step with # to click a button, ~ to click a tab, instead of a link.
 // Env: ONLY=mobile|desktop, MH / DH = viewport heights (taller shows more of the page).
 const { execFileSync } = require('node:child_process');
 const { mkdirSync, writeFileSync } = require('node:fs');
@@ -56,8 +56,18 @@ const server = createServer(async (request, response) => {
         await page.goto(url + path);
         await page.waitForTimeout(1200);
         for (const step of steps) {
-          const role = step.startsWith('#') ? 'button' : 'link';
-          await page.getByRole(role, { name: step.replace(/^#/, ''), exact: true }).filter({ visible: true }).first().click();
+          if (step.startsWith('+')) { // "+Categoria=100" adds a monthly budget (empty category = all expenses)
+            const [category, limit] = step.slice(1).split('=');
+            const open = page.getByRole('button', { name: /^(Crea budget|Nuovo budget)$/ }).filter({ visible: true }).first();
+            await open.click();
+            if (category) await page.getByRole('button', { name: category, exact: true }).filter({ visible: true }).first().click();
+            await page.getByLabel('Limite mensile · EUR').fill(limit);
+            await page.getByRole('button', { name: 'Salva limite', exact: true }).click();
+            await page.waitForTimeout(600);
+            continue;
+          }
+          const role = step.startsWith('#') ? 'button' : step.startsWith('~') ? 'tab' : 'link';
+          await page.getByRole(role, { name: step.replace(/^[#~]/, ''), exact: true }).filter({ visible: true }).first().click();
           await page.waitForTimeout(900);
         }
       } else {

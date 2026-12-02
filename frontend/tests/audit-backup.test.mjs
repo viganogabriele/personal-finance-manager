@@ -87,6 +87,10 @@ function fixture(version) {
     tables.accounts.push({ ...accountDefaults, ...account, id: 'kwd', name: 'Valuta prova', currency: 'KWD' });
     tables.reference_rates = [{ account_id: 'kwd', date: february, currency: 'KWD', units_per_eur: '0.34', source: 'manual' }];
   }
+  if (version >= 17) {
+    tables.budgets = [{ id: '["2024-01","EUR","meal"]', month: '2024-01', currency: 'EUR', category_id: 'meal', limit_minor: 8000, ends_month: '2024-03' },
+      { id: '["2024-03","EUR","meal"]', month: '2024-03', currency: 'EUR', category_id: 'meal', limit_minor: 9000, ends_month: null }];
+  }
   return tables;
 }
 
@@ -96,6 +100,7 @@ const restoreDefaults = {
   categories: { icon: null, color: null, archived: 0, sort_order: 0 },
   people: { preferred_treatment: 'shared', color: null },
   reimbursement_shares: { treatment: 'shared' },
+  budgets: { ends_month: null },
   recurrences: { subscription_months: null, ends_before: null, recurrence_ends_before: null },
 };
 
@@ -103,7 +108,7 @@ function comparableRows(rows) {
   return rows.map(row => JSON.stringify(Object.entries(row).sort())).sort();
 }
 
-for (let version = 1; version <= 16; version++) {
+for (let version = 1; version <= 17; version++) {
   test(`restores the original fields and legacy defaults of backup version ${version}`, async t => {
     const { db, archive } = await openLedger(t);
     const tables = fixture(version);
@@ -160,4 +165,14 @@ test('keeps the published migrations unchanged and in their original order', () 
   ];
   const actual = migrations.slice(0, published.length).map(sql => createHash('sha256').update(sql).digest('hex'));
   assert.deepEqual(actual, published);
+});
+
+test('a version 16 backup of single-month budgets becomes a chain that lasts until the next change', async t => {
+  const { archive } = await openLedger(t);
+  const tables = fixture(16);
+  const row = (month, limit) => ({ id: JSON.stringify([month, 'EUR', 'meal']), month, currency: 'EUR', category_id: 'meal', limit_minor: limit });
+  tables.budgets = [row('2024-03', 9000), row('2024-01', 8000)];
+  await archive.restoreBackup(JSON.stringify({ format: 'quadra-local-archive', version: 16, tables }));
+  const budgets = (await archive.planning()).budgets;
+  assert.deepEqual(budgets.map(item => [item.month, item.limit_minor, item.ends_month]), [['2024-03', 9000, null], ['2024-01', 8000, '2024-03']]);
 });
