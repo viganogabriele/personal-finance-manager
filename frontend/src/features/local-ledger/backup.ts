@@ -18,7 +18,7 @@ export const backupColumns = {
   import_batches: ['id', 'filename', 'created_at'],
   import_rows: ['batch_id', 'line', 'state', 'fingerprint', 'source', 'movement_id'],
   reconciliations: ['id', 'account_id', 'date', 'declared_minor', 'adjustment_minor', 'movement_id'],
-  budgets: ['id', 'month', 'currency', 'category_id', 'limit_minor'],
+  budgets: ['id', 'month', 'currency', 'category_id', 'limit_minor', 'ends_month'],
   savings_goals: ['id', 'name', 'account_id', 'target_minor'],
   savings_allocations: ['goal_id', 'movement_id'],
   people: ['id', 'name', 'preferred_treatment', 'color'],
@@ -27,7 +27,7 @@ export const backupColumns = {
   reimbursement_receipts: ['payment_id', 'share_id', 'minor_units'],
   payment_drafts: ['id', 'source', 'external_id', 'original', 'details', 'created_at', 'status', 'movement_id'],
   merchant_rules: ['merchant_key', 'label', 'category_id'],
-  recurrences: ['id', 'account_id', 'name', 'kind', 'frequency', 'starts_on', 'amount_minor', 'estimated', 'subscription_months', 'ends_before', 'recurrence_ends_before'],
+  recurrences: ['id', 'account_id', 'name', 'kind', 'frequency', 'starts_on', 'amount_minor', 'estimated', 'subscription_months', 'ends_before', 'recurrence_ends_before', 'cadence'],
   occurrence_exceptions: ['recurrence_id', 'date', 'amount_minor', 'skipped', 'movement_id'],
   preferences: ['key', 'value'],
   reference_rates: ['account_id', 'date', 'currency', 'units_per_eur', 'source'],
@@ -44,6 +44,18 @@ const accountDefaults: Record<string, BackupValue> = {
 };
 
 export function serializeBackup(tables: BackupTables) {
+  if (tables.recurrences.some(row => row.cadence != null)) {
+    return JSON.stringify({ format: 'quadra-local-archive', version: 18, tables }, null, 2);
+  }
+  // Older formats have no cadence column: drop it while no rule uses it.
+  return serializeBefore18({ ...tables, recurrences: tables.recurrences.map(({ cadence, ...row }) => row) });
+}
+
+function serializeBefore18(tables: BackupTables) {
+  if (tables.budgets.some(row => row.ends_month !== null)) {
+    return JSON.stringify({ format: 'quadra-local-archive', version: 17, tables }, null, 2);
+  }
+  tables = { ...tables, budgets: tables.budgets.map(({ ends_month, ...row }) => row) };
   if (tables.reference_rates.length) return JSON.stringify({ format: 'quadra-local-archive', version: 16, tables }, null, 2);
   const { reference_rates: _cached, ...legacyTables } = tables;
   if (tables.categories.some(row => row.sort_order !== 0)) {
@@ -120,18 +132,31 @@ function readBackupTables(value: unknown, version: number) {
         if (version < 5 && (column === 'preferred_treatment' || column === 'treatment')) return [column, 'shared'];
         if (version < 8 && (column === 'subscription_months' || column === 'ends_before')) return [column, null];
         if (version < 11 && column === 'recurrence_ends_before') return [column, null];
+        if (version < 18 && column === 'cadence') return [column, null];
         if (version < 10 && table === 'categories' && (column === 'icon' || column === 'color')) return [column, null];
         if (version < 12 && table === 'categories' && column === 'archived') return [column, 0];
         if (version < 13 && table === 'people' && column === 'color') return [column, null];
         if (version < 14 && table === 'accounts' && column in accountDefaults) return [column, accountDefaults[column]];
         if (version < 15 && table === 'categories' && column === 'sort_order') return [column, 0];
+        if (version < 17 && table === 'budgets' && column === 'ends_month') return [column, null];
         const field = parsed[column];
         if (field !== null && typeof field !== 'string' && typeof field !== 'number') fail();
         return [column, field];
       }));
     });
   }
+  // Before version 17 every row was a single month: each now lasts until the next row of the same limit.
+  if (version < 17) chainBudgets(tables.budgets);
   return tables;
+}
+
+function chainBudgets(rows: BackupRow[]) {
+  for (const row of rows) {
+    if (typeof row.month !== 'string') continue;
+    const later = rows.filter(other => typeof other.month === 'string' && other.month > (row.month as string)
+      && other.currency === row.currency && other.category_id === row.category_id);
+    row.ends_month = later.length ? later.map(other => other.month as string).sort()[0] : null;
+  }
 }
 
 function validateRows(tables: BackupTables) {
@@ -245,6 +270,7 @@ function validateRows(tables: BackupTables) {
     const category = row.category_id === null ? null : identifier(row.category_id);
     if (category !== null && categories.get(category) !== 'expense') fail();
     if (integer(row.limit_minor) <= 0 || row.id !== JSON.stringify([month, currency, category])) fail();
+    if (row.ends_month !== null && parseMonth(text(row.ends_month)) <= month) fail();
     assertUnique(budgets, identifier(row.id));
   }
   const goals = new Map<string, string>();
@@ -374,7 +400,7 @@ function validateRows(tables: BackupTables) {
 export function parseBackup(textValue: string): BackupTables {
   const value = object(JSON.parse(textValue.replace(/^\uFEFF/, '')));
   if (value.format !== 'quadra-local-archive' || typeof value.version !== 'number' ||
-      !Number.isInteger(value.version) || value.version < 1 || value.version > 16) {
+      !Number.isInteger(value.version) || value.version < 1 || value.version > 18) {
     throw new Error('Unsupported backup version');
   }
   const tables = readBackupTables(value.tables, value.version);

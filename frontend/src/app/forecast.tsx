@@ -23,7 +23,8 @@ import { today } from '@/features/local-ledger/presentation';
 import { Amount, Button, Card, CardHeader, Chip, Columns, Field, Inset, ListRow, PageHeader, Screen, useLayout } from '@/ui/components';
 
 type Snapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
-type RuleDraft = Pick<Recurrence, 'id' | 'name' | 'kind' | 'frequency' | 'estimated'> & { date: string; amount: string };
+type Repeat = 'once' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+type RuleDraft = Pick<Recurrence, 'id' | 'name' | 'kind' | 'estimated'> & { repeat: Repeat; date: string; amount: string };
 
 export default function ForecastScreen() {
   const profile = useProfile();
@@ -31,11 +32,12 @@ export default function ForecastScreen() {
   const router = useRouter();
   const { desktop } = useLayout();
   const dateLabel = (date: string) => dateFormat.format(new Date(`${date}T00:00:00Z`));
-  const route = useLocalSearchParams<{ account?: string; from?: string; occurrence?: string }>();
+  const route = useLocalSearchParams<{ account?: string; from?: string; occurrence?: string; new?: string }>();
   const [data, setData] = useState<Snapshot>();
   const [accountId, setAccountId] = useState(route.account ?? '');
   const [tab, setTab] = useState<'calendar' | 'forecast'>('calendar');
-  const [rule, setRule] = useState<RuleDraft>();
+  const [rule, setRule] = useState<RuleDraft | undefined>(() => route.new === '1'
+    ? { id: randomUUID(), name: '', kind: 'expense', repeat: 'monthly', estimated: 0, date: route.from ?? today(), amount: '' } : undefined);
   const [calendarFrom, setCalendarFrom] = useState(() => {
     try {
       const date = parseAccountingDate(route.from ?? today());
@@ -225,7 +227,7 @@ export default function ForecastScreen() {
             if (!notify && !enabled) setError(t('Consenti le notifiche nelle impostazioni del dispositivo.'));
           }, t('Impossibile aggiornare i promemoria.'))} />}
         {!rule && <Button label={t('Aggiungi scadenza')} disabled={busy} onPress={() => {
-          setRule({ id: randomUUID(), name: '', kind: 'expense', frequency: 'monthly', estimated: 0, date: calendarDay ?? calendarFrom, amount: '' });
+          setRule({ id: randomUUID(), name: '', kind: 'expense', repeat: 'monthly', estimated: 0, date: calendarDay ?? calendarFrom, amount: '' });
         }} />}
       </Card>
       {rule && <Card>
@@ -237,8 +239,11 @@ export default function ForecastScreen() {
         <View style={styles.chips}>
           <Chip label={t('Uscita')} selected={rule.kind === 'expense'} onPress={() => { if (!busy) setRule({ ...rule, kind: 'expense' }); }} />
           <Chip label={t('Entrata')} selected={rule.kind === 'income'} onPress={() => { if (!busy) setRule({ ...rule, kind: 'income' }); }} />
-          <Chip label={t('Mensile')} selected={rule.frequency === 'monthly'} onPress={() => { if (!busy) setRule({ ...rule, frequency: 'monthly' }); }} />
-          <Chip label={t('Una volta')} selected={rule.frequency === 'once'} onPress={() => { if (!busy) setRule({ ...rule, frequency: 'once' }); }} />
+        </View>
+        <Text style={typography.label}>{t('Si ripete')}</Text>
+        <View style={styles.chips}>
+          {([['once', 'Una volta'], ['weekly', 'Settimanale'], ['monthly', 'Mensile'], ['quarterly', 'Trimestrale'], ['yearly', 'Annuale']] as const).map(([value, label]) =>
+            <Chip key={value} label={t(label)} selected={rule.repeat === value} onPress={() => { if (!busy) setRule({ ...rule, repeat: value }); }} />)}
           <Chip label={t('Importo stimato')} selected={rule.estimated === 1} onPress={() => { if (!busy) setRule({ ...rule, estimated: rule.estimated ? 0 : 1 }); }} />
         </View>
         <Button label={t('Salva scadenza')} disabled={busy || !rule.name.trim() || !rule.amount.trim()}
@@ -247,7 +252,9 @@ export default function ForecastScreen() {
             dayOffset(starts_on, 30);
             const amount = parseMoney(normalizeAmountInput(rule.amount, language, account.currency), account.currency);
             await store.saveRecurrence({
-              id: rule.id, name: rule.name.trim(), kind: rule.kind, frequency: rule.frequency,
+              id: rule.id, name: rule.name.trim(), kind: rule.kind,
+              frequency: rule.repeat === 'once' ? 'once' : 'monthly',
+              cadence: rule.repeat === 'weekly' || rule.repeat === 'quarterly' || rule.repeat === 'yearly' ? rule.repeat : null,
               estimated: rule.estimated, account_id: account.id, starts_on, amount_minor: amount.minorUnits,
             });
             showCalendarPeriod(starts_on);

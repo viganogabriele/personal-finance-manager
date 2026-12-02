@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
+import { dayOffset } from '@/domain/ledger/forecast';
+import type { Recurrence } from '@/domain/ledger/forecast';
 import { parseCurrencyCode } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
 import { categoryAppearance } from '@/features/categories/appearance';
@@ -18,6 +20,7 @@ import {
   Amount, Button, Card, CardHeader, Columns, EmptyState, IconBadge, IconButton, KpiTile, PageHeader, PersonAvatar, ProgressBar, Screen, Sheet,
   useLayout,
 } from '@/ui/components';
+import { CalendarGrid } from '@/ui/date-picker';
 import { formatAmount, shortDate } from '@/ui/format';
 import type { IconName } from '@/ui/icon';
 import { Icon } from '@/ui/icon';
@@ -55,6 +58,7 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
   const { t, language } = useLanguage();
   const { desktop } = useLayout();
   const [help, setHelp] = useState(false);
+  const [calendarDay, setCalendarDay] = useState<string>();
   const day = today();
   const summary = useMemo(() => commitmentsSummary(snapshot, parseAccountingDate(day)), [snapshot, day]);
   const lookup = useMemo(() => lookups(snapshot), [snapshot]);
@@ -210,30 +214,67 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
     );
   };
 
+  const everyLabel = (rule: Recurrence) => t(rule.subscription_months === 12 || rule.cadence === 'yearly' ? 'ogni anno'
+    : rule.cadence === 'weekly' ? 'ogni settimana' : rule.cadence === 'quarterly' ? 'ogni trimestre' : 'ogni mese');
+  const newRecurrence = { pathname: '/forecast', params: { new: '1' } } as const;
   const recurring = (
     <Card>
-      <CardHeader icon="repeat" title={t('Ricorrenti')} right={summary.recurring.length ? plus(t('Nuovo abbonamento'), { pathname: '/subscriptions', params: { new: '1' } }) : undefined} />
+      <CardHeader icon="repeat" title={t('Ricorrenti')} right={summary.recurring.length ? plus(t('Nuova ricorrenza'), newRecurrence) : undefined} />
       {summary.recurring.length === 0 ? empty(
         t('Abbonamenti, affitto, bollette: Quadra ti avvisa prima.'),
-        <Button label={t('Nuovo abbonamento')} icon="plus" variant="secondary" compact href={{ pathname: '/subscriptions', params: { new: '1' } }} />,
+        <>
+          <Button label={t('Nuovo abbonamento')} icon="plus" variant="secondary" compact href={{ pathname: '/subscriptions', params: { new: '1' } }} />
+          <Button label={t('Nuova ricorrenza')} icon="plus" variant="secondary" compact href={newRecurrence} />
+        </>,
       ) : summary.recurring.map(item => {
         const look = categoryAppearance(item.rule.name);
-        const yearly = item.rule.subscription_months === 12;
-        return rowLink('/subscriptions', item.rule.name, (
+        const perPayment = item.rule.subscription_months !== 1 && item.monthly !== item.rule.amount_minor;
+        const href: Href = item.rule.subscription_months ? '/subscriptions'
+          : { pathname: '/forecast', params: { account: item.account.id, from: item.next?.date ?? day } };
+        return rowLink(href, item.rule.name, (
           <>
             <IconBadge icon={look.icon as IconName} tint={look.color} />
             <View style={styles.copy}>
               <Text numberOfLines={1} style={typography.bodyStrong}>{item.rule.name}</Text>
-              <Text numberOfLines={1} style={typography.caption}>
-                {[item.next ? shortDate(item.next.date, language) : undefined, t(yearly ? 'ogni anno' : 'ogni mese'), item.account.name].filter(Boolean).join(' · ')}
+              <Text numberOfLines={2} style={typography.caption}>
+                {[item.next ? shortDate(item.next.date, language) : undefined,
+                  perPayment ? `${money(item.currency, item.rule.amount_minor)} ${everyLabel(item.rule)}` : everyLabel(item.rule),
+                  item.account.name].filter(Boolean).join(' · ')}
               </Text>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
               <Amount value={{ currency: item.currency, minorUnits: item.monthly }} size={16} />
-              {yearly && <Text numberOfLines={1} style={typography.caption}>{t('/mese · {0}/anno', money(item.currency, item.rule.amount_minor))}</Text>}
+              {perPayment && <Text numberOfLines={1} style={typography.caption}>{t('/mese')}</Text>}
             </View>
           </>
         ));
+      })}
+    </Card>
+  );
+
+  const accountById = new Map(summary.recurring.map(item => [item.account.id, item.account]));
+  const counts = new Map<string, number>();
+  for (const item of summary.calendar) counts.set(item.date, (counts.get(item.date) ?? 0) + 1);
+  const dayItems = calendarDay ? summary.calendar.filter(item => item.date === calendarDay) : summary.calendar;
+  const fortnight = desktop && summary.recurring.length > 0 && (
+    <Card>
+      <CardHeader icon="calendar" title={t('Prossime due settimane')} />
+      <CalendarGrid twoWeeks value={calendarDay ?? day} min={day} max={dayOffset(parseAccountingDate(day), 13)}
+        occurrenceCounts={counts} showSelection={Boolean(calendarDay)}
+        onChange={date => setCalendarDay(calendarDay === date ? undefined : date)} />
+      {dayItems.length === 0 ? <Text style={typography.caption}>{t('Nessuna scadenza in questo periodo.')}</Text> : dayItems.map(item => {
+        const account = accountById.get(item.rule.account_id);
+        const look = categoryAppearance(item.rule.name);
+        return (
+          <View key={item.id} style={styles.item}>
+            <IconBadge icon={look.icon as IconName} tint={look.color} />
+            <View style={styles.copy}>
+              <Text numberOfLines={1} style={typography.bodyStrong}>{item.rule.name}</Text>
+              <Text numberOfLines={1} style={typography.caption}>{shortDate(item.date, language)}</Text>
+            </View>
+            {account && <Amount value={{ currency: account.currency, minorUnits: item.amountMinor }} size={16} />}
+          </View>
+        );
       })}
     </Card>
   );
@@ -247,7 +288,7 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
         {[
           <View key="receivable" style={styles.column}>{receivable}</View>,
           <View key="loans" style={styles.column}>{loanCard('lent')}{loanCard('owed')}</View>,
-          <View key="recurring" style={styles.column}>{recurring}</View>,
+          <View key="recurring" style={styles.column}>{fortnight}{recurring}</View>,
         ]}
       </Columns>
       <Sheet visible={help} onClose={() => setHelp(false)} title={t('Da ricevere')}>

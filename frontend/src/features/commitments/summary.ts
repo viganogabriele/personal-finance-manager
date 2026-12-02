@@ -1,5 +1,5 @@
 import type { AccountingDate } from '../../domain/ledger/accounting-date.ts';
-import { calendarOccurrences, dayOffset } from '../../domain/ledger/forecast.ts';
+import { calendarOccurrences, dayOffset, monthlyCostMinor } from '../../domain/ledger/forecast.ts';
 import type { OccurrenceException, Recurrence } from '../../domain/ledger/forecast.ts';
 import type { LedgerAccount, Movement } from '../../domain/ledger/ledger.ts';
 import type { CurrencyCode, Money } from '../../domain/ledger/money.ts';
@@ -79,7 +79,8 @@ export function commitmentsSummary(data: CommitmentsInput, today: AccountingDate
   const owed = loans('liability');
 
   const accounts = new Map(data.accounts.map(account => [account.id, account]));
-  const subscriptions = data.recurrences.filter(rule => rule.subscription_months && (!rule.ends_before || rule.ends_before > today));
+  const subscriptions = data.recurrences.filter(rule => rule.kind === 'expense' && rule.frequency === 'monthly' &&
+    (!(rule.ends_before ?? rule.recurrence_ends_before) || (rule.ends_before ?? rule.recurrence_ends_before)! > today));
   const nextCharge = new Map<string, { date: AccountingDate; amountMinor: number }>();
   for (const item of calendarOccurrences(subscriptions, data.occurrenceExceptions, today, dayOffset(today, 366))) {
     if (item.status === 'pending' && !nextCharge.has(item.rule.id)) nextCharge.set(item.rule.id, { date: item.date, amountMinor: item.amountMinor });
@@ -89,7 +90,7 @@ export function commitmentsSummary(data: CommitmentsInput, today: AccountingDate
   for (const rule of subscriptions) {
     const account = accounts.get(rule.account_id);
     if (!account) continue;
-    const monthly = Math.round(rule.amount_minor / (rule.subscription_months ?? 1));
+    const monthly = monthlyCostMinor(rule);
     recurring.push({ rule, account, currency: account.currency, monthly, next: nextCharge.get(rule.id) });
     add(monthlyTotals, account.currency, monthly);
   }
@@ -110,7 +111,7 @@ export function commitmentsSummary(data: CommitmentsInput, today: AccountingDate
     receivable, receivableTotals,
     lent: lent.loans, lentTotals: lent.totals,
     owed: owed.loans, owedTotals: owed.totals,
-    recurring, monthlyTotals,
+    recurring, monthlyTotals, calendar: calendarOccurrences(subscriptions, data.occurrenceExceptions, today, dayOffset(today, 13)),
     peopleOwing,
     empty: receivable.length + lent.loans.length + owed.loans.length + recurring.length === 0,
   };
