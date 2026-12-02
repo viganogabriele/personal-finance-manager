@@ -10,6 +10,7 @@ import type { CurrencyCode } from '@/domain/ledger/money';
 import { totalsByCurrency } from '@/domain/ledger/planning';
 import { incomeWithoutRefunds, refundTotals, shareProgress } from '@/domain/ledger/reimbursements';
 import { categoryLook } from '@/features/categories/appearance';
+import { ReceiveSheet } from '@/features/commitments/receive-sheet';
 import { DemoControls } from '@/features/demo/controls';
 import { lookups, MovementRow } from '@/features/insights/rows';
 import { flowTotals, monthPeriod, primaryCurrency, totalsByCategory } from '@/features/insights/summary';
@@ -62,6 +63,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
   const [picker, setPicker] = useState(false);
   const [kind, setKind] = useState<'expense' | 'income'>('expense');
   const [ordering, setOrdering] = useState(false);
+  const [receive, setReceive] = useState(false);
   const [width, setWidth] = useState(0);
   const [error, setError] = useState(false);
   const movements = useMemo(() => snapshot.entries.map(entry => entry.movement), [snapshot.entries]);
@@ -123,6 +125,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
       <Amount size={12} value={totals.find(row => row.categoryId === c.id)?.amount ?? { currency: code, minorUnits: 0n }} />
     </Pressable>;
   });
+  const refundStyle = kind === 'income' ? position() : undefined;
   const addStyle = position();
   const switchKind = () => setKind(kind === 'expense' ? 'income' : 'expense');
   const owed = shareProgress(snapshot.reimbursements).reduce((sum, share) => {
@@ -150,7 +153,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
       </Pressable></Link><Link href="/reimbursements" asChild><Pressable style={styles.chip}><Text style={type.label}>{t('Ti devono')}</Text><Amount tone="positive" value={{ currency: code, minorUnits: owed }} /></Pressable></Link>
     </View>
     <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ height: Math.max(3, Math.ceil(slot / cols)) * cell }}>
-      {width > 0 && <>{tiles}<Pressable accessibilityRole="link" style={addStyle} onPress={() => router.push({ pathname: '/categories', params: { kind } })}><View style={[styles.circle, styles.dashed]}><Icon name="plus" /></View><Text style={type.label}>{t('Nuova')}</Text></Pressable>
+      {width > 0 && <>{tiles}{refundStyle && <Pressable accessibilityRole="button" accessibilityLabel={t('Rimborso')} style={refundStyle} onPress={() => setReceive(true)}><View style={[styles.circle, styles.dashed]}><Icon name="arrowDown" tint={color.positive} /></View><Text numberOfLines={1} style={type.label}>{t('Rimborso')}</Text></Pressable>}<Pressable accessibilityRole="link" style={addStyle} onPress={() => router.push({ pathname: '/categories', params: { kind } })}><View style={[styles.circle, styles.dashed]}><Icon name="plus" /></View><Text style={type.label}>{t('Nuova')}</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={t(kind === 'expense' ? 'Entrate' : 'Spese')} onPress={switchKind} style={{ position: 'absolute', top: cell, left: middle * cell }}>
           <Donut size={cell * 2} label={t(kind === 'expense' ? 'Spese' : 'Entrate')} slices={totals.map(row => ({ key: row.categoryId ?? '', value: row.share, color: categoryLook(snapshot.categories.find(c => c.id === row.categoryId)).color }))}>
             <Text style={type.label}>{t(kind === 'expense' ? 'Hai pagato' : 'Entrate')}</Text><Amount value={total} size={20} />
@@ -161,6 +164,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
     </View>
     <Button variant="ghost" label={t(ordering ? 'Tocca una categoria per anticiparla' : 'Riordina categorie')} onPress={() => setOrdering(!ordering)} />
     {error && <Text style={type.caption}>{t('Riprova')}</Text>}
+    <ReceiveSheet visible={receive} onClose={() => setReceive(false)} snapshot={snapshot} archive={archive} onDone={refresh} />
   </View>;
   return desktop ? <Columns ratios={[1.65, 1]}>{[grid, <View key="side" style={styles.stack}>{balance}{pending > 0 && <Button label={t('Da confermare') + ' · ' + pending} href="/drafts" variant="secondary" />}{recent}</View>]}</Columns> : grid;
 }

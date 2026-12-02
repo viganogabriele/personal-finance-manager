@@ -88,7 +88,7 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
       <Text style={styles.groupTitle}>{t('Persone')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.people} style={styles.peopleBleed}>
         {summary.peopleOwing.map(({ person, totals: owing }) => (
-          <Link key={person.id} href="/people" asChild>
+          <Link key={person.id} href={{ pathname: '/person', params: { id: person.id } }} asChild>
             <Pressable accessibilityRole="link" accessibilityLabel={person.name} style={styles.person}>
               <PersonAvatar name={person.name} tint={personColor(person)} size={44} />
               <Text numberOfLines={1} style={typography.bodyStrong}>{person.name}</Text>
@@ -137,8 +137,12 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
       ) : byPerson.map(({ person, shares }) => (
         <View key={person.id} style={{ gap: 2 }}>
           <View style={styles.personHead}>
-            <PersonAvatar name={person.name} tint={personColor(person)} size={30} />
-            <Text style={[typography.bodyStrong, { flex: 1 }]} numberOfLines={1}>{person.name}</Text>
+            <Link href={{ pathname: '/person', params: { id: person.id } }} asChild>
+              <Pressable accessibilityRole="link" accessibilityLabel={person.name} style={styles.personLink}>
+                <PersonAvatar name={person.name} tint={personColor(person)} size={30} />
+                <Text style={[typography.bodyStrong, { flex: 1 }]} numberOfLines={1}>{person.name}</Text>
+              </Pressable>
+            </Link>
             <View style={{ alignItems: 'flex-end' }}>
               {[...summary.peopleOwing.find(item => item.person.id === person.id)!.totals].map(([currency, units]) => (
                 <Amount key={currency} value={{ currency, minorUnits: units }} size={16} tone="positive" dim={false} />
@@ -266,6 +270,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', gap: 4, padding: space.md },
   personNew: { width: 72, minHeight: 112, borderRadius: radius.card, borderWidth: 1, borderColor: color.border, borderStyle: 'dashed',
     alignItems: 'center', justifyContent: 'center' },
+  personLink: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, minWidth: 0 },
   personHead: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.xs },
   item: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 8, paddingHorizontal: 4, borderRadius: radius.row },
   copy: { flex: 1, gap: 3, minWidth: 0 },
