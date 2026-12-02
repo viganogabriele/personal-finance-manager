@@ -12,6 +12,7 @@ import { pickLocalTextFile } from '@/features/local-ledger/pick-file';
 import { type OneMoneyPreview, previewOneMoneyImport } from '@/features/import-one-money/preview';
 import type { ImportFile, ImportOutcome, LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
+import { BalanceAfterImport } from '@/features/accounts/balance-after-import';
 import { accountAppearance } from '@/features/insights/rows';
 import { Amount, Button, Card, CardHeader, Columns, ListRow, PageHeader, Screen } from '@/ui/components';
 import { color, space, type } from '@/ui/theme';
@@ -202,6 +203,7 @@ export default function ImportScreen() {
         {!!error && <Text accessibilityRole="alert" style={styles.warning}>{error}</Text>}
 
         {outcome ? (
+          <>
           <Card>
             <Text accessibilityRole="header" style={styles.heading}>{t('Esito dell’importazione')}</Text>
             <Text accessibilityLiveRegion="polite" style={styles.count}>{outcome.written} {t('salvati')}</Text>
@@ -213,6 +215,8 @@ export default function ImportScreen() {
             )}
             <Button href="/archive" variant="secondary" label={t('Apri conti, storico e importazioni')} />
           </Card>
+            <BalanceAfterImport />
+          </>
         ) : file && preview ? (
           <>
             <Card>

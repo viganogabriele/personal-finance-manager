@@ -9,7 +9,8 @@ import test from 'node:test';
 import { parseAccountingDate } from '../src/domain/ledger/accounting-date.ts';
 import { calendarOccurrences } from '../src/domain/ledger/forecast.ts';
 import { calculateExpenseTotals } from '../src/domain/ledger/ledger.ts';
-import { parseMoney } from '../src/domain/ledger/money.ts';
+import { moneyFromMinorUnits, parseMoney } from '../src/domain/ledger/money.ts';
+import { flowTotals } from '../src/features/insights/summary.ts';
 import { budgetStatus, cashFlow, referenceTotal, savingsProgress, totalsByCurrency } from '../src/domain/ledger/planning.ts';
 import { ownShareMovements, shareProgress } from '../src/domain/ledger/reimbursements.ts';
 import { parseEcbRates, parseFrankfurterRates } from '../src/features/local-ledger/ecb-rate.ts';
@@ -1201,4 +1202,51 @@ test('imports synthetic demo data into an independent archive', async () => {
     personal.db.close();
     demo.db.close();
   }
+});
+
+test('Bilancio brings the balance exactly to the written value as expense, income or correction', async () => {
+  const { db, archive } = open();
+  await archive.initialize();
+  await archive.confirmImport(importFile());
+  const base = await archive.snapshot();
+  const account = base.accounts.find(entry => entry.name === 'Conto Corrente');
+  const start = base.balances.get(account.id).minorUnits;
+  const period = { from: '2000-01-01', to: '2100-01-01' };
+  const flows = snapshot => flowTotals(snapshot.entries.map(entry => entry.movement), period, 'EUR');
+  const before = flows(base);
+
+  // Lower than Quadra: an expense lowers the balance and shows in the analysis.
+  const lower = start - 1250;
+  await assert.rejects(archive.balanceAccount({ accountId: account.id, reported: parseMoney('1', 'EUR'), expectedBalance: start + 1, date: '2026-07-12', mode: 'expense' }), /changed/);
+  await assert.rejects(archive.balanceAccount({ accountId: account.id, reported: moneyFromMinorUnits(lower, 'EUR'), expectedBalance: start, date: '2026-07-12', mode: 'income' }), /match/);
+  await archive.balanceAccount({ accountId: account.id, reported: moneyFromMinorUnits(lower, 'EUR'), expectedBalance: start, date: '2026-07-12', mode: 'expense', categoryName: 'Altro' });
+  let stored = await archive.snapshot();
+  assert.equal(stored.balances.get(account.id).minorUnits, lower);
+  assert.equal(flows(stored).expense.minorUnits - before.expense.minorUnits, 1250n);
+  assert.equal(flows(stored).income.minorUnits, before.income.minorUnits);
+
+  // Higher: an income raises it and shows as income.
+  const higher = lower + 4000;
+  await archive.balanceAccount({ accountId: account.id, reported: moneyFromMinorUnits(higher, 'EUR'), expectedBalance: lower, date: '2026-07-12', mode: 'income' });
+  stored = await archive.snapshot();
+  assert.equal(stored.balances.get(account.id).minorUnits, higher);
+  assert.equal(flows(stored).income.minorUnits - before.income.minorUnits, 4000n);
+
+  // A correction, up or down, reaches the value and leaves the analysis untouched.
+  const analysis = flows(stored);
+  for (const target of [higher - 999, higher + 150]) {
+    const now = (await archive.snapshot()).balances.get(account.id).minorUnits;
+    await archive.balanceAccount({ accountId: account.id, reported: moneyFromMinorUnits(target, 'EUR'), expectedBalance: now, date: '2026-07-12', mode: 'adjustment' });
+    stored = await archive.snapshot();
+    assert.equal(stored.balances.get(account.id).minorUnits, target);
+  }
+  assert.deepEqual(flows(stored), analysis);
+  assert.equal(stored.entries.filter(entry => entry.movement.type === 'adjustment' && entry.movement.accountId === account.id).length, 2);
+
+  // Same balance: nothing is written.
+  const count = stored.entries.length;
+  const now = stored.balances.get(account.id).minorUnits;
+  await archive.balanceAccount({ accountId: account.id, reported: moneyFromMinorUnits(now, 'EUR'), expectedBalance: now, date: '2026-07-12', mode: 'adjustment' });
+  assert.equal((await archive.snapshot()).entries.length, count);
+  db.close();
 });
