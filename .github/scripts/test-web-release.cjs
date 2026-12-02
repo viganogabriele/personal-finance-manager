@@ -301,12 +301,12 @@ async function verifyRelease(browser, url) {
   await clean.waitForURL(target => target.pathname === '/accounts');
   await button('Conto sintetico', clean).filter({ hasText: money('21,90 €') }).click();
   await link('Dettaglio conto', clean).click();
-  await text('Saldo registrato', clean).waitFor();
+  await text('Saldo · conta nel totale', clean).waitFor();
   const secondAccountsTab = await cleanContext.newPage();
   await secondAccountsTab.goto(url + '/accounts');
   await button('Conto sintetico', secondAccountsTab).waitFor();
   await clean.bringToFront();
-  await button('Modifica conto', clean).click();
+  await button('Modifica', clean).click();
   await field('Nome conto', clean).fill('Conto di test');
   await button('Salva modifiche', clean).click();
   await clean.getByRole('heading', { name: 'Conto di test' }).waitFor();
