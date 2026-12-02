@@ -127,7 +127,7 @@ Ogni pagina vuota dice in una frase a cosa serve e offre l'azione giusta: Catego
 | Debiti degli amici verso di te | Impegni → Prestiti fatti, pagina persona |
 | Riepilogo da mandare a una persona | Pagina persona → Riepilogo |
 | Sincronizzazione (congelata) | Impostazioni → riga "In arrivo" |
-| Profilo demo (lo fa un altro agente) | Impostazioni → Dati → Profilo demo |
+| Profilo demo (PR #24, da collaudare su iPhone) | Impostazioni → Dati → Profilo demo |
 
 ## Cambio delle valute
 
