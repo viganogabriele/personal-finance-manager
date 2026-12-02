@@ -15,7 +15,6 @@ const english: Readonly<Record<string, string>> = {
   "Tocca un giorno per filtrarlo": "Tap a day to filter",
   "Tutte le categorie": "All categories",
   "Restituito": "Returned",
-  "Rimborso": "Refund",
   "Rimborsi": "Refunds",
   "Persona": "Person",
   "Saldo": "Balance",
