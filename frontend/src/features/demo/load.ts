@@ -1,7 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import { moneyFromMinorUnits, parseCurrencyCode } from '@/domain/ledger/money';
-import { saveAccountOrder } from '@/features/local-ledger/account-order-storage';
 import { backupTables, serializeBackup } from '@/features/local-ledger/backup';
 import type { BackupTables } from '@/features/local-ledger/backup';
 import { getArchiveForProfile } from '@/features/local-ledger/database';
@@ -68,7 +67,6 @@ export async function loadDemo() {
     if (food) await archive.saveBudget(month, money(25000), food.id);
     await archive.saveRecurrence({ id: 'demo-music', account_id: account('Carta'), name: 'Musica', kind: 'expense', frequency: 'monthly', starts_on: date, amount_minor: 1099, estimated: 0, subscription_months: 1 });
     await archive.saveRecurrence({ id: 'demo-video', account_id: account('Carta'), name: 'Video', kind: 'expense', frequency: 'monthly', starts_on: date, amount_minor: 1299, estimated: 0, subscription_months: 1 });
-    await saveAccountOrder('[]', 'demo');
     await writeDemoStatus('ready');
     initialized = true;
     setProfile('demo');

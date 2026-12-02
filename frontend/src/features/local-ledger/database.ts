@@ -1,4 +1,5 @@
 import { getProfile } from '../demo/profile';
+import { migrateAccountOrder } from './migrate-account-order';
 import { randomUUID } from 'expo-crypto';
 import { openDatabaseAsync } from 'expo-sqlite';
 import { LedgerArchive } from './archive';
@@ -8,6 +9,7 @@ async function openArchive(demo: boolean) {
   const archive = new LedgerArchive(db, randomUUID);
   try {
     await archive.initialize();
+    if (!demo) await migrateAccountOrder(archive);
     return archive;
   } catch (error) {
     await db.closeAsync();

@@ -1,4 +1,5 @@
 import { getProfile } from '../demo/profile';
+import { migrateAccountOrder } from './migrate-account-order';
 // Metro needs a static import to resolve the WASM asset URL in Web development.
 import wasm from 'sql.js/dist/sql-wasm-browser.wasm';
 import { LedgerArchive } from './archive';
@@ -13,6 +14,7 @@ async function openArchive(demo: boolean) {
   try {
     const archive = new LedgerArchive(new IndexedArchiveDatabase(sqlite, storage), () => crypto.randomUUID());
     await archive.initialize();
+    if (!demo) await migrateAccountOrder(archive);
     return archive;
   } catch (error) {
     storage.close();

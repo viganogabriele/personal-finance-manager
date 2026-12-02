@@ -1,12 +1,9 @@
-import { getProfile } from '../demo/profile';
-
-const key = (profile: 'personal' | 'demo') => profile === 'demo' ? 'quadra-demo-account-order' : 'quadra-account-order';
+const key = 'quadra-account-order';
 
 export async function loadAccountOrder() {
-  const profile = getProfile();
-  return typeof window === 'undefined' ? null : window.localStorage.getItem(key(profile));
+  return typeof window === 'undefined' ? null : window.localStorage.getItem(key);
 }
 
-export async function saveAccountOrder(value: string, profile = getProfile()) {
-  window.localStorage.setItem(key(profile), value);
+export async function clearAccountOrder() {
+  await window.localStorage.removeItem(key);
 }
