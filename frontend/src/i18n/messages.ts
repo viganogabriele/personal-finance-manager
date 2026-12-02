@@ -2,7 +2,7 @@ export type Language = 'it' | 'en';
 
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
-  "Rimborso": "Reimbursement",
+  "{0} · ricevuti {1} di {2}": "{0} · received {1} of {2}",
   "Persona": "Person",
   "Persona non trovata.": "Person not found.",
   "Vai a Impegni": "Go to Commitments",
