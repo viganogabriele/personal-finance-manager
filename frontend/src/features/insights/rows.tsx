@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
 import type { LedgerAccount, Movement } from '@/domain/ledger/ledger';
@@ -50,8 +51,9 @@ export function movementVisual(movement: Movement, { accounts, categories }: Loo
     subtitle: movement.note?.trim() && category ? `${category.name} · ${account}` : account, category };
 }
 
-export function MovementRow({ movement, lookup, showDate = true, accountId, selected, onSelect }: {
+export function MovementRow({ movement, lookup, showDate = true, accountId, selected, onSelect, badge, subtitleSuffix, flat }: {
   movement: Movement; lookup: Lookups; showDate?: boolean; accountId?: string; selected?: boolean; onSelect?: () => void;
+  badge?: ReactNode; subtitleSuffix?: string; flat?: boolean;
 }) {
   const { t, language } = useLanguage();
   const visual = movementVisual(movement, lookup, t);
@@ -73,7 +75,7 @@ export function MovementRow({ movement, lookup, showDate = true, accountId, sele
     right = <Amount value={value} signed tone={value.minorUnits > 0 ? 'positive' : undefined} />;
   }
   return (
-    <ListRow icon={visual.icon} tint={visual.tint} title={visual.title} subtitle={visual.subtitle}
+    <ListRow icon={visual.icon} tint={visual.tint} title={visual.title} subtitle={subtitleSuffix ? `${visual.subtitle} · ${subtitleSuffix}` : visual.subtitle} subtitleExtra={badge} flat={flat}
       href={onSelect ? undefined : href} onPress={onSelect} selected={selected}
       right={right} rightSub={showDate ? shortDate(movement.date, language) : undefined} />
   );

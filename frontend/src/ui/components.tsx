@@ -137,13 +137,15 @@ export function Inset({ children, style }: { children: ReactNode; style?: StyleP
   return <View style={[styles.inset, style]}>{children}</View>;
 }
 
-export function Amount({ value, size = 15, signed = false, tone, style, dim = true }: {
+export function Amount({ value, size = 15, signed = false, tone, style, dim = true, dimDecimals }: {
   value: Money | ExactMoney;
   size?: number;
   signed?: boolean;
   tone?: 'positive' | 'negative' | 'auto';
   style?: StyleProp<TextStyle>;
   dim?: boolean;
+  /** Forces the dimmed decimals below the usual 20 px threshold. */
+  dimDecimals?: boolean;
 }) {
   const { language } = useLanguage();
   const { sign, main, fraction } = amountParts(value, language, signed);
@@ -152,7 +154,7 @@ export function Amount({ value, size = 15, signed = false, tone, style, dim = tr
   return (
     <Text accessibilityLabel={`${sign}${main}${fraction}`} numberOfLines={1}
       style={[{ fontFamily: font.semibold, fontSize: size, color: toneColor, letterSpacing: size >= 26 ? -1 : -0.2, fontVariant: ['tabular-nums'] }, style]}>
-      {sign}{main}{dim && size >= 20 ? <Text style={{ color: color.textSecondary }}>{fraction}</Text> : fraction}
+      {sign}{main}{(dimDecimals ?? (dim && size >= 20)) ? <Text style={{ color: color.textSecondary }}>{fraction}</Text> : fraction}
     </Text>
   );
 }
@@ -357,23 +359,33 @@ export function IconBadge({ icon, tint = color.text, size = 38, background }: {
   );
 }
 
-export function ListRow({ icon, tint, title, subtitle, right, rightSub, href, onPress, selected }: {
+export function ListRow({ icon, tint, title, subtitle, subtitleExtra, right, rightSub, href, onPress, selected, flat }: {
   icon?: IconName;
   tint?: string;
   title: string;
   subtitle?: string;
+  /** Small element shown after the subtitle, e.g. a status pill. */
+  subtitleExtra?: ReactNode;
   right?: ReactNode;
   rightSub?: string;
   href?: Href;
   onPress?: () => void;
   selected?: boolean;
+  /** No own background: the row sits directly on its card and is separated from the next by a line. */
+  flat?: boolean;
 }) {
   const body = (pressed: boolean) => (
-    <View style={[styles.listRow, pressed && { backgroundColor: color.surfacePressed }, selected && styles.listRowSelected]}>
+    <View style={[styles.listRow, flat && { backgroundColor: 'transparent' }, pressed && { backgroundColor: color.surfacePressed },
+      selected && (flat ? { backgroundColor: color.surfaceRaised } : styles.listRowSelected)]}>
       {icon && <IconBadge icon={icon} tint={tint ?? color.text} background={tint ? undefined : color.surfacePressed} />}
       <View style={styles.listRowCopy}>
         <Text numberOfLines={1} style={type.bodyStrong}>{title}</Text>
-        {!!subtitle && <Text numberOfLines={1} style={type.caption}>{subtitle}</Text>}
+        {(!!subtitle || !!subtitleExtra) && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {!!subtitle && <Text numberOfLines={1} style={[type.caption, { flexShrink: 1 }]}>{subtitle}</Text>}
+            {subtitleExtra}
+          </View>
+        )}
       </View>
       <View style={styles.listRowRight}>
         {right}
@@ -513,7 +525,7 @@ const styles = StyleSheet.create({
   glowWrap: { position: 'absolute', top: 0, right: 0, width: '100%', height: 420 },
   pageHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: space.md,
     paddingTop: space.sm, minHeight: 52 },
-  pageHeaderCopy: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexShrink: 1, flexGrow: 1, flexBasis: 220 },
+  pageHeaderCopy: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexShrink: 1, flexGrow: 1, flexBasis: 160 },
   subtitle: { marginTop: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   card: { backgroundColor: color.surface, borderRadius: radius.card, borderWidth: 1, borderColor: color.border, gap: space.md },

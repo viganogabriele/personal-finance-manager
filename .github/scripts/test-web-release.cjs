@@ -106,7 +106,7 @@ async function verifyRelease(browser, url) {
   await concurrentTab.close();
   await page.goto(url + '/movements?period=all');
   await text('12 movimenti').waitFor();
-  await button('Filtri').click();
+  await button('Conto').click();
   await button('Revolut USD').click();
   await text('2 movimenti').waitFor();
   await text('Cambio valuta per viaggio').waitFor();
@@ -212,7 +212,7 @@ async function verifyRelease(browser, url) {
   await button('Spese', clean).click();
   await link('Movimenti', clean).click();
   await clean.waitForURL(target => target.pathname === '/movements');
-  await text('Prima entrata sintetica', clean).waitFor();
+  await text('Prima entrata sintetica', clean).first().waitFor();
   assert.equal(await button('Apri backup JSON', clean).count(), 0);
   await link('Nuova spesa', clean).click();
   await typeAmount(await amountField(clean).count() ? '3.50' : '3,50', clean);
