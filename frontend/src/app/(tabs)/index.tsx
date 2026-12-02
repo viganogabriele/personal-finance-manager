@@ -89,11 +89,11 @@ function Overview({ snapshot }: { snapshot: LedgerSnapshot }) {
     return (
       <Columns ratios={[1.55, 1]}>
         {[<View key="l" style={styles.stack}>{balance}{month}{recent}</View>,
-          <View key="r" style={styles.stack}>{accounts}{top}{upcoming}</View>]}
+          <View key="r" style={styles.stack}>{upcoming}{accounts}{top}</View>]}
       </Columns>
     );
   }
-  return <View style={styles.stack}>{balance}{month}{top}{recent}{accounts}{upcoming}</View>;
+  return <View style={styles.stack}>{balance}{upcoming}{month}{top}{recent}{accounts}</View>;
 }
 
 function BalanceCard({ snapshot, currency }: { snapshot: LedgerSnapshot; currency: CurrencyCode }) {
@@ -261,23 +261,28 @@ function UpcomingCard({ snapshot }: { snapshot: LedgerSnapshot }) {
   ).filter(item => item.status === 'pending').slice(0, 4);
   return (
     <Card>
-      <CardHeader icon="repeat" title={t('Prossimi pagamenti')} action={t('Abbonamenti')} href="/subscriptions" />
-      <View style={styles.list}>
-        {upcoming.length === 0 && (
-          <EmptyState icon="calendar" title={t('Nessun pagamento nei prossimi 30 giorni')}
-            action={<Button label={t('Aggiungi abbonamento')} variant="secondary" compact href="/subscriptions" />} />
-        )}
-        {upcoming.map(item => {
-          const account = accounts.get(item.rule.account_id)!;
-          const look = categoryAppearance(item.rule.name);
-          return (
-            <ListRow key={item.id} icon={look.icon} tint={look.color} title={item.rule.name}
-              subtitle={`${dayLabel(item.date, language)} · ${account.name}`}
-              href={{ pathname: '/forecast', params: { account: account.id, from: item.date } }}
-              right={<Amount value={{ currency: account.currency, minorUnits: item.amountMinor }} />} />
-          );
-        })}
-      </View>
+      <CardHeader icon="calendar" title={t('Prossimi pagamenti')} action={t('Abbonamenti')} href="/subscriptions" />
+      {upcoming.length === 0 ? (
+        <Inset>
+          <Text style={type.caption}>{t('Nessun pagamento nei prossimi 30 giorni')}</Text>
+        </Inset>
+      ) : (
+        <View style={styles.list}>
+          {upcoming.map(item => {
+            const account = accounts.get(item.rule.account_id)!;
+            const look = categoryAppearance(item.rule.name);
+            return (
+              <ListRow key={item.id} icon={item.rule.subscription_months ? 'subscription' : look.icon}
+                tint={look.color} title={item.rule.name}
+                subtitle={`${dayLabel(item.date, language)} · ${account.name}`}
+                href={{ pathname: '/forecast', params: { account: account.id, from: item.date, occurrence: item.id } }}
+                right={<Amount value={{ currency: account.currency, minorUnits: item.amountMinor }} />}
+                rightSub={item.rule.estimated ? t('Stimata') : undefined} />
+            );
+          })}
+        </View>
+      )}
+      <Button label={t('Calendario')} icon="calendar" variant="secondary" compact href="/forecast" />
     </Card>
   );
 }

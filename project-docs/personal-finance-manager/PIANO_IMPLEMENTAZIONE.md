@@ -53,7 +53,7 @@ Lavora in quest'ordine, una voce per PR. Ogni voce segue la definizione di "fatt
 6. **Movimenti su desktop (P1.6), verificato su Web.** Pannello dettaglio a destra da 1024 px, con accesso all’editor. Il selettore offre giorno, settimana, mese, anno, intervallo e tutti i periodi. Resta la prova del selettore in Expo Go su iPhone.
 7. **Rifiniture dalla prova personale (P1.11).** Il proprietario annota cosa non va mentre usa Quadra con i suoi dati; le voci entrano qui in cima alla coda.
 
-Quando la coda è vuota e P1.11 è chiusa dal proprietario, si passa a P2 (sotto). Prima no.
+Il proprietario ha autorizzato l’avvio di P2 con P1.11 ancora aperta. La prova personale e i collaudi iPhone restano da completare.
 
 | # | Consegna | Accettazione |
 | --- | --- | --- |
@@ -71,9 +71,9 @@ Quando la coda è vuota e P1.11 è chiusa dal proprietario, si passa a P2 (sotto
 
 ## Dopo P1
 
-Si riprende solo quando P1.11 è chiuso, in quest'ordine:
+P2 è attiva per la deroga sopra. Le fasi successive restano in attesa della chiusura di P1.11 e seguono quest’ordine.
 
-1. **P2 — Ricorrenze e previsione nell'interfaccia nuova**: il motore esiste; serve portarlo nel design (calendario, prossimi pagamenti in Home, saldo previsto).
+1. **P2 — Ricorrenze e previsione nell’interfaccia nuova**, verificata su Web: calendario con scadenze selezionabili per giorno, prossimi pagamenti in Home collegati alla singola scadenza, grafico del saldo previsto a 30 giorni e confronto con lo scenario. Resta la prova in Expo Go su iPhone.
 2. **P3 — Wallet su TestFlight**: build EAS e prova dell'App Intent su iPhone reale.
 3. **P4 — Sync tra iPhone e Web del proprietario** sul backend già pronto, con stato visibile e recupero.
 4. **P5 — Android** con la stessa suite e gli stessi dati sintetici.

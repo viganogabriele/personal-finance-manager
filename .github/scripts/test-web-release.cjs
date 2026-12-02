@@ -287,8 +287,10 @@ async function verifyRelease(browser, url) {
   await button('Indietro', clean).click();
   await link('Abbonamento sintetico', clean).filter({ hasText: money('5,90 €') }).click();
   await button('Abbonamento sintetico', clean).filter({ hasText: money('−5,90 €') }).waitFor();
+  await field('Importo di questa scadenza', clean).waitFor();
   await button('Previsione a 30 giorni', clean).click();
   await text('Saldo minimo previsto', clean).waitFor();
+  await clean.getByRole('img', { name: 'Grafico del saldo previsto su 30 giorni' }).waitFor();
   await clean.getByLabel('+16,00 €', { exact: true }).last().waitFor();
   await button('Indietro', clean).click();
   await clean.waitForURL(target => target.pathname === '/');
