@@ -51,11 +51,22 @@ test('the four totals match their lists and stay separate', () => {
   assert.equal(summary.owedTotals.get('EUR'), 315000);
 });
 
-test('recurring costs divide yearly subscriptions by twelve and skip ended ones and plain recurrences', () => {
-  const summary = commitmentsSummary(data, date('2026-12-02'));
-  assert.deepEqual(summary.recurring.map(item => [item.rule.id, item.monthly, item.next?.date]),
-    [['music', 1099, '2026-12-03'], ['insurance', 3500, '2027-03-14']]);
-  assert.equal(summary.monthlyTotals.get('EUR'), 4599);
+test('recurring costs divide yearly and quarterly rules, count plain recurrences and skip ended ones', () => {
+  const extra = [
+    { id: 'gym', account_id: 'bank', name: 'Palestra', kind: 'expense', frequency: 'monthly', cadence: 'weekly', starts_on: date('2026-12-05'), amount_minor: 1200, estimated: 0 },
+    { id: 'tax', account_id: 'bank', name: 'Tassa', kind: 'expense', frequency: 'monthly', cadence: 'quarterly', starts_on: date('2026-10-20'), amount_minor: 9000, estimated: 0 },
+    { id: 'stop', account_id: 'bank', name: 'Chiusa', kind: 'expense', frequency: 'monthly', starts_on: date('2026-01-01'), amount_minor: 500, estimated: 0, recurrence_ends_before: date('2026-12-01') },
+    { id: 'pay', account_id: 'bank', name: 'Stipendio', kind: 'income', frequency: 'monthly', starts_on: date('2026-01-27'), amount_minor: 200000, estimated: 0 },
+  ];
+  const summary = commitmentsSummary({ ...data, recurrences: [...data.recurrences, ...extra] }, date('2026-12-02'));
+  assert.deepEqual(summary.recurring.map(item => [item.rule.id, item.monthly, item.next?.date]), [
+    ['music', 1099, '2026-12-03'], ['gym', 5200, '2026-12-05'], ['rent', 50000, '2027-01-01'],
+    ['tax', 3000, '2027-01-20'], ['insurance', 3500, '2027-03-14'],
+  ]);
+  assert.equal(summary.monthlyTotals.get('EUR'), 1099 + 5200 + 50000 + 3000 + 3500);
+  assert.deepEqual(summary.calendar.map(item => [item.rule.id, item.date]), [
+    ['music', '2026-12-03'], ['gym', '2026-12-05'], ['gym', '2026-12-12'],
+  ]);
 });
 
 test('people owe the sum of open shares and loans to them; settled shares drop out', () => {

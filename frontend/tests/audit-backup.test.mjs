@@ -91,6 +91,11 @@ function fixture(version) {
     tables.budgets = [{ id: '["2024-01","EUR","meal"]', month: '2024-01', currency: 'EUR', category_id: 'meal', limit_minor: 8000, ends_month: '2024-03' },
       { id: '["2024-03","EUR","meal"]', month: '2024-03', currency: 'EUR', category_id: 'meal', limit_minor: 9000, ends_month: null }];
   }
+  if (version >= 18) {
+    tables.recurrences = tables.recurrences.map(row => ({ ...row, cadence: null }));
+    tables.recurrences.push({ id: 'weekly-rule', account_id: 'eur', name: 'Spesa settimanale', kind: 'expense', frequency: 'monthly',
+      starts_on: february, amount_minor: 2500, estimated: 0, subscription_months: null, ends_before: null, recurrence_ends_before: null, cadence: 'weekly' });
+  }
   return tables;
 }
 
@@ -101,14 +106,14 @@ const restoreDefaults = {
   people: { preferred_treatment: 'shared', color: null },
   reimbursement_shares: { treatment: 'shared' },
   budgets: { ends_month: null },
-  recurrences: { subscription_months: null, ends_before: null, recurrence_ends_before: null },
+  recurrences: { subscription_months: null, ends_before: null, recurrence_ends_before: null, cadence: null },
 };
 
 function comparableRows(rows) {
   return rows.map(row => JSON.stringify(Object.entries(row).sort())).sort();
 }
 
-for (let version = 1; version <= 17; version++) {
+for (let version = 1; version <= 18; version++) {
   test(`restores the original fields and legacy defaults of backup version ${version}`, async t => {
     const { db, archive } = await openLedger(t);
     const tables = fixture(version);

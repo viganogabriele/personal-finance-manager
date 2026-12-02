@@ -243,4 +243,8 @@ export const migrations = [
      WHERE next.currency = budgets.currency AND next.category_id IS budgets.category_id AND next.month > budgets.month
   );
   `,
+  `
+  ALTER TABLE recurrences ADD COLUMN cadence TEXT
+    CHECK (cadence IS NULL OR (cadence IN ('weekly', 'quarterly', 'yearly') AND frequency = 'monthly' AND subscription_months IS NULL));
+  `,
 ];
