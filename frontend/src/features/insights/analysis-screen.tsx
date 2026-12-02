@@ -8,7 +8,7 @@ import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { budgetStatus, cashFlow } from '@/domain/ledger/planning';
 import type { Budget } from '@/domain/ledger/planning';
 import { personalCashFlowMovements } from '@/domain/ledger/reimbursements';
-import { categoryAppearance, categoryLook } from '@/features/categories/appearance';
+import { categoryLook } from '@/features/categories/appearance';
 import { today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
@@ -35,6 +35,8 @@ export default function AnalysisScreen() {
       void state.archive.planning().then(planning => { if (active) setBudgets(planning.budgets); }).catch(() => undefined);
     }
     return () => { active = false; };
+    // `revision` is a reload trigger after a budget change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, revision]));
 
   if (state.status !== 'ready') {

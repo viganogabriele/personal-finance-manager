@@ -1,8 +1,18 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 
 import { color, font, withAlpha } from './theme';
+
+/**
+ * On the Web react-native-svg turns `onPress` into React Native responder props on the raw <path>/<circle>, which
+ * React DOM rejects ("Unknown event handler property onResponderTerminate"). A plain click is enough there; `onPress`
+ * must be exactly null, otherwise react-native-svg overwrites `onClick` with it.
+ */
+function slicePress(handler: (() => void) | undefined) {
+  if (!handler) return {};
+  return (Platform.OS === 'web' ? { onClick: handler, onPress: null } : { onPress: handler }) as { onPress?: () => void };
+}
 
 export type DonutSlice = { key: string; value: number; color: string };
 
@@ -41,14 +51,14 @@ export function Donut({ slices, size = 220, thickness = 22, selected, onSelect, 
             angle += sweep;
             if (sweep >= Math.PI * 2 - 0.0001) {
               return <Circle key={slice.key} cx={c} cy={c} r={r} stroke={slice.color} strokeWidth={thickness} fill="none"
-                onPress={onSelect ? () => onSelect(slice.key) : undefined} />;
+                {...slicePress(onSelect ? () => onSelect(slice.key) : undefined)} />;
             }
             if (end <= start) return null;
             const dim = selected && selected !== slice.key;
             return (
               <Path key={slice.key} d={arcPath(c, c, r, start, end)} stroke={dim ? withAlpha(slice.color, 0.25) : slice.color}
                 strokeWidth={selected === slice.key ? thickness + 6 : thickness} strokeLinecap="butt" fill="none"
-                onPress={onSelect ? () => onSelect(slice.key) : undefined} />
+                {...slicePress(onSelect ? () => onSelect(slice.key) : undefined)} />
             );
           })}
         </G>

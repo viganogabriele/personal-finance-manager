@@ -70,7 +70,7 @@ export default function SettingsScreen() {
     <SettingsGroup title={t('Dati')}>
       <SettingRow icon="download" title={t('Importa da 1Money')} href="/import" />
       <SettingRow icon="upload" title={t('Backup ed export')} href="/archive" />
-      {profile === 'personal' && <View style={{ padding: space.lg }}><DemoControls entry /></View>}
+      <View style={{ padding: space.lg }}><DemoControls entry={profile === 'personal'} /></View>
     </SettingsGroup>
   );
   const app = (

@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
@@ -93,7 +93,11 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
   const [currency, setCurrency] = useState<CurrencyCode | ''>('');
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  useEffect(() => {
+  // Links from Home, Analysis and Accounts set filters through the route: apply them whenever they change.
+  const paramsKey = JSON.stringify([params.kind, params.period, params.category, params.account, params.currency, params.basis]);
+  const [appliedParams, setAppliedParams] = useState<string>();
+  if (appliedParams !== paramsKey) {
+    setAppliedParams(paramsKey);
     if (params.kind !== undefined) setKind((['expense', 'income', 'transfer'].includes(params.kind) ? params.kind : '') as Kind);
     if (params.period !== undefined) {
       try {
@@ -106,14 +110,11 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
     if (params.category !== undefined) setCategoryId(params.category);
     if (params.account !== undefined) setAccountId(params.account);
     if (params.currency !== undefined) setCurrency(Object.hasOwn(currencyDecimals, params.currency) ? params.currency as CurrencyCode : '');
-  }, [params.kind, params.period, params.category, params.account, params.currency]);
-
-  useEffect(() => {
     if (params.basis === 'gross' || params.basis === 'personal') {
       setAccountId(params.account ?? '');
       setQuery('');
     }
-  }, [params.kind, params.period, params.category, params.account, params.currency, params.basis]);
+  }
 
   const lookup = useMemo(() => lookups(snapshot), [snapshot]);
   const period = useMemo(() => visiblePeriod(periodMode, anchor, range), [periodMode, anchor, range]);
@@ -321,8 +322,8 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
           <View style={styles.wrap}>
             <Chip label={t('Filtri')} selected={filtersOpen} onPress={() => setFiltersOpen(!filtersOpen)} />
             {!filtersOpen && selectedAccount && <Chip label={selectedAccount.name} icon="close" selected onPress={() => setAccountId('')} />}
-            {!filtersOpen && currency && <Chip label={currency} icon="close" selected onPress={() => setCurrency('')} />}
-            {!filtersOpen && filterCategory && <Chip label={filterCategory} icon="close" selected onPress={() => setCategoryId('')} />}
+            {!filtersOpen && !!currency && <Chip label={currency} icon="close" selected onPress={() => setCurrency('')} />}
+            {!filtersOpen && !!filterCategory && <Chip label={filterCategory} icon="close" selected onPress={() => setCategoryId('')} />}
           </View>
           {filtersOpen && filters}
           {summary}

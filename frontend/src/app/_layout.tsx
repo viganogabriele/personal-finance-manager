@@ -1,24 +1,26 @@
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, useFonts } from '@expo-google-fonts/inter';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
-import CalendarReminderBridge from '@/features/local-ledger/calendar-reminder-bridge';
-import WalletBridge from '@/features/local-ledger/wallet-bridge';
-import AutomaticSyncBridge from '@/features/sync/automatic-bridge';
-import PreferencesBridge from '@/features/preferences/preferences-bridge';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { getLocalArchive } from '@/features/local-ledger/database';
-import { fetchReferenceQuotes } from '@/features/local-ledger/ecb-rate';
-import { today } from '@/features/local-ledger/presentation';
-import { View } from 'react-native';
-import { DemoControls } from '@/features/demo/controls';
-import { useProfile, useProfileRevision } from '@/features/demo/profile';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { space } from '@/ui/theme';
+import { Appearance, Platform, View } from 'react-native';
 
 import '@/global.css';
 
 import { Sidebar } from '@/components/sidebar';
+import { useProfile, useProfileRevision } from '@/features/demo/profile';
+import CalendarReminderBridge from '@/features/local-ledger/calendar-reminder-bridge';
+import { getLocalArchive } from '@/features/local-ledger/database';
+import { fetchReferenceQuotes } from '@/features/local-ledger/ecb-rate';
+import { today } from '@/features/local-ledger/presentation';
+import WalletBridge from '@/features/local-ledger/wallet-bridge';
+import PreferencesBridge from '@/features/preferences/preferences-bridge';
+import AutomaticSyncBridge from '@/features/sync/automatic-bridge';
 import { useLayout } from '@/ui/components';
 import { color } from '@/ui/theme';
+
+// Quadra only has a dark theme: keep system chrome (status bar, Liquid Glass tab bar, sheets) dark even when the
+// iPhone is in light mode.
+if (Platform.OS !== 'web') Appearance.setColorScheme('dark');
 
 const theme = {
   ...DarkTheme,
@@ -39,12 +41,12 @@ export default function RootLayout() {
   }, []);
   return (
     <ThemeProvider value={theme}>
+      <StatusBar style="light" />
       {profile === 'personal' && <><WalletBridge /><CalendarReminderBridge /><AutomaticSyncBridge /></>}
       <PreferencesBridge key={`${profile}-${profileRevision}`} />
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor: color.bg }}>
       {desktop && <Sidebar />}
       <View style={{ flex: 1 }}>
-      {profile === 'demo' && <SafeAreaView edges={['top']} style={{ backgroundColor: color.surface, borderBottomWidth: 1, borderColor: color.border }}><View style={{ padding: space.md }}><DemoControls /></View></SafeAreaView>}
       <Stack key={`${profile}-${profileRevision}`} screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="settings" />

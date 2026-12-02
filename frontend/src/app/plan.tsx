@@ -216,7 +216,7 @@ export default function PlanScreen() {
         back={() => (router.canGoBack() ? router.back() : router.replace('/settings'))}
         actions={<Button label={t('Budget')} icon="chart" variant="secondary" compact href="/analysis" />} />
       {state === null && <Card><EmptyState icon="target" title={t('L’analisi del registro è disponibile nell’app mobile.')} /></Card>}
-      {error && <Text accessibilityRole="alert" style={{ color: color.negative }}>{t(error)}</Text>}
+      {!!error && <Text accessibilityRole="alert" style={{ color: color.negative }}>{t(error)}</Text>}
       {planning && <Columns ratios={[1.2, 1]}>{[<View key="l">{goalsCard}</View>, <View key="r">{ratesCard}</View>]}</Columns>}
     </Screen>
   );

@@ -34,6 +34,9 @@ export function useLayout() {
   return { width, ready, desktop, wide: ready && width >= 1320 };
 }
 
+/** Room below the content for the floating tab bar (Web/Android) or the system tab bar and the + above it (iPhone). */
+const tabBarClearance = Platform.OS === 'ios' ? 150 : 120;
+
 /** Scrollable page with the warm header glow, safe areas and room for the floating tab bar. */
 export function Screen({ children, scroll = true, maxWidth = 1180, tabBar = true }: {
   children: ReactNode;
@@ -43,7 +46,7 @@ export function Screen({ children, scroll = true, maxWidth = 1180, tabBar = true
 }) {
   const { desktop } = useLayout();
   const content = (
-    <View style={[styles.content, { maxWidth, flex: scroll ? undefined : 1, paddingHorizontal: desktop ? 32 : 16, paddingBottom: scroll ? (tabBar && !desktop ? 120 : 40) : 0 }]}>
+    <View style={[styles.content, { maxWidth, flex: scroll ? undefined : 1, paddingHorizontal: desktop ? 32 : 16, paddingBottom: scroll ? (tabBar && !desktop ? tabBarClearance : 40) : 0 }]}>
       {children}
     </View>
   );
@@ -292,7 +295,7 @@ export function Sheet({ visible, onClose, title, children, width = 440 }: {
         <Pressable accessibilityRole="button" accessibilityLabel={t('Chiudi')} onPress={onClose} style={StyleSheet.absoluteFill} />
         <View accessibilityViewIsModal style={[desktop ? styles.dialog : styles.sheet, desktop && { width }]}>
           {!desktop && <View style={styles.grab} />}
-          {(title || desktop) && (
+          {(!!title || desktop) && (
             <View style={styles.sheetHeader}>
               <Text accessibilityRole="header" style={[type.heading, { flex: 1 }]}>{title}</Text>
               {desktop && <IconButton icon="close" label={t('Chiudi')} onPress={onClose} />}

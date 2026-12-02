@@ -1,6 +1,6 @@
 import { useLanguage } from '@/i18n/use-language';
 import { useId, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text } from 'react-native';
 
 import { Button, Card, CardHeader, Columns, useLayout } from '@/ui/components';
 import { color, radius, space, type } from '@/ui/theme';

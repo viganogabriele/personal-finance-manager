@@ -19,7 +19,6 @@ import { getLocalArchive } from '@/features/local-ledger/database';
 import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
 import { accountAppearance } from '@/features/insights/rows';
 import { categoryLook } from '@/features/categories/appearance';
-import { today } from '@/features/local-ledger/presentation';
 import { walletDraftsUpdated } from '@/features/local-ledger/wallet-intake';
 import { Amount, Button, Card, CardHeader, Chip, Columns, Field, Inset, PageHeader, Screen } from '@/ui/components';
 
@@ -93,6 +92,8 @@ export default function DraftsScreen() {
       }).catch(() => {});
     });
     return () => { active = false; stop(); subscription.remove(); };
+    // Only the route id reloads the queue: `open` is recreated on every render and would resubscribe each time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]));
 
   async function run(action: (store: LedgerArchive) => Promise<void>, failure: string) {
@@ -154,8 +155,8 @@ export default function DraftsScreen() {
         <PageHeader title={t('Da rivedere')} subtitle={t('Bozze da confermare prima che cambino i saldi')}
           back={() => (router.canGoBack() ? router.back() : router.dismissTo('/'))} />
         {archive === null && <Text style={typography.caption}>{t('La coda locale è disponibile nell’app mobile.')}</Text>}
-        {error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
-        {status && <Text accessibilityLiveRegion="polite" style={typography.body}>{status}</Text>}
+        {!!error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
+        {!!status && <Text accessibilityLiveRegion="polite" style={typography.body}>{status}</Text>}
         {archive && (
           <Columns ratios={[1, 1.3]}>{[
             <View key="drafts" style={styles.stack}>
@@ -165,14 +166,14 @@ export default function DraftsScreen() {
                 <CardHeader icon="inbox" title={draft.details.merchant || draft.details.note || t('Spesa')} />
                 <Text style={typography.caption}>{draft.source === 'wallet' ? 'Wallet' : t('Inserimento manuale')} · {t(states[draft.status])}</Text>
                 {draft.details.date && <Text style={typography.caption}>{shortDate(draft.details.date, language)}</Text>}
-                {draft.details.cardAlias && <Text style={typography.caption}>{t('Carta ·')} {draft.details.cardAlias}</Text>}
+                {!!draft.details.cardAlias && <Text style={typography.caption}>{t('Carta ·')} {draft.details.cardAlias}</Text>}
                 {draft.details.amount ? <Amount value={draft.details.amount} size={26} /> : <Text style={typography.body}>{t('Importo da completare')}</Text>}
-                {!draft.details.amount && draft.original.reportedAmount && (
+                {!draft.details.amount && !!draft.original.reportedAmount && (
                   <Text style={typography.caption}>{t('Dati ricevuti ·')} {draft.original.reportedAmount} {draft.original.reportedCurrency}</Text>
                 )}
                 {draft.status === 'pending' && <Button variant="secondary" compact label={t('Rivedi bozza')}
                   disabled={busy} onPress={() => open(draft)} />}
-                {draft.movementId && (
+                {!!draft.movementId && (
                   <Button href={{ pathname: '/movement', params: { id: draft.movementId } }} variant="secondary" compact label={t('Apri spesa collegata')} />
                 )}
               </Card>
@@ -215,7 +216,7 @@ export default function DraftsScreen() {
                     })}
                   </View>
                 )}
-                {selectedCategory && merchantKey(merchant) && localRule?.category_id !== selectedCategory.id && (
+                {selectedCategory && !!merchantKey(merchant) && localRule?.category_id !== selectedCategory.id && (
                   <Button variant="secondary" compact label={t('Ricorda per questo esercente o alias')} disabled={busy} onPress={() => void run(async store => {
                     await store.saveMerchantRule(merchant, selectedCategory.id);
                     setStatus(t('Regola locale salvata.'));

@@ -122,7 +122,7 @@ export default function CategoriesScreen() {
             style={[styles.colorChoice, { backgroundColor: swatch }, look.color === swatch && styles.colorSelected]} />
         ))}
       </View>
-      {(style.icon || style.color) && (
+      {!!(style.icon || style.color) && (
         <Button label={t('Torna a icona e colore automatici')} variant="ghost" compact onPress={() => setStyle({ icon: null, color: null })} />
       )}
       <View style={styles.actions}>
@@ -173,7 +173,7 @@ export default function CategoriesScreen() {
       <PageHeader title={t('Categorie')} subtitle={t('Gestisci le categorie di spesa e di entrata.')} back={back} />
       <Segmented value={kind} onChange={value => { if (!busy) { setKind(value); closeEditor(); } }}
         options={[{ value: 'expense', label: t('Spese') }, { value: 'income', label: t('Entrate') }]} />
-      {error && <Text accessibilityRole="alert" style={{ color: color.negative }}>{error}</Text>}
+      {!!error && <Text accessibilityRole="alert" style={{ color: color.negative }}>{error}</Text>}
       <Columns ratios={[1, 1.15]}>{[
         <View key="edit" style={styles.column}>
             <Card>

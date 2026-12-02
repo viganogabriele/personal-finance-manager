@@ -1,17 +1,17 @@
 import { SymbolView } from 'expo-symbols';
-import type { SymbolViewProps } from 'expo-symbols';
+import type { SFSymbol, SymbolViewProps } from 'expo-symbols';
 import type { StyleProp, ViewStyle } from 'react-native';
 
 import { color } from './theme';
 
-/** SF Symbol on iOS, Material Symbol on Android and Web. */
+/** SF Symbol on iOS (checked by the compiler, a wrong name draws nothing), Material Symbol on Android and Web. */
 export const icons = {
   home: { ios: 'square.grid.2x2.fill', android: 'dashboard' },
   list: { ios: 'list.bullet.rectangle', android: 'receipt_long' },
   chart: { ios: 'chart.pie.fill', android: 'donut_large' },
   wallet: { ios: 'wallet.bifold.fill', android: 'account_balance_wallet' },
   grid: { ios: 'square.grid.2x2.fill', android: 'grid_view' },
-  commitments: { ios: 'handshake.fill', android: 'handshake' },
+  commitments: { ios: 'list.bullet.clipboard.fill', android: 'handshake' },
   settings: { ios: 'gearshape.fill', android: 'settings' },
   plus: { ios: 'plus', android: 'add' },
   close: { ios: 'xmark', android: 'close' },
@@ -30,7 +30,7 @@ export const icons = {
   arrowUp: { ios: 'arrow.up.right', android: 'north_east' },
   arrowDown: { ios: 'arrow.down.right', android: 'south_east' },
   transfer: { ios: 'arrow.left.arrow.right', android: 'swap_horiz' },
-  balance: { ios: 'creditcard.fill', android: 'account_balance' },
+  balance: { ios: 'creditcard.fill', android: 'credit_card' },
   flow: { ios: 'chart.bar.fill', android: 'bar_chart' },
   target: { ios: 'target', android: 'track_changes' },
   repeat: { ios: 'arrow.triangle.2.circlepath', android: 'autorenew' },
@@ -79,7 +79,7 @@ export const icons = {
   gift_in: { ios: 'giftcard.fill', android: 'card_giftcard' },
   subscription: { ios: 'play.rectangle.fill', android: 'subscriptions' },
   other: { ios: 'circle.grid.2x2.fill', android: 'category' },
-} as const satisfies Record<string, { ios: string; android: string }>;
+} as const satisfies Record<string, { ios: SFSymbol; android: string }>;
 
 export type IconName = keyof typeof icons;
 
@@ -89,7 +89,8 @@ export function Icon({ name, size = 20, tint = color.text, style }: {
   tint?: string;
   style?: StyleProp<ViewStyle>;
 }) {
-  const symbol = icons[name];
+  // Icon names can come from the database (accounts, categories): draw a neutral symbol instead of crashing.
+  const symbol = Object.hasOwn(icons, name) ? icons[name] : icons.other;
   const source = { ios: symbol.ios, android: symbol.android, web: symbol.android } as SymbolViewProps['name'];
   return <SymbolView name={source} size={size} tintColor={tint} style={style} aria-hidden />;
 }

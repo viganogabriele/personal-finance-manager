@@ -1,11 +1,10 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
-import { Link, useFocusEffect } from 'expo-router';
-import { useState, useCallback, useRef } from 'react';
+import { Link, Redirect, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { Platform, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useProfile } from '@/features/demo/profile';
-import { Redirect } from 'expo-router';
 import { getArchiveForProfile } from '@/features/local-ledger/database';
 import { parseBackup } from '@/features/local-ledger/backup';
 import { refreshReminders } from '@/features/local-ledger/calendar-reminders';
@@ -296,8 +295,8 @@ function PersonalSyncScreen() {
         <Link href="/settings" style={controls.link}>{t('‹ Impostazioni')}</Link>
         <Text accessibilityRole="header" style={controls.title}>{t('Sincronizzazione cifrata')}</Text>
         <Text style={controls.body}>{t('Il server conserva dati cifrati. Tieni la chiave di recupero in un posto sicuro.')}</Text>
-        {message && <Text accessibilityLiveRegion="polite" style={controls.body}>{message}</Text>}
-        {error && <Text accessibilityRole="alert" style={controls.warning}>{error}</Text>}
+        {!!message && <Text accessibilityLiveRegion="polite" style={controls.body}>{message}</Text>}
+        {!!error && <Text accessibilityRole="alert" style={controls.warning}>{error}</Text>}
         {revision !== null && <Text style={controls.secondary}>{t('Revisione verificata {0}', revision)}</Text>}
         {pending && <Text style={controls.secondary}>{t('Modifiche locali in attesa di sincronizzazione.')}</Text>}
         {loading ? <Text style={controls.secondary}>{t('Caricamento sincronizzazione…')}</Text> : connection ? (
