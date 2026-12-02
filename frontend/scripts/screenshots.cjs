@@ -3,6 +3,7 @@
 //   QUADRA_PLAYWRIGHT_PATH=<dir>/node_modules/playwright node scripts/screenshots.cjs <out-dir> [routes]
 // routes: comma separated, e.g. "/,/movements,/analysis". "@/accounts>Conto Corrente" opens /accounts and clicks
 // the link "Conto Corrente"; prefix a step with # to click a button, ~ to click a tab, instead of a link.
+// "*Negozio=23.40" saves a payment draft (note + amount) through the new-expense form.
 // Env: ONLY=mobile|desktop, MH / DH = viewport heights (taller shows more of the page).
 const { execFileSync } = require('node:child_process');
 const { mkdirSync, writeFileSync } = require('node:fs');
@@ -64,6 +65,16 @@ const server = createServer(async (request, response) => {
             await page.getByLabel('Limite mensile · EUR').fill(limit);
             await page.getByRole('button', { name: 'Salva limite', exact: true }).click();
             await page.waitForTimeout(600);
+            continue;
+          }
+          if (step.startsWith('*')) { // "*Supermercato=23.40" saves a payment draft from the new-expense form
+            const [note, value] = step.slice(1).split('=');
+            await page.goto(url + '/movement');
+            await page.waitForTimeout(900);
+            for (const key of value) await page.getByRole('button', { name: key === '.' ? 'Virgola' : key, exact: true }).filter({ visible: true }).first().click();
+            await page.getByLabel('Nota').filter({ visible: true }).first().fill(note);
+            await page.getByRole('button', { name: 'Salva come bozza', exact: true }).filter({ visible: true }).first().click();
+            await page.waitForTimeout(900);
             continue;
           }
           const role = step.startsWith('#') ? 'button' : step.startsWith('~') ? 'tab' : 'link';

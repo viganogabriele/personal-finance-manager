@@ -2,6 +2,18 @@ export type Language = 'it' | 'en';
 
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
+  "Da confermare · {0} di {1}": "To confirm · {0} of {1}",
+  "Scarta": "Discard",
+  "Conferma": "Confirm",
+  "Rivedi": "Review",
+  "come l’ultima volta": "like last time",
+  "Niente da confermare": "Nothing to confirm",
+  "I pagamenti da rivedere compaiono qui. Puoi salvarne una bozza da Nuovo movimento.": "Payments to review appear here. You can save a draft from New transaction.",
+  "Già gestite": "Already handled",
+  "Aggiungi una persona dal movimento per tenere traccia dei rimborsi.": "Add a person from a transaction to track refunds.",
+  "Spesa registrata, ma il rimborso no. Aggiungilo dal movimento.": "Expense saved, but the refund was not. Add it from the transaction.",
+  "1 pagamento da confermare": "1 payment to confirm",
+  "{0} pagamenti da confermare": "{0} payments to confirm",
   "OGGI": "TODAY",
   "IERI": "YESTERDAY",
   "Rimborsi": "Refunds",

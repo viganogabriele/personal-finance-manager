@@ -19,8 +19,14 @@ import { getLocalArchive } from '@/features/local-ledger/database';
 import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
 import { accountAppearance } from '@/features/insights/rows';
 import { categoryLook } from '@/features/categories/appearance';
+import { notifyDraftsChanged } from '@/features/local-ledger/use-pending-drafts';
+import { DraftCard } from '@/features/local-ledger/draft-card';
+import type { DraftConfirmation } from '@/features/local-ledger/draft-card';
+import type { Preferences } from '@/domain/ledger/preferences';
+import { moneyFromMinorUnits } from '@/domain/ledger/money';
+import { today as todayText } from '@/features/local-ledger/presentation';
 import { walletDraftsUpdated } from '@/features/local-ledger/wallet-intake';
-import { Amount, Button, Card, CardHeader, Chip, Columns, Field, Inset, PageHeader, Screen } from '@/ui/components';
+import { Amount, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, Inset, ListRow, PageHeader, Screen } from '@/ui/components';
 
 const states = { pending: 'Da rivedere', confirmed: 'Registrata', matched: 'Abbinata', discarded: 'Scartata' };
 type Data = Awaited<ReturnType<LedgerArchive['snapshot']>>;
@@ -33,6 +39,7 @@ export default function DraftsScreen() {
   const [data, setData] = useState<Data>();
   const [drafts, setDrafts] = useState<PaymentDraft[]>([]);
   const [rules, setRules] = useState<MerchantRule[]>([]);
+  const [preferences, setPreferences] = useState<Preferences>({});
   const [skipRule, setSkipRule] = useState(false);
   const [selected, setSelected] = useState<string>();
   const [merchant, setMerchant] = useState('');
@@ -74,7 +81,9 @@ export default function DraftsScreen() {
         const records = await store.listDrafts();
         const snapshot = await store.snapshot();
         const localRules = await store.listMerchantRules();
+        const saved = await store.loadPreferences();
         if (!active) return;
+        setPreferences(saved);
         setDrafts(records);
         setData(snapshot);
         setRules(localRules);
@@ -107,6 +116,7 @@ export default function DraftsScreen() {
       setDrafts(await archive.listDrafts());
       setData(await archive.snapshot());
       setRules(await archive.listMerchantRules());
+      notifyDraftsChanged();
     } catch {
       setError(failure);
     } finally {
@@ -150,35 +160,64 @@ export default function DraftsScreen() {
     }, t('Controlla importo, data, conto e categoria. La spesa da abbinare deve corrispondere alla bozza.'));
   }
 
+  function confirmCard(draft: PaymentDraft, choice: DraftConfirmation) {
+    void run(async store => {
+      const details = { ...draft.details, accountId: choice.accountId, category: choice.category, date: draft.details.date ?? parseAccountingDate(todayText()) };
+      const movementId = await store.resolveDraft(draft.id, details, undefined, choice.categoryId);
+      let refundFailed = false;
+      if (choice.refund && details.amount) {
+        try {
+          await store.saveReimbursementShare(movementId, choice.refund.personId, moneyFromMinorUnits(choice.refund.minorUnits, details.amount.currency));
+        } catch {
+          refundFailed = true;
+        }
+      }
+      setStatus(refundFailed ? t('Spesa registrata, ma il rimborso no. Aggiungilo dal movimento.') : t('Spesa registrata.'));
+    }, t('Controlla importo, data, conto e categoria. La spesa da abbinare deve corrispondere alla bozza.'));
+  }
+
+  const pendingDrafts = drafts.filter(draft => draft.status === 'pending');
+  const handled = drafts.filter(draft => draft.status !== 'pending');
+
+  const list = (
+<View key="drafts" style={[styles.stack, !selection && styles.grid]}>
+            {pendingDrafts.length === 0 && (
+              <Card style={!selection && styles.full}><EmptyState icon="inbox" title={t('Niente da confermare')}
+                body={t('I pagamenti da rivedere compaiono qui. Puoi salvarne una bozza da Nuovo movimento.')} /></Card>
+            )}
+            {data && pendingDrafts.map((draft, index) => (
+              <View key={draft.id} style={!selection && styles.cell}><DraftCard draft={draft} position={index + 1} total={pendingDrafts.length} snapshot={data}
+                rules={rules} preferences={preferences} busy={busy}
+                onConfirm={choice => confirmCard(draft, choice)}
+                onEdit={() => open(draft)}
+                onDiscard={() => void run(async store => {
+                  await store.discardDraft(draft.id);
+                  if (selected === draft.id) setSelected(undefined);
+                  setStatus(t('Bozza scartata.'));
+                }, t('Impossibile scartare la bozza.'))} /></View>
+            ))}
+            {handled.length > 0 && <Card style={!selection && styles.full}>
+              <CardHeader icon="inbox" title={t('Già gestite')} />
+              {handled.map(draft => (
+                <ListRow key={draft.id} icon="inbox" title={draft.details.merchant || draft.details.note || t('Spesa')}
+                  subtitle={`${t(states[draft.status])}${draft.details.date ? ` · ${shortDate(draft.details.date, language)}` : ''}`}
+                  right={draft.details.amount ? <Amount value={draft.details.amount} /> : undefined}
+                  href={draft.movementId ? { pathname: '/movement', params: { id: draft.movementId } } : undefined} />
+              ))}
+            </Card>}
+            </View>
+  );
+
   return (
-    <Screen tabBar={false} maxWidth={900}>
+    <Screen tabBar={false} maxWidth={1000}>
         <PageHeader title={t('Da rivedere')} subtitle={t('Bozze da confermare prima che cambino i saldi')}
           back={() => (router.canGoBack() ? router.back() : router.dismissTo('/'))} />
         {archive === null && <Text style={typography.caption}>{t('La coda locale è disponibile nell’app mobile.')}</Text>}
         {!!error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
         {!!status && <Text accessibilityLiveRegion="polite" style={typography.body}>{status}</Text>}
         {archive && (
-          <Columns ratios={[1, 1.3]}>{[
-            <View key="drafts" style={styles.stack}>
-            {drafts.length === 0 && <Card><Text style={typography.body}>{t('Nessuna bozza. Puoi salvarne una da Nuovo movimento.')}</Text></Card>}
-            {drafts.map(draft => (
-              <Card key={draft.id} style={selected === draft.id && styles.selected}>
-                <CardHeader icon="inbox" title={draft.details.merchant || draft.details.note || t('Spesa')} />
-                <Text style={typography.caption}>{draft.source === 'wallet' ? 'Wallet' : t('Inserimento manuale')} · {t(states[draft.status])}</Text>
-                {draft.details.date && <Text style={typography.caption}>{shortDate(draft.details.date, language)}</Text>}
-                {!!draft.details.cardAlias && <Text style={typography.caption}>{t('Carta ·')} {draft.details.cardAlias}</Text>}
-                {draft.details.amount ? <Amount value={draft.details.amount} size={26} /> : <Text style={typography.body}>{t('Importo da completare')}</Text>}
-                {!draft.details.amount && !!draft.original.reportedAmount && (
-                  <Text style={typography.caption}>{t('Dati ricevuti ·')} {draft.original.reportedAmount} {draft.original.reportedCurrency}</Text>
-                )}
-                {draft.status === 'pending' && <Button variant="secondary" compact label={t('Rivedi bozza')}
-                  disabled={busy} onPress={() => open(draft)} />}
-                {!!draft.movementId && (
-                  <Button href={{ pathname: '/movement', params: { id: draft.movementId } }} variant="secondary" compact label={t('Apri spesa collegata')} />
-                )}
-              </Card>
-            ))}
-            </View>,
+          !selection ? list : <Columns ratios={[1, 1.3]}>{[
+            list,
             selection && (
               <Card key="review">
                 <CardHeader icon="edit" title={t('Rivedi spesa')} />
@@ -262,6 +301,9 @@ export default function DraftsScreen() {
 
 const styles = StyleSheet.create({
   stack: { gap: space.lg },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  full: { width: '100%' },
+  cell: { flexGrow: 1, flexBasis: 360, minWidth: 0 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   selected: { borderColor: color.textSecondary },
   warning: { ...typography.caption, color: color.warning },

@@ -159,10 +159,10 @@ try {
   // The same note is still visible in the movement form during navigation.
   // Wait for the saved draft, then reopen the list without a preselected draft.
   await a.waitForURL(url => url.pathname === '/drafts');
-  await button(a, 'Rivedi bozza').waitFor();
+  await button(a, 'Conferma').waitFor();
   await a.goto(origin + '/drafts');
   await text(a, 'Bozza offline sintetica').waitFor();
-  await button(a, 'Rivedi bozza').waitFor();
+  await button(a, 'Conferma').waitFor();
   await Promise.all([resume(a), resume(b)]);
   await pending(a);
   await button(a, 'Sincronizza ora').click();
@@ -178,8 +178,7 @@ try {
     await target.context().setOffline(true);
     await target.goto(origin + '/drafts');
     await text(target, 'Bozza offline sintetica').waitFor();
-    await button(target, 'Rivedi bozza').click();
-    await button(target, 'Conferma spesa').click();
+    await button(target, 'Conferma').click();
     await text(target, 'Spesa registrata.').waitFor();
   }));
   await Promise.all([a, b].map(target => target.context().setOffline(false)));

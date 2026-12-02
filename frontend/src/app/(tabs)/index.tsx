@@ -17,14 +17,14 @@ import { flowTotals, monthPeriod, primaryCurrency, totalsByCategory } from '@/fe
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { today as todayText } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
-import { usePendingDraftCount } from '@/features/local-ledger/use-pending-drafts';
+import { usePendingDrafts } from '@/features/local-ledger/use-pending-drafts';
 import { useLanguage } from '@/i18n/use-language';
 import { Donut, MiniBars } from '@/ui/charts';
 import {
-  Amount, Button, Card, CardHeader, Columns, EmptyState, HeaderIcons, Inset, PageHeader, Screen,
+  Amount, Button, Card, CardHeader, Columns, EmptyState, HeaderIcons, IconBadge, Inset, ListRow, PageHeader, Screen,
   useLayout,
 } from '@/ui/components';
-import { formatAmount, monthLabel, shiftMonth } from '@/ui/format';
+import { formatAmount, monthLabel, shiftMonth, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import { color, radius, size, space, type, withAlpha } from '@/ui/theme';
 
@@ -58,7 +58,8 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
   const { language } = useLanguage();
   const [month, setMonth] = useState(today().slice(0, 7));
   const [account, setAccount] = useState('');
-  const pending = usePendingDraftCount('/');
+  const pendingDrafts = usePendingDrafts('/');
+  const pending = pendingDrafts.length;
   const [periodPicker, setPeriodPicker] = useState(false);
   const [picker, setPicker] = useState(false);
   const [kind, setKind] = useState<'expense' | 'income'>('expense');
@@ -145,7 +146,11 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
       <Text style={type.bodyStrong}>{monthLabel(month, language)}</Text>
       <Button label="›" variant="secondary" onPress={() => setMonth(shiftMonth(month, 1))} />
     </View>}
-    {!desktop && pending > 0 && <Button label={t('Da confermare') + ' · ' + pending} href="/drafts" variant="secondary" />}
+    {!desktop && pending > 0 && <Link href="/drafts" asChild><Pressable accessibilityRole="link" accessibilityLabel={t('Da confermare') + ' · ' + pending} style={styles.banner}>
+      <IconBadge icon="inbox" tint={color.accentFrom} size={36} />
+      <View style={{ flex: 1 }}><Text style={type.bodyStrong}>{pending === 1 ? t('1 pagamento da confermare') : t('{0} pagamenti da confermare', String(pending))}</Text>
+        <Text style={type.caption}>{pendingDrafts[0].details.merchant || pendingDrafts[0].details.note || t('Spesa')}</Text></View>
+      <Icon name="forward" size={16} tint={color.textSecondary} /></Pressable></Link>}
     {picker && ['', ...snapshot.accounts.map(a => a.id)].map(id => <Button key={id} variant="ghost"
       label={snapshot.accounts.find(a => a.id === id)?.name ?? t('Tutti i conti')} onPress={() => { setAccount(id); setPicker(false); }} />)}
     <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center' }}>
@@ -166,7 +171,11 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
     {error && <Text style={type.caption}>{t('Riprova')}</Text>}
     <ReceiveSheet visible={receive} onClose={() => setReceive(false)} snapshot={snapshot} archive={archive} onDone={refresh} />
   </View>;
-  return desktop ? <Columns ratios={[1.65, 1]}>{[grid, <View key="side" style={styles.stack}>{balance}{pending > 0 && <Button label={t('Da confermare') + ' · ' + pending} href="/drafts" variant="secondary" />}{recent}</View>]}</Columns> : grid;
+  return desktop ? <Columns ratios={[1.65, 1]}>{[grid, <View key="side" style={styles.stack}>{balance}{pending > 0 && <Card><CardHeader icon="inbox" title={t('Da confermare')} right={<Text style={type.caption}>{pending}</Text>} />
+        {pendingDrafts.slice(0, 3).map(draft => <ListRow key={draft.id} icon="inbox" tint={color.accentFrom} title={draft.details.merchant || draft.details.note || t('Spesa')}
+          subtitle={draft.details.date ? shortDate(draft.details.date, language) : undefined}
+          right={draft.details.amount ? <Amount value={draft.details.amount} /> : undefined} href={{ pathname: '/drafts', params: { id: draft.id } }} />)}
+        <Button label={t('Rivedi')} href="/drafts" variant="secondary" compact /></Card>}{recent}</View>]}</Columns> : grid;
 }
 
 function BalanceCard({ snapshot, currency }: { snapshot: LedgerSnapshot; currency: CurrencyCode }) {
@@ -219,6 +228,7 @@ function BalanceCard({ snapshot, currency }: { snapshot: LedgerSnapshot; currenc
 
 const styles = StyleSheet.create({
   stack: { gap: 16 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
   list: { gap: 6 },
   emptyActions: { gap: 8, alignSelf: 'stretch', marginTop: 8 },
   balanceInset: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 18 },
