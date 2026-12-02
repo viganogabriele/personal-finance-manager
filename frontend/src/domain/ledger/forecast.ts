@@ -17,7 +17,40 @@ export type Recurrence = {
   subscription_months?: 1 | 12 | null;
   ends_before?: AccountingDate | null;
   recurrence_ends_before?: AccountingDate | null;
+  /** Repeat interval of a rule that is not a subscription; frequency stays 'monthly' for stored rules. Null means every month. */
+  cadence?: Cadence | null;
 };
+
+export type Cadence = 'weekly' | 'quarterly' | 'yearly';
+export const cadences: readonly Cadence[] = ['weekly', 'quarterly', 'yearly'];
+
+/** Months between two charges of a monthly-based rule. */
+function monthStep(rule: Recurrence) {
+  return rule.cadence === 'quarterly' ? 3 : rule.cadence === 'yearly' ? 12 : 1;
+}
+
+function monthIndex(date: string) {
+  return Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
+}
+
+/** True when the rule charges on this exact date (before any end date or exception). */
+export function isScheduledDate(rule: Recurrence, date: AccountingDate) {
+  if (date < rule.starts_on) return false;
+  if (rule.frequency === 'once') return date === rule.starts_on;
+  if (rule.cadence === 'weekly') {
+    return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${rule.starts_on}T00:00:00Z`)) / 86_400_000) % 7 === 0;
+  }
+  const step = rule.subscription_months === 12 ? 12 : monthStep(rule);
+  return (monthIndex(date) - monthIndex(rule.starts_on)) % step === 0 && date === calendarDate(rule, date);
+}
+
+/** Average monthly cost in minor units: weekly x52/12, quarterly /3, yearly /12. One-off rules cost nothing per month. */
+export function monthlyCostMinor(rule: Recurrence) {
+  if (rule.frequency === 'once') return 0;
+  if (rule.subscription_months) return Math.round(rule.amount_minor / rule.subscription_months);
+  if (rule.cadence === 'weekly') return Math.round(rule.amount_minor * 52 / 12);
+  return Math.round(rule.amount_minor / monthStep(rule));
+}
 
 export type OccurrenceException = {
   recurrence_id: string;
@@ -53,6 +86,7 @@ export function validateRecurrence(rule: Recurrence, account: LedgerAccount | un
   if (typeof rule.id !== 'string' || !rule.id.trim() || typeof rule.name !== 'string' || !rule.name.trim() || !account ||
       (rule.kind !== 'expense' && rule.kind !== 'income') ||
       (rule.frequency !== 'once' && rule.frequency !== 'monthly') ||
+      (rule.cadence != null && (!cadences.includes(rule.cadence) || rule.frequency !== 'monthly' || rule.subscription_months != null)) ||
       (rule.estimated !== 0 && rule.estimated !== 1)) throw new Error('Invalid recurrence');
   parseAccountingDate(rule.starts_on);
   if (rule.subscription_months != null &&
@@ -77,8 +111,7 @@ export function canLinkOccurrence(rule: Recurrence, movement: Movement | undefin
 
 export function validateOccurrenceException(exception: OccurrenceException, rule: Recurrence, movement?: Movement) {
   const date = parseAccountingDate(exception.date);
-  if (date < rule.starts_on || (rule.frequency === 'once' ? date !== rule.starts_on : date !== calendarDate(rule, date)) ||
-      (rule.subscription_months === 12 && date.slice(5, 7) !== rule.starts_on.slice(5, 7)) ||
+  if (!isScheduledDate(rule, date) ||
       (exception.skipped !== 0 && exception.skipped !== 1) ||
       (exception.amount_minor !== null && (!Number.isSafeInteger(exception.amount_minor) || exception.amount_minor <= 0)) ||
       (exception.movement_id !== null && (exception.skipped === 1 || !canLinkOccurrence(rule, movement)))) {
@@ -109,15 +142,20 @@ export function calendarOccurrences(
       add(rule.starts_on);
       continue;
     }
+    if (rule.cadence === 'weekly') {
+      const first = from > rule.starts_on ? from : rule.starts_on;
+      const skip = Math.ceil((Date.parse(`${first}T00:00:00Z`) - Date.parse(`${rule.starts_on}T00:00:00Z`)) / (7 * 86_400_000));
+      for (let date = dayOffset(rule.starts_on, skip * 7); date <= through; date = dayOffset(date, 7)) add(date);
+      continue;
+    }
+    const step = rule.subscription_months === 12 ? 12 : monthStep(rule);
     const first = from > rule.starts_on ? from : rule.starts_on;
     for (const month = new Date(`${first.slice(0, 7)}-01T00:00:00Z`);
       month.getUTCFullYear() <= 9999 && month.toISOString().slice(0, 7) <= through.slice(0, 7);
       month.setUTCMonth(month.getUTCMonth() + 1)
     ) {
       const firstDay = parseAccountingDate(month.toISOString().slice(0, 10));
-      if (rule.subscription_months !== 12 || firstDay.slice(5, 7) === rule.starts_on.slice(5, 7)) {
-        add(calendarDate(rule, firstDay));
-      }
+      if ((monthIndex(firstDay) - monthIndex(rule.starts_on)) % step === 0) add(calendarDate(rule, firstDay));
     }
   }
   return occurrences.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));

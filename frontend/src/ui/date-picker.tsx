@@ -15,13 +15,15 @@ function localToday() {
 }
 
 /** Month grid starting on Monday. Dates are YYYY-MM-DD strings. */
-export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, showSelection = true }: {
+export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, showSelection = true, twoWeeks = false }: {
   value: string;
   onChange: (date: string) => void;
   min?: string;
   max?: string;
   occurrenceCounts?: ReadonlyMap<string, number>;
   showSelection?: boolean;
+  /** Show only the two weeks that start on the Monday of the week of `min`, with no month navigation. */
+  twoWeeks?: boolean;
 }) {
   const { t, language } = useLanguage();
   const [month, setMonth] = useState(value.slice(0, 7));
@@ -33,6 +35,14 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
   const cells: (string | null)[] = [...Array(offset).fill(null)];
   for (let day = 1; day <= days; day++) cells.push(`${month}-${String(day).padStart(2, '0')}`);
   while (cells.length % 7) cells.push(null);
+  if (twoWeeks) {
+    const start = new Date(`${min ?? value}T00:00:00Z`);
+    start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+    cells.length = 0;
+    for (let day = 0; day < 14; day++) {
+      cells.push(new Date(start.getTime() + day * 86_400_000).toISOString().slice(0, 10));
+    }
+  }
   const today = localToday();
   const firstMonth = occurrenceCounts && min?.slice(0, 7);
   const lastMonth = occurrenceCounts && max?.slice(0, 7);
@@ -41,7 +51,7 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
   const weekdays = language === 'it' ? ['L', 'M', 'M', 'G', 'V', 'S', 'D'] : ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   return (
     <View style={styles.calendar}>
-      <View style={styles.calendarHeader}>
+      {!twoWeeks && <View style={styles.calendarHeader}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('Mese precedente')} hitSlop={8}
           disabled={previousDisabled} onPress={() => setMonth(shiftMonth(month, -1))} style={styles.nav}>
           <Icon name="back" size={16} tint={previousDisabled ? color.textMuted : color.text} />
@@ -51,7 +61,7 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
           disabled={nextDisabled} onPress={() => setMonth(shiftMonth(month, 1))} style={styles.nav}>
           <Icon name="forward" size={16} tint={nextDisabled ? color.textMuted : color.text} />
         </Pressable>
-      </View>
+      </View>}
       <View style={styles.week}>
         {weekdays.map((day, index) => <Text key={index} style={styles.weekday}>{day}</Text>)}
       </View>

@@ -87,6 +87,11 @@ function fixture(version) {
     tables.accounts.push({ ...accountDefaults, ...account, id: 'kwd', name: 'Valuta prova', currency: 'KWD' });
     tables.reference_rates = [{ account_id: 'kwd', date: february, currency: 'KWD', units_per_eur: '0.34', source: 'manual' }];
   }
+  if (version >= 17) {
+    tables.recurrences = tables.recurrences.map(row => ({ ...row, cadence: null }));
+    tables.recurrences.push({ id: 'weekly-rule', account_id: 'eur', name: 'Spesa settimanale', kind: 'expense', frequency: 'monthly',
+      starts_on: february, amount_minor: 2500, estimated: 0, subscription_months: null, ends_before: null, recurrence_ends_before: null, cadence: 'weekly' });
+  }
   return tables;
 }
 
@@ -96,14 +101,14 @@ const restoreDefaults = {
   categories: { icon: null, color: null, archived: 0, sort_order: 0 },
   people: { preferred_treatment: 'shared', color: null },
   reimbursement_shares: { treatment: 'shared' },
-  recurrences: { subscription_months: null, ends_before: null, recurrence_ends_before: null },
+  recurrences: { subscription_months: null, ends_before: null, recurrence_ends_before: null, cadence: null },
 };
 
 function comparableRows(rows) {
   return rows.map(row => JSON.stringify(Object.entries(row).sort())).sort();
 }
 
-for (let version = 1; version <= 16; version++) {
+for (let version = 1; version <= 17; version++) {
   test(`restores the original fields and legacy defaults of backup version ${version}`, async t => {
     const { db, archive } = await openLedger(t);
     const tables = fixture(version);

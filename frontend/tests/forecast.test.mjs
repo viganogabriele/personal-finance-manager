@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { parseAccountingDate as date } from '../src/domain/ledger/accounting-date.ts';
-import { calendarOccurrences, dayOffset, futureLedgerChanges, projectBalance } from '../src/domain/ledger/forecast.ts';
+import { calendarOccurrences, dayOffset, monthlyCostMinor, validateOccurrenceException, futureLedgerChanges, projectBalance } from '../src/domain/ledger/forecast.ts';
 
 const rule = {
   id: 'bills', account_id: 'cash', name: 'Bollette', kind: 'expense', frequency: 'monthly',
@@ -57,4 +57,38 @@ test('a linked future debit is counted once and each future transfer leg keeps i
   const usd = projectBalance('usd', { currency: 'USD', minorUnits: 0 }, items, from, through,
     undefined, futureLedgerChanges(accounts, 'usd', [charge, transfer], from));
   assert.deepEqual(usd.days[0].closing, { currency: 'USD', minorUnits: 1150 });
+});
+
+const dates = (cadence, startsOn, from, through, extra = {}) =>
+  calendarOccurrences([{ ...rule, cadence, starts_on: date(startsOn), ...extra }], [], date(from), date(through)).map(item => item.date);
+
+test('every frequency generates its own dates', () => {
+  assert.deepEqual(dates('weekly', '2026-12-02', '2026-12-01', '2026-12-31'), ['2026-12-02', '2026-12-09', '2026-12-16', '2026-12-23', '2026-12-30']);
+  assert.deepEqual(dates('weekly', '2026-12-02', '2027-01-01', '2027-01-20'), ['2027-01-06', '2027-01-13', '2027-01-20']);
+  assert.deepEqual(dates('quarterly', '2026-11-30', '2026-11-01', '2027-12-31'), ['2026-11-30', '2027-02-28', '2027-05-30', '2027-08-30', '2027-11-30']);
+  assert.deepEqual(dates('yearly', '2028-02-29', '2028-01-01', '2032-12-31'), ['2028-02-29', '2029-02-28', '2030-02-28', '2031-02-28', '2032-02-29']);
+  assert.deepEqual(dates(null, '2026-12-02', '2026-12-01', '2027-02-28'), ['2026-12-02', '2027-01-02', '2027-02-02']);
+  assert.deepEqual(dates(null, '2026-12-02', '2026-12-01', '2027-02-28', { frequency: 'once' }), ['2026-12-02']);
+  assert.deepEqual(dates(null, '2026-03-14', '2026-01-01', '2028-12-31', { subscription_months: 12 }), ['2026-03-14', '2027-03-14', '2028-03-14']);
+});
+
+test('an end date stops every frequency', () => {
+  assert.deepEqual(dates('weekly', '2026-12-02', '2026-12-01', '2026-12-31', { recurrence_ends_before: date('2026-12-16') }), ['2026-12-02', '2026-12-09']);
+});
+
+test('only dates of the schedule accept an exception', () => {
+  const weekly = { ...rule, cadence: 'weekly', starts_on: date('2026-12-02') };
+  const exception = day => ({ recurrence_id: rule.id, date: date(day), amount_minor: null, skipped: 1, movement_id: null });
+  validateOccurrenceException(exception('2026-12-09'), weekly);
+  assert.throws(() => validateOccurrenceException(exception('2026-12-10'), weekly));
+  assert.throws(() => validateOccurrenceException(exception('2026-12-09'), { ...weekly, cadence: 'quarterly' }));
+});
+
+test('monthly cost spreads each frequency over a month', () => {
+  assert.equal(monthlyCostMinor({ ...rule, amount_minor: 1200, cadence: 'weekly' }), 5200);
+  assert.equal(monthlyCostMinor({ ...rule, amount_minor: 9000, cadence: 'quarterly' }), 3000);
+  assert.equal(monthlyCostMinor({ ...rule, amount_minor: 12000, cadence: 'yearly' }), 1000);
+  assert.equal(monthlyCostMinor({ ...rule, amount_minor: 42000, subscription_months: 12 }), 3500);
+  assert.equal(monthlyCostMinor({ ...rule, amount_minor: 4000 }), 4000);
+  assert.equal(monthlyCostMinor({ ...rule, frequency: 'once' }), 0);
 });

@@ -236,4 +236,8 @@ export const migrations = [
   DROP TABLE old_rates;
   CREATE TABLE rate_refresh(day TEXT PRIMARY KEY);
   `,
+  `
+  ALTER TABLE recurrences ADD COLUMN cadence TEXT
+    CHECK (cadence IS NULL OR (cadence IN ('weekly', 'quarterly', 'yearly') AND frequency = 'monthly' AND subscription_months IS NULL));
+  `,
 ];

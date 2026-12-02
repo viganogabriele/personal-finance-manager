@@ -27,7 +27,7 @@ export const backupColumns = {
   reimbursement_receipts: ['payment_id', 'share_id', 'minor_units'],
   payment_drafts: ['id', 'source', 'external_id', 'original', 'details', 'created_at', 'status', 'movement_id'],
   merchant_rules: ['merchant_key', 'label', 'category_id'],
-  recurrences: ['id', 'account_id', 'name', 'kind', 'frequency', 'starts_on', 'amount_minor', 'estimated', 'subscription_months', 'ends_before', 'recurrence_ends_before'],
+  recurrences: ['id', 'account_id', 'name', 'kind', 'frequency', 'starts_on', 'amount_minor', 'estimated', 'subscription_months', 'ends_before', 'recurrence_ends_before', 'cadence'],
   occurrence_exceptions: ['recurrence_id', 'date', 'amount_minor', 'skipped', 'movement_id'],
   preferences: ['key', 'value'],
   reference_rates: ['account_id', 'date', 'currency', 'units_per_eur', 'source'],
@@ -44,6 +44,14 @@ const accountDefaults: Record<string, BackupValue> = {
 };
 
 export function serializeBackup(tables: BackupTables) {
+  if (tables.recurrences.some(row => row.cadence != null)) {
+    return JSON.stringify({ format: 'quadra-local-archive', version: 17, tables }, null, 2);
+  }
+  // Older formats have no cadence column: drop it while no rule uses it.
+  return serializeBefore17({ ...tables, recurrences: tables.recurrences.map(({ cadence, ...row }) => row) });
+}
+
+function serializeBefore17(tables: BackupTables) {
   if (tables.reference_rates.length) return JSON.stringify({ format: 'quadra-local-archive', version: 16, tables }, null, 2);
   const { reference_rates: _cached, ...legacyTables } = tables;
   if (tables.categories.some(row => row.sort_order !== 0)) {
@@ -120,6 +128,7 @@ function readBackupTables(value: unknown, version: number) {
         if (version < 5 && (column === 'preferred_treatment' || column === 'treatment')) return [column, 'shared'];
         if (version < 8 && (column === 'subscription_months' || column === 'ends_before')) return [column, null];
         if (version < 11 && column === 'recurrence_ends_before') return [column, null];
+        if (version < 17 && column === 'cadence') return [column, null];
         if (version < 10 && table === 'categories' && (column === 'icon' || column === 'color')) return [column, null];
         if (version < 12 && table === 'categories' && column === 'archived') return [column, 0];
         if (version < 13 && table === 'people' && column === 'color') return [column, null];
@@ -373,7 +382,7 @@ function validateRows(tables: BackupTables) {
 export function parseBackup(textValue: string): BackupTables {
   const value = object(JSON.parse(textValue.replace(/^\uFEFF/, '')));
   if (value.format !== 'quadra-local-archive' || typeof value.version !== 'number' ||
-      !Number.isInteger(value.version) || value.version < 1 || value.version > 16) {
+      !Number.isInteger(value.version) || value.version < 1 || value.version > 17) {
     throw new Error('Unsupported backup version');
   }
   const tables = readBackupTables(value.tables, value.version);

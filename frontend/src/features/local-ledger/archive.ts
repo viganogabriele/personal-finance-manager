@@ -222,10 +222,10 @@ export class LedgerArchive {
         return;
       }
       await this.db.runAsync(
-        `INSERT INTO recurrences (id, account_id, name, kind, frequency, starts_on, amount_minor, estimated, subscription_months, ends_before, recurrence_ends_before)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO recurrences (id, account_id, name, kind, frequency, starts_on, amount_minor, estimated, subscription_months, ends_before, recurrence_ends_before, cadence)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         rule.id, rule.account_id, rule.name, rule.kind, rule.frequency, rule.starts_on, rule.amount_minor, rule.estimated,
-        rule.subscription_months ?? null, rule.ends_before ?? null, rule.recurrence_ends_before ?? null,
+        rule.subscription_months ?? null, rule.ends_before ?? null, rule.recurrence_ends_before ?? null, rule.cadence ?? null,
       );
     });
   }
