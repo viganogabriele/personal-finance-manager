@@ -113,6 +113,23 @@ Ridisegno approvato il 2 dicembre 2026. Ogni voce è **una PR**, segue [RIDISEGN
 | D3 | ⛁ **Ricorrenti con calendario.** Elenco con prossima data, conto e costo al mese (gli annuali divisi per 12), calendario a due settimane su desktop, frequenze settimanale, trimestrale, annuale anche per le ricorrenze non abbonamento. Il calendario esistente di P2 si riusa. | Ogni frequenza genera le date giuste nei test di dominio. Screenshot come la colonna Ricorrenti di `commit-1280`. | D1 | Fatta · #37 |
 | D4 | **Da rivedere.** Card di conferma per `payment_drafts`: negozio, importo, conto, categoria proposta da `merchant_rules`, Scarta · Modifica · Conferma, "Qualcuno ti rimborsa?". Banner in Categorie e riquadro "Da confermare" su desktop. Nessun lavoro su Wallet o App Intents (congelati). | Confermare una bozza crea la spesa e toglie il numero dal badge. Screenshot come `review-390` (senza la notifica, che è futura). | A1, A3 | Fatta · #39. Resta la prova su iPhone; il rimborso va provato con persone vere (la demo non ne ha). |
 
+**Area F · Audit (sbloccata dal proprietario il 2 dicembre 2026, parallela al redesign)**
+
+Non toccare schermate, `src/ui/` né `src/app/`: solo dominio, registro, import, backup, backend e test.
+
+| # | Consegna | Accettazione | Stato |
+| --- | --- | --- | --- |
+| F1 | **Audit mirato di dominio e registro.** Importi, rimborsi, saldi, conversioni di valuta e arrotondamenti in `src/domain/ledger` e `src/features/local-ledger`; correzioni con test. | Ogni bug trovato ha un test che prima falliva. Elenco dei bug nella PR. | Aperta |
+| F2 | **Audit import 1Money, migrazioni e backup.** Colonne anomale, date, doppioni, valute, righe vuote; migrazioni in sequenza; ripristino da ogni versione di backup precedente. | Test con CSV sintetici difficili e backup di tutte le versioni. | Aperta |
+| F3 | **Audit compatibilità Hermes (iPhone).** Cerca `Intl.*` diretto, `replace(',', '.')` sugli importi, API solo Web; sostituisci con `src/ui/format.ts` / `normalizeAmountInput`. | Nessuna occorrenza residua fuori da `format.ts`; test dove possibile. | Aperta |
+
+**Area S · Sync e previsione (sbloccata il 2 dicembre 2026, senza interfaccia nuova)**
+
+| # | Consegna | Accettazione | Stato |
+| --- | --- | --- | --- |
+| S1 | **Sync tra Web e iPhone (P4), logica e backend.** Completa il sync cifrato sul backend esistente: stato (sincronizzato, in corso, errore), recupero dopo errore o dispositivo nuovo, conflitti. Solo livello dati e test (il test del sync usa Docker); l'interfaccia di stato la fa il redesign. | Due archivi sintetici convergono dopo modifiche concorrenti. Test del sync verdi. | Aperta |
+| S2 | **Logica di previsione (P2).** Saldo previsto a 30 giorni dalle ricorrenze (D3) e confronto con uno scenario, nel dominio con test. Nessuna schermata. | Test di dominio con ricorrenze di ogni frequenza e conti in più valute. | Aperta |
+
 **Area E · Rifinitura e collaudo**
 
 | # | Consegna | Accettazione | Dipende da | Stato |
