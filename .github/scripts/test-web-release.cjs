@@ -270,8 +270,7 @@ async function verifyRelease(browser, url) {
   await text(money('16,50 €'), clean).first().waitFor();
   await clean.goto(url);
   await link('Impegni', clean).click();
-  await link('Abbonamenti', clean).click();
-  await button('Aggiungi abbonamento', clean).click();
+  await link('Nuovo abbonamento', clean).click();
   await field('Nome abbonamento', clean).fill('Abbonamento sintetico');
   await field('Importo del rinnovo', clean).fill('4,90');
   await tab('Annuale', clean).click();
@@ -293,7 +292,7 @@ async function verifyRelease(browser, url) {
   await button('Conferma conclusione', clean).click();
   await text('Nessun abbonamento attivo.', clean).waitFor();
   await button('Indietro', clean).click();
-  await link('Abbonamenti', clean).waitFor();
+  await link('Nuovo abbonamento', clean).waitFor();
   await link('Conti', clean).first().click();
   await clean.waitForURL(target => target.pathname === '/accounts');
   await button('Conto sintetico', clean).filter({ hasText: money('21,90 €') }).click();
