@@ -17,7 +17,7 @@ export type ReferenceQuote = {
   date: AccountingDate;
   currency: CurrencyCode;
   unitsPerEuro: string;
-  source: 'ecb' | 'frankfurter';
+  source: 'ecb' | 'frankfurter' | 'manual';
 };
 type ReportKind = 'income' | 'expense';
 type ReportAmounts = { currency: CurrencyCode; kind: ReportKind; categoryId: string | null; amount: ExactMoney };
@@ -89,7 +89,7 @@ function rateRatio(rate: string) {
 
 export function parseReferenceQuote(date: string, code: string, unitsPerEuro: string, source: ReferenceQuote['source']): ReferenceQuote {
   const currency = parseCurrencyCode(code);
-  if (currency === 'EUR' || (source !== 'ecb' && source !== 'frankfurter')) throw new Error('Invalid reference quote');
+  if (currency === 'EUR' || (source !== 'ecb' && source !== 'frankfurter' && source !== 'manual')) throw new Error('Invalid reference quote');
   rateRatio(unitsPerEuro);
   return { date: parseAccountingDate(date), currency, unitsPerEuro, source };
 }

@@ -4,6 +4,10 @@ import CalendarReminderBridge from '@/features/local-ledger/calendar-reminder-br
 import WalletBridge from '@/features/local-ledger/wallet-bridge';
 import AutomaticSyncBridge from '@/features/sync/automatic-bridge';
 import PreferencesBridge from '@/features/preferences/preferences-bridge';
+import { useEffect } from 'react';
+import { getLocalArchive } from '@/features/local-ledger/database';
+import { fetchReferenceQuotes } from '@/features/local-ledger/ecb-rate';
+import { today } from '@/features/local-ledger/presentation';
 import { View } from 'react-native';
 import { DemoControls } from '@/features/demo/controls';
 import { useProfile, useProfileRevision } from '@/features/demo/profile';
@@ -26,6 +30,13 @@ export default function RootLayout() {
   const { desktop } = useLayout();
   const profile = useProfile();
   const profileRevision = useProfileRevision();
+  useEffect(() => {
+    async function refresh() {
+      const archive = await getLocalArchive();
+      if (archive && await archive.claimRateRefresh(today())) await archive.cacheReferenceQuotes(await fetchReferenceQuotes());
+    }
+    void refresh().catch(() => { /* Keep the last available rates offline. */ });
+  }, []);
   return (
     <ThemeProvider value={theme}>
       {profile === 'personal' && <><WalletBridge /><CalendarReminderBridge /><AutomaticSyncBridge /></>}
