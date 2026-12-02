@@ -108,7 +108,7 @@ test('reports malformed rows and field errors, then continues at the next record
     expense({ 1: 'Sconosciuto' }),
     expense({ 2: ' ' }),
     expense({ 3: '' }),
-    expense({ 4: '1,2,0' }),
+    expense({ 4: '1,20' }),
     expense({ 4: '-4.10' }),
     expense({ 4: '3.141' }),
     expense({ 5: 'ZZZ' }),

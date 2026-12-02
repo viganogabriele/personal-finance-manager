@@ -282,7 +282,7 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
   return (
     <Screen>
       <PageHeader title={t('Impegni')} subtitle={summary.empty ? t('Qui trovi i soldi che devono tornare a te, quelli che devi tu e le spese che si ripetono.') : undefined} />
-      {tiles}
+      {!summary.empty && tiles}
       {personCards}
       <Columns ratios={[1, 1, 1]}>
         {[
@@ -317,5 +317,5 @@ const styles = StyleSheet.create({
   copy: { flex: 1, gap: 3, minWidth: 0 },
   column: { gap: space.lg },
   sectionEmpty: { gap: space.md },
-  row: { flexDirection: 'row', gap: space.sm },
+  row: { flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' },
 });

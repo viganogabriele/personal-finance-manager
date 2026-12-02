@@ -19,6 +19,16 @@ const weekdays = {
   en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
 } as const;
 
+/** Localized currency name ("euro", "US Dollar"), or undefined where Intl.DisplayNames is missing (Hermes). */
+export function currencyName(code: string, language: Language = 'it') {
+  try {
+    if (typeof Intl.DisplayNames !== 'function') return undefined;
+    return new Intl.DisplayNames([language], { type: 'currency' }).of(code);
+  } catch {
+    return undefined;
+  }
+}
+
 export function currencySymbol(currency: string) {
   return symbols[currency] ?? currency;
 }

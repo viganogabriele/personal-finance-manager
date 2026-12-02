@@ -498,15 +498,6 @@ export function EmptyState({ icon, title, body, action }: { icon: IconName; titl
   );
 }
 
-export function SectionTitle({ children, right }: { children: string; right?: ReactNode }) {
-  return (
-    <View style={styles.sectionTitle}>
-      <Text accessibilityRole="header" style={type.heading}>{children}</Text>
-      {right}
-    </View>
-  );
-}
-
 /** Responsive columns: stacked on phones, side by side on desktop. */
 export function Columns({ children, gap = space.lg, ratios }: { children: ReactNode[]; gap?: number; ratios?: number[] }) {
   const { desktop } = useLayout();
@@ -591,5 +582,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
   searchInput: { flex: 1, color: color.text, fontFamily: font.regular, fontSize: 15, minHeight: 44 },
   empty: { alignItems: 'center', gap: 8, paddingVertical: 28, paddingHorizontal: 16 },
-  sectionTitle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: space.sm },
 });
