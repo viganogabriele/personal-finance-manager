@@ -16,6 +16,8 @@ import type { CsvMapping } from '../import-one-money/column-mapping.ts';
 import { previewOneMoneyImport } from '../import-one-money/preview.ts';
 import type { ImportAccountChoices, OneMoneyPreview } from '../import-one-money/preview.ts';
 import { backupColumns, backupTables, parseBackup, serializeBackup } from './backup.ts';
+import { isPreferenceKey, parsePreference } from '../../domain/ledger/preferences.ts';
+import type { PreferenceKey, Preferences } from '../../domain/ledger/preferences.ts';
 import { canLinkOccurrence, validateOccurrenceException, validateRecurrence } from '../../domain/ledger/forecast.ts';
 import type { OccurrenceException, Recurrence } from '../../domain/ledger/forecast.ts';
 import type { BackupRow, BackupTables } from './backup.ts';
@@ -193,7 +195,8 @@ export class LedgerArchive {
     const previous = await this.db.getAllAsync('SELECT 1 FROM restore_history WHERE id = 1');
     const reimbursements = await this.readReimbursements();
     const personalLoans = await this.db.getAllAsync<{ account_id: string; person_id: string }>('SELECT * FROM personal_loans');
-    return { generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
+    const preferences = await this.readPreferences();
+    return { preferences, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
       quotes: await this.readReferenceQuotes(), ...await this.readCalendar() };
   }
 
@@ -892,12 +895,48 @@ export class LedgerArchive {
     });
   }
 
-  savePerson(input: Pick<Person, 'id' | 'name'>) {
+  savePerson(input: Pick<Person, 'id' | 'name'> & { color?: string | null }) {
     return this.atomic(async () => {
       const name = input.name.trim().normalize('NFC');
       if (!input.id.trim() || !name) throw new Error('Name and ID are required');
-      await this.db.runAsync('INSERT INTO people (id, name) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name',
-        input.id, name);
+      if (input.color != null && !/^#[0-9A-Fa-f]{6}$/.test(input.color)) throw new Error('Invalid colour');
+      await this.db.runAsync(
+        `INSERT INTO people (id, name, color) VALUES (?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, color = COALESCE(excluded.color, people.color)`,
+        input.id, name, input.color ?? null,
+      );
+    });
+  }
+
+  loadPreferences() {
+    return this.serial(() => this.readPreferences());
+  }
+
+  private async readPreferences(): Promise<Preferences> {
+    const rows = await this.db.getAllAsync<{ key: string; value: string }>('SELECT key, value FROM preferences ORDER BY key');
+    return Object.fromEntries(rows.filter(row => isPreferenceKey(row.key)).map(row => [row.key, row.value])) as Preferences;
+  }
+
+  /** Saves one personal default; `null` removes it. Targets must exist when the preference is written. */
+  savePreference(key: PreferenceKey, value: string | null) {
+    return this.atomic(async () => {
+      if (value === null) {
+        if (!isPreferenceKey(key)) throw new Error('Invalid preference');
+        await this.db.runAsync('DELETE FROM preferences WHERE key = ?', key);
+        return;
+      }
+      const stored = parsePreference(key, value);
+      const target = {
+        default_account: "SELECT 1 FROM accounts WHERE id = ? AND archived = 0",
+        reimbursement_person: 'SELECT 1 FROM people WHERE id = ?',
+        last_category_expense: "SELECT 1 FROM categories WHERE id = ? AND type = 'expense'",
+        last_category_income: "SELECT 1 FROM categories WHERE id = ? AND type = 'income'",
+      }[key as string];
+      if (target) {
+        const [found] = await this.db.getAllAsync(target, stored);
+        if (!found) throw new Error('The preference points to something that does not exist');
+      }
+      await this.db.runAsync('INSERT INTO preferences (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, stored);
     });
   }
 

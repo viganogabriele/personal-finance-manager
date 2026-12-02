@@ -387,6 +387,63 @@ export function ListRow({ icon, tint, title, subtitle, right, rightSub, href, on
   return body(false);
 }
 
+/** Rounded group of settings rows separated by thin lines. */
+export function SettingsGroup({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: 8 }}>
+      {!!title && <Text accessibilityRole="header" style={styles.groupTitle}>{title}</Text>}
+      <View style={styles.group}>{children}</View>
+    </View>
+  );
+}
+
+/** One row of a settings group: icon, title, current value and a chevron. Opens a page (href) or a card (onPress). */
+export function SettingRow({ icon, title, value, valueTint, href, onPress, disabled, last }: {
+  icon: IconName;
+  title: string;
+  value?: string;
+  valueTint?: string;
+  href?: Href;
+  onPress?: () => void;
+  disabled?: boolean;
+  last?: boolean;
+}) {
+  const body = (pressed: boolean) => (
+    <View style={[styles.settingRow, !last && styles.settingRowDivider, pressed && { backgroundColor: color.surfacePressed }, disabled && { opacity: 0.5 }]}>
+      <Icon name={icon} size={20} tint={color.textSecondary} />
+      <Text numberOfLines={1} style={[type.body, { flex: 1 }]}>{title}</Text>
+      {!!value && <Text numberOfLines={1} style={[type.body, { color: valueTint ?? color.textSecondary, flexShrink: 1, maxWidth: '55%' }]}>{value}</Text>}
+      {!disabled && <Icon name="forward" size={14} tint={color.textMuted} />}
+    </View>
+  );
+  if (disabled) return body(false);
+  if (href) return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={title}>{({ pressed }) => body(pressed)}</Pressable></Link>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress}>{({ pressed }) => body(pressed)}</Pressable>;
+}
+
+/** Row of a list inside a card where exactly one option is chosen. */
+export function ChoiceRow({ title, subtitle, icon, tint, leading, selected, onPress }: {
+  title: string;
+  subtitle?: string;
+  icon?: IconName;
+  tint?: string;
+  leading?: ReactNode;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={title} onPress={onPress}
+      style={({ pressed }) => [styles.choiceRow, pressed && { backgroundColor: color.surfacePressed }, selected && styles.listRowSelected]}>
+      {leading ?? (icon && <IconBadge icon={icon} tint={tint ?? color.textSecondary} size={34} />)}
+      <View style={styles.listRowCopy}>
+        <Text numberOfLines={1} style={type.bodyStrong}>{title}</Text>
+        {!!subtitle && <Text numberOfLines={1} style={type.caption}>{subtitle}</Text>}
+      </View>
+      {selected && <Icon name="check" size={18} tint={color.positive} />}
+    </Pressable>
+  );
+}
+
 export function ProgressBar({ value, tint }: { value: number; tint?: string }) {
   const ratio = Math.max(0, Math.min(1, value));
   const barColor = tint ?? (value >= 1 ? color.negative : value >= 0.85 ? color.orange : color.positive);
@@ -505,6 +562,12 @@ const styles = StyleSheet.create({
   listRowSelected: { borderWidth: 1, borderColor: color.textSecondary },
   listRowCopy: { flex: 1, gap: 2, minWidth: 0 },
   listRowRight: { alignItems: 'flex-end', gap: 2, maxWidth: '50%' },
+  groupTitle: { fontFamily: font.semibold, fontSize: 12, color: color.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginLeft: 4 },
+  group: { backgroundColor: color.surface, borderRadius: 18, borderWidth: 1, borderColor: color.border, overflow: 'hidden' },
+  settingRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 },
+  settingRowDivider: { borderBottomWidth: 1, borderBottomColor: color.border },
+  choiceRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, paddingVertical: 8, borderRadius: radius.row,
+    backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: 'transparent' },
   progress: { height: 8, borderRadius: 4, backgroundColor: color.surfacePressed, overflow: 'hidden' },
   progressFill: { height: 8, borderRadius: 4 },
   field: { minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: color.border, backgroundColor: color.surfaceInset,

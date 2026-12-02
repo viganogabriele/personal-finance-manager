@@ -3,6 +3,7 @@ import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import CalendarReminderBridge from '@/features/local-ledger/calendar-reminder-bridge';
 import WalletBridge from '@/features/local-ledger/wallet-bridge';
 import AutomaticSyncBridge from '@/features/sync/automatic-bridge';
+import PreferencesBridge from '@/features/preferences/preferences-bridge';
 import { View } from 'react-native';
 
 import '@/global.css';
@@ -24,12 +25,14 @@ export default function RootLayout() {
       <WalletBridge />
       <CalendarReminderBridge />
       <AutomaticSyncBridge />
+      <PreferencesBridge />
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor: color.bg }}>
       {desktop && <Sidebar />}
       <View style={{ flex: 1 }}>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="people" />
         <Stack.Screen name="import" />
         <Stack.Screen name="archive" />
         <Stack.Screen name="movement" options={{ presentation: desktop ? 'card' : 'modal' }} />
