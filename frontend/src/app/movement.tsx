@@ -8,10 +8,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import type { LedgerAccount } from '@/domain/ledger/ledger';
-import { currencyDecimals, parseMoney } from '@/domain/ledger/money';
+import { currencyDecimals, moneyFromMinorUnits, parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
-import type { Preferences } from '@/domain/ledger/preferences';
+import type { Preferences, ReimbursementShareChoice } from '@/domain/ledger/preferences';
 import { categoryLook } from '@/features/categories/appearance';
+import { nextPersonColor, personColor } from '@/features/preferences/person-appearance';
 import { accountAppearance } from '@/features/insights/rows';
 import type { LedgerArchive, ManualMovement } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
@@ -22,7 +23,9 @@ import {
 } from '@/features/quick-add/calculator';
 import { Keypad } from '@/features/quick-add/keypad';
 import { joinNoteAndTags, splitNoteAndTags } from '@/features/quick-add/note-tags';
-import { Button, IconBadge, IconButton, Segmented, useLayout } from '@/ui/components';
+import { defaultRefundEntry, refundSummary, resolveRefundShares } from '@/features/quick-add/refund-split';
+import type { RefundEntry, RefundMode } from '@/features/quick-add/refund-split';
+import { Button, IconBadge, IconButton, PersonAvatar, Segmented, useLayout } from '@/ui/components';
 import { CalendarGrid } from '@/ui/date-picker';
 import { currencySymbol, dayLabel, normalizeAmountInput, shiftDay, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
@@ -32,7 +35,7 @@ import { showToast } from '@/ui/toast';
 
 const movementTypes = { expense: 'Spesa', income: 'Entrata', transfer: 'Trasferimento' } as const;
 type Kind = keyof typeof movementTypes;
-type Panel = 'main' | 'account' | 'destination' | 'category' | 'date';
+type Panel = 'main' | 'account' | 'destination' | 'category' | 'date' | 'refund';
 type ArchiveSnapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
 
 const titles = { expense: 'Nuova spesa', income: 'Nuova entrata', transfer: 'Nuovo trasferimento' } as const;
@@ -92,6 +95,8 @@ export default function MovementScreen() {
   const [category, setCategory] = useState('');
   const [noteText, setNoteText] = useState('');
   const [newCategory, setNewCategory] = useState(false);
+  const [refund, setRefund] = useState<RefundEntry[]>([]);
+  const [newPerson, setNewPerson] = useState<string>();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -183,6 +188,7 @@ export default function MovementScreen() {
     if (type === next) return;
     setType(next);
     setNewCategory(false);
+    if (next !== 'expense') setRefund([]);
     setCategory(next === 'transfer' ? '' : suggestedCategory(data, preferences, next, accountId));
   }
 
@@ -219,6 +225,11 @@ export default function MovementScreen() {
   }
 
   const total = evaluateAmountExpression(amount, language, currency);
+  const people = data?.reimbursements.people ?? [];
+  const refundAllowed = !editing && type === 'expense';
+  const refundOn = refundAllowed && refund.length > 0;
+  const shares = refundOn ? resolveRefundShares(total ?? 0, refund, language, currency) : [];
+  const refundTotal = refundSummary(total ?? 0, shares);
   const loanOpening = data?.personalLoans.some(loan => loan.account_id === id);
   const canSave = Boolean(source && total !== undefined && total > 0 && (!editing || version) && (type !== 'transfer' || (
     destination && source.id !== destination.id && (source.currency === destination.currency || destinationAmount.trim())
@@ -263,7 +274,18 @@ export default function MovementScreen() {
         return;
       }
       await store.saveMovement(movement, tag, category, editing ? version?.revision : undefined, version?.generation);
-      if (!editing) await announceSaved(store, movement.id);
+      let refundFailed = false;
+      if (!editing && type === 'expense') {
+        try {
+          for (const [index, share] of shares.entries()) {
+            if (share > 0) await store.saveReimbursementShare(movement.id, refund[index].personId, moneyFromMinorUnits(share, source.currency));
+          }
+        } catch {
+          refundFailed = true;
+        }
+      }
+      if (refundFailed) showToast(t('Spesa salvata, ma il rimborso no. Aggiungilo dal movimento.'));
+      else if (!editing) await announceSaved(store, movement.id);
       close();
     }, t('Salvataggio non riuscito. Controlla data, importi positivi e conti. Se il movimento è cambiato, riaprilo e riprova.'));
   }
@@ -340,6 +362,35 @@ export default function MovementScreen() {
   const todayDate = today();
   const dateLabel = date === todayDate ? t('Oggi, {0}', chipDate(date, language))
     : date === shiftDay(todayDate, -1) ? t('Ieri, {0}', chipDate(date, language)) : chipDate(date, language);
+
+  function toggleRefund() {
+    if (refundOn) { setRefund([]); return; }
+    const saved = people.find(person => person.id === preferences.reimbursement_person);
+    if (saved) setRefund([defaultRefundEntry(saved.id, preferences.reimbursement_share as ReimbursementShareChoice | undefined)]);
+    else setPanel('refund');
+  }
+
+  const personById = (personId: string) => people.find(person => person.id === personId);
+  const refundNames = refund.map(entry => personById(entry.personId)?.name ?? '').filter(Boolean);
+  const refundHeadline = refundNames.length === 0 ? '' : refund.length === 1
+    ? refund[0].mode === 'all' && shares[0] === total ? t('{0} ti restituisce tutto', refundNames[0])
+      : refund[0].mode === 'half' ? t('{0} ti restituisce metà', refundNames[0]) : t('{0} ti restituisce {1}', refundNames[0], amountInput({ currency, minorUnits: shares[0] }))
+    : t('{0} ti restituiscono {1}', refundNames.join(', '), amountInput({ currency, minorUnits: refundTotal.returned }));
+  const refundRow = refundOn && (
+    <View style={styles.refundRow}>
+      <PersonAvatar name={refundNames[0] ?? '?'} tint={people[0] ? personColor(personById(refund[0].personId) ?? people[0]) : undefined} size={30} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={typography.bodyStrong} numberOfLines={1}>{refundHeadline}</Text>
+        <Text style={typography.caption} numberOfLines={1}>
+          {amountInput({ currency, minorUnits: refundTotal.returned })} {symbol} · {t('di tasca tua')} {amountInput({ currency, minorUnits: refundTotal.own })} {symbol}
+        </Text>
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('Cambia')} onPress={() => setPanel('refund')} style={styles.refundChange}>
+        <Icon name="filter" size={14} tint={color.text} />
+        <Text style={styles.chipText}>{t('Cambia')}</Text>
+      </Pressable>
+    </View>
+  );
 
   const header = (
     <View style={styles.header}>
@@ -425,6 +476,14 @@ export default function MovementScreen() {
         <Text style={styles.chipText} numberOfLines={1}>{dateLabel}</Text>
         <Icon name="forward" size={12} tint={color.textSecondary} style={{ transform: [{ rotate: '90deg' }] }} />
       </Pressable>
+      {refundAllowed && (
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Qualcuno ti rimborsa?')} accessibilityState={{ selected: refundOn }}
+          onPress={toggleRefund}
+          style={[styles.chip, refundOn && { backgroundColor: color.positive, borderColor: color.positive }]}>
+          <Icon name="people" size={15} tint={refundOn ? color.black : color.textSecondary} />
+          <Text style={[styles.chipText, refundOn && { color: color.black }]} numberOfLines={1}>{t('Rimborso')}</Text>
+        </Pressable>
+      )}
       {editing && !!id && data?.entries.some(row => row.movement.id === id && row.movement.type === 'expense') && (
         <Pressable accessibilityRole="link" accessibilityLabel={t('Quote da rimborsare')} style={styles.chip}
           onPress={() => router.push({ pathname: '/reimbursements', params: { expense: id } })}>
@@ -460,8 +519,9 @@ export default function MovementScreen() {
       {received}
       {noteField}
       {chips}
+      {refundRow}
       {!keyboardOpen && <Keypad onKey={press} onClear={clearAmount} separator={decimalSeparator} backLabel={t('Cancella')}
-        separatorLabel={t('Virgola')} keyHeight={height < 720 ? 42 : 48} />}
+        separatorLabel={t('Virgola')} keyHeight={(height < 720 ? 42 : 48) - (refundOn ? 6 : 0)} />}
       {footer}
       {desktop && (
         <Text style={styles.hint}>{t('Scrivi l’importo con la tastiera · Invio salva · Esc chiude')}</Text>
@@ -540,6 +600,90 @@ export default function MovementScreen() {
     </View>
   );
 
+  function toggleRefundPerson(personId: string) {
+    setRefund(current => current.some(entry => entry.personId === personId)
+      ? current.filter(entry => entry.personId !== personId)
+      : [...current, current.length === 0 ? defaultRefundEntry(personId, preferences.reimbursement_share as ReimbursementShareChoice | undefined) : { personId, mode: 'amount', amount: '' }]);
+  }
+  function updateRefund(personId: string, change: Partial<RefundEntry>) {
+    setRefund(current => current.map(entry => entry.personId === personId ? { ...entry, ...change } : entry));
+  }
+  function addPerson() {
+    const name = newPerson?.trim();
+    if (!name || !archive) return;
+    void run(async store => {
+      const existing = people.find(person => person.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+      const personId = existing?.id ?? randomUUID();
+      if (!existing) await store.savePerson({ id: personId, name, color: nextPersonColor(people) });
+      setData(await store.snapshot());
+      setNewPerson(undefined);
+      setRefund(current => current.some(entry => entry.personId === personId) ? current : [...current,
+        current.length === 0 ? defaultRefundEntry(personId, preferences.reimbursement_share as ReimbursementShareChoice | undefined) : { personId, mode: 'amount', amount: '' }]);
+    }, t('Impossibile aggiungere la persona.'));
+  }
+  const refundModes: { value: RefundMode; label: string }[] = [
+    { value: 'all', label: t('Tutto') }, { value: 'half', label: t('Metà') }, { value: 'amount', label: t('Importo') },
+  ];
+  const refundPanel = (
+    <View style={{ gap: 12 }}>
+      <View style={styles.refundBox}>
+        {people.map(person => {
+          const index = refund.findIndex(entry => entry.personId === person.id);
+          const entry = refund[index];
+          return (
+            <View key={person.id} style={{ gap: 8 }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={person.name} accessibilityState={{ selected: !!entry }}
+                onPress={() => toggleRefundPerson(person.id)} style={styles.personRow}>
+                <PersonAvatar name={person.name} tint={personColor(person)} size={34} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={typography.bodyStrong} numberOfLines={1}>{person.name}</Text>
+                  {person.id === preferences.reimbursement_person && <Text style={typography.caption}>{t('predefinita')}</Text>}
+                </View>
+                <Text style={typography.bodyStrong}>{entry ? `${amountInput({ currency, minorUnits: shares[index] })} ${symbol}` : '—'}</Text>
+              </Pressable>
+              {entry && (
+                <View style={{ gap: 8 }}>
+                  <Segmented value={entry.mode} onChange={mode => updateRefund(person.id, { mode })} options={refundModes} />
+                  {entry.mode === 'amount' && (
+                    <View style={styles.noteField}>
+                      <TextInput value={entry.amount} onChangeText={text => updateRefund(person.id, { amount: text })} inputMode="decimal" autoFocus={!desktop}
+                        placeholder={placeholder} placeholderTextColor={color.textMuted} accessibilityLabel={t('Importo che ti restituisce {0}', person.name)}
+                        style={styles.noteInput} />
+                      <Text style={typography.caption}>{symbol}</Text>
+                    </View>
+                  )}
+                </View>
+              )}
+            </View>
+          );
+        })}
+        {newPerson === undefined ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={t('Aggiungi persona')} onPress={() => setNewPerson('')} style={styles.personRow}>
+            <IconBadge icon="plus" tint={color.textSecondary} size={34} background={color.surfaceRaised} />
+            <Text style={[typography.body, { color: color.textSecondary }]}>{t('Aggiungi persona')}</Text>
+          </Pressable>
+        ) : (
+          <View style={styles.confirmRow}>
+            <View style={[styles.noteField, { flex: 1 }]}>
+              <TextInput value={newPerson} onChangeText={setNewPerson} autoFocus placeholder={t('Nome della persona')} placeholderTextColor={color.textMuted}
+                accessibilityLabel={t('Nome della persona')} onSubmitEditing={addPerson} editable={!busy} style={styles.noteInput} />
+            </View>
+            <Button label={t('Aggiungi')} variant="light" disabled={!newPerson.trim() || busy} onPress={addPerson} />
+          </View>
+        )}
+      </View>
+      <View style={styles.summaryBox}>
+        <View style={styles.summaryLine}><Text style={typography.body}>{t('Hai pagato')}</Text>
+          <Text style={typography.bodyStrong}>{amountInput({ currency, minorUnits: refundTotal.paid })} {symbol}</Text></View>
+        <View style={styles.summaryLine}><Text style={typography.body}>{t('Ti restituiscono')}</Text>
+          <Text style={[typography.bodyStrong, { color: color.positive }]}>−{amountInput({ currency, minorUnits: refundTotal.returned })} {symbol}</Text></View>
+        <View style={[styles.summaryLine, styles.summaryTotal]}><Text style={typography.bodyStrong}>{t('Di tasca tua')}</Text>
+          <Text style={typography.bodyStrong}>{amountInput({ currency, minorUnits: refundTotal.own })} {symbol}</Text></View>
+      </View>
+      <Button label={t('Fatto')} icon="check" variant="light" onPress={() => setPanel('main')} />
+    </View>
+  );
+
   const body = !data ? (
     <>
       <View style={styles.header}>
@@ -554,6 +698,7 @@ export default function MovementScreen() {
     : panel === 'destination' ? subPage(t('A'), accountList)
     : panel === 'category' ? subPage(t('Categoria'), categoryGrid)
     : panel === 'date' ? subPage(t('Data'), calendar)
+    : panel === 'refund' ? subPage(t('Chi ti rimborsa?'), refundPanel)
     : main;
 
   const web = Platform.OS === 'web';
@@ -625,6 +770,14 @@ const styles = StyleSheet.create({
   chip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, borderRadius: radius.chip,
     backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border, flexShrink: 1 },
   chipText: { fontFamily: font.medium, fontSize: 13, color: color.text, flexShrink: 1 },
+  refundRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 12, borderRadius: radius.inset,
+    borderWidth: 1, borderColor: withAlpha(color.positive, 0.4), backgroundColor: withAlpha(color.positive, 0.12) },
+  refundChange: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: radius.chip, backgroundColor: color.surfaceRaised },
+  refundBox: { gap: 10, padding: 12, borderRadius: radius.inset, borderWidth: 1, borderColor: color.border, backgroundColor: color.surfaceInset },
+  personRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  summaryBox: { gap: 6, padding: 14, borderRadius: radius.inset, backgroundColor: color.surfaceInset },
+  summaryLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  summaryTotal: { borderTopWidth: 1, borderTopColor: color.border, paddingTop: 8, marginTop: 2 },
   confirmRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   accountRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, borderRadius: radius.row,
     backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: 'transparent' },
