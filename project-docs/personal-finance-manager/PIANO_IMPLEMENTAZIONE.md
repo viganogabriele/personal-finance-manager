@@ -35,7 +35,7 @@ Ogni voce è una consegna piccola, chiusa con screenshot a 390 px e 1280 px. L'o
 | P1.4 Inserimento rapido | Fatto, da misurare | Cronometrare 20 spese su iPhone. |
 | P1.5 Home | Fatto | — |
 | P1.6 Movimenti | Fatto su Web | Dettaglio a destra su desktop e selettore del periodo. Resta la prova del periodo in Expo Go su iPhone. |
-| P1.7 Analisi | Fatto | Interruttore spesa lorda / quota personale. |
+| P1.7 Analisi | Fatto su Web | Il selettore Spesa lorda / Quota personale aggiorna totali, categorie e andamento. Le fette e le righe delle categorie aprono i movimenti con lo stesso criterio. Collaudo in Expo Go nel giro finale su iPhone. |
 | P1.8 Budget | Fatto | — |
 | P1.9 Conti | Fatto | Riordino manuale dei conti. |
 | P1.10 Schermate secondarie | Quasi fatto | Debiti, Abbonamenti, Obiettivi e valute, Import, Da ricevere, Backup ed export, Previsione e Da rivedere ridisegnati. Restano i collaudi su iPhone con Expo Go e le rifiniture delle impostazioni. |
