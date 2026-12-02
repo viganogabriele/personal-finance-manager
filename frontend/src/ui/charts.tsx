@@ -40,7 +40,8 @@ export function Donut({ slices, size = 220, thickness = 22, selected, onSelect, 
             const end = angle + sweep - gap / 2;
             angle += sweep;
             if (sweep >= Math.PI * 2 - 0.0001) {
-              return <Circle key={slice.key} cx={c} cy={c} r={r} stroke={slice.color} strokeWidth={thickness} fill="none" />;
+              return <Circle key={slice.key} cx={c} cy={c} r={r} stroke={slice.color} strokeWidth={thickness} fill="none"
+                onPress={onSelect ? () => onSelect(slice.key) : undefined} />;
             }
             if (end <= start) return null;
             const dim = selected && selected !== slice.key;
