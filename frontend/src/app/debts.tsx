@@ -28,14 +28,15 @@ type Form = {
 );
 
 export default function DebtsScreen() {
-  const { direction } = useLocalSearchParams<{ direction?: string }>();
+  const { direction, new: openNew } = useLocalSearchParams<{ direction?: string; new?: string }>();
   const { ready } = useLayout();
   const payable = !ready || direction !== 'receivable';
   const type = payable ? 'liability' : 'asset';
   const { t, language } = useLedgerPresentation();
   const router = useRouter();
   const { state, setState, retry } = useLocalSnapshot();
-  const [form, setForm] = useState<Form>();
+  const [form, setForm] = useState<Form | undefined>(() => (openNew === '1'
+    ? { id: randomUUID(), kind: 'new', name: '', person: '', currency: 'EUR', amount: '', date: today() } : undefined));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const operation = useRef(false);
@@ -169,7 +170,7 @@ export default function DebtsScreen() {
 
   return (
     <Screen tabBar={false} maxWidth={900}>
-      <PageHeader title={title} back={() => (router.canGoBack() ? router.back() : router.replace('/settings'))} actions={snapshot && !form && (
+      <PageHeader title={title} back={() => (router.canGoBack() ? router.back() : router.replace('/commitments'))} actions={snapshot && !form && (
         <Button label={t(payable ? 'Nuovo debito' : 'Nuovo credito personale')} icon="plus" variant="light" compact onPress={() => {
           setError(false);
           setForm({ id: randomUUID(), kind: 'new', name: '', person: '', currency: 'EUR', amount: '', date: today() });

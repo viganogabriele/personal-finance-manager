@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -37,7 +37,7 @@ export default function SubscriptionsScreen() {
   return (
     <Screen tabBar={false} maxWidth={960}>
       <PageHeader title={t('Abbonamenti')} subtitle={t('Pagamenti che si rinnovano da soli')}
-        back={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        back={() => (router.canGoBack() ? router.back() : router.replace('/commitments'))} />
       {state.status === 'ready' ? (
         <SubscriptionManager snapshot={state.snapshot} save={async work => {
           await work(state.archive);
@@ -62,7 +62,12 @@ function SubscriptionManager({ snapshot, save }: {
   save: (work: (archive: LedgerArchive) => Promise<void>) => Promise<void>;
 }) {
   const { t, dateFormat, amountInput, language } = useLedgerPresentation();
-  const [form, setForm] = useState<Form>();
+  const { new: openNew } = useLocalSearchParams<{ new?: string }>();
+  const [form, setForm] = useState<Form | undefined>(() => {
+    const first = snapshot.accounts.find(account => !account.archived);
+    return openNew === '1' && first
+      ? { id: randomUUID(), name: '', amount: '', accountId: first.id, firstDate: parseAccountingDate(today()), months: 1 } : undefined;
+  });
   const [ending, setEnding] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
