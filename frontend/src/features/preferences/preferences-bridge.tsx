@@ -12,7 +12,7 @@ export default function PreferencesBridge() {
       try {
         const archive = await getLocalArchive();
         const preferences = await archive?.loadPreferences();
-        if (active && preferences?.primary_currency) setValuationCurrency(preferences.primary_currency as Parameters<typeof setValuationCurrency>[0]);
+        if (active) setValuationCurrency((preferences?.primary_currency ?? 'EUR') as Parameters<typeof setValuationCurrency>[0]);
       } catch {
         // The preference is optional: totals keep using euros when the archive is unavailable.
       }

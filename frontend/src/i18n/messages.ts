@@ -2,6 +2,11 @@ export type Language = 'it' | 'en';
 
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
+  "Prova con dati demo": "Try demo data",
+  "Ricomincia": "Start over",
+  "Esci dalla demo": "Exit demo",
+  "Preparazione della demo…": "Preparing demo…",
+  "Impossibile preparare la demo. Riprova.": "Could not prepare the demo. Try again.",
   "In evidenza": "Featured",
   "Preferito": "Favorite",
   "Rimuovi dai preferiti": "Remove from favorites",

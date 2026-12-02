@@ -17,6 +17,7 @@ import { decryptBackup, encryptBackup } from '../src/features/local-ledger/encry
 import { exportLedgerCsv } from '../src/features/local-ledger/export-csv.ts';
 import { merchantKey } from '../src/domain/ledger/merchant-rule.ts';
 import { receiveWalletDrafts, walletDraftIntent } from '../src/features/local-ledger/wallet-intake.ts';
+import { demoCsv } from '../src/features/demo/data.mjs';
 import { migrations } from '../src/features/local-ledger/schema.ts';
 import { LedgerArchive } from '../src/features/local-ledger/archive.ts';
 import { mergeArchives } from '../src/features/sync/merge.ts';
@@ -1177,4 +1178,27 @@ test('a default reimbursement share is computed from the expense in minor units'
   assert.equal(defaultReimbursementMinor(1841, 'half'), 920);
   assert.equal(defaultReimbursementMinor(1840, 'none'), 0);
   assert.equal(defaultReimbursementMinor(1840, undefined), 0);
+});
+
+
+test('imports synthetic demo data into an independent archive', async () => {
+  const personal = open();
+  const demo = open();
+  try {
+    await personal.archive.initialize();
+    await demo.archive.initialize();
+    await personal.archive.saveAccount({ id: 'personal', name: 'Conto personale', currency: 'EUR', type: 'asset' });
+    const before = await personal.archive.exportBackup();
+    const outcome = await demo.archive.confirmImport(importFile(demoCsv(), 'demo.csv'));
+    assert.equal(outcome.invalid, 0);
+    assert.equal(outcome.review, 0);
+    assert.ok(outcome.written > 50);
+    const snapshot = await demo.archive.snapshot();
+    assert.ok(snapshot.accounts.some(account => account.currency === 'USD'));
+    assert.ok(snapshot.entries.some(entry => entry.movement.note === 'Volo per Luca'));
+    assert.equal(await personal.archive.exportBackup(), before);
+  } finally {
+    personal.db.close();
+    demo.db.close();
+  }
 });

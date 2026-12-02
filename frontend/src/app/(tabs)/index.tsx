@@ -1,3 +1,4 @@
+import { DemoControls } from '@/features/demo/controls';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { usePendingDraftCount } from '@/features/local-ledger/use-pending-drafts';
 import { shareProgress } from '@/domain/ledger/reimbursements';
@@ -75,6 +76,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
             <View style={styles.emptyActions}>
               <Button label={t('Importa da 1Money')} icon="download" href="/import" />
               <Button label={t('Crea conto')} variant="secondary" href={{ pathname: '/accounts', params: { create: '1' } }} />
+              <DemoControls entry />
             </View>
           )} />
       </Card>

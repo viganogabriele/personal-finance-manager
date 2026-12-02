@@ -2,6 +2,8 @@ import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { DemoControls } from '@/features/demo/controls';
+import { useProfile } from '@/features/demo/profile';
 import type { PreferenceKey, ReimbursementShareChoice } from '@/domain/ledger/preferences';
 import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
@@ -18,6 +20,7 @@ type Editing = 'account' | 'person' | 'currency' | 'day';
 export default function SettingsScreen() {
   const { language, t } = useLanguage();
   const router = useRouter();
+  const profile = useProfile();
   const { state, setState, retry } = useLocalSnapshot();
   const [editing, setEditing] = useState<Editing>();
   const [failed, setFailed] = useState(false);
@@ -67,7 +70,7 @@ export default function SettingsScreen() {
     <SettingsGroup title={t('Dati')}>
       <SettingRow icon="download" title={t('Importa da 1Money')} href="/import" />
       <SettingRow icon="upload" title={t('Backup ed export')} href="/archive" />
-      <SettingRow icon="beauty" title={t('Profilo demo')} value={t('In arrivo')} valueTint={color.accent} disabled last />
+      {profile === 'personal' && <View style={{ padding: space.lg }}><DemoControls entry /></View>}
     </SettingsGroup>
   );
   const app = (
@@ -77,7 +80,7 @@ export default function SettingsScreen() {
         <Segmented value={language} onChange={changeLanguage}
           options={[{ value: 'it', label: 'Italiano' }, { value: 'en', label: 'English' }]} />
       </View>
-      <SettingRow icon="sync" title={t('Sincronizzazione cifrata')} href="/sync" last />
+      {profile === 'personal' && <SettingRow icon="sync" title={t('Sincronizzazione cifrata')} href="/sync" last />}
     </SettingsGroup>
   );
 

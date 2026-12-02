@@ -1,3 +1,4 @@
+import { useProfile } from '@/features/demo/profile';
 import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
 import { CalendarGrid, DatePicker } from '@/ui/date-picker';
 import { color, space, type as typography } from '@/ui/theme';
@@ -25,6 +26,7 @@ type Snapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
 type RuleDraft = Pick<Recurrence, 'id' | 'name' | 'kind' | 'frequency' | 'estimated'> & { date: string; amount: string };
 
 export default function ForecastScreen() {
+  const profile = useProfile();
   const { t, formatDelta, dateFormat, amountInput, language } = useLedgerPresentation();
   const router = useRouter();
   const { desktop } = useLayout();
@@ -216,7 +218,7 @@ export default function ForecastScreen() {
             setSelectedId('');
           }} />
         {calendarDay && <Chip label={t('Tutte le scadenze')} onPress={() => { setCalendarDay(undefined); setSelectedId(''); }} />}
-        {remindersAvailable && <Button variant="secondary" compact label={notify ? t('Disattiva promemoria') : t('Attiva promemoria')} disabled={busy}
+        {remindersAvailable && profile === 'personal' && <Button variant="secondary" compact label={notify ? t('Disattiva promemoria') : t('Attiva promemoria')} disabled={busy}
           onPress={() => void perform(async () => {
             const enabled = await setRemindersEnabled(!notify);
             setNotify(enabled);

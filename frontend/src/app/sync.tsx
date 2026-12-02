@@ -4,7 +4,9 @@ import { useState, useCallback, useRef } from 'react';
 import { Platform, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { getLocalArchive } from '@/features/local-ledger/database';
+import { useProfile } from '@/features/demo/profile';
+import { Redirect } from 'expo-router';
+import { getArchiveForProfile } from '@/features/local-ledger/database';
 import { parseBackup } from '@/features/local-ledger/backup';
 import { refreshReminders } from '@/features/local-ledger/calendar-reminders';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
@@ -24,6 +26,11 @@ import type { SyncConnection } from '@/features/sync/session';
 import { useLanguage } from '@/i18n/use-language';
 
 export default function SyncScreen() {
+  const profile = useProfile();
+  return profile === 'demo' ? <Redirect href="/settings" /> : <PersonalSyncScreen />;
+}
+
+function PersonalSyncScreen() {
   const { t } = useLanguage();
   const [origin, setOrigin] = useState('');
   const [savedOrigin, setSavedOrigin] = useState<string | null>(null);
@@ -52,7 +59,7 @@ export default function SyncScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    Promise.all([readConnection(), getLocalArchive().then(archive => archive?.syncSnapshot()), savedConnectionOrigin()])
+    Promise.all([readConnection(), getArchiveForProfile('personal').then(archive => archive?.syncSnapshot()), savedConnectionOrigin()])
       .then(([saved, local, hint]) => {
         if (!active) return;
         setConnection(saved && local?.checkpoint?.archiveId === saved.archiveId ? saved : null);
@@ -93,7 +100,7 @@ export default function SyncScreen() {
   }, [connection, t]));
 
   async function localArchive() {
-    const archive = await getLocalArchive();
+    const archive = await getArchiveForProfile('personal');
     if (!archive) throw new Error('Local archive unavailable');
     return archive;
   }
