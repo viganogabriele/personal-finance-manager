@@ -2,6 +2,13 @@ export type Language = 'it' | 'en';
 
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
+  "In evidenza": "Featured",
+  "Preferito": "Favorite",
+  "Rimuovi dai preferiti": "Remove from favorites",
+  "Dettaglio conto": "Account details",
+  "{0} conti fuori dal totale": "{0} accounts excluded from total",
+  "1 conto fuori dal totale": "1 account excluded from total",
+  "Usa le frecce per spostare i conti.": "Use the arrows to reorder accounts.",
   "Azzera scelte dei conti": "Reset account selections",
   "Concludi ricorrenza": "End recurring event",
   "Le scadenze non collegate da oggi in poi verranno rimosse. I movimenti collegati resteranno nel registro.": "Unlinked occurrences from today onward will be removed. Linked transactions will stay in the ledger.",

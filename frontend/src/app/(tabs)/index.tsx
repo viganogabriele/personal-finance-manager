@@ -75,7 +75,6 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
             <View style={styles.emptyActions}>
               <Button label={t('Importa da 1Money')} icon="download" href="/import" />
               <Button label={t('Crea conto')} variant="secondary" href={{ pathname: '/accounts', params: { create: '1' } }} />
-              <Button label={t('Prova la demo')} variant="ghost" href="/demo" />
             </View>
           )} />
       </Card>

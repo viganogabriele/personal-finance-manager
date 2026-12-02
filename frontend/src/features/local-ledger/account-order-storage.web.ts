@@ -4,6 +4,6 @@ export async function loadAccountOrder() {
   return typeof window === 'undefined' ? null : window.localStorage.getItem(key);
 }
 
-export async function saveAccountOrder(value: string) {
-  window.localStorage.setItem(key, value);
+export async function clearAccountOrder() {
+  await window.localStorage.removeItem(key);
 }
