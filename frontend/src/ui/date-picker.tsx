@@ -15,26 +15,41 @@ function localToday() {
 }
 
 /** Month grid starting on Monday. Dates are YYYY-MM-DD strings. */
-export function CalendarGrid({ value, onChange, min, max }: { value: string; onChange: (date: string) => void; min?: string; max?: string }) {
+export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, showSelection = true }: {
+  value: string;
+  onChange: (date: string) => void;
+  min?: string;
+  max?: string;
+  occurrenceCounts?: ReadonlyMap<string, number>;
+  showSelection?: boolean;
+}) {
   const { t, language } = useLanguage();
   const [month, setMonth] = useState(value.slice(0, 7));
   const first = new Date(`${month}-01T00:00:00Z`);
   const offset = (first.getUTCDay() + 6) % 7;
-  const days = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  const end = new Date(first);
+  end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  const days = end.getUTCDate();
   const cells: (string | null)[] = [...Array(offset).fill(null)];
   for (let day = 1; day <= days; day++) cells.push(`${month}-${String(day).padStart(2, '0')}`);
   while (cells.length % 7) cells.push(null);
   const today = localToday();
+  const firstMonth = occurrenceCounts && min?.slice(0, 7);
+  const lastMonth = occurrenceCounts && max?.slice(0, 7);
+  const previousDisabled = Boolean(firstMonth && month <= firstMonth);
+  const nextDisabled = Boolean(lastMonth && month >= lastMonth);
   const weekdays = language === 'it' ? ['L', 'M', 'M', 'G', 'V', 'S', 'D'] : ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   return (
     <View style={styles.calendar}>
       <View style={styles.calendarHeader}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Mese precedente')} hitSlop={8} onPress={() => setMonth(shiftMonth(month, -1))} style={styles.nav}>
-          <Icon name="back" size={16} tint={color.text} />
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Mese precedente')} hitSlop={8}
+          disabled={previousDisabled} onPress={() => setMonth(shiftMonth(month, -1))} style={styles.nav}>
+          <Icon name="back" size={16} tint={previousDisabled ? color.textMuted : color.text} />
         </Pressable>
         <Text style={styles.calendarTitle}>{monthLabel(month, language)}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Mese successivo')} hitSlop={8} onPress={() => setMonth(shiftMonth(month, 1))} style={styles.nav}>
-          <Icon name="forward" size={16} tint={color.text} />
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Mese successivo')} hitSlop={8}
+          disabled={nextDisabled} onPress={() => setMonth(shiftMonth(month, 1))} style={styles.nav}>
+          <Icon name="forward" size={16} tint={nextDisabled ? color.textMuted : color.text} />
         </Pressable>
       </View>
       <View style={styles.week}>
@@ -43,13 +58,18 @@ export function CalendarGrid({ value, onChange, min, max }: { value: string; onC
       <View style={styles.grid}>
         {cells.map((date, index) => {
           if (!date) return <View key={`empty-${index}`} style={styles.cell} />;
-          const selected = date === value;
+          const selected = showSelection && date === value;
           const disabled = Boolean((min && date < min) || (max && date > max));
+          const count = occurrenceCounts?.get(date) ?? 0;
+          const label = dayLabel(date, language);
           return (
-            <Pressable key={date} accessibilityRole="button" accessibilityLabel={dayLabel(date, language)} aria-selected={selected}
+            <Pressable key={date} accessibilityRole="button"
+              accessibilityLabel={count ? t(count === 1 ? '{0}, {1} scadenza' : '{0}, {1} scadenze', label, count) : label}
+              aria-selected={selected}
               disabled={disabled} onPress={() => onChange(date)} style={styles.cell}>
               <View style={[styles.day, date === today && styles.today, selected && styles.selected]}>
                 <Text style={[styles.dayText, disabled && { color: color.textMuted }, selected && { color: color.black }]}>{Number(date.slice(8))}</Text>
+                {count > 0 && <View style={[styles.marker, selected && styles.selectedMarker]} />}
               </View>
             </Pressable>
           );
@@ -105,4 +125,6 @@ const styles = StyleSheet.create({
   today: { borderWidth: 1, borderColor: color.textSecondary },
   selected: { backgroundColor: color.white, borderColor: color.white },
   dayText: { fontFamily: font.medium, fontSize: 14, color: color.text },
+  marker: { position: 'absolute', bottom: 3, width: 4, height: 4, borderRadius: 2, backgroundColor: color.orange },
+  selectedMarker: { backgroundColor: color.accentTo },
 });

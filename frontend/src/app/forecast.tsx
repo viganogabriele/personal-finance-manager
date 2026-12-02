@@ -1,11 +1,11 @@
 import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
-import { DatePicker } from '@/ui/date-picker';
+import { CalendarGrid, DatePicker } from '@/ui/date-picker';
 import { color, space, type as typography } from '@/ui/theme';
 import { normalizeAmountInput } from '@/ui/format';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { randomUUID } from 'expo-crypto';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
@@ -13,12 +13,13 @@ import { calendarOccurrences, canLinkOccurrence, dayOffset, futureLedgerChanges,
 import type { Occurrence, OccurrenceException, Recurrence, Scenario } from '@/domain/ledger/forecast';
 import { calculateBalances } from '@/domain/ledger/ledger';
 import { parseMoney } from '@/domain/ledger/money';
+import { ForecastBalanceChart } from '@/features/insights/forecast-balance-chart';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { refreshReminders, remindersAvailable, remindersEnabled, setRemindersEnabled } from '@/features/local-ledger/calendar-reminders';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { accountAppearance } from '@/features/insights/rows';
 import { today } from '@/features/local-ledger/presentation';
-import { Amount, Button, Card, CardHeader, Chip, Columns, Field, Inset, ListRow, PageHeader, Screen } from '@/ui/components';
+import { Amount, Button, Card, CardHeader, Chip, Columns, Field, Inset, ListRow, PageHeader, Screen, useLayout } from '@/ui/components';
 
 type Snapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
 type RuleDraft = Pick<Recurrence, 'id' | 'name' | 'kind' | 'frequency' | 'estimated'> & { date: string; amount: string };
@@ -26,8 +27,9 @@ type RuleDraft = Pick<Recurrence, 'id' | 'name' | 'kind' | 'frequency' | 'estima
 export default function ForecastScreen() {
   const { t, formatDelta, dateFormat, amountInput, language } = useLedgerPresentation();
   const router = useRouter();
+  const { desktop } = useLayout();
   const dateLabel = (date: string) => dateFormat.format(new Date(`${date}T00:00:00Z`));
-  const route = useLocalSearchParams<{ account?: string; from?: string }>();
+  const route = useLocalSearchParams<{ account?: string; from?: string; occurrence?: string }>();
   const [data, setData] = useState<Snapshot>();
   const [accountId, setAccountId] = useState(route.account ?? '');
   const [tab, setTab] = useState<'calendar' | 'forecast'>('calendar');
@@ -42,6 +44,7 @@ export default function ForecastScreen() {
     }
   });
   const [selectedId, setSelectedId] = useState('');
+  const [calendarDay, setCalendarDay] = useState<string>();
   const [endingRule, setEndingRule] = useState<string>();
   const [editAmount, setEditAmount] = useState('');
   const [candidateSearch, setCandidateSearch] = useState('');
@@ -54,6 +57,7 @@ export default function ForecastScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const operation = useRef(false);
+  const openedOccurrence = useRef<string | undefined>(undefined);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -85,6 +89,18 @@ export default function ForecastScreen() {
     tab === 'calendar' ? calendarFrom : from, tab === 'calendar' ? calendarThrough : through,
   ) : [];
   const selected = occurrences.find(item => item.id === selectedId);
+  const linkedOccurrence = tab === 'calendar' && occurrences.find(item => item.id === route.occurrence);
+  useEffect(() => {
+    if (!linkedOccurrence || !account || openedOccurrence.current === linkedOccurrence.id) return;
+    openedOccurrence.current = linkedOccurrence.id;
+    setCalendarDay(linkedOccurrence.date);
+    setSelectedId(linkedOccurrence.id);
+    setEditAmount(amountInput({ currency: account.currency, minorUnits: linkedOccurrence.amountMinor }));
+  }, [linkedOccurrence, account, amountInput]);
+
+  const occurrenceCounts = new Map<string, number>();
+  for (const item of occurrences) occurrenceCounts.set(item.date, (occurrenceCounts.get(item.date) ?? 0) + 1);
+  const visibleOccurrences = calendarDay ? occurrences.filter(item => item.date === calendarDay) : occurrences;
   let balance: ReturnType<typeof parseMoney> | undefined;
   let base: ReturnType<typeof projectBalance> | undefined;
   let variant: ReturnType<typeof projectBalance> | undefined;
@@ -149,6 +165,12 @@ export default function ForecastScreen() {
     setCandidateSearch('');
   }
 
+  function showCalendarPeriod(date: typeof calendarFrom) {
+    setCalendarFrom(date);
+    setCalendarDay(undefined);
+    setSelectedId('');
+  }
+
   function closeScenario() {
     setScenarioOpen(false);
     setScenario(undefined);
@@ -178,6 +200,127 @@ export default function ForecastScreen() {
     }
   }
 
+  const calendarColumns = account && tab === 'calendar' ? [
+    <View key="calendar-controls" style={styles.stack}>
+      <Card>
+        <CardHeader icon="calendar" title={`${dateLabel(calendarFrom)} – ${dateLabel(calendarThrough)}`} />
+        <View style={styles.chips}>
+          <Button variant="secondary" compact label={t('30 giorni precedenti')} onPress={() => showCalendarPeriod(dayOffset(calendarFrom, -30))} />
+          <Button variant="secondary" compact label={t('Da oggi')} onPress={() => showCalendarPeriod(from)} />
+          <Button variant="secondary" compact label={t('30 giorni successivi')} onPress={() => showCalendarPeriod(dayOffset(calendarFrom, 30))} />
+        </View>
+        <CalendarGrid key={calendarFrom} value={calendarDay ?? calendarFrom}
+          min={calendarFrom} max={calendarThrough} occurrenceCounts={occurrenceCounts} showSelection={Boolean(calendarDay)}
+          onChange={date => {
+            setCalendarDay(date);
+            setSelectedId('');
+          }} />
+        {calendarDay && <Chip label={t('Tutte le scadenze')} onPress={() => { setCalendarDay(undefined); setSelectedId(''); }} />}
+        {remindersAvailable && <Button variant="secondary" compact label={notify ? t('Disattiva promemoria') : t('Attiva promemoria')} disabled={busy}
+          onPress={() => void perform(async () => {
+            const enabled = await setRemindersEnabled(!notify);
+            setNotify(enabled);
+            if (!notify && !enabled) setError(t('Consenti le notifiche nelle impostazioni del dispositivo.'));
+          }, t('Impossibile aggiornare i promemoria.'))} />}
+        {!rule && <Button label={t('Aggiungi scadenza')} disabled={busy} onPress={() => {
+          setRule({ id: randomUUID(), name: '', kind: 'expense', frequency: 'monthly', estimated: 0, date: calendarDay ?? calendarFrom, amount: '' });
+        }} />}
+      </Card>
+      {rule && <Card>
+        <CardHeader icon="calendar" title={t('Nuova scadenza')} />
+        <Field label={t('Nome')} value={rule.name} onChangeText={name => setRule({ ...rule, name })} editable={!busy} />
+        <Text style={typography.label}>{t('Prima data')}</Text>
+        <DatePicker label={t('Prima data')} value={rule.date} onChange={date => setRule({ ...rule, date })} />
+        <Field label={t('Importo previsto')} value={rule.amount} onChangeText={amount => setRule({ ...rule, amount })} keyboardType="decimal-pad" editable={!busy} />
+        <View style={styles.chips}>
+          <Chip label={t('Uscita')} selected={rule.kind === 'expense'} onPress={() => { if (!busy) setRule({ ...rule, kind: 'expense' }); }} />
+          <Chip label={t('Entrata')} selected={rule.kind === 'income'} onPress={() => { if (!busy) setRule({ ...rule, kind: 'income' }); }} />
+          <Chip label={t('Mensile')} selected={rule.frequency === 'monthly'} onPress={() => { if (!busy) setRule({ ...rule, frequency: 'monthly' }); }} />
+          <Chip label={t('Una volta')} selected={rule.frequency === 'once'} onPress={() => { if (!busy) setRule({ ...rule, frequency: 'once' }); }} />
+          <Chip label={t('Importo stimato')} selected={rule.estimated === 1} onPress={() => { if (!busy) setRule({ ...rule, estimated: rule.estimated ? 0 : 1 }); }} />
+        </View>
+        <Button label={t('Salva scadenza')} disabled={busy || !rule.name.trim() || !rule.amount.trim()}
+          onPress={() => void perform(async store => {
+            const starts_on = parseAccountingDate(rule.date.trim());
+            dayOffset(starts_on, 30);
+            const amount = parseMoney(normalizeAmountInput(rule.amount, language, account.currency), account.currency);
+            await store.saveRecurrence({
+              id: rule.id, name: rule.name.trim(), kind: rule.kind, frequency: rule.frequency,
+              estimated: rule.estimated, account_id: account.id, starts_on, amount_minor: amount.minorUnits,
+            });
+            showCalendarPeriod(starts_on);
+            setRule(undefined);
+          }, t('Impossibile salvare la scadenza. Controlla data e importo positivo.'), true)} />
+        <Button variant="secondary" compact label={t('Annulla inserimento')} disabled={busy} onPress={() => setRule(undefined)} />
+      </Card>}
+    </View>,
+    <View key="calendar-occurrences" style={styles.stack}>
+      <Card>
+        <CardHeader icon="list" title={calendarDay ? dateLabel(calendarDay) : t('Tutte le scadenze')} />
+        {!visibleOccurrences.length && <Text style={typography.caption}>{t('Nessuna scadenza in questo periodo.')}</Text>}
+      </Card>
+      {visibleOccurrences.map(item => (
+        <Card key={item.id} style={selected?.id === item.id && styles.selected}>
+          <ListRow icon={item.rule.subscription_months ? 'subscription' : 'calendar'}
+            title={item.rule.name} subtitle={dateLabel(item.date)}
+            right={<Amount value={{
+              currency: account.currency, minorUnits: item.amountMinor * (item.rule.kind === 'expense' ? -1 : 1),
+            }} signed tone="auto" />}
+            onPress={() => { if (!busy) showOccurrence(item); }} />
+          <Text style={typography.caption}>
+            {item.rule.subscription_months ? `${t('Abbonamento')} · ` : ''}
+            {item.status === 'linked' ? t('Collegata al registro') :
+              item.status === 'skipped' ? t('Saltata') : item.rule.estimated ? t('Stimata') : t('Programmata')}
+          </Text>
+          {selected?.id === item.id && (item.status === 'linked' ? <>
+            <Button href={{ pathname: '/movement', params: { id: item.movementId } }} variant="secondary" compact label={t('Apri movimento collegato')} />
+            <Button variant="secondary" compact label={t('Scollega movimento')} disabled={busy} onPress={() => changeOccurrence(item, { movement_id: null })} />
+          </> : item.status === 'skipped' ?
+            <Button variant="secondary" compact label={t('Ripristina scadenza')} disabled={busy} onPress={() => changeOccurrence(item, { skipped: 0 })} />
+            : <>
+              <Field label={t('Importo di questa scadenza')} value={editAmount} onChangeText={setEditAmount} keyboardType="decimal-pad" editable={!busy} />
+              <Button variant="secondary" compact label={t('Aggiorna importo')} disabled={busy} onPress={() => {
+                try {
+                  const { minorUnits } = parseMoney(normalizeAmountInput(editAmount, language, account.currency), account.currency);
+                  if (minorUnits <= 0) throw new Error('Expected positive amount');
+                  changeOccurrence(item, { amount_minor: minorUnits });
+                } catch { setError(t('Inserisci un importo positivo.')); }
+              }} />
+              <Button variant="secondary" compact label={t('Salta questa scadenza')} disabled={busy} onPress={() => changeOccurrence(item, { skipped: 1 })} />
+              <Text accessibilityRole="header" style={typography.cardTitle}>{t('Collega un movimento registrato')}</Text>
+              <Field label={t('Cerca per nota o data del movimento')} value={candidateSearch} onChangeText={setCandidateSearch} editable={!busy} />
+              {data?.entries.filter(({ movement }) =>
+                canLinkOccurrence(item.rule, movement) &&
+                !data.occurrenceExceptions.some(exception => exception.movement_id === movement.id) &&
+                (candidateSearch.trim()
+                  ? `${movement.date} ${movement.note ?? ''}`.toLowerCase().includes(candidateSearch.trim().toLowerCase())
+                  : movement.date >= dayOffset(item.date, -7) && movement.date <= dayOffset(item.date, 7)),
+              ).slice(0, 15).map(({ movement }) => (movement.type === 'expense' || movement.type === 'income') && (
+                <Button variant="secondary" compact key={movement.id} disabled={busy}
+                  label={t('Collega {0} · {1} · {2}', dateLabel(movement.date), formatDelta(movement.amount), movement.note || t('Movimento'))}
+                  onPress={() => changeOccurrence(item, { movement_id: movement.id })} />
+              ))}
+            </>)}
+          {data && selected?.id === item.id && item.rule.frequency === 'monthly' &&
+            !item.rule.subscription_months && !item.rule.recurrence_ends_before && (
+              endingRule === item.id ? (
+                <Card>
+                  <Text style={typography.body}>{t('Le scadenze non collegate da oggi in poi verranno rimosse. I movimenti collegati resteranno nel registro.')}</Text>
+                  <Button label={t('Conferma conclusione')} variant="danger" compact disabled={busy}
+                    onPress={() => void perform(async store => {
+                      await store.endRecurrence(item.rule, parseAccountingDate(today()), data.generation);
+                      setEndingRule(undefined);
+                    }, t('Impossibile concludere la ricorrenza. Riaprila e riprova.'), true)} />
+                  <Button label={t('Annulla')} variant="ghost" compact disabled={busy} onPress={() => setEndingRule(undefined)} />
+                </Card>
+              ) : <Button label={t('Concludi ricorrenza')} variant="secondary" compact disabled={busy}
+                onPress={() => setEndingRule(item.id)} />
+            )}
+        </Card>
+      ))}
+    </View>,
+  ] : [];
+
   return (
     <Screen tabBar={false}>
         <PageHeader title={t('Calendario e previsione')} subtitle={t('Scadenze future e saldo dei prossimi 30 giorni')}
@@ -205,116 +348,7 @@ export default function ForecastScreen() {
               </View>
             </Card>
             {tab === 'calendar' ? (
-              <Columns ratios={[1, 1.6]}>{[
-                <View key="calendar-controls" style={styles.stack}>
-                <Card>
-                  <CardHeader icon="calendar" title={`${dateLabel(calendarFrom)} – ${dateLabel(calendarThrough)}`} />
-                  <View style={styles.chips}>
-                    <Button variant="secondary" compact label={t('30 giorni precedenti')} onPress={() => setCalendarFrom(dayOffset(calendarFrom, -30))} />
-                    <Button variant="secondary" compact label={t('Da oggi')} onPress={() => setCalendarFrom(from)} />
-                    <Button variant="secondary" compact label={t('30 giorni successivi')} onPress={() => setCalendarFrom(dayOffset(calendarFrom, 30))} />
-                  </View>
-                  {remindersAvailable && <Button variant="secondary" compact label={notify ? t('Disattiva promemoria') : t('Attiva promemoria')} disabled={busy}
-                    onPress={() => void perform(async () => {
-                      const enabled = await setRemindersEnabled(!notify);
-                      setNotify(enabled);
-                      if (!notify && !enabled) setError(t('Consenti le notifiche nelle impostazioni del dispositivo.'));
-                    }, t('Impossibile aggiornare i promemoria.'))} />}
-                  {!rule && <Button label={t('Aggiungi scadenza')} disabled={busy} onPress={() => {
-                    setRule({ id: randomUUID(), name: '', kind: 'expense', frequency: 'monthly', estimated: 0, date: calendarFrom, amount: '' });
-                  }} />}
-                </Card>
-                {rule && <Card>
-                  <CardHeader icon="calendar" title={t('Nuova scadenza')} />
-                  <Field label={t('Nome')} value={rule.name} onChangeText={name => setRule({ ...rule, name })} editable={!busy} />
-                  <Text style={typography.label}>{t('Prima data')}</Text>
-                  <DatePicker label={t('Prima data')} value={rule.date} onChange={date => setRule({ ...rule, date })} />
-                  <Field label={t('Importo previsto')} value={rule.amount} onChangeText={amount => setRule({ ...rule, amount })} keyboardType="decimal-pad" editable={!busy} />
-                  <View style={styles.chips}>
-                    <Chip label={t('Uscita')} selected={rule.kind === 'expense'} onPress={() => { if (!busy) setRule({ ...rule, kind: 'expense' }); }} />
-                    <Chip label={t('Entrata')} selected={rule.kind === 'income'} onPress={() => { if (!busy) setRule({ ...rule, kind: 'income' }); }} />
-                    <Chip label={t('Mensile')} selected={rule.frequency === 'monthly'} onPress={() => { if (!busy) setRule({ ...rule, frequency: 'monthly' }); }} />
-                    <Chip label={t('Una volta')} selected={rule.frequency === 'once'} onPress={() => { if (!busy) setRule({ ...rule, frequency: 'once' }); }} />
-                    <Chip label={t('Importo stimato')} selected={rule.estimated === 1} onPress={() => { if (!busy) setRule({ ...rule, estimated: rule.estimated ? 0 : 1 }); }} />
-                  </View>
-                  <Button label={t('Salva scadenza')} disabled={busy || !rule.name.trim() || !rule.amount.trim()}
-                    onPress={() => void perform(async store => {
-                      const starts_on = parseAccountingDate(rule.date.trim());
-                      dayOffset(starts_on, 30);
-                      const amount = parseMoney(normalizeAmountInput(rule.amount, language, account.currency), account.currency);
-                      await store.saveRecurrence({
-                        id: rule.id, name: rule.name.trim(), kind: rule.kind, frequency: rule.frequency,
-                        estimated: rule.estimated, account_id: account.id, starts_on, amount_minor: amount.minorUnits,
-                      });
-                      setCalendarFrom(starts_on);
-                      setRule(undefined);
-                    }, t('Impossibile salvare la scadenza. Controlla data e importo positivo.'), true)} />
-                  <Button variant="secondary" compact label={t('Annulla inserimento')} disabled={busy} onPress={() => setRule(undefined)} />
-                </Card>}
-                </View>,
-                <View key="calendar-occurrences" style={styles.stack}>
-                {!occurrences.length && <Text style={typography.caption}>{t('Nessuna scadenza in questo periodo.')}</Text>}
-                {occurrences.map(item => (
-                  <Card key={item.id} style={selected?.id === item.id && styles.selected}>
-                    <ListRow icon={item.rule.subscription_months ? 'subscription' : 'calendar'}
-                      title={item.rule.name} subtitle={dateLabel(item.date)}
-                      right={<Amount value={{
-                        currency: account.currency, minorUnits: item.amountMinor * (item.rule.kind === 'expense' ? -1 : 1),
-                      }} signed tone="auto" />}
-                      onPress={() => { if (!busy) showOccurrence(item); }} />
-                    <Text style={typography.caption}>
-                      {item.rule.subscription_months ? `${t('Abbonamento')} · ` : ''}
-                      {item.status === 'linked' ? t('Collegata al registro') :
-                        item.status === 'skipped' ? t('Saltata') : item.rule.estimated ? t('Stimata') : t('Programmata')}
-                    </Text>
-                    {selected?.id === item.id && (item.status === 'linked' ? <>
-                      <Button href={{ pathname: '/movement', params: { id: item.movementId } }} variant="secondary" compact label={t('Apri movimento collegato')} />
-                      <Button variant="secondary" compact label={t('Scollega movimento')} disabled={busy} onPress={() => changeOccurrence(item, { movement_id: null })} />
-                    </> : item.status === 'skipped' ?
-                      <Button variant="secondary" compact label={t('Ripristina scadenza')} disabled={busy} onPress={() => changeOccurrence(item, { skipped: 0 })} />
-                      : <>
-                        <Field label={t('Importo di questa scadenza')} value={editAmount} onChangeText={setEditAmount} keyboardType="decimal-pad" editable={!busy} />
-                        <Button variant="secondary" compact label={t('Aggiorna importo')} disabled={busy} onPress={() => {
-                          try {
-                            const { minorUnits } = parseMoney(normalizeAmountInput(editAmount, language, account.currency), account.currency);
-                            if (minorUnits <= 0) throw new Error('Expected positive amount');
-                            changeOccurrence(item, { amount_minor: minorUnits });
-                          } catch { setError(t('Inserisci un importo positivo.')); }
-                        }} />
-                        <Button variant="secondary" compact label={t('Salta questa scadenza')} disabled={busy} onPress={() => changeOccurrence(item, { skipped: 1 })} />
-                        <Text accessibilityRole="header" style={typography.cardTitle}>{t('Collega un movimento registrato')}</Text>
-                        <Field label={t('Cerca per nota o data del movimento')} value={candidateSearch} onChangeText={setCandidateSearch} editable={!busy} />
-                        {data?.entries.filter(({ movement }) =>
-                          canLinkOccurrence(item.rule, movement) &&
-                          !data.occurrenceExceptions.some(exception => exception.movement_id === movement.id) &&
-                          (candidateSearch.trim()
-                            ? `${movement.date} ${movement.note ?? ''}`.toLowerCase().includes(candidateSearch.trim().toLowerCase())
-                            : movement.date >= dayOffset(item.date, -7) && movement.date <= dayOffset(item.date, 7)),
-                        ).slice(0, 15).map(({ movement }) => (movement.type === 'expense' || movement.type === 'income') && (
-                          <Button variant="secondary" compact key={movement.id} disabled={busy}
-                            label={t('Collega {0} · {1} · {2}', dateLabel(movement.date), formatDelta(movement.amount), movement.note || t('Movimento'))}
-                            onPress={() => changeOccurrence(item, { movement_id: movement.id })} />
-                        ))}
-                      </>)}
-                    {data && selected?.id === item.id && item.rule.frequency === 'monthly' &&
-                      !item.rule.subscription_months && !item.rule.recurrence_ends_before && (
-                        endingRule === item.id ? (
-                          <Card>
-                            <Text style={typography.body}>{t('Le scadenze non collegate da oggi in poi verranno rimosse. I movimenti collegati resteranno nel registro.')}</Text>
-                            <Button label={t('Conferma conclusione')} variant="danger" compact disabled={busy}
-                              onPress={() => void perform(async store => {
-                                await store.endRecurrence(item.rule, parseAccountingDate(today()), data.generation);
-                                setEndingRule(undefined);
-                              }, t('Impossibile concludere la ricorrenza. Riaprila e riprova.'), true)} />
-                            <Button label={t('Annulla')} variant="ghost" compact disabled={busy} onPress={() => setEndingRule(undefined)} />
-                          </Card>
-                        ) : <Button label={t('Concludi ricorrenza')} variant="secondary" compact disabled={busy}
-                          onPress={() => setEndingRule(item.id)} />
-                      )}
-                  </Card>
-                ))}
-                </View>,
-              ]}</Columns>
+              <Columns ratios={[1, 1.6]}>{!desktop && route.occurrence ? [...calendarColumns].reverse() : calendarColumns}</Columns>
             ) : (
               <Columns ratios={[1, 1.6]}>{[
                 <View key="forecast-controls" style={styles.stack}>
@@ -324,6 +358,7 @@ export default function ForecastScreen() {
                   <Amount value={base.min} size={36} signed tone="auto" />
                   <Text style={typography.caption}>{dateLabel(base.minDate)}</Text>
                   <ListRow title={t('Saldo di partenza')} right={<Amount value={balance} signed />} />
+                  <ListRow title={t('Saldo a 30 giorni')} right={<Amount value={base.days[base.days.length - 1]?.closing ?? balance} signed tone="auto" />} />
                 </Card>}
                 <Button variant="secondary" compact label={scenarioOpen ? t('Chiudi scenario') : t('Prova uno scenario')} onPress={() => {
                   if (scenarioOpen) closeScenario();
@@ -345,7 +380,10 @@ export default function ForecastScreen() {
                   </Inset>}
                 </Card>}
                 </View>,
-                <Card key="forecast-results">
+                <View key="forecast-results" style={styles.stack}>
+                  {base && balance && <ForecastBalanceChart from={from} through={through}
+                    opening={balance} base={base} scenario={variant} />}
+                  <Card>
                   <CardHeader icon="list" title={variant ? t('Movimenti nello scenario') : t('Cosa cambia il saldo')} />
                   {(variant ?? base)?.days.length === 0 && <Text style={typography.caption}>{t('Nessun movimento nei prossimi 30 giorni.')}</Text>}
                   {(variant ?? base)?.days.map(day => <Inset key={day.date}>
@@ -356,7 +394,8 @@ export default function ForecastScreen() {
                         right={<Amount value={{ minorUnits: change.delta, currency: account.currency }} signed tone="auto" />} />
                     ))}
                   </Inset>)}
-                </Card>,
+                  </Card>
+                </View>,
               ]}</Columns>
             )}
           </>
