@@ -1097,6 +1097,14 @@ test('personal defaults and person colours survive backup, and older backups res
     const first = (await restored.archive.snapshot()).accounts[0];
     assert.equal(first.id, 'card');
     assert.equal(first.favorite, 1);
+    const category = (await restored.archive.snapshot()).categories.find(item => item.id === categoryId);
+    assert.equal(category.sort_order, 0);
+    const second = await restored.archive.createCategory('Zeta demo', 'expense');
+    await restored.archive.moveCategory(second, -1);
+    const sorted = await restored.archive.exportBackup();
+    assert.equal(JSON.parse(sorted).version, 15);
+    await archive.restoreBackup(sorted);
+    assert.deepEqual((await archive.snapshot()).categories.map(item => item.id), [second, categoryId]);
     assert.deepEqual(after.preferences, preferences);
     assert.equal(after.reimbursements.people[0].color, '#F5B935');
 

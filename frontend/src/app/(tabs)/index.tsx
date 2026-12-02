@@ -1,40 +1,43 @@
-import { currencyDecimals } from '@/domain/ledger/money';
-import { Link } from 'expo-router';
-import type { Href } from 'expo-router';
+import type { LedgerArchive } from '@/features/local-ledger/archive';
+import { usePendingDraftCount } from '@/features/local-ledger/use-pending-drafts';
+import { shareProgress } from '@/domain/ledger/reimbursements';
+import { parseCurrencyCode } from '@/domain/ledger/money';
+import { Link, useRouter } from 'expo-router';
+
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { calendarOccurrences, dayOffset } from '@/domain/ledger/forecast';
+import { dayOffset } from '@/domain/ledger/forecast';
 import { getMovementPostings } from '@/domain/ledger/ledger';
-import type { CurrencyCode, ExactMoney } from '@/domain/ledger/money';
+import type { CurrencyCode } from '@/domain/ledger/money';
 import { totalsByCurrency } from '@/domain/ledger/planning';
-import { categoryAppearance, categoryLook } from '@/features/categories/appearance';
-import { accountAppearance, lookups, MovementRow } from '@/features/insights/rows';
-import { dailyFlow, flowTotals, monthPeriod, primaryCurrency, totalsByCategory } from '@/features/insights/summary';
+import { categoryLook } from '@/features/categories/appearance';
+import { lookups, MovementRow } from '@/features/insights/rows';
+import { flowTotals, monthPeriod, primaryCurrency, totalsByCategory } from '@/features/insights/summary';
 import { today as todayText } from '@/features/local-ledger/presentation';
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 
 const today = () => parseAccountingDate(todayText());
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
-import { Bars, MiniBars } from '@/ui/charts';
+import { Donut, MiniBars } from '@/ui/charts';
 import {
-  Amount, Button, Card, CardHeader, Columns, EmptyState, IconBadge, IconButton, Inset, ListRow, PageHeader, ProgressBar, Screen,
-  Segmented, useLayout,
+  Amount, Button, Card, CardHeader, Columns, EmptyState, HeaderIcons, Inset, PageHeader, Screen,
+  useLayout,
 } from '@/ui/components';
-import { dayLabel, formatCompact, monthLabel, shiftMonth } from '@/ui/format';
+import { monthLabel, shiftMonth } from '@/ui/format';
 import { Icon } from '@/ui/icon';
-import { color, type } from '@/ui/theme';
+import { color, radius, size, space, type, withAlpha } from '@/ui/theme';
 
 export default function HomeScreen() {
-  const { t, language } = useLanguage();
-  const { state, retry } = useLocalSnapshot();
-  const { ready } = useLayout();
+  const { t } = useLanguage();
+  const { state, retry, setState } = useLocalSnapshot();
+
 
   return (
     <Screen>
-      <PageHeader title={t('Panoramica')} subtitle={ready ? dayLabel(today(), language) : undefined} />
-      {state.status === 'ready' ? <Overview snapshot={state.snapshot} /> : (
+      {(state.status !== 'ready' || !state.snapshot.accounts.length) && <PageHeader title={t('Categorie')} />}
+      {state.status === 'ready' ? <Overview snapshot={state.snapshot} archive={state.archive} refresh={async () => setState({ ...state, snapshot: await state.archive.snapshot() })} /> : (
         <Card>
           <EmptyState icon={state.status === 'error' ? 'close' : 'inbox'}
             title={t(state.status === 'loading' ? 'Apertura archivio…' : 'Impossibile aprire l’archivio locale.')}
@@ -45,11 +48,22 @@ export default function HomeScreen() {
   );
 }
 
-function Overview({ snapshot }: { snapshot: LedgerSnapshot }) {
+function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; archive: LedgerArchive; refresh: () => Promise<void> }) {
   const { t } = useLanguage();
   const { desktop } = useLayout();
   const lookup = useMemo(() => lookups(snapshot), [snapshot]);
   const currency = primaryCurrency(snapshot.accounts);
+  const router = useRouter();
+  const { language } = useLanguage();
+  const [month, setMonth] = useState(today().slice(0, 7));
+  const [account, setAccount] = useState('');
+  const pending = usePendingDraftCount('/');
+  const [periodPicker, setPeriodPicker] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [kind, setKind] = useState<'expense' | 'income'>('expense');
+  const [ordering, setOrdering] = useState(false);
+  const [width, setWidth] = useState(0);
+  const [error, setError] = useState(false);
   const movements = useMemo(() => snapshot.entries.map(entry => entry.movement), [snapshot.entries]);
 
   if (snapshot.accounts.length === 0) {
@@ -68,7 +82,6 @@ function Overview({ snapshot }: { snapshot: LedgerSnapshot }) {
   }
 
   const balance = <BalanceCard snapshot={snapshot} currency={currency} />;
-  const month = <MonthCard movements={movements} currency={currency} />;
   const recent = (
     <Card>
       <CardHeader icon="list" title={t('Ultimi movimenti')} action={t('Vedi tutti')} href="/movements" />
@@ -79,19 +92,73 @@ function Overview({ snapshot }: { snapshot: LedgerSnapshot }) {
       </View>
     </Card>
   );
-  const accounts = <AccountsCard snapshot={snapshot} />;
-  const upcoming = <UpcomingCard snapshot={snapshot} />;
-  const top = <TopCategories snapshot={snapshot} currency={currency} />;
-
-  if (desktop) {
-    return (
-      <Columns ratios={[1.55, 1]}>
-        {[<View key="l" style={styles.stack}>{balance}{month}{recent}</View>,
-          <View key="r" style={styles.stack}>{upcoming}{accounts}{top}</View>]}
-      </Columns>
-    );
+  const selected = snapshot.accounts.find(item => item.id === account);
+  const code = parseCurrencyCode(selected?.currency ?? snapshot.preferences.primary_currency ?? currency);
+  const entries = movements.filter(m => !account || ('accountId' in m && m.accountId === account));
+  const totals = totalsByCategory(entries, monthPeriod(month), code, kind);
+  const total = flowTotals(entries, monthPeriod(month), code)[kind];
+  const categories = snapshot.categories.filter(c => c.type === kind && !c.archived);
+  const cols = desktop ? 6 : 4;
+  const cell = width / cols;
+  const middle = cols / 2 - 1;
+  let slot = 0;
+  function position() {
+    while ([1, 2].includes(Math.floor(slot / cols)) && [middle, middle + 1].includes(slot % cols)) slot++;
+    const current = slot++;
+    return { position: 'absolute' as const, left: current % cols * cell, top: Math.floor(current / cols) * cell, width: cell, height: cell,
+      alignItems: 'center' as const, justifyContent: 'center' as const, gap: space.xs };
   }
-  return <View style={styles.stack}>{balance}{upcoming}{month}{top}{recent}{accounts}</View>;
+  const tiles = categories.map(c => {
+    const look = categoryLook(c);
+    return <Pressable key={c.id} style={position()} accessibilityRole="button" onPress={async () => {
+      if (ordering) {
+        try { await archive.moveCategory(c.id, -1); await refresh(); } catch { setError(true); }
+      } else router.push({ pathname: '/movement', params: { categoryId: c.id, account } });
+    }}>
+      <View style={[styles.circle, { backgroundColor: withAlpha(look.color, 0.18) }]}><Icon name={look.icon} tint={look.color} /></View>
+      <Text numberOfLines={1} style={type.label}>{c.name}</Text>
+      <Amount size={12} value={totals.find(row => row.categoryId === c.id)?.amount ?? { currency: code, minorUnits: 0n }} />
+    </Pressable>;
+  });
+  const addStyle = position();
+  const switchKind = () => setKind(kind === 'expense' ? 'income' : 'expense');
+  const owed = shareProgress(snapshot.reimbursements).reduce((sum, share) => {
+    const source = entries.find(m => m.id === share.expense_id);
+    return source?.type === 'expense' && source.amount.currency === code ? sum + BigInt(share.remaining) : sum;
+  }, 0n);
+  const grid = <View key="grid" style={{ gap: space.md }}>
+    <View style={styles.header}>
+      <View style={{ flex: 1 }}>
+        <Pressable accessibilityRole="button" onPress={() => setPeriodPicker(!periodPicker)}><Text style={type.title}>{monthLabel(month, language, month.slice(0, 4) !== today().slice(0, 4))} ⌄</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={() => setPicker(!picker)}><Text style={type.caption}>{selected?.name ?? t('Tutti i conti')} ⌄</Text></Pressable>
+      </View>
+      <HeaderIcons />
+    </View>
+    {periodPicker && <View style={styles.header}>
+      <Button label="‹" variant="secondary" onPress={() => setMonth(shiftMonth(month, -1))} />
+      <Text style={type.bodyStrong}>{monthLabel(month, language)}</Text>
+      <Button label="›" variant="secondary" onPress={() => setMonth(shiftMonth(month, 1))} />
+    </View>}
+    {!desktop && pending > 0 && <Button label={t('Da confermare') + ' · ' + pending} href="/drafts" variant="secondary" />}
+    {picker && ['', ...snapshot.accounts.map(a => a.id)].map(id => <Button key={id} variant="ghost"
+      label={snapshot.accounts.find(a => a.id === id)?.name ?? t('Tutti i conti')} onPress={() => { setAccount(id); setPicker(false); }} />)}
+    <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center' }}>
+      <Link href="/accounts" asChild><Pressable style={styles.chip}><Text style={type.label}>{t('Saldo')}</Text><Amount value={totalsByCurrency(snapshot.accounts.filter(a => !account || a.id === account), snapshot.balances).find(a => a.currency === code) ?? { currency: code, minorUnits: 0n }} />
+      </Pressable></Link><Link href="/reimbursements" asChild><Pressable style={styles.chip}><Text style={type.label}>{t('Ti devono')}</Text><Amount tone="positive" value={{ currency: code, minorUnits: owed }} /></Pressable></Link>
+    </View>
+    <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ height: Math.max(3, Math.ceil(slot / cols)) * cell }}>
+      {width > 0 && <>{tiles}<Pressable accessibilityRole="link" style={addStyle} onPress={() => router.push({ pathname: '/categories', params: { kind } })}><View style={[styles.circle, styles.dashed]}><Icon name="plus" /></View><Text style={type.label}>{t('Nuova')}</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={t(kind === 'expense' ? 'Entrate' : 'Spese')} onPress={switchKind} style={{ position: 'absolute', top: cell, left: middle * cell }}>
+          <Donut size={cell * 2} label={t(kind === 'expense' ? 'Spese' : 'Entrate')} slices={totals.map(row => ({ key: row.categoryId ?? '', value: row.share, color: categoryLook(snapshot.categories.find(c => c.id === row.categoryId)).color }))}>
+            <Text style={type.label}>{t(kind === 'expense' ? 'Hai pagato' : 'Entrate')}</Text><Amount value={total} size={20} />
+            <Text style={type.caption}>{t(kind === 'expense' ? 'Entrate' : 'Spese')} ⇄</Text>
+          </Donut>
+        </Pressable></>}
+    </View>
+    <Button variant="ghost" label={t(ordering ? 'Tocca una categoria per anticiparla' : 'Riordina categorie')} onPress={() => setOrdering(!ordering)} />
+    {error && <Text style={type.caption}>{t('Riprova')}</Text>}
+  </View>;
+  return desktop ? <Columns ratios={[1.65, 1]}>{[grid, <View key="side" style={styles.stack}>{balance}<Button label={t('Da confermare') + ' · ' + pending} href="/drafts" variant="secondary" />{recent}</View>]}</Columns> : grid;
 }
 
 function BalanceCard({ snapshot, currency }: { snapshot: LedgerSnapshot; currency: CurrencyCode }) {
@@ -142,149 +209,6 @@ function BalanceCard({ snapshot, currency }: { snapshot: LedgerSnapshot; currenc
   );
 }
 
-function MonthCard({ movements, currency }: { movements: LedgerSnapshot['entries'][number]['movement'][]; currency: CurrencyCode }) {
-  const { t, language } = useLanguage();
-  const [which, setWhich] = useState<'current' | 'previous'>('current');
-  const thisMonth = today().slice(0, 7);
-  const month = which === 'current' ? thisMonth : shiftMonth(thisMonth, -1);
-  const period = monthPeriod(month);
-  const totals = flowTotals(movements, period, currency);
-  const days = dailyFlow(movements, period, currency);
-
-  return (
-    <Card>
-      <CardHeader icon="flow" title={t('Flusso di cassa')} action={t('Analisi')} href="/analysis" />
-      <Segmented value={which} onChange={setWhich}
-        options={[{ value: 'previous', label: monthLabel(shiftMonth(thisMonth, -1), language, false) },
-          { value: 'current', label: monthLabel(thisMonth, language, false) }]} />
-      <View style={styles.tiles}>
-        <StatTile label={t('Entrate')} icon="arrowUp" tint={color.positive} value={totals.income}
-          href={{ pathname: '/movements', params: { kind: 'income', period: month, currency } }} />
-        <StatTile label={t('Uscite')} icon="arrowDown" tint={color.orange} value={totals.expense}
-          href={{ pathname: '/movements', params: { kind: 'expense', period: month, currency } }} />
-      </View>
-      <Inset>
-        <Bars height={130} axis={value => formatCompact(value / 10 ** currencyDecimals[currency], language, currencyDecimals[currency])}
-          points={days.map(day => ({ key: day.date, label: String(Number(day.date.slice(8))), primary: Number(day.expense), secondary: Number(day.income) }))} />
-        <View style={styles.legend}>
-          <Legend tint={color.negative} label={t('Uscite')} />
-          <Legend tint={color.positive} label={t('Entrate')} />
-        </View>
-      </Inset>
-    </Card>
-  );
-}
-
-function StatTile({ label, icon, tint, value, href }: { label: string; icon: 'arrowUp' | 'arrowDown'; tint: string; value: ExactMoney; href: Href }) {
-  return (
-    <Link href={href} asChild>
-      <Pressable accessibilityRole="link" accessibilityLabel={label} style={styles.tile}>
-        <View style={styles.tileTop}>
-          <IconBadge icon={icon} tint={tint} size={28} />
-          <Text style={type.label}>{label}</Text>
-        </View>
-        <Amount value={value} size={22} />
-      </Pressable>
-    </Link>
-  );
-}
-
-function Legend({ tint, label }: { tint: string; label: string }) {
-  return (
-    <View style={styles.legendItem}>
-      <View style={[styles.dot, { backgroundColor: tint }]} />
-      <Text style={type.caption}>{label}</Text>
-    </View>
-  );
-}
-
-function TopCategories({ snapshot, currency }: { snapshot: LedgerSnapshot; currency: CurrencyCode }) {
-  const { t } = useLanguage();
-  const month = today().slice(0, 7);
-  const rows = totalsByCategory(snapshot.entries.map(entry => entry.movement), monthPeriod(month), currency, 'expense').slice(0, 4);
-  const names = new Map(snapshot.categories.map(category => [category.id, category.name]));
-  if (rows.length === 0) return null;
-  return (
-    <Card>
-      <CardHeader icon="chart" title={t('Dove vanno i soldi')} action={t('Analisi')} href="/analysis" />
-      <View style={{ gap: 14 }}>
-        {rows.map(row => {
-          const name = row.categoryId ? names.get(row.categoryId) : undefined;
-          const look = categoryLook(row.categoryId ? snapshot.categories.find(category => category.id === row.categoryId) : undefined);
-          return (
-            <View key={row.categoryId ?? 'none'} style={{ gap: 8 }}>
-              <View style={styles.categoryLine}>
-                <IconBadge icon={look.icon} tint={look.color} size={30} />
-                <Text style={[type.bodyStrong, { flex: 1 }]} numberOfLines={1}>{name ?? t('Senza categoria')}</Text>
-                <Text style={type.caption}>{Math.round(row.share * 100)}%</Text>
-                <Amount value={row.amount} />
-              </View>
-              <ProgressBar value={row.share} tint={look.color} />
-            </View>
-          );
-        })}
-      </View>
-    </Card>
-  );
-}
-
-function AccountsCard({ snapshot }: { snapshot: LedgerSnapshot }) {
-  const { t } = useLanguage();
-  const accounts = snapshot.accounts.filter(account => !account.archived);
-  return (
-    <Card>
-      <CardHeader icon="wallet" title={t('Conti')} action={t('Gestisci')} href="/accounts" />
-      <View style={styles.list}>
-        {accounts.slice(0, 6).map(account => {
-          const look = accountAppearance(account);
-          const balance = snapshot.balances.get(account.id) ?? { currency: account.currency, minorUnits: 0 };
-          return (
-            <ListRow key={account.id} icon={look.icon} tint={look.color} title={account.name} subtitle={account.currency}
-              href={{ pathname: '/account', params: { id: account.id } }}
-              right={<Amount value={balance} tone={balance.minorUnits < 0 ? 'negative' : undefined} />} />
-          );
-        })}
-      </View>
-    </Card>
-  );
-}
-
-function UpcomingCard({ snapshot }: { snapshot: LedgerSnapshot }) {
-  const { t, language } = useLanguage();
-  const from = today();
-  const accounts = new Map(snapshot.accounts.filter(account => !account.archived).map(account => [account.id, account]));
-  const upcoming = calendarOccurrences(
-    snapshot.recurrences.filter(rule => rule.kind === 'expense' && accounts.has(rule.account_id)),
-    snapshot.occurrenceExceptions, from, dayOffset(from, 29),
-  ).filter(item => item.status === 'pending').slice(0, 4);
-  return (
-    <Card>
-      <CardHeader icon="calendar" title={t('Prossimi pagamenti')} action={t('Abbonamenti')} href="/subscriptions" />
-      {upcoming.length === 0 ? (
-        <Inset>
-          <Text style={type.caption}>{t('Nessun pagamento nei prossimi 30 giorni')}</Text>
-        </Inset>
-      ) : (
-        <View style={styles.list}>
-          {upcoming.map(item => {
-            const account = accounts.get(item.rule.account_id)!;
-            const look = categoryAppearance(item.rule.name);
-            return (
-              <ListRow key={item.id} icon={item.rule.subscription_months ? 'subscription' : look.icon}
-                tint={look.color} title={item.rule.name}
-                subtitle={`${dayLabel(item.date, language)} · ${account.name}`}
-                href={{ pathname: '/forecast', params: { account: account.id, from: item.date, occurrence: item.id } }}
-                right={<Amount value={{ currency: account.currency, minorUnits: item.amountMinor }} />}
-                rightSub={item.rule.estimated ? t('Stimata') : undefined} />
-            );
-          })}
-        </View>
-      )}
-      <Button label={t('Calendario')} icon="calendar" variant="secondary" compact href="/forecast" />
-    </Card>
-  );
-}
-
 const styles = StyleSheet.create({
   stack: { gap: 16 },
   list: { gap: 6 },
@@ -292,11 +216,8 @@ const styles = StyleSheet.create({
   balanceInset: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 18 },
   footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
   delta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  tiles: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  tile: { flex: 1, minWidth: 140, backgroundColor: color.surfaceRaised, borderRadius: 16, padding: 12, gap: 10 },
-  tileTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  legend: { flexDirection: 'row', gap: 16, marginTop: 10 },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  categoryLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  circle: { width: size.actionButton, height: size.actionButton, borderRadius: radius.round, justifyContent: 'center', alignItems: 'center' },
+  dashed: { borderWidth: 1, borderStyle: 'dashed', borderColor: color.textMuted },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingVertical: space.xs, paddingHorizontal: space.sm, backgroundColor: color.surface, borderRadius: radius.chip },
 });

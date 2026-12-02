@@ -219,4 +219,7 @@ export const migrations = [
   ALTER TABLE accounts ADD COLUMN icon TEXT;
   ALTER TABLE accounts ADD COLUMN color TEXT;
   `,
+  `
+  ALTER TABLE categories ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0);
+  `,
 ];
