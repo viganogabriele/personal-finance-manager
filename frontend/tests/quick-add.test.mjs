@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  evaluateAmountExpression, minorUnitsToDecimal, normalizeTypedExpression, pressCalculatorKey,
+} from '../src/features/quick-add/calculator.ts';
+import { joinNoteAndTags, normalizeTag, splitNoteAndTags } from '../src/features/quick-add/note-tags.ts';
+
+const evaluate = (text, language = 'it', currency = 'EUR') => evaluateAmountExpression(text, language, currency);
+
+test('the calculator reads amounts with the language separators and keeps integer minor units', () => {
+  assert.equal(evaluate('18,40'), 1840);
+  assert.equal(evaluate('18.40', 'en'), 1840);
+  assert.equal(evaluate('12,50+7,90'), 2040);
+  assert.equal(evaluate('20−5,5'), 1450);
+  assert.equal(evaluate('12,50×3'), 3750);
+  assert.equal(evaluate('10÷4'), 250);
+  assert.equal(evaluate('10÷3'), 333);
+  assert.equal(evaluate('2+3×4'), 1400);
+  assert.equal(evaluate('0,1+0,2'), 30);
+  assert.equal(evaluate('1000', 'it', 'JPY'), 1000);
+  assert.equal(evaluate('1,234×2', 'it', 'KWD'), 2468);
+});
+
+test('a dangling operator is ignored and invalid input has no value', () => {
+  assert.equal(evaluate('5+'), 500);
+  assert.equal(evaluate('5,'), 500);
+  assert.equal(evaluate(''), undefined);
+  assert.equal(evaluate('+5'), undefined);
+  assert.equal(evaluate('5÷0'), undefined);
+  assert.equal(evaluate('1,234', 'it', 'EUR'), undefined);
+  assert.ok(evaluate('3−5') < 0);
+});
+
+test('keypad keys build the expression one operand at a time', () => {
+  const type = (keys, decimals = 2) => keys.reduce((text, key) => pressCalculatorKey(text, key, ',', decimals), '');
+  assert.equal(type(['1', '8', 'sep', '4', '0']), '18,40');
+  assert.equal(type(['1', 'sep', '2', '3', '4']), '1,23');
+  assert.equal(type(['sep', '5']), '0,5');
+  assert.equal(type(['0', '0', '7']), '7');
+  assert.equal(type(['+', '5']), '5');
+  assert.equal(type(['5', '+', '×', '3']), '5×3');
+  assert.equal(type(['5', '+', 'sep', '5', 'sep']), '5+0,5');
+  assert.equal(type(['1', '2', 'back', 'back', 'back']), '');
+  assert.equal(type(['1', 'sep', '5'], 0), '15');
+});
+
+test('what a keyboard types is mapped to calculator operators', () => {
+  assert.equal(normalizeTypedExpression('12,5*3'), '12,5×3');
+  assert.equal(normalizeTypedExpression('-5'), '5');
+  assert.equal(normalizeTypedExpression('4//2'), '4÷2');
+  assert.equal(normalizeTypedExpression('ab1 2'), '12');
+});
+
+test('minor units go back to the canonical decimal accepted by parseMoney', () => {
+  assert.equal(minorUnitsToDecimal(1840, 'EUR'), '18.40');
+  assert.equal(minorUnitsToDecimal(5, 'EUR'), '0.05');
+  assert.equal(minorUnitsToDecimal(1000, 'JPY'), '1000');
+  assert.equal(minorUnitsToDecimal(2468, 'KWD'), '2.468');
+});
+
+test('the single note field splits #words into tags and joins them back', () => {
+  assert.deepEqual(splitNoteAndTags('Cena #famiglia con Luca #fuori'), { note: 'Cena con Luca', tag: 'famiglia fuori' });
+  assert.deepEqual(splitNoteAndTags('  solo nota '), { note: 'solo nota', tag: '' });
+  assert.deepEqual(splitNoteAndTags('#a #a'), { note: '', tag: 'a' });
+  assert.deepEqual(splitNoteAndTags('C# non è un tag'), { note: 'C# non è un tag', tag: '' });
+  assert.equal(joinNoteAndTags('Cena', 'famiglia fuori'), 'Cena #famiglia #fuori');
+  assert.equal(joinNoteAndTags('', 'viaggio'), '#viaggio');
+  assert.equal(joinNoteAndTags('Solo nota', ''), 'Solo nota');
+  assert.equal(normalizeTag('tag, intero'), 'tag intero');
+  assert.deepEqual(splitNoteAndTags(joinNoteAndTags('Ordine online', normalizeTag('casa, regalo'))), { note: 'Ordine online', tag: 'casa regalo' });
+});

@@ -6,6 +6,7 @@ import { moneyFromMinorUnits, parseCurrencyCode } from '../../domain/ledger/mone
 import type { Money } from '../../domain/ledger/money.ts';
 import { parseMonth, parseReferenceQuote } from '../../domain/ledger/planning.ts';
 import type { Budget, ReferenceQuote, SavingsAllocation, SavingsGoal } from '../../domain/ledger/planning.ts';
+import { normalizeTag } from '../quick-add/note-tags.ts';
 import { merchantKey } from '../../domain/ledger/merchant-rule.ts';
 import type { MerchantRule } from '../../domain/ledger/merchant-rule.ts';
 import { matchesExpense, validateDraft } from '../../domain/ledger/payment-draft.ts';
@@ -757,7 +758,7 @@ export class LedgerArchive {
         if (category && (movement.type === 'expense' || movement.type === 'income')) {
           movement = { ...movement, categoryId: await this.ensureCategory(category.name, category.type) };
         }
-        await this.insertMovement(movement, row.source.tag);
+        await this.insertMovement(movement, normalizeTag(row.source.tag));
         await this.putSource(file, row, 'recorded', key, movement.id);
         outcome.written++;
       }

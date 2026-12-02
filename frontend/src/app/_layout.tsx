@@ -16,6 +16,7 @@ import WalletBridge from '@/features/local-ledger/wallet-bridge';
 import PreferencesBridge from '@/features/preferences/preferences-bridge';
 import AutomaticSyncBridge from '@/features/sync/automatic-bridge';
 import { useLayout } from '@/ui/components';
+import { ToastHost } from '@/ui/toast';
 import { color } from '@/ui/theme';
 
 // Quadra only has a dark theme: keep system chrome (status bar, Liquid Glass tab bar, sheets) dark even when the
@@ -53,7 +54,7 @@ export default function RootLayout() {
         <Stack.Screen name="people" />
         <Stack.Screen name="import" />
         <Stack.Screen name="archive" />
-        <Stack.Screen name="movement" options={{ presentation: desktop ? 'card' : 'modal' }} />
+        <Stack.Screen name="movement" options={{ presentation: Platform.OS === 'web' ? 'transparentModal' : 'modal', animation: Platform.OS === 'web' ? 'fade' : undefined }} />
         <Stack.Screen name="categories" />
         <Stack.Screen name="account" />
         <Stack.Screen name="plan" />
@@ -65,6 +66,7 @@ export default function RootLayout() {
         <Stack.Screen name="sync" />
       </Stack>
       </View>
+      <ToastHost />
       </View>
     </ThemeProvider>
   );
