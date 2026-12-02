@@ -49,7 +49,7 @@ export default function MovementScreen() {
   const { t, amountInput, decimalSeparator, language } = useLedgerPresentation();
   const router = useRouter();
   const { desktop, ready } = useLayout();
-  const { id, duplicate, account, origin } = useLocalSearchParams<{ id?: string; duplicate?: string; account?: string; origin?: string }>();
+  const { id, duplicate, account, origin, categoryId } = useLocalSearchParams<{ id?: string; duplicate?: string; account?: string; origin?: string; categoryId?: string }>();
   const duplicateMode = duplicate === '1';
   const editing = Boolean(id && !duplicateMode);
   const [archive, setArchive] = useState<LedgerArchive | null>();
@@ -127,14 +127,17 @@ export default function MovementScreen() {
           const suggestedAccount = selected?.id ?? (recent?.type === 'expense' ? recent.accountId
             : snapshot.accounts.find(item => !item.archived)?.id ?? '');
           setAccountId(suggestedAccount);
-          setCategory(recentCategory(snapshot, 'expense', suggestedAccount));
+          const tile = snapshot.categories.find(c => c.id === categoryId && !c.archived);
+          setType(tile?.type ?? 'expense');
+          categoryEdited.current = Boolean(tile);
+          setCategory(tile?.name ?? recentCategory(snapshot, 'expense', suggestedAccount));
         }
       } catch {
         if (active) setError('Impossibile aprire l’archivio locale.');
       }
     })();
     return () => { active = false; };
-  }, [account, duplicateMode, id]);
+  }, [account, categoryId, duplicateMode, id]);
 
   async function run(work: (store: LedgerArchive) => Promise<void>, message: string) {
     if (!archive || operation.current) return;

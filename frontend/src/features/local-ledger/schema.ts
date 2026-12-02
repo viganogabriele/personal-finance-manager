@@ -210,4 +210,7 @@ export const migrations = [
   ALTER TABLE people ADD COLUMN color TEXT
     CHECK (color IS NULL OR color GLOB '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]');
   `,
+  `
+  ALTER TABLE categories ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0);
+  `,
 ];

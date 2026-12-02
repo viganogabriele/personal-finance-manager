@@ -34,7 +34,7 @@ export interface LedgerDatabase {
 }
 
 type AccountRow = Omit<LedgerAccount, 'archived' | 'openedOn'> & { archived: number; openedOn: LedgerAccount['openedOn'] | null };
-type CategoryRow = { id: string; name: string; type: 'expense' | 'income'; icon: string | null; color: string | null; archived: number };
+type CategoryRow = { id: string; name: string; type: 'expense' | 'income'; icon: string | null; color: string | null; archived: number; sort_order: number };
 type Preview = Extract<OneMoneyPreview, { status: 'preview' }>;
 type ReadyRow = Extract<Preview['rows'][number], { status: 'ready' }>;
 export type ImportFile = { id: string; name: string; text: string; mapping?: CsvMapping; choices?: ImportAccountChoices };
@@ -189,7 +189,7 @@ export class LedgerArchive {
     const batches = await this.db.getAllAsync<{ id: string; filename: string; created_at: string }>(
       'SELECT id, filename, created_at FROM import_batches ORDER BY created_at DESC, id',
     );
-    const categories = (await this.db.getAllAsync<CategoryRow>('SELECT * FROM categories ORDER BY name'))
+    const categories = (await this.db.getAllAsync<CategoryRow>('SELECT * FROM categories ORDER BY sort_order, name, id'))
       .map(({ archived, ...category }) => ({ ...category, archived: archived === 1 }));
     const balances = calculateBalances(accounts, entries.map(({ movement }) => movement));
     const previous = await this.db.getAllAsync('SELECT 1 FROM restore_history WHERE id = 1');
@@ -377,6 +377,21 @@ export class LedgerArchive {
       const [archived] = await this.db.getAllAsync('SELECT 1 FROM categories WHERE name = ? AND type = ? AND archived = 1', trimmed, type);
       if (archived) throw new Error('Category is archived');
       return this.ensureCategory(trimmed, type);
+    });
+  }
+
+  moveCategory(id: string, offset: -1 | 1) {
+    return this.atomic(async () => {
+      const rows = await this.db.getAllAsync<{ id: string }>(
+        'SELECT id FROM categories WHERE archived = 0 AND type = (SELECT type FROM categories WHERE id = ?) ORDER BY sort_order, name, id', id,
+      );
+      const index = rows.findIndex(row => row.id === id);
+      const next = index + offset;
+      if (index < 0 || next < 0 || next >= rows.length) return;
+      [rows[index], rows[next]] = [rows[next], rows[index]];
+      for (const [position, row] of rows.entries()) {
+        await this.db.runAsync('UPDATE categories SET sort_order = ? WHERE id = ?', position + 1, row.id);
+      }
     });
   }
 
