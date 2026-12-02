@@ -39,7 +39,7 @@ Il design segue [DESIGN.md](../project-docs/personal-finance-manager/DESIGN.md);
 - **Fixture 1Money**: da Impostazioni → **Importa da 1Money** scegli la [fixture](../project-docs/personal-finance-manager/fixtures/1money-sample-it.csv). L'anteprima mostra 12 movimenti e 7 conti; dopo **Conferma importazione** il reimport ne salva 0. Su iPhone e Web, un CSV con intestazioni diverse apre **Associa le colonne CSV**.
 - **Dati recenti per gli screenshot**: `node scripts/demo-data.mjs > /tmp/quadra-demo.csv` genera circa 80 movimenti finti negli ultimi 75 giorni.
 - **Screenshot a 390 e 1280 px**: dopo `pnpm build:web`, `QUADRA_PLAYWRIGHT_PATH=<cartella>/node_modules/playwright node scripts/screenshots.cjs /tmp/quadra-shots "/,/analysis,@/accounts>Conto Corrente"`. Lo script importa da solo i dati sintetici.
-- **Backup**: Impostazioni → **Backup, export e riconciliazione** → backup cifrato; ripristinalo da un profilo pulito con **Apri backup JSON**.
+- **Backup**: Impostazioni → **Backup ed export** → backup cifrato; ripristinalo da un profilo pulito con **Apri backup JSON**.
 
 ### Prova Wallet su iPhone
 
