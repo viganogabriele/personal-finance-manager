@@ -83,8 +83,8 @@ export function Ring({ value, size = 44, thickness = 5, tint = color.blue, child
 
 export type BarPoint = { key: string; label?: string; primary: number; secondary?: number };
 
-/** Thin vertical bars (one per day or month). Primary = bright, secondary = grey, side by side. */
-export function Bars({ points, height = 150, onSelect, selected, primaryColor = color.white, secondaryColor = '#5A5A5A', axis }: {
+/** Thin vertical bars (one per day or month). Primary = uscite (rosso), secondary = entrate (verde), side by side. */
+export function Bars({ points, height = 150, onSelect, selected, primaryColor = color.negative, secondaryColor = color.positive, axis }: {
   points: BarPoint[];
   height?: number;
   onSelect?: (key: string) => void;
@@ -102,13 +102,13 @@ export function Bars({ points, height = 150, onSelect, selected, primaryColor = 
           <View style={styles.axis} pointerEvents="none">
             {[1, 0.5, 0].map(step => (
               <View key={step} style={styles.axisRow}>
-                <Text style={styles.axisText}>{axis(max * step)}</Text>
+                <Text style={styles.axisValue} numberOfLines={1}>{axis(max * step)}</Text>
                 <View style={styles.axisLine} />
               </View>
             ))}
           </View>
         )}
-        <View style={[styles.barArea, axis && { marginLeft: 34 }]}>
+        <View style={[styles.barArea, axis && { marginLeft: 48 }]}>
           {points.map(point => {
             const active = selected === point.key;
             const dim = selected && !active;
@@ -126,7 +126,7 @@ export function Bars({ points, height = 150, onSelect, selected, primaryColor = 
           })}
         </View>
       </View>
-      <View style={[styles.labels, axis && { marginLeft: 34 }]}>
+      <View style={[styles.labels, axis && { marginLeft: 48 }]}>
         {(dense ? points.filter((_, index) => index % 7 === 0 || index === points.length - 1) : points).map(point => (
           <Text key={point.key} style={[styles.axisText, dense ? styles.denseLabel : styles.label]} numberOfLines={1}>{point.label ?? ''}</Text>
         ))}
@@ -158,6 +158,7 @@ const styles = StyleSheet.create({
   axis: { ...StyleSheet.absoluteFill, justifyContent: 'space-between' },
   axisRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   axisLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: color.border },
+  axisValue: { fontFamily: font.regular, fontSize: 10, color: color.textMuted, width: 44 },
   axisText: { fontFamily: font.regular, fontSize: 10, color: color.textMuted, width: 28 },
   labels: { flexDirection: 'row', gap: 3, justifyContent: 'space-between' },
   denseLabel: { width: undefined, minWidth: 14, textAlign: 'center' },
