@@ -1088,6 +1088,15 @@ test('personal defaults and person colours survive backup, and older backups res
     assert.equal(JSON.parse(backup).version, 13);
     await restored.archive.restoreBackup(backup);
     const after = await restored.archive.snapshot();
+    assert.equal(after.accounts.find(account => account.id === 'card').includeInTotal, 1);
+    await archive.saveAccountOrder(['card']);
+    await archive.setAccountFavorite('card', true);
+    const ordered = await archive.exportBackup();
+    assert.equal(JSON.parse(ordered).version, 14);
+    await restored.archive.restoreBackup(ordered);
+    const first = (await restored.archive.snapshot()).accounts[0];
+    assert.equal(first.id, 'card');
+    assert.equal(first.favorite, 1);
     assert.deepEqual(after.preferences, preferences);
     assert.equal(after.reimbursements.people[0].color, '#F5B935');
 

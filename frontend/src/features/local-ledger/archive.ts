@@ -73,7 +73,7 @@ export type UndoPreview = {
   changes: AccountChange[];
 };
 
-const selectAccounts = `SELECT id, name, currency, type, archived, opened_on AS openedOn FROM accounts ORDER BY name, id`;
+const selectAccounts = `SELECT id, name, currency, type, archived, opened_on AS openedOn, favorite, include_in_total AS includeInTotal, sort_order AS sortOrder FROM accounts ORDER BY sort_order IS NULL, sort_order, name, id`;
 
 function readMovement({ payload }: Pick<StoredMovement, 'payload'>): Movement {
   return JSON.parse(payload) as Movement;
@@ -465,6 +465,19 @@ export class LedgerArchive {
       if (used) throw new Error('Category is in use');
       await this.db.runAsync('DELETE FROM categories WHERE id = ?', id);
     });
+  }
+
+  saveAccountOrder(ids: string[], migrate = false) {
+    return this.atomic(async () => {
+      if (migrate && (await this.db.getAllAsync('SELECT 1 FROM accounts WHERE sort_order IS NOT NULL LIMIT 1')).length) return;
+      for (const [index, id] of ids.entries()) {
+        await this.db.runAsync('UPDATE accounts SET sort_order = ? WHERE id = ?', index, id);
+      }
+    });
+  }
+
+  setAccountFavorite(id: string, favorite: boolean) {
+    return this.atomic(() => this.db.runAsync('UPDATE accounts SET favorite = ? WHERE id = ?', Number(favorite), id));
   }
 
   saveAccount(input: Pick<LedgerAccount, 'id' | 'name' | 'currency' | 'type'>) {

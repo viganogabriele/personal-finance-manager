@@ -6,6 +6,6 @@ export function loadAccountOrder() {
   return Storage.getItem(key);
 }
 
-export function saveAccountOrder(value: string) {
-  return Storage.setItem(key, value);
+export async function clearAccountOrder() {
+  await Storage.removeItem(key);
 }

@@ -7,6 +7,9 @@ export type LedgerAccount = Readonly<{
   name: string;
   type: 'asset' | 'liability' | 'unclassified';
   archived: boolean;
+  favorite?: number;
+  includeInTotal?: number;
+  sortOrder?: number | null;
   openedOn?: AccountingDate;
 }>;
 

@@ -2,41 +2,24 @@ import { useValuationCurrency } from '@/features/local-ledger/use-valuation-curr
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { LedgerAccount } from '@/domain/ledger/ledger';
 import type { CurrencyCode } from '@/domain/ledger/money';
 import { referenceTotal, totalsByCurrency } from '@/domain/ledger/planning';
 import { accountAppearance } from '@/features/insights/rows';
 import { accountBalanceHistory } from '@/features/local-ledger/account-balance-history';
-import { loadAccountOrder, saveAccountOrder } from '@/features/local-ledger/account-order-storage';
 import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
 import { today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
+import { BalanceLine } from '@/ui/balance-line';
 import { MiniBars } from '@/ui/charts';
 import {
-  Amount, Button, Card, CardHeader, Columns, EmptyState, Field, IconButton, Inset, ListRow, PageHeader, Screen, Segmented, useLayout,
+  Amount, Button, Card, CardHeader, Columns, EmptyState, Field, IconBadge, IconButton, Inset, ListRow, PageHeader, Screen, Segmented, useLayout,
 } from '@/ui/components';
 import { color, space, type } from '@/ui/theme';
-
-type Group = { key: string; title: string; icon: 'bank' | 'balance' | 'savings'; accounts: LedgerAccount[] };
-
-function groupAccounts(accounts: LedgerAccount[]): Group[] {
-  const groups: Group[] = [
-    { key: 'cash', title: 'Liquidità', icon: 'bank', accounts: [] },
-    { key: 'savings', title: 'Risparmi e investimenti', icon: 'savings', accounts: [] },
-    { key: 'credit', title: 'Carte e debiti', icon: 'balance', accounts: [] },
-  ];
-  for (const account of accounts) {
-    const look = accountAppearance(account);
-    if (account.type === 'liability') groups[2].accounts.push(account);
-    else if (look.icon === 'savings' || look.icon === 'chartUp') groups[1].accounts.push(account);
-    else groups[0].accounts.push(account);
-  }
-  return groups.filter(group => group.accounts.length > 0);
-}
 
 function orderedAccounts(accounts: LedgerAccount[], order: string[]) {
   const remaining = new Map(accounts.map(account => [account.id, account]));
@@ -56,7 +39,6 @@ export default function AccountsScreen() {
   const { desktop, ready } = useLayout();
   const { create } = useLocalSearchParams<{ create?: string }>();
   const { state, setState, retry } = useLocalSnapshot();
-  const [savedOrder, setSavedOrder] = useState<string[]>();
   const [draftOrder, setDraftOrder] = useState<string[]>();
   const [savingOrder, setSavingOrder] = useState(false);
   const [orderFailed, setOrderFailed] = useState(false);
@@ -64,17 +46,6 @@ export default function AccountsScreen() {
   const editingOrder = draftOrder !== undefined;
   const snapshot = state.status === 'ready' ? state.snapshot : undefined;
   const end = today();
-
-  useEffect(() => {
-    let active = true;
-    loadAccountOrder().then(value => {
-      const parsed: unknown = value === null ? [] : JSON.parse(value);
-      if (active) setSavedOrder(Array.isArray(parsed) ? parsed.filter(id => typeof id === 'string') : []);
-    }).catch(() => {
-      if (active) setSavedOrder([]);
-    });
-    return () => { active = false; };
-  }, []);
 
   const counts = useMemo(() => {
     const result = new Map<string, number>();
@@ -87,10 +58,11 @@ export default function AccountsScreen() {
   const history = useMemo(() => snapshot && accountBalanceHistory(
     snapshot, snapshot.entries, snapshot.accounts.map(account => account.id), end, 7,
   ), [snapshot, end]);
-  const accounts = orderedAccounts(snapshot?.accounts ?? [], draftOrder ?? savedOrder ?? []);
+  const accounts = orderedAccounts(snapshot?.accounts ?? [], draftOrder ?? []);
   const active = accounts.filter(account => !account.archived);
   const archived = accounts.filter(account => account.archived);
-  const groups = groupAccounts(active);
+  const [selectedId, setSelectedId] = useState<string>();
+  const selected = active.find(account => account.id === selectedId) ?? active[0];
 
   const header = (
     <PageHeader title={t('Conti')} actions={!formOpen && (
@@ -105,8 +77,9 @@ export default function AccountsScreen() {
             setSavingOrder(true);
             setOrderFailed(false);
             try {
-              await saveAccountOrder(JSON.stringify(order));
-              setSavedOrder(order);
+              if (state.status !== 'ready') return;
+              await state.archive.saveAccountOrder(order);
+              setState({ ...state, snapshot: await state.archive.snapshot() });
               setDraftOrder(undefined);
             } catch {
               setOrderFailed(true);
@@ -117,8 +90,8 @@ export default function AccountsScreen() {
         </>
       ) : (
         <>
-          {groups.some(group => group.accounts.length > 1) && (
-            <Button label={t('Riordina conti')} variant="secondary" compact disabled={!savedOrder}
+          {active.length > 0 && (
+            <Button label={t('Riordina conti')} variant="secondary" compact disabled={!snapshot}
               onPress={() => setDraftOrder(accounts.map(account => account.id))} />
           )}
           <Button label={t('Nuovo conto')} icon="plus" variant="light" compact onPress={() => router.setParams({ create: '1' })} />
@@ -167,7 +140,7 @@ export default function AccountsScreen() {
     <View style={{ gap: space.lg }}>
       {editingOrder && (
         <View style={{ gap: space.xs }}>
-          <Text style={type.caption}>{t('Usa le frecce per spostare i conti nel loro gruppo.')}</Text>
+          <Text style={type.caption}>{t('Usa le frecce per spostare i conti.')}</Text>
           {orderFailed && <Text accessibilityRole="alert" style={styles.orderError}>{t('Impossibile salvare l’ordine dei conti. Riprova.')}</Text>}
         </View>
       )}
@@ -177,21 +150,41 @@ export default function AccountsScreen() {
             action={<Button label={t('Nuovo conto')} variant="secondary" compact onPress={() => router.setParams({ create: '1' })} />} />
         </Card>
       )}
-      {groups.map(group => (
-        <Card key={group.key}>
-          <CardHeader icon={group.icon} title={t(group.title)} right={<GroupTotal accounts={group.accounts} snapshot={snapshot} />} />
+      {active.some(account => account.favorite) && !desktop && !editingOrder && <View style={{ gap: space.sm }}>
+        <Text style={type.caption}>{t('In evidenza')}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+          {active.filter(account => account.favorite).map(account => {
+            const look = accountAppearance(account);
+            return <Pressable key={account.id} accessibilityRole="button" accessibilityLabel={account.name}
+              onPress={() => router.push({ pathname: '/account', params: { id: account.id } })}>
+              <Card><IconBadge icon={look.icon} tint={look.color} /><Text style={type.bodyStrong}>{account.name}</Text>
+                <Amount size={22} value={snapshot.balances.get(account.id) ?? { currency: account.currency, minorUnits: 0 }} />
+              </Card>
+            </Pressable>;
+          })}
+        </ScrollView>
+      </View>}
+      {active.length > 0 && (
+        <Card>
+          <CardHeader title={t('Tutti i conti')} />
           <View style={{ gap: space.sm }}>
-            {group.accounts.map((account, index) => {
-              const above = group.accounts[index - 1];
-              const below = group.accounts[index + 1];
-              const canMove = editingOrder && group.accounts.length > 1;
+            {active.map((account, index) => {
+              const above = active[index - 1];
+              const below = active[index + 1];
+              const canMove = editingOrder && active.length > 1;
               return (
                 <View key={account.id} style={styles.accountRow}>
                   <View style={styles.accountLink}>
                     <AccountRow account={account} snapshot={snapshot} count={counts.get(account.id) ?? 0}
-                      showBalance={!canMove || desktop}
+                      onSelect={desktop ? () => setSelectedId(account.id) : undefined} showBalance={!canMove || desktop}
                       values={editingOrder ? undefined : history?.get(account.id)?.map(point => point.value)} />
                   </View>
+                  {editingOrder && <Button compact variant="ghost" label={t(account.favorite ? 'Rimuovi dai preferiti' : 'Preferito')} onPress={async () => {
+                    try {
+                      await archive.setAccountFavorite(account.id, !account.favorite);
+                      setState({ status: 'ready', archive, snapshot: await archive.snapshot() });
+                    } catch { setOrderFailed(true); }
+                  }} />}
                   {canMove && (
                     <View style={styles.reorderControls}>
                       <IconButton icon="moveUp" label={t('Sposta {0} in alto', account.name)} disabled={savingOrder || !above}
@@ -205,7 +198,7 @@ export default function AccountsScreen() {
             })}
           </View>
         </Card>
-      ))}
+      )}
       {archived.length > 0 && (
         <Card>
           <CardHeader icon="inbox" title={t('Conti archiviati')} />
@@ -222,9 +215,12 @@ export default function AccountsScreen() {
     <Screen>
       {header}
       {desktop ? (
-        <Columns ratios={[1.5, 1]}>
-          {[<View key="l" style={{ gap: 16 }}>{lists}</View>,
-            <View key="r" style={{ gap: 16 }}>{form}<NetWorth snapshot={snapshot} /></View>]}
+        <Columns ratios={[1, 1.5]}>
+          {[<View key="l" style={{ gap: space.lg }}><NetWorth snapshot={snapshot} />{lists}</View>,
+            <View key="r" style={{ gap: space.lg }}>{form}{selected && <Card><CardHeader title={selected.name} />
+              <Amount value={snapshot.balances.get(selected.id) ?? { currency: selected.currency, minorUnits: 0 }} size={32} />
+              <BalanceLine values={history?.get(selected.id)?.map(point => point.value) ?? []} height={120} />
+              <Button label={t('Dettaglio conto')} href={{ pathname: '/account', params: { id: selected.id } }} /></Card>}</View>]}
         </Columns>
       ) : (
         <>
@@ -237,10 +233,11 @@ export default function AccountsScreen() {
   );
 }
 
-function AccountRow({ account, snapshot, count, values, showBalance = true }: {
+function AccountRow({ account, snapshot, count, values, onSelect, showBalance = true }: {
   account: LedgerAccount;
   snapshot: LedgerSnapshot;
   count: number;
+  onSelect?: () => void;
   values?: number[];
   showBalance?: boolean;
 }) {
@@ -249,8 +246,9 @@ function AccountRow({ account, snapshot, count, values, showBalance = true }: {
   const balance = snapshot.balances.get(account.id) ?? { currency: account.currency, minorUnits: 0 };
   return (
     <ListRow icon={look.icon} tint={look.color} title={account.name}
+      rightSub={account.favorite ? t('In evidenza') : undefined}
       subtitle={`${account.currency} · ${count} ${t(count === 1 ? 'movimento' : 'movimenti')}`}
-      href={{ pathname: '/account', params: { id: account.id } }}
+      onPress={onSelect} href={onSelect ? undefined : { pathname: '/account', params: { id: account.id } }}
       right={showBalance && <>
         <Amount value={balance} tone={balance.minorUnits < 0 ? 'negative' : undefined} />
         {values && <MiniBars values={values} tint={color.blue} width={52} height={16} />}
@@ -258,30 +256,38 @@ function AccountRow({ account, snapshot, count, values, showBalance = true }: {
   );
 }
 
-function GroupTotal({ accounts, snapshot }: { accounts: LedgerAccount[]; snapshot: LedgerSnapshot }) {
-  const totals = totalsByCurrency(accounts, snapshot.balances);
-  return <View style={{ alignItems: 'flex-end' }}>{totals.map(total => <Amount key={total.currency} value={total} size={13} style={{ color: color.textSecondary }} />)}</View>;
-}
-
 function NetWorth({ snapshot }: { snapshot: LedgerSnapshot }) {
   const { t, dateFormat } = useLedgerPresentation();
   const [preferredCurrency] = useValuationCurrency();
-  const totals = totalsByCurrency(snapshot.accounts, snapshot.balances);
-  const currency = totals.length === 1 ? totals[0].currency : preferredCurrency;
+  const totals = totalsByCurrency(snapshot.accounts.filter(account => account.includeInTotal !== 0), snapshot.balances);
+  const currency = preferredCurrency;
   const converted = referenceTotal(totals, snapshot.quotes, currency);
+  const included = snapshot.accounts.filter(account => !account.archived && account.includeInTotal !== 0);
+  const excluded = snapshot.accounts.filter(account => !account.archived && account.includeInTotal === 0).length;
+  const trend = useMemo(() => {
+    const history = accountBalanceHistory(snapshot, snapshot.entries, included.map(account => account.id), today(), 30);
+    return Array.from({ length: 30 }, (_, index) => {
+      const byAccount = new Map(included.map(account => [account.id, {
+        currency: account.currency, minorUnits: history.get(account.id)?.[index].value ?? 0,
+      }]));
+      return referenceTotal(totalsByCurrency(included, byAccount), snapshot.quotes, currency);
+    });
+  }, [snapshot, currency]);
   const foreignTotals = totals.filter(total => total.currency !== currency && total.minorUnits !== 0n);
   const quotes = snapshot.quotes.filter(quote => foreignTotals.some(total => total.currency === quote.currency) ||
     (quote.currency === currency && foreignTotals.length > 0));
   return (
     <Card>
-      <CardHeader icon="chartUp" title={t('Patrimonio netto')} />
+      <CardHeader icon="chartUp" title={t('Saldo totale')} />
       <Inset>
-        {converted ? <Amount value={converted} size={32} tone="auto" /> :
+        {converted ? <Amount value={converted} size={32} /> :
           <Text style={type.caption}>{t('Cambio mancante per almeno una valuta. I saldi restano nelle valute originali.')}</Text>}
+        {converted && trend.every(point => point !== null) && <BalanceLine values={trend.map(point => Number(point!.minorUnits))} />}
         {totals.length > 1 && totals.map(total => (
           <Amount key={total.currency} value={total} size={14} style={{ color: color.textSecondary }} />
         ))}
       </Inset>
+      <Text style={type.caption}>{(excluded === 1 ? t('1 conto fuori dal totale') : t('{0} conti fuori dal totale', excluded))}</Text>
       {converted && quotes.map(quote => (
         <Text key={quote.currency} style={type.caption}>
           {quote.currency} · {quote.source === 'ecb' ? 'BCE' : 'Frankfurter'} · {dateFormat.format(new Date(quote.date))}

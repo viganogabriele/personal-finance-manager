@@ -185,7 +185,7 @@ async function verifyRelease(browser, url) {
   await clean.waitForURL(target => target.pathname === '/accounts');
   await field('Nome conto', clean).fill('Conto sintetico');
   await button('Salva conto', clean).click();
-  await link('Conto sintetico', clean).filter({ hasText: money('0,00 €') }).waitFor();
+  await button('Conto sintetico', clean).filter({ hasText: money('0,00 €') }).waitFor();
   await link('Categorie', clean).click();
   await link('Nuova spesa', clean).click();
   await tab('Entrata', clean).click();
@@ -290,11 +290,12 @@ async function verifyRelease(browser, url) {
   await text('Nessun pagamento nei prossimi 30 giorni', clean).waitFor();
   await link('Conti', clean).first().click();
   await clean.waitForURL(target => target.pathname === '/accounts');
-  await link('Conto sintetico', clean).filter({ hasText: money('21,90 €') }).click();
+  await button('Conto sintetico', clean).filter({ hasText: money('21,90 €') }).click();
+  await link('Dettaglio conto', clean).click();
   await text('Saldo registrato', clean).waitFor();
   const secondAccountsTab = await cleanContext.newPage();
   await secondAccountsTab.goto(url + '/accounts');
-  await link('Conto sintetico', secondAccountsTab).waitFor();
+  await button('Conto sintetico', secondAccountsTab).waitFor();
   await clean.bringToFront();
   await button('Rinomina conto', clean).click();
   await field('Nome conto', clean).fill('Conto di test');
@@ -303,9 +304,9 @@ async function verifyRelease(browser, url) {
   await text('Prima spesa sintetica', clean).waitFor();
   await button('Indietro', clean).click();
   await clean.waitForURL(target => target.pathname === '/accounts');
-  await link('Conto di test', clean).filter({ hasText: money('21,90 €') }).waitFor();
+  await button('Conto di test', clean).filter({ hasText: money('21,90 €') }).waitFor();
   await secondAccountsTab.bringToFront();
-  await link('Conto di test', secondAccountsTab).waitFor();
+  await button('Conto di test', secondAccountsTab).waitFor();
   await secondAccountsTab.close();
   await clean.bringToFront();
   await clean.goto(url + '/archive');
@@ -340,7 +341,7 @@ async function verifyRelease(browser, url) {
   await field('Nome conto', clean).fill('Conto yen');
   await button('JPY', clean).click();
   await button('Salva conto', clean).click();
-  await link('Conto yen', clean).filter({ hasText: money('0 ¥') }).waitFor();
+  await button('Conto yen', clean).filter({ hasText: money('0 ¥') }).waitFor();
   await clean.goto(url + '/debts');
   await button('Nuovo debito', clean).click();
   await field('Nome debito', clean).fill('Prestito di prova');
@@ -356,7 +357,8 @@ async function verifyRelease(browser, url) {
   await button('Salva', clean).click();
   await text(money('700 ¥'), clean).first().waitFor();
   await clean.goto(url + '/accounts');
-  await link('Conto yen', clean).filter({ hasText: money('700 ¥') }).click();
+  await button('Conto yen', clean).filter({ hasText: money('700 ¥') }).click();
+  await link('Dettaglio conto', clean).click();
   await link('Aggiungi movimento', clean).click();
   await tab('Entrata', clean).click();
   await typeAmount('1000', clean);
@@ -369,7 +371,7 @@ async function verifyRelease(browser, url) {
   await field('Cerca valuta', clean).fill('KWD');
   await button(/^KWD( ·|$)/, clean).click();
   await button('Salva conto', clean).click();
-  await link('Conto dinari', clean).filter({ hasText: money('0,000') }).waitFor();
+  await button('Conto dinari', clean).filter({ hasText: money('0,000') }).waitFor();
   const quoteDate = new Date().toISOString().slice(0, 10);
   const allowOrigin = { 'access-control-allow-origin': '*' };
   await cleanContext.route(url => url.hostname === 'data-api.ecb.europa.eu', route => route.fulfill({
