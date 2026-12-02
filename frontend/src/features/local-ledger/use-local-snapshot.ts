@@ -42,6 +42,8 @@ export function useLocalSnapshot() {
     });
     const stopChanges = subscribeToArchiveChanges(() => void read());
     return () => { active = false; stop(); stopChanges(); };
+    // `attempt` is the retry trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]));
 
   function retry() {

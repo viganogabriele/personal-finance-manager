@@ -278,8 +278,8 @@ export default function ReimbursementsScreen() {
         subtitle={expense ? t('Chi ti deve restituire una parte di questa spesa') : t('Soldi che altre persone ti devono restituire')}
         back={() => (router.canGoBack() ? router.back() : expense ? router.dismissTo({ pathname: '/movement', params: { id: expense } }) : router.dismissTo('/'))} />
       {context === null && <Text style={typography.caption}>{t('Impossibile aprire l’archivio locale.')}</Text>}
-      {error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
-      {message && <Text accessibilityLiveRegion="polite" style={styles.success}>{message}</Text>}
+      {!!error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
+      {!!message && <Text accessibilityLiveRegion="polite" style={styles.success}>{message}</Text>}
       {data && lookup && (
         <Columns ratios={[1, 1.4]}>{[
           <View key="people" style={styles.column}>
@@ -368,7 +368,7 @@ export default function ReimbursementsScreen() {
                 <Button href="/reimbursements" variant="secondary" compact label={t('Apri Da ricevere per registrare un rimborso')} />
               </Card>
             )}
-            {expense && !selectedExpense && <Text style={styles.warning}>{t('Spesa non disponibile.')}</Text>}
+            {!!expense && !selectedExpense && <Text style={styles.warning}>{t('Spesa non disponibile.')}</Text>}
           </View>,
           <View key="shares" style={styles.column}>
             {paymentForm}

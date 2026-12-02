@@ -5,9 +5,9 @@ import { normalizeAmountInput } from '@/ui/format';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { getRandomBytesAsync } from 'expo-crypto';
 import { Button, Card, CardHeader, Columns, Field, Inset, PageHeader, useLayout } from '@/ui/components';
-import { Link, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Platform, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -113,7 +113,11 @@ export default function ArchiveScreen() {
     return () => { active = false; stop(); };
   }, []));
 
-  useEffect(() => {
+  // The report filters come from the route (links from Movements and Analysis): apply them whenever they change.
+  const reportKey = JSON.stringify([report.kind, report.category, report.period, report.currency, report.entry, report.basis]);
+  const [appliedReport, setAppliedReport] = useState<string>();
+  if (appliedReport !== reportKey) {
+    setAppliedReport(reportKey);
     setKind(report.kind ?? '');
     setCategoryId(report.category ?? '');
     setPeriod(report.period ?? '');
@@ -121,11 +125,12 @@ export default function ArchiveScreen() {
     setEntryId(report.entry ?? '');
     setBasis(report.basis ?? '');
     setFilterOpen(Boolean(report.kind || report.category || report.period || report.currency || report.entry || report.basis));
-  }, [report.kind, report.category, report.period, report.currency, report.entry, report.basis]);
-
-  useEffect(() => {
+  }
+  const [appliedAccount, setAppliedAccount] = useState<string>();
+  if (appliedAccount !== report.account) {
+    setAppliedAccount(report.account);
     setAccountId(report.account);
-  }, [report.account]);
+  }
 
   async function perform(task: (store: LedgerArchive) => Promise<void>, failure: string) {
     if (!archive || operation.current) return;
@@ -233,8 +238,8 @@ export default function ArchiveScreen() {
                   else if (router.canGoBack()) router.back();
                   else router.replace('/');
               }} />
-            {error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
-            {message && <Text accessibilityLiveRegion="polite" style={styles.body}>{message}</Text>}
+            {!!error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
+            {!!message && <Text accessibilityLiveRegion="polite" style={styles.body}>{message}</Text>}
             {archive === null && <Text style={styles.body}>{t('L’archivio Web richiede HTTPS o localhost e l’accesso alla memoria del browser.')}</Text>}
             {Platform.OS === 'web' && data && (
               <Text style={styles.secondary}>{t('Archivio locale del browser. Conserva un backup prima di cancellare i dati del sito.')}</Text>

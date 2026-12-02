@@ -1,14 +1,12 @@
 import { useValuationCurrency } from '@/features/local-ledger/use-valuation-currency';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { AccountEditor } from '@/features/local-ledger/account-editor';
-import { parseReferenceQuote } from '@/domain/ledger/planning';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { LedgerAccount } from '@/domain/ledger/ledger';
-import type { CurrencyCode } from '@/domain/ledger/money';
-import { referenceTotal, totalsByCurrency } from '@/domain/ledger/planning';
+import { parseReferenceQuote, referenceTotal, totalsByCurrency } from '@/domain/ledger/planning';
 import { accountAppearance } from '@/features/insights/rows';
 import { accountBalanceHistory } from '@/features/local-ledger/account-balance-history';
 
@@ -275,15 +273,14 @@ function NetWorth({ snapshot }: { snapshot: LedgerSnapshot }) {
   }
   const converted = convert(snapshot.balances);
   const excluded = snapshot.accounts.filter(account => !account.archived && account.includeInTotal === 0).length;
-  const trend = useMemo(() => {
-    const history = accountBalanceHistory(snapshot, snapshot.entries, included.map(account => account.id), today(), 30);
-    return Array.from({ length: 30 }, (_, index) => {
-      const byAccount = new Map(included.map(account => [account.id, {
-        currency: account.currency, minorUnits: history.get(account.id)?.[index].value ?? 0,
-      }]));
-      return convert(byAccount);
-    });
-  }, [snapshot, currency]);
+  // Memoized by the React Compiler: it depends on the manual rates too, which a hand-written dependency list missed.
+  const history = accountBalanceHistory(snapshot, snapshot.entries, included.map(account => account.id), today(), 30);
+  const trend = Array.from({ length: 30 }, (_, index) => {
+    const byAccount = new Map(included.map(account => [account.id, {
+      currency: account.currency, minorUnits: history.get(account.id)?.[index].value ?? 0,
+    }]));
+    return convert(byAccount);
+  });
   const foreignTotals = totals.filter(total => total.currency !== currency && total.minorUnits !== 0n);
   const quotes = snapshot.quotes.filter(quote => included.some(account => account.currency !== currency && account.currency === quote.currency && !manualQuotes.has(account.id)) ||
     (quote.currency === currency && foreignTotals.length > 0));
@@ -298,7 +295,7 @@ function NetWorth({ snapshot }: { snapshot: LedgerSnapshot }) {
           <Amount key={total.currency} value={total} size={14} style={{ color: color.textSecondary }} />
         ))}
       </Inset>
-      <Text style={type.caption}>{(excluded === 1 ? t('1 conto fuori dal totale') : t('{0} conti fuori dal totale', excluded))}</Text>
+      {excluded > 0 && <Text style={type.caption}>{excluded === 1 ? t('1 conto fuori dal totale') : t('{0} conti fuori dal totale', excluded)}</Text>}
       {included.map(account => {
         const rate = manualQuotes.get(account.id);
         return rate && account.currency !== currency && <Text key={account.id} style={type.caption}>{account.name} · {t('Cambio manuale')} · {rate.date}</Text>;

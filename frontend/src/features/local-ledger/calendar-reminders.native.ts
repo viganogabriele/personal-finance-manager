@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance, IosAuthorizationStatus } from 'expo-notifications';
 import Storage from 'expo-sqlite/kv-store';
 import { Platform } from 'react-native';
 
@@ -26,13 +27,13 @@ export async function remindersEnabled() {
 }
 
 function allowed(permission: Awaited<ReturnType<typeof Notifications.getPermissionsAsync>>) {
-  return permission.granted || permission.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+  return permission.granted || permission.ios?.status === IosAuthorizationStatus.PROVISIONAL;
 }
 
 async function configureChannel(title: string) {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(channelId, {
-      name: title, importance: Notifications.AndroidImportance.DEFAULT,
+      name: title, importance: AndroidImportance.DEFAULT,
     });
   }
 }

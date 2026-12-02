@@ -217,7 +217,7 @@ export default function ForecastScreen() {
             setCalendarDay(date);
             setSelectedId('');
           }} />
-        {calendarDay && <Chip label={t('Tutte le scadenze')} onPress={() => { setCalendarDay(undefined); setSelectedId(''); }} />}
+        {!!calendarDay && <Chip label={t('Tutte le scadenze')} onPress={() => { setCalendarDay(undefined); setSelectedId(''); }} />}
         {remindersAvailable && profile === 'personal' && <Button variant="secondary" compact label={notify ? t('Disattiva promemoria') : t('Attiva promemoria')} disabled={busy}
           onPress={() => void perform(async () => {
             const enabled = await setRemindersEnabled(!notify);

@@ -9,7 +9,7 @@ import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import type { LedgerAccount } from '@/domain/ledger/ledger';
 import { currencyDecimals, parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
-import { categoryAppearance, categoryLook } from '@/features/categories/appearance';
+import { categoryLook } from '@/features/categories/appearance';
 import { accountAppearance } from '@/features/insights/rows';
 import type { LedgerArchive, ManualMovement } from '@/features/local-ledger/archive';
 import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
@@ -137,6 +137,8 @@ export default function MovementScreen() {
       }
     })();
     return () => { active = false; };
+    // amountInput follows the language: changing it must not reload the form and drop what the person typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account, categoryId, duplicateMode, id]);
 
   async function run(work: (store: LedgerArchive) => Promise<void>, message: string) {
@@ -290,7 +292,7 @@ export default function MovementScreen() {
         <View style={styles.amountRow}>
           <TextInput value={amount} onChangeText={setAmount} inputMode="decimal" autoFocus placeholder={`0${decimals ? decimalSeparator + '0'.repeat(decimals) : ''}`}
             placeholderTextColor={color.textMuted} accessibilityLabel={t('Importo')} onSubmitEditing={() => canSave && save()}
-            style={[styles.amountText, styles.amountInput]} />
+            style={[styles.amountText, styles.amountInput, { width: amountFieldWidth(amount || `0${decimals ? decimalSeparator + '0'.repeat(decimals) : ''}`) }]} />
           <Text style={[styles.amountText, styles.currency]}>{symbol}</Text>
         </View>
       ) : (
@@ -388,7 +390,7 @@ export default function MovementScreen() {
   const extraActions = data && (
     <View style={styles.extra}>
       {!editing && type === 'expense' && <Button label={t('Salva come bozza')} variant="ghost" compact disabled={busy} onPress={saveAsDraft} />}
-      {editing && id && (
+      {editing && !!id && (
         <>
           {data.entries.some(row => row.movement.id === id && row.movement.type === 'expense') && (
             <Button label={t('Quote da rimborsare')} icon="people" variant="secondary" compact href={{ pathname: '/reimbursements', params: { expense: id } }} />
@@ -426,7 +428,7 @@ export default function MovementScreen() {
 
   const saveButton = data && (
     <View style={{ gap: 6 }}>
-      {error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
+      {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
       <Button label={editing ? t('Salva modifiche') : t('Salva')} icon="check" disabled={busy || !canSave} onPress={save} />
     </View>
   );
@@ -501,6 +503,11 @@ function AccountPill({ label, account, placeholder, active, onPress }: {
   );
 }
 
+/** The desktop amount field grows with the number so the currency symbol stays next to it (54 px tabular digits). */
+function amountFieldWidth(text: string) {
+  return Math.min(460, Math.max(2, text.length) * 31 + 6);
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.bg },
   frame: { flex: 1, width: '100%', alignSelf: 'center', gap: 12 },
@@ -513,7 +520,7 @@ const styles = StyleSheet.create({
   amountBlock: { alignItems: 'center', gap: 6, paddingVertical: 6 },
   amountRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, justifyContent: 'center', maxWidth: '100%' },
   amountText: { fontFamily: font.semibold, fontSize: 54, color: color.text, letterSpacing: -2, fontVariant: ['tabular-nums'] },
-  amountInput: { width: 260, textAlign: 'center', padding: 0, borderWidth: 0, outlineStyle: 'none' } as object,
+  amountInput: { textAlign: 'right', padding: 0, borderWidth: 0, outlineStyle: 'none' } as object,
   currency: { color: color.textSecondary, fontSize: 34 },
   accountRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   pill: { flex: 1, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, borderRadius: 16,

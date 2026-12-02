@@ -1,25 +1,22 @@
-import { DemoControls } from '@/features/demo/controls';
-import type { LedgerArchive } from '@/features/local-ledger/archive';
-import { usePendingDraftCount } from '@/features/local-ledger/use-pending-drafts';
-import { shareProgress } from '@/domain/ledger/reimbursements';
-import { parseCurrencyCode } from '@/domain/ledger/money';
 import { Link, useRouter } from 'expo-router';
-
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import { dayOffset } from '@/domain/ledger/forecast';
 import { getMovementPostings } from '@/domain/ledger/ledger';
+import { parseCurrencyCode } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
 import { totalsByCurrency } from '@/domain/ledger/planning';
+import { shareProgress } from '@/domain/ledger/reimbursements';
 import { categoryLook } from '@/features/categories/appearance';
+import { DemoControls } from '@/features/demo/controls';
 import { lookups, MovementRow } from '@/features/insights/rows';
 import { flowTotals, monthPeriod, primaryCurrency, totalsByCategory } from '@/features/insights/summary';
+import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { today as todayText } from '@/features/local-ledger/presentation';
-import { parseAccountingDate } from '@/domain/ledger/accounting-date';
-
-const today = () => parseAccountingDate(todayText());
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
+import { usePendingDraftCount } from '@/features/local-ledger/use-pending-drafts';
 import { useLanguage } from '@/i18n/use-language';
 import { Donut, MiniBars } from '@/ui/charts';
 import {
@@ -29,6 +26,8 @@ import {
 import { monthLabel, shiftMonth } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import { color, radius, size, space, type, withAlpha } from '@/ui/theme';
+
+const today = () => parseAccountingDate(todayText());
 
 export default function HomeScreen() {
   const { t } = useLanguage();
@@ -160,7 +159,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
     <Button variant="ghost" label={t(ordering ? 'Tocca una categoria per anticiparla' : 'Riordina categorie')} onPress={() => setOrdering(!ordering)} />
     {error && <Text style={type.caption}>{t('Riprova')}</Text>}
   </View>;
-  return desktop ? <Columns ratios={[1.65, 1]}>{[grid, <View key="side" style={styles.stack}>{balance}<Button label={t('Da confermare') + ' · ' + pending} href="/drafts" variant="secondary" />{recent}</View>]}</Columns> : grid;
+  return desktop ? <Columns ratios={[1.65, 1]}>{[grid, <View key="side" style={styles.stack}>{balance}{pending > 0 && <Button label={t('Da confermare') + ' · ' + pending} href="/drafts" variant="secondary" />}{recent}</View>]}</Columns> : grid;
 }
 
 function BalanceCard({ snapshot, currency }: { snapshot: LedgerSnapshot; currency: CurrencyCode }) {

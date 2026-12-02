@@ -1,10 +1,8 @@
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { useRouter } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { Money } from '@/domain/ledger/money';
 import { csvHeader } from '@/features/import-one-money/column-mapping';
@@ -201,7 +199,7 @@ export default function ImportScreen() {
           })}
         </View>
 
-        {error && <Text accessibilityRole="alert" style={styles.warning}>{error}</Text>}
+        {!!error && <Text accessibilityRole="alert" style={styles.warning}>{error}</Text>}
 
         {outcome ? (
           <Card>

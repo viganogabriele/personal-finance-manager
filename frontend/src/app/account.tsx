@@ -139,7 +139,7 @@ function AccountDetail({ account, snapshot, archive, refresh, back }: {
       {(panel === 'opening' || panel === 'adjustment') && (
         <BalanceForm key={panel} kind={panel} account={account} archive={archive} onDone={async () => { setPanel(undefined); await refresh(); }} />
       )}
-      {error && <Text accessibilityRole="alert" style={{ color: color.negative, fontFamily: font.regular }}>{error}</Text>}
+      {!!error && <Text accessibilityRole="alert" style={{ color: color.negative, fontFamily: font.regular }}>{error}</Text>}
     </Card>
   );
 
@@ -221,7 +221,7 @@ function BalanceForm({ kind, account, archive, onDone }: {
           </View>
         </Inset>
       )}
-      {error && <Text accessibilityRole="alert" style={{ color: color.negative, fontFamily: font.regular }}>{error}</Text>}
+      {!!error && <Text accessibilityRole="alert" style={{ color: color.negative, fontFamily: font.regular }}>{error}</Text>}
       <View style={styles.panelActions}>
         {!check ? (
           <Button label={t('Calcola variazione')} variant="light" compact disabled={busy || !amount.trim()} onPress={() => void run(async () => {
