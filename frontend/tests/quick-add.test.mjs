@@ -70,3 +70,20 @@ test('the single note field splits #words into tags and joins them back', () => 
   assert.equal(normalizeTag('tag, intero'), 'tag intero');
   assert.deepEqual(splitNoteAndTags(joinNoteAndTags('Ordine online', normalizeTag('casa, regalo'))), { note: 'Ordine online', tag: 'casa regalo' });
 });
+
+test('refund shares never exceed the expense and follow the saved default', async () => {
+  const { defaultRefundEntry, refundSummary, resolveRefundShares } = await import('../src/features/quick-add/refund-split.ts');
+  const entry = (personId, mode, amount = '') => ({ personId, mode, amount });
+  assert.deepEqual(defaultRefundEntry('p', 'half'), entry('p', 'half'));
+  assert.deepEqual(defaultRefundEntry('p', 'none'), entry('p', 'all'));
+  assert.deepEqual(defaultRefundEntry('p', undefined), entry('p', 'all'));
+  assert.deepEqual(resolveRefundShares(1840, [entry('a', 'all')], 'it', 'EUR'), [1840]);
+  assert.deepEqual(resolveRefundShares(1841, [entry('a', 'half')], 'it', 'EUR'), [920]);
+  assert.deepEqual(resolveRefundShares(1000, [entry('a', 'amount', '400,50')], 'it', 'EUR'), [1000]);
+  assert.deepEqual(resolveRefundShares(10000, [entry('a', 'amount', '40,50'), entry('b', 'amount', '25')], 'it', 'EUR'), [4050, 2500]);
+  assert.deepEqual(resolveRefundShares(10000, [entry('a', 'amount', '70'), entry('b', 'amount', '70')], 'it', 'EUR'), [7000, 3000]);
+  assert.deepEqual(resolveRefundShares(10000, [entry('a', 'amount', '60'), entry('b', 'all')], 'it', 'EUR'), [6000, 4000]);
+  assert.deepEqual(resolveRefundShares(10000, [entry('a', 'amount', '12.50')], 'en', 'EUR'), [1250]);
+  assert.deepEqual(resolveRefundShares(10000, [entry('a', 'amount', 'abc')], 'it', 'EUR'), [0]);
+  assert.deepEqual(refundSummary(10000, [4000, 1500]), { paid: 10000, returned: 5500, own: 4500 });
+});
