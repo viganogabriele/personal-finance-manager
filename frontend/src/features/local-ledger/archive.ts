@@ -323,15 +323,17 @@ export class LedgerArchive {
         })
         : [];
       const recorded = [...existing.values()].filter(row => row.state === 'recorded').length;
-      const accountIds = new Set(preview.status === 'preview' ? preview.rows.flatMap(row =>
-        row.status === 'review' && existing.get(row.source.line)?.state !== 'recorded'
-          ? row.ambiguousAccounts.flatMap(choice => choice.candidates.map(account => account.id)) : [],
-      ) : []);
+      const reviewRows = preview.status === 'preview' ? preview.rows
+        .filter(row => row.status !== 'ready')
+        .filter(row => existing.get(row.source.line)?.state !== 'recorded') : [];
+      const accountIds = new Set(reviewRows.flatMap(row => row.status === 'review'
+        ? row.ambiguousAccounts.flatMap(choice => choice.candidates.map(account => account.id)) : [],
+      ));
       const accountBalances = accountIds.size > 0
         ? [...calculateBalances(accounts, (await this.movements()).map(entry => entry.movement))]
           .filter(([id]) => accountIds.has(id))
         : [];
-      return { preview: displayPreview, candidates, recorded, accountBalances };
+      return { preview: displayPreview, candidates, recorded, reviewRows, accountBalances };
     });
   }
 
