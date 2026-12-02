@@ -37,7 +37,6 @@ export default function RootLayout() {
         <Stack.Screen name="plan" />
         <Stack.Screen name="forecast" />
         <Stack.Screen name="subscriptions" />
-        <Stack.Screen name="demo" />
         <Stack.Screen name="reimbursements" />
         <Stack.Screen name="debts" />
         <Stack.Screen name="drafts" />

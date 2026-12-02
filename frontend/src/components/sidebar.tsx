@@ -58,7 +58,7 @@ function SideLink({ item, active, label }: { item: Item; active: boolean; label:
 }
 
 const styles = StyleSheet.create({
-  sidebar: { width: 244, gap: 4, padding: 18, borderRightWidth: 1, borderRightColor: color.border, backgroundColor: '#0D0D0D' },
+  sidebar: { width: 244, gap: 4, padding: 18, borderRightWidth: 1, borderRightColor: color.border, backgroundColor: color.surfaceInset },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 6, paddingVertical: 8, marginBottom: 10 },
   brandMark: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   brandLetter: { fontFamily: font.bold, fontSize: 18, color: color.white },

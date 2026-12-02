@@ -25,7 +25,6 @@ const data: Item[] = [
   { title: 'Importa da 1Money', subtitle: 'Storico dei movimenti in CSV', icon: 'download', tint: color.orange, href: '/import' },
   { title: 'Backup ed export', subtitle: 'Copia cifrata e riconciliazione', icon: 'upload', tint: color.blue, href: '/archive' },
   { title: 'Sincronizzazione cifrata', subtitle: 'Facoltativa, sul tuo server', icon: 'sync', tint: color.purple, href: '/sync' },
-  { title: 'Prova la demo', subtitle: 'Dati di esempio separati', icon: 'beauty', tint: color.warning, href: '/demo' },
 ];
 
 export default function SettingsScreen() {
