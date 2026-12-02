@@ -210,4 +210,13 @@ export const migrations = [
   ALTER TABLE people ADD COLUMN color TEXT
     CHECK (color IS NULL OR color GLOB '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]');
   `,
+  `
+  ALTER TABLE accounts ADD COLUMN kind TEXT;
+  ALTER TABLE accounts ADD COLUMN include_in_total INTEGER NOT NULL DEFAULT 1 CHECK (include_in_total IN (0,1));
+  ALTER TABLE accounts ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0 CHECK (favorite IN (0,1));
+  ALTER TABLE accounts ADD COLUMN sort_order INTEGER;
+  ALTER TABLE accounts ADD COLUMN description TEXT;
+  ALTER TABLE accounts ADD COLUMN icon TEXT;
+  ALTER TABLE accounts ADD COLUMN color TEXT;
+  `,
 ];

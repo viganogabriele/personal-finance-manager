@@ -1,3 +1,4 @@
+import { migrateAccountOrder } from './migrate-account-order';
 import { randomUUID } from 'expo-crypto';
 import { openDatabaseAsync } from 'expo-sqlite';
 import { LedgerArchive } from './archive';
@@ -7,6 +8,7 @@ async function openArchive() {
   const archive = new LedgerArchive(db, randomUUID);
   try {
     await archive.initialize();
+    await migrateAccountOrder(archive);
     return archive;
   } catch (error) {
     await db.closeAsync();
