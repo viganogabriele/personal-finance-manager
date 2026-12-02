@@ -21,10 +21,6 @@ export function showToast(message: string, action?: { label: string; onPress: ()
   emit({ id: ++counter, message, actionLabel: action?.label, onAction: action?.onPress });
 }
 
-export function dismissToast() {
-  emit(undefined);
-}
-
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 const snapshot = () => current;
 

@@ -117,7 +117,7 @@ Ridisegno approvato il 2 dicembre 2026. Ogni voce è **una PR**, segue [RIDISEGN
 
 | # | Consegna | Accettazione | Dipende da | Stato |
 | --- | --- | --- | --- | --- |
-| E1 | **Pagine vuote e coerenza.** Stati vuoti di Categorie, Conti, Movimenti, Analisi e Impegni come nel prototipo; controllo che pagine simili usino le stesse card nello stesso ordine; rimozione delle schermate e dei componenti vecchi non più usati. | Screenshot di ogni pagina vuota a 390 e 1280 px con un archivio nuovo. | Tutte le voci A–D | Aperta |
+| E1 | **Pagine vuote e coerenza.** Stati vuoti di Categorie, Conti, Movimenti, Analisi e Impegni come nel prototipo; controllo che pagine simili usino le stesse card nello stesso ordine; rimozione delle schermate e dei componenti vecchi non più usati. | Screenshot di ogni pagina vuota a 390 e 1280 px con un archivio nuovo. | Tutte le voci A–D | Fatta · #41. Categorie vuota resta la scheda "Benvenuto" (un archivio nuovo non ha categorie predefinite: da decidere). |
 | E2 | **Collaudo su iPhone (Expo Go) e prova personale.** Il proprietario prova tutte le schermate ridisegnate, cronometra 20 spese (obiettivo: mediana sotto 5 secondi), importa il proprio export 1Money, fa il Bilancio dei conti e usa Quadra al posto di 1Money per due settimane. Le correzioni che emergono entrano in cima a questa coda. | Saldi uguali a 1Money dopo il Bilancio; lista dei problemi chiusa. Spetta al proprietario. | E1 | Aperta |
 
 Il **Profilo demo** è stato realizzato separatamente nella PR #24 e verificato su Web; resta il collaudo su iPhone in E2. I collaudi su iPhone della prima versione (P1.2–P1.10) e la vecchia P1.11 sono sostituiti da E2. Se nessuna voce è aperta e libera, fermati e chiedi al proprietario.
