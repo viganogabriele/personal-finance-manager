@@ -49,7 +49,7 @@ export default function CategoriesScreen() {
     setTargetId(undefined);
   }
 
-  const back = () => (router.canGoBack() ? router.back() : router.dismissTo('/explore'));
+  const back = () => (router.canGoBack() ? router.back() : router.dismissTo('/settings'));
 
   if (state.status !== 'ready') {
     return (

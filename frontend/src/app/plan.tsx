@@ -228,7 +228,7 @@ export default function PlanScreen() {
   return (
     <Screen tabBar={false} maxWidth={1000}>
       <PageHeader title={t('Obiettivi e valute')} subtitle={t('I budget mensili sono in Analisi')}
-        back={() => (router.canGoBack() ? router.back() : router.replace('/explore'))}
+        back={() => (router.canGoBack() ? router.back() : router.replace('/settings'))}
         actions={<Button label={t('Budget')} icon="chart" variant="secondary" compact href="/analysis" />} />
       {state === null && <Card><EmptyState icon="target" title={t('L’analisi del registro è disponibile nell’app mobile.')} /></Card>}
       {error && <Text accessibilityRole="alert" style={{ color: color.negative }}>{t(error)}</Text>}

@@ -286,7 +286,7 @@ export default function SyncScreen() {
   return (
     <SafeAreaView style={controls.screen}>
       <ScrollView contentContainerStyle={controls.content} keyboardShouldPersistTaps="handled">
-        <Link href="/explore" style={controls.link}>{t('‹ Impostazioni')}</Link>
+        <Link href="/settings" style={controls.link}>{t('‹ Impostazioni')}</Link>
         <Text accessibilityRole="header" style={controls.title}>{t('Sincronizzazione cifrata')}</Text>
         <Text style={controls.body}>{t('Il server conserva dati cifrati. Tieni la chiave di recupero in un posto sicuro.')}</Text>
         {message && <Text accessibilityLiveRegion="polite" style={controls.body}>{message}</Text>}

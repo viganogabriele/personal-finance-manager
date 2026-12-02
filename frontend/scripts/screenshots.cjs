@@ -14,7 +14,7 @@ const { chromium } = require(process.env.QUADRA_PLAYWRIGHT_PATH ?? 'playwright')
 
 const dist = resolve(__dirname, '../dist');
 const out = resolve(process.argv[2] ?? join(tmpdir(), 'quadra-screenshots'));
-const routes = (process.argv[3] ?? '/,/movements,/analysis,/accounts,/explore,/movement').split(',');
+const routes = (process.argv[3] ?? '/,/movements,/analysis,/accounts,/settings,/movement').split(',');
 const csv = join(tmpdir(), 'quadra-demo.csv');
 writeFileSync(csv, execFileSync(process.execPath, [join(__dirname, 'demo-data.mjs')]));
 mkdirSync(out, { recursive: true });

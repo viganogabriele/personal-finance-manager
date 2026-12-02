@@ -29,6 +29,7 @@ export default function RootLayout() {
       <View style={{ flex: 1 }}>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="settings" />
         <Stack.Screen name="import" />
         <Stack.Screen name="archive" />
         <Stack.Screen name="movement" options={{ presentation: desktop ? 'card' : 'modal' }} />

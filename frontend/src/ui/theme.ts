@@ -5,6 +5,7 @@ export const color = {
   surfaceInset: '#0F0F0F',
   surfaceRaised: '#1F1F1F',
   surfacePressed: '#262626',
+  sheet: '#141414',
   border: '#242424',
   text: '#F5F5F5',
   textSecondary: '#8C8C8C',
@@ -28,7 +29,10 @@ export const categoryPalette = [
   '#F5B935', '#22B8CF', '#E35D9B', '#FF8A65', '#A3E635',
 ] as const;
 
-export const radius = { card: 22, inset: 16, row: 14, icon: 12, chip: 17, button: 16, pill: 28 } as const;
+export const radius = { card: 22, inset: 16, row: 14, icon: 12, chip: 17, button: 16, pill: 33, sheet: 30, dialog: 26, round: 999 } as const;
+
+/** Fixed sizes shared by the screens (DESIGN.md → Misure fisse). */
+export const size = { iconButton: 40, actionButton: 48, kpiHeight: 96, tab: 54, fab: 62 } as const;
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24 } as const;
 
 export const font = {

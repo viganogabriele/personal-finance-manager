@@ -248,6 +248,13 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
       <Columns ratios={[1.2, 1]}>
         {[<View key="l" style={styles.stack}>{donut}</View>, <View key="r" style={styles.stack}>{budgetCard}{trend}</View>]}
       </Columns>
+      <Card>
+        <CardHeader icon="target" title={t('Pianificare')} />
+        <View style={styles.stack}>
+          <ListRow icon="target" tint={color.positive} title={t('Obiettivi e valute')} subtitle={t('Risparmi, cambi e saldi convertiti')} href="/plan" />
+          <ListRow icon="calendar" tint={color.blue} title={t('Calendario e previsione')} subtitle={t('Saldo dei prossimi 30 giorni')} href="/forecast" />
+        </View>
+      </Card>
     </Screen>
   );
 }

@@ -169,7 +169,7 @@ export default function DebtsScreen() {
 
   return (
     <Screen tabBar={false} maxWidth={900}>
-      <PageHeader title={title} back={() => (router.canGoBack() ? router.back() : router.replace('/explore'))} actions={snapshot && !form && (
+      <PageHeader title={title} back={() => (router.canGoBack() ? router.back() : router.replace('/settings'))} actions={snapshot && !form && (
         <Button label={t(payable ? 'Nuovo debito' : 'Nuovo credito personale')} icon="plus" variant="light" compact onPress={() => {
           setError(false);
           setForm({ id: randomUUID(), kind: 'new', name: '', person: '', currency: 'EUR', amount: '', date: today() });
