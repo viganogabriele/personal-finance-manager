@@ -1235,6 +1235,44 @@ export class LedgerArchive {
     });
   }
 
+  /**
+   * Brings the account to the balance the person actually sees ("Bilancio"). The difference is booked as an expense
+   * (only when the real balance is lower), an income (only when it is higher) or a protected `adjustment` that
+   * never appears in the analysis. `expectedBalance` is what was shown on screen: if the account moved since, it fails.
+   */
+  balanceAccount(input: {
+    accountId: string; reported: Money; expectedBalance: number; date: string;
+    mode: 'expense' | 'income' | 'adjustment'; categoryName?: string;
+  }) {
+    return this.atomic(async () => {
+      const date = parseAccountingDate(input.date);
+      const account = (await this.accounts()).find(entry => entry.id === input.accountId);
+      if (!account || account.currency !== input.reported.currency) throw new Error('Unknown account or incompatible currency');
+      const reported = moneyFromMinorUnits(input.reported.minorUnits, account.currency);
+      const current = (await this.assertBalances()).get(account.id)!.minorUnits;
+      if (current !== input.expectedBalance) throw new Error('Account changed since the balance check');
+      const difference = reported.minorUnits - current;
+      if (difference === 0) return;
+      if ((input.mode === 'expense' && difference > 0) || (input.mode === 'income' && difference < 0)) {
+        throw new Error('The difference does not match the chosen kind of movement');
+      }
+      const id = this.createId();
+      const amount = moneyFromMinorUnits(input.mode === 'adjustment' ? difference : Math.abs(difference), account.currency);
+      if (input.mode === 'adjustment') {
+        await this.insertMovement({ id, type: 'adjustment', accountId: account.id, date, amount, note: 'Rettifica di riconciliazione' }, '');
+      } else {
+        const name = input.categoryName?.trim();
+        const categoryId = name ? await this.ensureCategory(name, input.mode) : undefined;
+        await this.insertMovement({ id, type: input.mode, accountId: account.id, date, amount, categoryId, note: 'Bilancio' }, '');
+      }
+      await this.db.runAsync(
+        'INSERT INTO reconciliations (id, account_id, date, declared_minor, adjustment_minor, movement_id) VALUES (?, ?, ?, ?, ?, ?)',
+        this.createId(), account.id, date, reported.minorUnits, difference, id,
+      );
+      await this.assertBalances();
+    });
+  }
+
   private async buildBackup() {
     const tables = {} as BackupTables;
     for (const table of backupTables) {

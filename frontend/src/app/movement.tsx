@@ -78,7 +78,7 @@ export default function MovementScreen() {
   const router = useRouter();
   const { desktop, ready } = useLayout();
   const { height } = useWindowDimensions();
-  const { id, duplicate, account, origin, categoryId } = useLocalSearchParams<{ id?: string; duplicate?: string; account?: string; origin?: string; categoryId?: string }>();
+  const { id, duplicate, account, origin, categoryId, kind: startKind, from, to } = useLocalSearchParams<{ id?: string; duplicate?: string; account?: string; origin?: string; categoryId?: string; kind?: string; from?: string; to?: string }>();
   const duplicateMode = duplicate === '1';
   const editing = Boolean(id && !duplicateMode);
   const [archive, setArchive] = useState<LedgerArchive | null>();
@@ -154,6 +154,13 @@ export default function MovementScreen() {
           )?.movement;
           const suggestedAccount = active(account) ?? active(saved.default_account)
             ?? (recent?.type === 'expense' ? recent.accountId : snapshot.accounts.find(item => !item.archived)?.id ?? '');
+          if (startKind === 'transfer') {
+            // Opened from an account's Ricarica / Preleva / Trasferisci: the two accounts come with the link.
+            setType('transfer');
+            setAccountId(active(from) ?? suggestedAccount);
+            setDestinationId(active(to) ?? '');
+            return;
+          }
           setAccountId(suggestedAccount);
           const tile = snapshot.categories.find(c => c.id === categoryId && !c.archived);
           const kind = tile?.type ?? 'expense';
@@ -167,7 +174,7 @@ export default function MovementScreen() {
     return () => { active = false; };
     // amountInput follows the language: changing it must not reload the form and drop what the person typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [account, categoryId, duplicateMode, id]);
+  }, [account, categoryId, duplicateMode, id, startKind, from, to]);
 
   async function run(work: (store: LedgerArchive) => Promise<void>, message: string) {
     if (!archive || operation.current) return;
