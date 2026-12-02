@@ -2,6 +2,7 @@ export type Language = 'it' | 'en';
 
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
+  "Inserisci una quota positiva per ogni persona o rimuovila dal rimborso.": "Enter a positive share for each person or remove them from the reimbursement.",
   "Da confermare · {0} di {1}": "To confirm · {0} of {1}",
   "Scarta": "Discard",
   "Conferma": "Confirm",

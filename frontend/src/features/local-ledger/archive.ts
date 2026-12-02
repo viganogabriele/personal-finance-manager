@@ -865,7 +865,7 @@ export class LedgerArchive {
           id: movementId, date, type: 'expense', accountId, amount, note: note || merchant,
           categoryId: suggestedCategoryId ?? (categoryName ? await this.ensureCategory(categoryName, 'expense') : undefined),
         };
-        await this.insertMovement(movement, '');
+        await this.insertMovement(movement, details.tag ?? '');
         await this.assertBalances();
       }
       await this.db.runAsync('UPDATE payment_drafts SET status = ?, movement_id = ?, details = ? WHERE id = ?',

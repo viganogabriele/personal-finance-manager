@@ -8,7 +8,7 @@ import { useCallback, useRef, useState } from 'react';
 import { DeviceEventEmitter, StyleSheet, Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
-import { parseMoney } from '@/domain/ledger/money';
+import { moneyFromMinorUnits, parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
 import { merchantKey } from '@/domain/ledger/merchant-rule';
 import type { MerchantRule } from '@/domain/ledger/merchant-rule';
@@ -23,7 +23,6 @@ import { notifyDraftsChanged } from '@/features/local-ledger/use-pending-drafts'
 import { DraftCard } from '@/features/local-ledger/draft-card';
 import type { DraftConfirmation } from '@/features/local-ledger/draft-card';
 import type { Preferences } from '@/domain/ledger/preferences';
-import { moneyFromMinorUnits } from '@/domain/ledger/money';
 import { today as todayText } from '@/features/local-ledger/presentation';
 import { walletDraftsUpdated } from '@/features/local-ledger/wallet-intake';
 import { Amount, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, Inset, ListRow, PageHeader, Screen } from '@/ui/components';
@@ -132,11 +131,11 @@ export default function DraftsScreen() {
   const selectedCategory = expenseCategories.find(item => item.name === effectiveCategory.trim());
 
   function toDetails(): DraftDetails {
-    const cardAlias = drafts.find(draft => draft.id === selected)?.details.cardAlias;
+    const { cardAlias, tag } = drafts.find(draft => draft.id === selected)?.details ?? {};
     return {
       date: date.trim() ? parseAccountingDate(date.trim()) : null,
       amount: amount.trim() ? parseMoney(normalizeAmountInput(amount, language, currency), currency) : null,
-      accountId: accountId || null, merchant, note, category: effectiveCategory, ...(cardAlias ? { cardAlias } : {}),
+      accountId: accountId || null, merchant, note, ...(tag ? { tag } : {}), category: effectiveCategory, ...(cardAlias ? { cardAlias } : {}),
     };
   }
 

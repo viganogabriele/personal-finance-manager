@@ -28,8 +28,11 @@ for attempt in {1..60}; do
 done
 
 docker exec "$container" createdb -U postgres quadra_storage
+docker exec "$container" createdb -U postgres quadra_restore
 host="$(docker port "$container" 5432/tcp)"
 export QUADRA_TEST_DATABASE_URL="postgresql://postgres:$password@$host/quadra_proto"
+QUADRA_TEST_POSTGRES_CONTAINER="$container" \
+QUADRA_TEST_RESTORE_DATABASE_URL="postgresql://postgres:$password@$host/quadra_restore" \
 QUADRA_POWERSYNC_SOURCE_URL="postgresql://postgres:$password@$host/quadra_proto" \
 QUADRA_POWERSYNC_STORAGE_URL="postgresql://postgres:$password@$host/quadra_storage" \
   pnpm --dir "$root/backend" test

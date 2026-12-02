@@ -1,7 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -103,7 +103,6 @@ export default function MovementScreen() {
   const [pendingDelete, setPendingDelete] = useState(false);
   const operation = useRef(false);
   const newMovementId = useRef<string | undefined>(undefined);
-  const keypadRules = useRef({ separator: decimalSeparator, decimals: 2 });
 
   useEffect(() => {
     if (Platform.OS !== 'ios') return;
@@ -205,11 +204,10 @@ export default function MovementScreen() {
   const categories = type === 'transfer' ? [] : rankedCategories(data, type);
   const currency: CurrencyCode = source?.currency ?? 'EUR';
   const decimals = currencyDecimals[currency];
-  keypadRules.current = { separator: decimalSeparator, decimals };
 
   const press = useCallback((key: string) => {
-    setAmount(current => pressCalculatorKey(current, key, keypadRules.current.separator, keypadRules.current.decimals));
-  }, []);
+    setAmount(current => pressCalculatorKey(current, key, decimalSeparator, decimals));
+  }, [decimalSeparator, decimals]);
   const clearAmount = useCallback(() => setAmount(''), []);
 
   function chooseAccount(item: LedgerAccount) {
@@ -238,7 +236,8 @@ export default function MovementScreen() {
   const shares = refundOn ? resolveRefundShares(total ?? 0, refund, language, currency) : [];
   const refundTotal = refundSummary(total ?? 0, shares);
   const loanOpening = data?.personalLoans.some(loan => loan.account_id === id);
-  const canSave = Boolean(source && total !== undefined && total > 0 && (!editing || version) && (type !== 'transfer' || (
+  const invalidRefund = refundOn && shares.some(share => share <= 0);
+  const canSave = Boolean(!invalidRefund && source && total !== undefined && total > 0 && (!editing || version) && (type !== 'transfer' || (
     destination && source.id !== destination.id && (source.currency === destination.currency || destinationAmount.trim())
   )));
 
@@ -322,13 +321,13 @@ export default function MovementScreen() {
     void run(async store => {
       newMovementId.current ??= randomUUID();
       if (!source) throw new Error('Choose a currency account');
-      const { note } = splitNoteAndTags(noteText);
+      const { note, tag } = splitNoteAndTags(noteText);
       const draftId = await store.captureDraft({
         externalId: newMovementId.current, source: 'manual',
         details: {
           date: date.trim() ? parseAccountingDate(date.trim()) : null,
           amount: total !== undefined && total > 0 ? parseMoney(minorUnitsToDecimal(total, source.currency), source.currency) : null,
-          accountId: source.id, merchant: '', category, note,
+          accountId: source.id, merchant: '', category, note, ...(tag ? { tag } : {}),
         },
       });
       router.dismissTo({ pathname: '/drafts', params: { id: draftId } });
@@ -336,22 +335,20 @@ export default function MovementScreen() {
   }
 
   // Desktop: Enter saves and Esc closes (or leaves the open sub-page).
-  const shortcuts = useRef({ save, close, panel, setPanel });
-  shortcuts.current = { save, close, panel, setPanel };
+  const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (panel === 'main') close(); else setPanel('main');
+    } else if (event.key === 'Enter' && panel === 'main') {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('button, [role="button"], [role="tab"], a')) return;
+      event.preventDefault();
+      save();
+    }
+  });
   useEffect(() => {
     if (Platform.OS !== 'web') return;
-    function onKey(event: KeyboardEvent) {
-      const { save: doSave, close: doClose, panel: current, setPanel: setCurrent } = shortcuts.current;
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        if (current === 'main') doClose(); else setCurrent('main');
-      } else if (event.key === 'Enter' && current === 'main') {
-        const target = event.target as HTMLElement | null;
-        if (target?.closest('button, [role="button"], [role="tab"], a')) return;
-        event.preventDefault();
-        doSave();
-      }
-    }
+    const onKey = (event: KeyboardEvent) => handleShortcut(event);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
@@ -511,6 +508,7 @@ export default function MovementScreen() {
     </View>
   ) : (
     <View style={{ gap: 6 }}>
+      {invalidRefund && <Text accessibilityRole="alert" style={styles.error}>{t('Inserisci una quota positiva per ogni persona o rimuovila dal rimborso.')}</Text>}
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
       <Button label={editing ? t('Salva modifiche') : t(saveLabels[type])} icon="check" disabled={busy || !canSave} onPress={save} />
     </View>
@@ -687,6 +685,7 @@ export default function MovementScreen() {
         <View style={[styles.summaryLine, styles.summaryTotal]}><Text style={typography.bodyStrong}>{t('Di tasca tua')}</Text>
           <Text style={typography.bodyStrong}>{amountInput({ currency, minorUnits: refundTotal.own })} {symbol}</Text></View>
       </View>
+      {invalidRefund && <Text accessibilityRole="alert" style={styles.error}>{t('Inserisci una quota positiva per ogni persona o rimuovila dal rimborso.')}</Text>}
       <Button label={t('Fatto')} icon="check" variant="light" onPress={() => setPanel('main')} />
     </View>
   );
