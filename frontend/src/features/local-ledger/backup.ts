@@ -12,7 +12,7 @@ import { assertReimbursements, parseReimbursementTreatment } from '../../domain/
 
 export const backupColumns = {
   accounts: ['id', 'name', 'currency', 'type', 'archived', 'opened_on', 'kind', 'include_in_total', 'favorite', 'sort_order', 'description', 'icon', 'color'],
-  categories: ['id', 'name', 'type', 'icon', 'color', 'archived'],
+  categories: ['id', 'name', 'type', 'icon', 'color', 'archived', 'sort_order'],
   movements: ['id', 'account_id', 'other_account_id', 'category_id', 'payload', 'tag', 'revision'],
   movement_links: ['movement_id', 'link_id'],
   import_batches: ['id', 'filename', 'created_at'],
@@ -44,16 +44,20 @@ const accountDefaults: Record<string, BackupValue> = {
 };
 
 export function serializeBackup(tables: BackupTables) {
-  if (tables.reference_rates.length) return JSON.stringify({ format: 'quadra-local-archive', version: 15, tables }, null, 2);
+  if (tables.reference_rates.length) return JSON.stringify({ format: 'quadra-local-archive', version: 16, tables }, null, 2);
   const { reference_rates: _cached, ...legacyTables } = tables;
+  if (tables.categories.some(row => row.sort_order !== 0)) {
+    return JSON.stringify({ format: 'quadra-local-archive', version: 15, tables: legacyTables }, null, 2);
+  }
+  tables = { ...tables, categories: tables.categories.map(({ sort_order, ...row }) => row) };
   if (tables.accounts.some(row => Object.entries(accountDefaults).some(([key, value]) => (row[key] ?? value) !== value))) {
-    return JSON.stringify({ format: 'quadra-local-archive', version: 14, tables: legacyTables }, null, 2);
+    return JSON.stringify({ format: 'quadra-local-archive', version: 14, tables: { ...legacyTables, categories: tables.categories } }, null, 2);
   }
   tables = { ...tables, accounts: tables.accounts.map(row => Object.fromEntries(
     Object.entries(row).filter(([key]) => !(key in accountDefaults)),
   )) };
   if (tables.preferences.length > 0 || tables.people.some(row => row.color !== null)) {
-    return JSON.stringify({ format: 'quadra-local-archive', version: 13, tables: { ...legacyTables, accounts: tables.accounts } }, null, 2);
+    return JSON.stringify({ format: 'quadra-local-archive', version: 13, tables: { ...legacyTables, categories: tables.categories, accounts: tables.accounts } }, null, 2);
   }
   // Keep the existing formats readable by older clients while nothing needs the newer columns and tables.
   const { preferences, reference_rates, ...rest } = tables;
@@ -105,7 +109,7 @@ function readBackupTables(value: unknown, version: number) {
   for (const table of backupTables) {
     const absentFromVersion = (version === 1 && planningTables.has(table))
       || (version < 3 && reimbursementTables.has(table)) || (version < 4 && table === 'payment_drafts')
-      || (version < 15 && table === 'reference_rates') || (version < 6 && table === 'merchant_rules')
+      || (version < 16 && table === 'reference_rates') || (version < 6 && table === 'merchant_rules')
       || (version < 9 && table === 'personal_loans') || (version < 13 && table === 'preferences')
       || (version < 7 && (table === 'recurrences' || table === 'occurrence_exceptions'));
     const rows = absentFromVersion ? [] : input[table];
@@ -120,6 +124,7 @@ function readBackupTables(value: unknown, version: number) {
         if (version < 12 && table === 'categories' && column === 'archived') return [column, 0];
         if (version < 13 && table === 'people' && column === 'color') return [column, null];
         if (version < 14 && table === 'accounts' && column in accountDefaults) return [column, accountDefaults[column]];
+        if (version < 15 && table === 'categories' && column === 'sort_order') return [column, 0];
         const field = parsed[column];
         if (field !== null && typeof field !== 'string' && typeof field !== 'number') fail();
         return [column, field];
@@ -156,6 +161,7 @@ function validateRows(tables: BackupTables) {
   for (const row of tables.categories) {
     const id = identifier(row.id);
     if (categories.has(id) || (row.type !== 'expense' && row.type !== 'income')) fail();
+    if (integer(row.sort_order) < 0) fail();
     if (row.archived !== 0 && row.archived !== 1) fail();
     if (row.icon !== null && (typeof row.icon !== 'string' || !/^[A-Za-z_]{1,40}$/.test(row.icon))) fail();
     if (row.color !== null && (typeof row.color !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(row.color))) fail();
@@ -367,7 +373,7 @@ function validateRows(tables: BackupTables) {
 export function parseBackup(textValue: string): BackupTables {
   const value = object(JSON.parse(textValue.replace(/^\uFEFF/, '')));
   if (value.format !== 'quadra-local-archive' || typeof value.version !== 'number' ||
-      !Number.isInteger(value.version) || value.version < 1 || value.version > 15) {
+      !Number.isInteger(value.version) || value.version < 1 || value.version > 16) {
     throw new Error('Unsupported backup version');
   }
   const tables = readBackupTables(value.tables, value.version);

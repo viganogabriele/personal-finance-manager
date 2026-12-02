@@ -220,6 +220,9 @@ export const migrations = [
   ALTER TABLE accounts ADD COLUMN color TEXT;
   `,
   `
+  ALTER TABLE categories ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0);
+  `,
+  `
   ALTER TABLE reference_rates RENAME TO old_rates;
   CREATE TABLE reference_rates (
     date TEXT NOT NULL, currency TEXT NOT NULL, units_per_eur TEXT NOT NULL,

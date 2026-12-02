@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -15,7 +15,8 @@ export default function CategoriesScreen() {
   const router = useRouter();
   const { desktop } = useLayout();
   const { state, setState, retry } = useLocalSnapshot();
-  const [kind, setKind] = useState<'expense' | 'income'>('expense');
+  const params = useLocalSearchParams<{ kind?: string }>();
+  const [kind, setKind] = useState<'expense' | 'income'>(params.kind === 'income' ? 'income' : 'expense');
   const [editing, setEditing] = useState<string>();
   const [merging, setMerging] = useState(false);
   const [targetId, setTargetId] = useState<string>();

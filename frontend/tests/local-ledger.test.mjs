@@ -1097,11 +1097,19 @@ test('personal defaults and person colours survive backup, and older backups res
     const first = (await restored.archive.snapshot()).accounts[0];
     assert.equal(first.id, 'card');
     assert.equal(first.favorite, 1);
+    const category = (await restored.archive.snapshot()).categories.find(item => item.id === categoryId);
+    assert.equal(category.sort_order, 0);
+    const second = await restored.archive.createCategory('Zeta demo', 'expense');
+    await restored.archive.moveCategory(second, -1);
+    const sorted = await restored.archive.exportBackup();
+    assert.equal(JSON.parse(sorted).version, 15);
+    await archive.restoreBackup(sorted);
+    assert.deepEqual((await archive.snapshot()).categories.map(item => item.id), [second, categoryId]);
     assert.deepEqual((await restored.archive.snapshot()).manualRates, []);
     await archive.saveAccountDetails({ id: 'usd-demo', name: 'Carta demo', kind: 'card', icon: 'balance', color: '#ffffff',
       description: '', favorite: false, include: true, balance: parseMoney('12.50','USD'), date: '2026-06-26', manualRate: '1.25' });
     const manualBackup = await archive.exportBackup();
-    assert.equal(JSON.parse(manualBackup).version, 15);
+    assert.equal(JSON.parse(manualBackup).version, 16);
     await restored.archive.restoreBackup(manualBackup);
     const restoredDetails = await restored.archive.snapshot();
     assert.equal(restoredDetails.manualRates[0].account_id, 'usd-demo');
