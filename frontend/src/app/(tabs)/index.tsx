@@ -21,8 +21,8 @@ import { usePendingDrafts } from '@/features/local-ledger/use-pending-drafts';
 import { useLanguage } from '@/i18n/use-language';
 import { Donut, MiniBars } from '@/ui/charts';
 import {
-  Amount, Button, Card, CardHeader, Columns, EmptyState, HeaderIcons, IconBadge, Inset, ListRow, PageHeader, Screen,
-  useLayout,
+  Amount, Button, Card, CardHeader, ChoiceRow, Columns, EmptyState, HeaderIcons, IconBadge, IconButton, Inset, ListRow, PageHeader, Screen,
+  Sheet, useLayout,
 } from '@/ui/components';
 import { formatAmount, monthLabel, shiftMonth, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
@@ -112,7 +112,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
     while ([1, 2].includes(Math.floor(slot / cols)) && [middle, middle + 1].includes(slot % cols)) slot++;
     const current = slot++;
     return { position: 'absolute' as const, left: current % cols * cell, top: Math.floor(current / cols) * cell, width: cell, height: cell,
-      alignItems: 'center' as const, justifyContent: 'center' as const, gap: space.xs };
+      alignItems: 'center' as const, justifyContent: 'center' as const, gap: 2 };
   }
   const tiles = categories.map(c => {
     const look = categoryLook(c);
@@ -121,8 +121,8 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
         try { await archive.moveCategory(c.id, -1); await refresh(); } catch { setError(true); }
       } else router.push({ pathname: '/movement', params: { categoryId: c.id, account } });
     }}>
-      <View style={[styles.circle, { backgroundColor: withAlpha(look.color, 0.18) }]}><Icon name={look.icon} tint={look.color} /></View>
-      <Text numberOfLines={1} style={type.label}>{c.name}</Text>
+      <View style={[styles.circle, { backgroundColor: withAlpha(look.color, 0.18) }]}><Icon name={look.icon} size={24} tint={look.color} /></View>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.tileLabel}>{c.name}</Text>
       <Amount size={12} value={totals.find(row => row.categoryId === c.id)?.amount ?? { currency: code, minorUnits: 0n }} />
     </Pressable>;
   });
@@ -136,29 +136,38 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
   const grid = <View key="grid" style={{ gap: space.md }}>
     <View style={styles.header}>
       <View style={{ flex: 1 }}>
-        <Pressable accessibilityRole="button" onPress={() => setPeriodPicker(!periodPicker)}><Text style={type.title}>{monthLabel(month, language, month.slice(0, 4) !== today().slice(0, 4))} ⌄</Text></Pressable>
-        <Pressable accessibilityRole="button" onPress={() => setPicker(!picker)}><Text style={type.caption}>{selected?.name ?? t('Tutti i conti')} ⌄</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Periodo')} onPress={() => setPeriodPicker(!periodPicker)} hitSlop={8} style={styles.titleButton}>
+          <Text numberOfLines={1} style={[type.title, { flexShrink: 1 }]}>{monthLabel(month, language, month.slice(0, 4) !== today().slice(0, 4))}</Text>
+          <Icon name="chevronDown" size={16} tint={color.textSecondary} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Conto')} onPress={() => setPicker(!picker)} hitSlop={8} style={styles.subtitleButton}>
+          <Text numberOfLines={1} style={[type.caption, { flexShrink: 1 }]}>{selected?.name ?? t('Tutti i conti')}</Text>
+          <Icon name="chevronDown" size={11} tint={color.textSecondary} />
+        </Pressable>
       </View>
       <HeaderIcons />
     </View>
-    {periodPicker && <View style={styles.header}>
-      <Button label="‹" variant="secondary" onPress={() => setMonth(shiftMonth(month, -1))} />
+    {periodPicker && <View style={styles.monthBar}>
+      <IconButton icon="back" label={t('Mese precedente')} onPress={() => setMonth(shiftMonth(month, -1))} />
       <Text style={type.bodyStrong}>{monthLabel(month, language)}</Text>
-      <Button label="›" variant="secondary" onPress={() => setMonth(shiftMonth(month, 1))} />
+      <IconButton icon="forward" label={t('Mese successivo')} onPress={() => setMonth(shiftMonth(month, 1))} />
     </View>}
     {!desktop && pending > 0 && <Link href="/drafts" asChild><Pressable accessibilityRole="link" accessibilityLabel={t('Da confermare') + ' · ' + pending} style={styles.banner}>
       <IconBadge icon="inbox" tint={color.accentFrom} size={36} />
       <View style={{ flex: 1 }}><Text style={type.bodyStrong}>{pending === 1 ? t('1 pagamento da confermare') : t('{0} pagamenti da confermare', String(pending))}</Text>
         <Text style={type.caption}>{pendingDrafts[0].details.merchant || pendingDrafts[0].details.note || t('Spesa')}</Text></View>
       <Icon name="forward" size={16} tint={color.textSecondary} /></Pressable></Link>}
-    {picker && ['', ...snapshot.accounts.map(a => a.id)].map(id => <Button key={id} variant="ghost"
-      label={snapshot.accounts.find(a => a.id === id)?.name ?? t('Tutti i conti')} onPress={() => { setAccount(id); setPicker(false); }} />)}
+    <Sheet visible={picker} onClose={() => setPicker(false)} title={t('Conto')}>
+      {['', ...snapshot.accounts.map(a => a.id)].map(id => <ChoiceRow key={id} selected={id === account} icon={id ? 'bank' : 'wallet'}
+        title={snapshot.accounts.find(a => a.id === id)?.name ?? t('Tutti i conti')}
+        onPress={() => { setAccount(id); setPicker(false); }} />)}
+    </Sheet>
     <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center' }}>
       <Link href="/accounts" asChild><Pressable style={styles.chip}><Text style={type.label}>{t('Saldo')}</Text><Amount value={totalsByCurrency(snapshot.accounts.filter(a => !account || a.id === account), snapshot.balances).find(a => a.currency === code) ?? { currency: code, minorUnits: 0n }} />
       </Pressable></Link><Link href="/reimbursements" asChild><Pressable style={styles.chip}><Text style={type.label}>{t('Ti devono')}</Text><Amount tone="positive" value={{ currency: code, minorUnits: owed }} /></Pressable></Link>
     </View>
     <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ height: Math.max(3, Math.ceil(slot / cols)) * cell }}>
-      {width > 0 && <>{tiles}{refundStyle && <Pressable accessibilityRole="button" accessibilityLabel={t('Rimborso')} style={refundStyle} onPress={() => setReceive(true)}><View style={[styles.circle, styles.dashed]}><Icon name="arrowDown" tint={color.positive} /></View><Text numberOfLines={1} style={type.label}>{t('Rimborso')}</Text></Pressable>}<Pressable accessibilityRole="link" style={addStyle} onPress={() => router.push({ pathname: '/categories', params: { kind } })}><View style={[styles.circle, styles.dashed]}><Icon name="plus" /></View><Text style={type.label}>{t('Nuova')}</Text></Pressable>
+      {width > 0 && <>{tiles}{refundStyle && <Pressable accessibilityRole="button" accessibilityLabel={t('Rimborso')} style={refundStyle} onPress={() => setReceive(true)}><View style={[styles.circle, styles.dashed]}><Icon name="arrowDown" size={26} tint={color.positive} /></View><Text numberOfLines={1} style={styles.tileLabel}>{t('Rimborso')}</Text></Pressable>}<Pressable accessibilityRole="link" style={addStyle} onPress={() => router.push({ pathname: '/categories', params: { kind } })}><View style={[styles.circle, styles.dashed]}><Icon name="plus" size={26} /></View><Text style={styles.tileLabel}>{t('Nuova')}</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={t(kind === 'expense' ? 'Entrate' : 'Spese')} onPress={switchKind} style={{ position: 'absolute', top: cell, left: middle * cell }}>
           <Donut size={cell * 2} label={t(kind === 'expense' ? 'Spese' : 'Entrate')} slices={totals.map(row => ({ key: row.categoryId ?? '', value: row.share, color: categoryLook(snapshot.categories.find(c => c.id === row.categoryId)).color }))}>
             <Text style={type.label}>{t(kind === 'expense' ? 'Hai pagato' : 'Entrate')}</Text><Amount value={total} size={20} />
@@ -234,7 +243,11 @@ const styles = StyleSheet.create({
   balanceInset: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 18 },
   footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
   delta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  circle: { width: size.actionButton, height: size.actionButton, borderRadius: radius.round, justifyContent: 'center', alignItems: 'center' },
+  circle: { width: 52, height: 52, borderRadius: radius.round, justifyContent: 'center', alignItems: 'center' },
+  tileLabel: { ...type.bodyStrong, fontSize: 12, lineHeight: 16, textAlign: 'center', alignSelf: 'stretch', paddingHorizontal: 2 },
+  titleButton: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' },
+  subtitleButton: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 28 },
+  monthBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   dashed: { borderWidth: 1, borderStyle: 'dashed', borderColor: color.textMuted },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   chip: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingVertical: space.xs, paddingHorizontal: space.sm, backgroundColor: color.surface, borderRadius: radius.chip },

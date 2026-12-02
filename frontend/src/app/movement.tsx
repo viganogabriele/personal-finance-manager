@@ -417,15 +417,15 @@ export default function MovementScreen() {
 
   const tiles = (
     <View style={styles.tiles}>
-      <PickTile label={type === 'transfer' ? t('Da') : t('Dal conto')} value={source?.name ?? t('Scegli conto')}
+      <PickTile label={type === 'transfer' ? t('Da') : t('Dal conto')} value={source?.name ?? t('Scegli')}
         accessibilityLabel={`${t('Conto')}: ${source?.name ?? t('Scegli conto')}`}
         icon={sourceLook?.icon ?? 'bank'} tint={sourceLook?.color ?? color.textSecondary} onPress={() => setPanel('account')} />
       {type === 'transfer' ? (
-        <PickTile label={t('A')} value={destination?.name ?? t('Scegli destinazione')}
+        <PickTile label={t('A')} value={destination?.name ?? t('Scegli')}
           accessibilityLabel={`${t('A')}: ${destination?.name ?? t('Scegli destinazione')}`}
           icon={destinationLook?.icon ?? 'bank'} tint={destinationLook?.color ?? color.textSecondary} onPress={() => setPanel('destination')} />
       ) : (
-        <PickTile label={t('Categoria')} value={category || t('Scegli categoria')}
+        <PickTile label={t('Categoria')} value={category || t('Scegli')}
           accessibilityLabel={`${t('Categoria')}: ${category || t('Scegli categoria')}`}
           icon={categoryAppearance.icon} tint={categoryAppearance.color} onPress={() => setPanel('category')} />
       )}
@@ -574,14 +574,14 @@ export default function MovementScreen() {
             <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.name} accessibilityState={{ selected }} aria-selected={selected}
               onPress={() => { setNewCategory(false); setCategory(item.name); setPanel('main'); }}
               style={[styles.tile, selected && { borderColor: look.color, backgroundColor: color.surfaceRaised }]}>
-              <IconBadge icon={look.icon} tint={selected ? color.white : look.color} size={40} background={selected ? look.color : undefined} />
+              <IconBadge icon={look.icon} tint={selected ? color.white : look.color} size={48} background={selected ? look.color : undefined} />
               <Text numberOfLines={1} style={[styles.tileText, selected && { color: color.text }]}>{item.name}</Text>
             </Pressable>
           );
         })}
         <Pressable accessibilityRole="button" accessibilityLabel={t('Nuova categoria')} onPress={() => { setNewCategory(true); setCategory(''); }}
           style={[styles.tile, newCategory && { borderColor: color.textSecondary }]}>
-          <IconBadge icon="plus" tint={color.textSecondary} size={40} background={color.surfaceRaised} />
+          <IconBadge icon="plus" tint={color.textSecondary} size={48} background={color.surfaceRaised} />
           <Text numberOfLines={1} style={styles.tileText}>{t('Nuova')}</Text>
         </Pressable>
       </View>
@@ -737,7 +737,7 @@ function PickTile({ label, value, accessibilityLabel, icon, tint, onPress }: {
       <IconBadge icon={icon} tint={tint} size={34} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={typography.caption} numberOfLines={1}>{label}</Text>
-        <Text style={typography.bodyStrong} numberOfLines={1}>{value}</Text>
+        <Text style={typography.bodyStrong} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{value}</Text>
       </View>
       <Icon name="forward" size={12} tint={color.text} style={{ transform: [{ rotate: '90deg' }] }} />
     </Pressable>
@@ -759,7 +759,7 @@ const styles = StyleSheet.create({
   cardSheet: { borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, borderTopWidth: 1, borderColor: color.border },
   cardDialog: { borderRadius: radius.dialog, borderWidth: 1, borderColor: color.border, padding: 18 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40 },
-  headerLink: { fontFamily: font.medium, fontSize: 13, color: color.textSecondary, paddingHorizontal: 6 },
+  headerLink: { fontFamily: font.medium, fontSize: 14, color: color.textSecondary, paddingHorizontal: 8, paddingVertical: 10 },
   back: { width: 40, height: 40, borderRadius: radius.round, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   tiles: { flexDirection: 'row', gap: 10 },
   pickTile: { flex: 1, minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, borderRadius: radius.inset, borderWidth: 1 },
@@ -773,12 +773,12 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: color.border, backgroundColor: color.surfaceInset },
   noteInput: { flex: 1, minHeight: 44, fontFamily: font.regular, fontSize: 15, color: color.text, outlineStyle: 'none' } as object,
   chips: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  chip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, borderRadius: radius.chip,
+  chip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, borderRadius: radius.chip,
     backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border, flexShrink: 1 },
   chipText: { fontFamily: font.medium, fontSize: 13, color: color.text, flexShrink: 1 },
   refundRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 12, borderRadius: radius.inset,
     borderWidth: 1, borderColor: withAlpha(color.positive, 0.4), backgroundColor: withAlpha(color.positive, 0.12) },
-  refundChange: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: radius.chip, backgroundColor: color.surfaceRaised },
+  refundChange: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: radius.chip, backgroundColor: color.surfaceRaised },
   refundBox: { gap: 10, padding: 12, borderRadius: radius.inset, borderWidth: 1, borderColor: color.border, backgroundColor: color.surfaceInset },
   personRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
   summaryBox: { gap: 6, padding: 14, borderRadius: radius.inset, backgroundColor: color.surfaceInset },
@@ -787,10 +787,10 @@ const styles = StyleSheet.create({
   confirmRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   accountRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, borderRadius: radius.row,
     backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: 'transparent' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   tile: { alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 4, borderRadius: radius.inset, borderWidth: 1,
     borderColor: 'transparent', width: '23%' },
-  tileText: { fontFamily: font.medium, fontSize: 11, color: color.textSecondary, textAlign: 'center' },
+  tileText: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: color.textSecondary, textAlign: 'center', alignSelf: 'stretch' },
   hint: { fontFamily: font.regular, fontSize: 12, color: color.textMuted, textAlign: 'center' },
   error: { fontFamily: font.regular, fontSize: 13, color: color.negative },
 });

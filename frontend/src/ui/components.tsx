@@ -1,9 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Link, usePathname } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useSyncExternalStore } from 'react';
-import type { ReactNode } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { useRef, useSyncExternalStore } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { StyleProp, TextInputProps, TextStyle, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -32,6 +32,20 @@ export function useLayout() {
   const ready = useSyncExternalStore(subscribeToHydration, clientLayout, serverLayout);
   const desktop = ready && width >= desktopBreakpoint;
   return { width, ready, desktop, wide: ready && width >= 1320 };
+}
+
+
+type TapProps = Omit<ComponentProps<typeof Pressable>, 'children' | 'style'> & { children: ReactNode; style?: StyleProp<ViewStyle>; scale?: number };
+
+/** Pressable that gives a short spring on touch (native driver, no re-render) and passes everything else to Pressable. */
+export function Tap({ children, style, scale = 0.96, onPressIn, onPressOut, ...props }: TapProps) {
+  const value = useRef(new Animated.Value(1)).current;
+  const to = (toValue: number) => Animated.spring(value, { toValue, useNativeDriver: Platform.OS !== 'web', speed: 60, bounciness: 0 }).start();
+  return (
+    <Pressable {...props} onPressIn={event => { to(scale); onPressIn?.(event); }} onPressOut={event => { to(1); onPressOut?.(event); }} style={style}>
+      <Animated.View style={{ transform: [{ scale: value }] }}>{children}</Animated.View>
+    </Pressable>
+  );
 }
 
 /** Room below the content for the floating tab bar (Web/Android) or the system tab bar and the + above it (iPhone). */
@@ -64,7 +78,7 @@ export function Screen({ children, scroll = true, maxWidth = 1180, tabBar = true
           <Rect x="0" y="0" width="100%" height="100%" fill="url(#glow)" />
         </Svg>
       </View>
-      {scroll ? <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>{content}</ScrollView> : content}
+      {scroll ? <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.scroll}>{content}</ScrollView> : content}
     </SafeAreaView>
   );
 }
@@ -121,7 +135,7 @@ export function CardHeader({ icon, title, action, href, onAction, right }: {
   return (
     <View style={styles.cardHeader}>
       <View style={styles.cardHeaderTitle}>
-        {icon && <View style={styles.cardIcon}><Icon name={icon} size={15} tint={color.text} /></View>}
+        {icon && <View style={styles.cardIcon}><Icon name={icon} size={17} tint={color.text} /></View>}
         <Text accessibilityRole="header" style={type.cardTitle} numberOfLines={1}>{title}</Text>
       </View>
       {right}
@@ -178,20 +192,20 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, hr
         <LinearGradient colors={[color.accentFrom, color.accentTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
       )}
       {icon && <Icon name={icon} size={compact ? 15 : 18} tint={textColor} />}
-      <Text style={[styles.buttonText, compact && { fontSize: 13 }, { color: textColor }]}>{label}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.buttonText, compact && { fontSize: 13 }, { color: textColor }]}>{label}</Text>
     </View>
   );
   if (href) {
     return (
       <Link href={href} asChild>
-        <Pressable accessibilityRole="link" accessibilityLabel={label} disabled={disabled} style={style}>{({ pressed }) => inner(pressed)}</Pressable>
+        <Tap accessibilityRole="link" accessibilityLabel={label} disabled={disabled} style={style} scale={0.97}>{inner(false)}</Tap>
       </Link>
     );
   }
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} style={style}>
-      {({ pressed }) => inner(pressed)}
-    </Pressable>
+    <Tap accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} style={style} scale={0.97}>
+      {inner(false)}
+    </Tap>
   );
 }
 
@@ -214,10 +228,10 @@ export function IconButton({ icon, label, onPress, href, filled, disabled, badge
   );
   const name = badge ? `${label} (${badge})` : label;
   if (href) {
-    return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={name} hitSlop={6}
+    return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={name} hitSlop={8}
       accessibilityState={{ disabled }} disabled={disabled}>{body}</Pressable></Link>;
   }
-  return <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onPress} hitSlop={6}
+  return <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onPress} hitSlop={8}
     accessibilityState={{ disabled }} disabled={disabled}>{body}</Pressable>;
 }
 
@@ -293,7 +307,7 @@ export function Sheet({ visible, onClose, title, children, width = 440 }: {
   const { t } = useLanguage();
   return (
     <Modal visible={visible} transparent animationType={desktop ? 'fade' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
-      <View style={[styles.scrim, desktop ? styles.scrimCentered : styles.scrimBottom]}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.scrim, desktop ? styles.scrimCentered : styles.scrimBottom]}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('Chiudi')} onPress={onClose} style={StyleSheet.absoluteFill} />
         <View accessibilityViewIsModal style={[desktop ? styles.dialog : styles.sheet, desktop && { width }]}>
           {!desktop && <View style={styles.grab} />}
@@ -303,9 +317,12 @@ export function Sheet({ visible, onClose, title, children, width = 440 }: {
               {desktop && <IconButton icon="close" label={t('Chiudi')} onPress={onClose} />}
             </View>
           )}
-          {children}
+          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} bounces={false}
+            contentContainerStyle={{ gap: space.md }} style={{ flexGrow: 0 }}>
+            {children}
+          </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -318,11 +335,12 @@ export function Chip({ label, selected, onPress, icon, tint }: {
   tint?: string;
 }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
-      style={({ pressed }) => [styles.chip, selected && styles.chipSelected, pressed && { opacity: 0.8 }]}>
-      {icon && <Icon name={icon} size={14} tint={selected ? color.black : tint ?? color.textSecondary} />}
-      <Text numberOfLines={1} style={[styles.chipText, selected && { color: color.black }]}>{label}</Text>
-    </Pressable>
+    <Tap accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} hitSlop={4}>
+      <View style={[styles.chip, selected && styles.chipSelected]}>
+        {icon && <Icon name={icon} size={15} tint={selected ? color.black : tint ?? color.textSecondary} />}
+        <Text numberOfLines={1} style={[styles.chipText, selected && { color: color.black }]}>{label}</Text>
+      </View>
+    </Tap>
   );
 }
 
@@ -338,7 +356,7 @@ export function Segmented<T extends string>({ options, value, onChange }: {
         return (
           <Pressable key={option.value} accessibilityRole="tab" accessibilityState={{ selected }} onPress={() => onChange(option.value)}
             style={[styles.segment, selected && styles.segmentSelected]}>
-            <Text style={[styles.segmentText, selected && { color: color.black }]}>{option.label}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.segmentText, selected && { color: color.black }]}>{option.label}</Text>
           </Pressable>
         );
       })}
@@ -523,15 +541,15 @@ const styles = StyleSheet.create({
   cardPadded: { padding: 14 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, minHeight: 32 },
   cardHeaderTitle: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
-  cardIcon: { width: 30, height: 30, borderRadius: 9, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
-  cardAction: { fontFamily: font.medium, fontSize: 13, color: color.textSecondary, paddingVertical: 6 },
+  cardIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  cardAction: { fontFamily: font.medium, fontSize: 13, color: color.textSecondary, paddingVertical: 12, paddingHorizontal: 4 },
   inset: { backgroundColor: color.surfaceInset, borderRadius: radius.inset, padding: 14 },
-  button: { minHeight: 52, borderRadius: radius.button, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center',
+  button: { minHeight: 52, borderRadius: radius.button, paddingHorizontal: 18, paddingVertical: 8, flexDirection: 'row', alignItems: 'center',
     justifyContent: 'center', gap: 8, overflow: 'hidden' },
-  buttonCompact: { minHeight: 38, borderRadius: 12, paddingHorizontal: 12 },
+  buttonCompact: { minHeight: 44, borderRadius: 12, paddingHorizontal: 12 },
   buttonLight: { backgroundColor: color.white },
   buttonSecondary: { backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
-  buttonText: { fontFamily: font.semibold, fontSize: 15 },
+  buttonText: { fontFamily: font.semibold, fontSize: 15, flexShrink: 1, textAlign: 'center' },
   iconButton: { width: size.iconButton, height: size.iconButton, borderRadius: radius.round, backgroundColor: color.surfaceRaised,
     alignItems: 'center', justifyContent: 'center' },
   iconBadge: { position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: color.accentTo,
@@ -554,14 +572,14 @@ const styles = StyleSheet.create({
     padding: 18, gap: space.md },
   grab: { width: 38, height: 5, borderRadius: 3, backgroundColor: color.surfacePressed, alignSelf: 'center', marginBottom: 4 },
   sheetHeader: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  chip: { minHeight: 34, borderRadius: radius.chip, paddingHorizontal: 13, backgroundColor: color.surfaceRaised, flexDirection: 'row',
+  chip: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, backgroundColor: color.surfaceRaised, flexDirection: 'row',
     alignItems: 'center', gap: 6, borderWidth: 1, borderColor: color.border },
   chipSelected: { backgroundColor: color.white, borderColor: color.white },
   chipText: { fontFamily: font.medium, fontSize: 13, color: color.text },
   segmented: { flexDirection: 'row', backgroundColor: color.surfaceInset, borderRadius: 14, padding: 3, gap: 2, borderWidth: 1, borderColor: color.border },
-  segment: { flex: 1, minHeight: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+  segment: { flex: 1, minHeight: 44, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
   segmentSelected: { backgroundColor: color.white },
-  segmentText: { fontFamily: font.medium, fontSize: 13, color: color.textSecondary },
+  segmentText: { fontFamily: font.medium, fontSize: 14, color: color.textSecondary, textAlign: 'center' },
   badge: { alignItems: 'center', justifyContent: 'center' },
   listRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, paddingVertical: 9,
     borderRadius: radius.row, backgroundColor: color.surfaceRaised },

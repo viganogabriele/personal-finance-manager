@@ -261,10 +261,10 @@ async function verifyRelease(browser, url) {
   await button('Entrate', clean).filter({ hasText: money('3,50 €') }).waitFor();
   assert.equal(await original.count(), 0);
   await cleanContext.setOffline(false);
-  await clean.getByRole('button', { name: /⌄$/ }).first().click();
-  await button('‹', clean).click();
+  await button('Periodo', clean).click();
+  await button('Mese precedente', clean).click();
   await button('Entrate', clean).filter({ hasText: money('0,00 €') }).waitFor();
-  await button('›', clean).click();
+  await button('Mese successivo', clean).click();
   await button('Entrate', clean).filter({ hasText: money('3,50 €') }).waitFor();
   await clean.goto(url + '/analysis');
   await tab('Budget', clean).click();
