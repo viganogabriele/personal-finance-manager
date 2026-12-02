@@ -233,8 +233,8 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
       <Bars height={150} axis={value => formatCompact(value / 10 ** currencyDecimals[currency], language, currencyDecimals[currency])} onSelect={setMonth}
         points={history.map(item => ({ key: item.month, label: monthLabel(item.month, language, false).slice(0, 3), primary: Number(item.expense), secondary: Number(item.income) }))} />
       <View style={styles.legend}>
-        <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: color.white }]} /><Text style={type.caption}>{t('Uscite')}</Text></View>
-        <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: '#5A5A5A' }]} /><Text style={type.caption}>{incomeLabel}</Text></View>
+        <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: color.negative }]} /><Text style={type.caption}>{t('Uscite')}</Text></View>
+        <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: color.positive }]} /><Text style={type.caption}>{incomeLabel}</Text></View>
       </View>
     </Card>
   );

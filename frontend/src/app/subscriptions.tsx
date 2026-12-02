@@ -212,16 +212,17 @@ function SubscriptionManager({ snapshot, save }: {
 
   const summary = (
     <Card>
-      <CardHeader icon="repeat" title={t('Costo medio al mese')} right={!form && accounts.length > 0 ? (
-        <Button label={t('Aggiungi abbonamento')} icon="plus" variant="light" compact disabled={busy} onPress={() => {
+      <CardHeader icon="repeat" title={t('Costo medio al mese')} />
+      {monthly.size === 0 ? <Text style={typography.caption}>{t('Nessun abbonamento attivo.')}</Text>
+        : [...monthly].map(([currency, minor]) => <Amount key={currency} value={{ currency: currency as never, minorUnits: minor }} size={28} />)}
+      {active.length > 0 && <Text style={typography.caption}>{t('{0} attivi · gli annuali sono divisi per 12', active.length)}</Text>}
+      {!form && accounts.length > 0 && (
+        <Button label={t('Aggiungi abbonamento')} icon="plus" variant="light" disabled={busy} onPress={() => {
           setError('');
           setEnding('');
           setForm({ id: randomUUID(), name: '', amount: '', accountId: accounts[0].id, firstDate: from, months: 1 });
         }} />
-      ) : undefined} />
-      {monthly.size === 0 ? <Text style={typography.caption}>{t('Nessun abbonamento attivo.')}</Text>
-        : [...monthly].map(([currency, minor]) => <Amount key={currency} value={{ currency: currency as never, minorUnits: minor }} size={28} />)}
-      <Text style={typography.caption}>{t('{0} attivi · gli annuali sono divisi per 12', active.length)}</Text>
+      )}
       {accounts.length === 0 && <Button label={t('Crea conto')} variant="secondary" compact href={{ pathname: '/accounts', params: { create: '1' } }} />}
     </Card>
   );

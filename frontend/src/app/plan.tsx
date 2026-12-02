@@ -164,7 +164,7 @@ export default function PlanScreen() {
         <Text style={typography.cardTitle}>{t('Nuovo obiettivo')}</Text>
         <Field label={t('Nome obiettivo')} value={goalName} onChangeText={setGoalName} placeholder={t('Es. Vacanza, Fondo emergenze')} />
         <Field label={goalAccount ? t('Traguardo · {0}', goalAccount.currency) : t('Traguardo')} value={goalAmount}
-          onChangeText={setGoalAmount} inputMode="decimal" />
+          onChangeText={setGoalAmount} inputMode="decimal" placeholder="0" />
         <Text style={typography.label}>{t('Conto di destinazione')}</Text>
         <View style={styles.chips}>
           {accounts.map(account => {

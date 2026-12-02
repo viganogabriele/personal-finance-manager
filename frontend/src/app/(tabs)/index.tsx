@@ -169,8 +169,8 @@ function MonthCard({ movements, currency }: { movements: LedgerSnapshot['entries
         <Bars height={130} axis={value => formatCompact(value / 10 ** currencyDecimals[currency], language, currencyDecimals[currency])}
           points={days.map(day => ({ key: day.date, label: String(Number(day.date.slice(8))), primary: Number(day.expense), secondary: Number(day.income) }))} />
         <View style={styles.legend}>
-          <Legend tint={color.white} label={t('Uscite')} />
-          <Legend tint="#5A5A5A" label={t('Entrate')} />
+          <Legend tint={color.negative} label={t('Uscite')} />
+          <Legend tint={color.positive} label={t('Entrate')} />
         </View>
       </Inset>
     </Card>

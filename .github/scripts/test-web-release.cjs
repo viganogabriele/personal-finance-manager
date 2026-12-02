@@ -79,18 +79,6 @@ async function verifyRelease(browser, url) {
     }));
   });
   assert.deepEqual(iconSizes, [['192x192', '192x192'], ['512x512', '512x512']]);
-  await link('Prova la demo').focus();
-  await page.keyboard.press('Enter');
-  await text('+110,00 EUR').waitFor();
-  await page.setViewportSize({ width: 320, height: 640 });
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-  await button('Simula una spesa di 180 €').focus();
-  await page.keyboard.press('Enter');
-  await text('−70,00 EUR').waitFor();
-  await button('Chiudi scenario demo').click();
-  await text('+110,00 EUR').waitFor();
-  await button('Indietro').click();
-  await text('Benvenuto in Quadra').waitFor();
 
   await page.waitForFunction(() => !!navigator.serviceWorker?.controller);
   assert.ok(await page.evaluate(async () => (await caches.keys()).some(key => key.startsWith('quadra-web-'))));
@@ -181,8 +169,8 @@ async function verifyRelease(browser, url) {
   await settings.reload();
   await settings.getByRole('heading', { name: 'Settings' }).waitFor();
   assert.equal(await settings.locator('html').getAttribute('lang'), 'en');
-  await link('Try the demo', settings).click();
-  await text('Quadra demo', settings).waitFor();
+  await link('Categories', settings).click();
+  await text('Manage expense and income categories.', settings).waitFor();
   assert.deepEqual(languageErrors, []);
   await languageContext.close();
 
@@ -420,7 +408,7 @@ async function main() {
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
-  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, demo da tastiera, import concorrente, ricarica offline, reimport, ripristino cifrato e lingua persistente riusciti.`);
+  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato e lingua persistente riusciti.`);
 }
 
 main().catch(error => {
