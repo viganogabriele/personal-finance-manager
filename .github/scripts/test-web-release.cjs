@@ -50,12 +50,14 @@ async function verifyRelease(browser, url) {
   const money = value => new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s'));
   // The quick entry screen uses an on-screen keypad on phones and a text field on desktop.
   const amountField = target => target.getByLabel('Importo', { exact: true }).filter({ visible: true });
-  const entryReady = target => target.getByRole('button', { name: /^Salva( modifiche)?$/ }).first().waitFor();
+  const entryReady = target => target.getByRole('button', { name: /^Salva (spesa|entrata|trasferimento|modifiche)$/ }).first().waitFor();
   const typeAmount = async (value, target = page) => {
     await entryReady(target);
     if (await amountField(target).count()) return amountField(target).fill(value);
     for (const key of value) await button(key === ',' ? 'Virgola' : key, target).click();
   };
+  // The add card names its save button after what it saves ("Salva spesa", "Salva entrata").
+  const saveEntry = target => target.getByRole('button', { name: /^Salva (spesa|entrata|trasferimento)$/ }).click();
   const clearAmount = async (target = page) => {
     await entryReady(target);
     if (await amountField(target).count()) return amountField(target).fill('');
@@ -202,7 +204,7 @@ async function verifyRelease(browser, url) {
   await tab('Entrata', clean).click();
   await typeAmount('25,40', clean);
   await field('Nota', clean).fill('Prima entrata sintetica');
-  await button('Salva', clean).click();
+  await saveEntry(clean);
   await clean.waitForURL(target => target.pathname === '/');
   await link('Prima entrata sintetica', clean).filter({ hasText: money('+25,40 €') }).waitFor();
   await button('Entrate', clean).click();
@@ -214,10 +216,12 @@ async function verifyRelease(browser, url) {
   assert.equal(await button('Apri backup JSON', clean).count(), 0);
   await link('Nuova spesa', clean).click();
   await typeAmount(await amountField(clean).count() ? '3.50' : '3,50', clean);
+  await clean.getByRole('button', { name: /^Categoria: / }).click();
   await button('Nuova categoria', clean).click();
   await clean.getByPlaceholder('Nome della nuova categoria').fill('Spesa di prova');
+  await button('Fine', clean).click();
   await field('Nota', clean).fill('Prima spesa sintetica');
-  await button('Salva', clean).click();
+  await saveEntry(clean);
   await clean.waitForURL(target => target.pathname === '/movements');
   await link('Categorie', clean).click();
   await button('Entrate', clean).filter({ hasText: money('3,50 €') }).waitFor();
@@ -225,9 +229,9 @@ async function verifyRelease(browser, url) {
   await clean.waitForFunction(() => !!navigator.serviceWorker?.controller);
   await cleanContext.setOffline(true);
   await link('Nuova spesa', clean).click();
-  assert.equal(await button('Spesa di prova', clean).getAttribute('aria-selected'), 'true');
+  await button('Categoria: Spesa di prova', clean).waitFor();
   await typeAmount('2', clean);
-  await button('Salva', clean).click();
+  await saveEntry(clean);
   await clean.waitForURL(target => target.pathname === '/');
   await link('Spesa di prova', clean).filter({ hasText: money('−2,00 €') }).click();
   await clearAmount(clean);
@@ -238,10 +242,10 @@ async function verifyRelease(browser, url) {
   await button('Duplica', clean).click();
   await clean.waitForURL(target => target.searchParams.get('duplicate') === '1');
   await clean.getByRole('heading', { name: 'Duplica movimento' }).waitFor();
-  assert.equal(await button('Spesa di prova', clean).getAttribute('aria-selected'), 'true');
+  await button('Categoria: Spesa di prova', clean).waitFor();
   await clearAmount(clean);
   await typeAmount('5', clean);
-  await button('Salva', clean).click();
+  await saveEntry(clean);
   await clean.waitForURL(target => target.pathname === '/' && !target.searchParams.has('duplicate'));
   const original = link('Spesa di prova', clean).filter({ hasText: money('−4,00 €') });
   await original.waitFor();
@@ -369,7 +373,7 @@ async function verifyRelease(browser, url) {
   await link('Aggiungi movimento', clean).click();
   await tab('Entrata', clean).click();
   await typeAmount('1000', clean);
-  await button('Salva', clean).click();
+  await saveEntry(clean);
   await clean.waitForURL(target => target.pathname === '/account');
   await text(money('1.700 ¥'), clean).first().waitFor();
 
