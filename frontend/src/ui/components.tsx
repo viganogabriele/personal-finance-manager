@@ -173,22 +173,25 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, hr
   );
 }
 
-export function IconButton({ icon, label, onPress, href, filled }: {
+export function IconButton({ icon, label, onPress, href, filled, disabled }: {
   icon: IconName;
   label: string;
   onPress?: () => void;
   href?: Href;
   filled?: boolean;
+  disabled?: boolean;
 }) {
   const body = (
-    <View style={[styles.iconButton, filled && { backgroundColor: color.white }]}>
+    <View style={[styles.iconButton, filled && { backgroundColor: color.white }, disabled && { opacity: 0.4 }]}>
       <Icon name={icon} size={18} tint={filled ? color.black : color.text} />
     </View>
   );
   if (href) {
-    return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={label} hitSlop={6}>{body}</Pressable></Link>;
+    return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={label} hitSlop={6}
+      accessibilityState={{ disabled }} disabled={disabled}>{body}</Pressable></Link>;
   }
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6}>{body}</Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6}
+    accessibilityState={{ disabled }} disabled={disabled}>{body}</Pressable>;
 }
 
 export function Chip({ label, selected, onPress, icon, tint }: {

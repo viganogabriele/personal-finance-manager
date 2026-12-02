@@ -15,6 +15,8 @@ export const icons = {
   close: { ios: 'xmark', android: 'close' },
   back: { ios: 'chevron.left', android: 'chevron_left' },
   forward: { ios: 'chevron.right', android: 'chevron_right' },
+  moveUp: { ios: 'arrow.up', android: 'arrow_upward' },
+  moveDown: { ios: 'arrow.down', android: 'arrow_downward' },
   more: { ios: 'ellipsis', android: 'more_horiz' },
   search: { ios: 'magnifyingglass', android: 'search' },
   filter: { ios: 'line.3.horizontal.decrease', android: 'filter_list' },

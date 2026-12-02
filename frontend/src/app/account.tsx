@@ -3,11 +3,11 @@ import { useMemo, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
-import { getMovementPostings } from '@/domain/ledger/ledger';
 import type { LedgerAccount } from '@/domain/ledger/ledger';
 import { currencyDecimals, parseMoney } from '@/domain/ledger/money';
 import { accountAppearance, lookups, MovementRow } from '@/features/insights/rows';
 import { flowTotals, monthPeriod } from '@/features/insights/summary';
+import { accountBalanceHistory } from '@/features/local-ledger/account-balance-history';
 import type { BalanceCheck, LedgerArchive } from '@/features/local-ledger/archive';
 import { today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
@@ -17,7 +17,7 @@ import {
   Amount, Button, Card, CardHeader, EmptyState, Field, IconButton, Inset, PageHeader, Screen, Segmented, useLayout,
 } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
-import { dayLabel, normalizeAmountInput, shiftDay } from '@/ui/format';
+import { dayLabel, normalizeAmountInput } from '@/ui/format';
 import { color, font, space, type } from '@/ui/theme';
 
 export default function AccountScreen() {
@@ -69,31 +69,12 @@ function AccountDetail({ account, snapshot, archive, refresh, back }: {
     .sort((a, b) => b.movement.date.localeCompare(a.movement.date)), [snapshot.entries, account.id]);
   const hasOpening = entries.some(({ movement }) => movement.type === 'opening');
 
-  // Balance at the end of each of the last 30 days.
-  const history = useMemo(() => {
-    const accounts = new Map(snapshot.accounts.map(item => [item.id, item]));
-    const end = today();
-    const changes = new Map<string, number>();
-    let closing = balance.minorUnits;
-    for (const { movement } of entries) {
-      for (const posting of getMovementPostings(movement, accounts)) {
-        if (posting.accountId !== account.id) continue;
-        if (movement.date > end) closing -= posting.amount.minorUnits;
-        else changes.set(movement.date, (changes.get(movement.date) ?? 0) + posting.amount.minorUnits);
-      }
-    }
-    const points: { date: string; value: number }[] = [];
-    let running = closing;
-    for (let offset = 0; offset < 30; offset++) {
-      const date = shiftDay(end, -offset);
-      points.unshift({ date, value: running });
-      running -= changes.get(date) ?? 0;
-    }
-    return points;
-  }, [entries, snapshot.accounts, account.id, balance.minorUnits]);
+  const end = today();
+  const history = useMemo(() => accountBalanceHistory(snapshot, entries, [account.id], end, 30)
+    .get(account.id) ?? [], [snapshot, entries, account.id, end]);
   const lowest = Math.min(...history.map(point => point.value));
 
-  const month = today().slice(0, 7);
+  const month = end.slice(0, 7);
   const accountMovements = entries.map(entry => entry.movement);
   const monthTotals = flowTotals(accountMovements, monthPeriod(month), account.currency);
 

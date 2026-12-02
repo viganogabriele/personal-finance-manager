@@ -37,7 +37,7 @@ Ogni voce è una consegna piccola, chiusa con screenshot a 390 px e 1280 px. L'o
 | P1.6 Movimenti | Fatto su Web | Dettaglio a destra su desktop e selettore del periodo. Resta la prova del periodo in Expo Go su iPhone. |
 | P1.7 Analisi | Fatto | Interruttore spesa lorda / quota personale. |
 | P1.8 Budget | Fatto | — |
-| P1.9 Conti | Fatto | Riordino manuale dei conti. |
+| P1.9 Conti | Fatto su Web | Riordino manuale dentro i gruppi, salvato sul singolo dispositivo (sul Web, nel browser), e mini grafico del saldo degli ultimi sette giorni. Resta la prova in Expo Go su iPhone. |
 | P1.10 Schermate secondarie | Fatto su Web | Debiti, Abbonamenti, Obiettivi e valute, Import, Da ricevere, Backup ed export, Previsione e Da rivedere ridisegnati. Impostazioni verificate a 390 e 1280 px, con Importa e Backup nella prima scheda. Restano i collaudi su iPhone con Expo Go. |
 | P1.11 Prova personale | Da fare | Importare il proprio export 1Money e usare Quadra al posto di 1Money per due settimane. |
 
