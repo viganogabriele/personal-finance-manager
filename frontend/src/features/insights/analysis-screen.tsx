@@ -86,11 +86,13 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
     }
   }
   const currencies = useMemo(() => {
-    const set = new Set(snapshot.accounts.filter(account => !account.archived).map(account => account.currency));
+    const set = new Set(snapshot.accounts.map(account => account.currency));
     return [...set].sort();
   }, [snapshot.accounts]);
   const [currencyChoice, setCurrency] = useState<CurrencyCode>();
-  const currency = currencyChoice ?? primaryCurrency(snapshot.accounts);
+  const primary = primaryCurrency(snapshot.accounts);
+  const currency = currencyChoice && currencies.includes(currencyChoice) ? currencyChoice
+    : currencies.includes(primary) ? primary : currencies[0] ?? 'EUR';
   const movements = useMemo(() => snapshot.entries.map(entry => entry.movement), [snapshot.entries]);
   const personalMovements = useMemo(() => ownShareMovements(movements, snapshot.reimbursements),
     [movements, snapshot.reimbursements]);

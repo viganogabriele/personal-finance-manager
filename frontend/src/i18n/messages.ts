@@ -2,6 +2,7 @@ export type Language = 'it' | 'en';
 
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
+  "Inserisci una quota positiva per ogni persona o rimuovila dal rimborso.": "Enter a positive share for each person or remove them from the reimbursement.",
   "OGGI": "TODAY",
   "IERI": "YESTERDAY",
   "Rimborsi": "Refunds",
@@ -978,7 +979,6 @@ const english: Readonly<Record<string, string>> = {
   "Aggiorna saldo": "Update balance",
   "Fai il Bilancio dei conti": "Balance your accounts",
   "1Money non esporta il saldo iniziale: scrivi il saldo vero di ogni conto importato e Quadra lo allinea.": "1Money does not export opening balances: enter the real balance of each imported account and Quadra aligns it.",
-  "Persona": "Person",
   "Persona non trovata.": "Person not found.",
   "Ti deve": "Owes you",
   "Non ti deve niente": "Owes you nothing",

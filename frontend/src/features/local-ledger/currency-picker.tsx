@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { currencyCodes } from '@/domain/ledger/money';
@@ -6,6 +6,7 @@ import type { CurrencyCode } from '@/domain/ledger/money';
 import { Chip, SearchField } from '@/ui/components';
 import { type } from '@/ui/theme';
 
+import { currencyNames } from './currency-names';
 import { useLedgerPresentation } from './use-ledger-presentation';
 
 const common: CurrencyCode[] = ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CAD', 'AUD', 'CNY'];
@@ -17,21 +18,21 @@ export function CurrencyPicker({ value, onChange, disabled }: {
 }) {
   const { t, language } = useLedgerPresentation();
   const [query, setQuery] = useState('');
-  const labels = useMemo(() => typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames([language], { type: 'currency' }) : undefined, [language]);
+  const name = (code: CurrencyCode) => currencyNames[code][language];
   const term = query.trim().toLocaleUpperCase(language);
   const choices = term
-    ? currencyCodes.filter(code => code.includes(term) || labels?.of(code)?.toLocaleUpperCase(language).includes(term)).slice(0, 12)
+    ? currencyCodes.filter(code => code.includes(term) || name(code).toLocaleUpperCase(language).includes(term)).slice(0, 12)
     : [...new Set([value, ...common])];
 
   return (
     <View style={{ gap: 8 }}>
-      <Text style={type.label}>{t('Valuta')}{labels ? ` · ${labels.of(value) ?? value}` : ''}</Text>
+      <Text style={type.label}>{t('Valuta')}{` · ${name(value)}`}</Text>
       <SearchField value={query} onChangeText={setQuery} autoCapitalize="characters" editable={!disabled}
         placeholder={t('Cerca valuta')} accessibilityLabel={t('Cerca valuta')} />
       {choices.length === 0 && <Text style={type.caption}>{t('Nessuna valuta trovata.')}</Text>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {choices.map(code => (
-          <Chip key={code} label={term && labels ? `${code} · ${labels.of(code) ?? code}` : code}
+          <Chip key={code} label={term ? `${code} · ${name(code)}` : code}
             selected={code === value} onPress={disabled ? undefined : () => {
               onChange(code);
               setQuery('');

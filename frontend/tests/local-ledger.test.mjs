@@ -528,10 +528,11 @@ test('payment drafts leave balances unchanged until first confirmation and ignor
   assert.equal(id, repeated);
   assert.equal((await archive.snapshot()).balances.get('cash').minorUnits, 0);
   await assert.rejects(archive.resolveDraft(id, original), /date, amount and account/);
-  const reviewed = { ...original, accountId: 'cash', category: 'Alimentari' };
+  const reviewed = { ...original, accountId: 'cash', category: 'Alimentari', tag: 'famiglia' };
   await archive.saveDraft(id, reviewed);
   const [posted, duplicate] = await Promise.all([archive.resolveDraft(id, reviewed), archive.resolveDraft(id, reviewed)]);
   assert.equal(posted, duplicate);
+  assert.equal((await archive.snapshot()).entries.find(entry => entry.movement.id === posted).tag, 'famiglia');
   assert.equal((await archive.snapshot()).balances.get('cash').minorUnits, -840);
   assert.equal((await archive.listDrafts())[0].original.accountId, null);
   assert.equal((await archive.listDrafts())[0].details.accountId, 'cash');
@@ -639,7 +640,7 @@ test('Wallet drain acknowledges only committed captures and preserves distinct i
   const make = (id, fields = {}) => ({ id, name: walletDraftIntent, params: { ...params, ...fields } });
   const sequence = [
     make('retry-one', { transactionId: 'original' }), make('retry-two', { transactionId: 'original' }),
-    make('another-payment'), make('different-payment'), make('unknown-amount', { currency: 'JPY', date: 'not-a-date' }),
+    make('another-payment', { amount: '1,234.56', currency: 'USD' }), make('different-payment'), make('unknown-amount', { currency: 'JPY', date: 'not-a-date' }),
   ];
   const acknowledged = [];
   let failed = false;
@@ -655,6 +656,7 @@ test('Wallet drain acknowledges only committed captures and preserves distinct i
   assert.equal(acknowledged.length, 5);
   const drafts = await archive.listDrafts();
   assert.equal(drafts.length, 4);
+  assert.deepEqual(drafts.find(draft => draft.externalId.endsWith('another-payment')).details.amount, parseMoney('1234.56', 'USD'));
   const incomplete = drafts.find(draft => draft.externalId.endsWith('unknown-amount'));
   assert.equal(incomplete.details.amount, null);
   assert.equal(incomplete.details.date, null);

@@ -318,6 +318,7 @@ function validateRows(tables: BackupTables) {
       const amount = details.amount === null ? null : object(details.amount);
       if (details.cardAlias !== undefined) text(details.cardAlias);
       if (details.reportedAmount !== undefined) text(details.reportedAmount);
+      if (details.tag !== undefined) text(details.tag);
       if (details.reportedCurrency !== undefined) text(details.reportedCurrency);
       validateDraft({
         date: details.date === null ? null : parseAccountingDate(text(details.date)),

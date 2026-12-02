@@ -4,7 +4,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { Pool } from 'pg';
@@ -82,10 +82,16 @@ test('PostgreSQL backup restores ciphertext, revocations and idempotent write re
 
   const folder = await mkdtemp(join(tmpdir(), 'quadra-postgres-restore-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
-  const backup = join(folder, 'synthetic.dump');
+  const container = process.env.QUADRA_TEST_POSTGRES_CONTAINER;
+  const backup = container ? `/tmp/${basename(folder)}.dump` : join(folder, 'synthetic.dump');
   const run = promisify(execFile);
   const runPostgres = (command, connectionString, args) => {
     const url = new URL(connectionString);
+    if (container) {
+      // Use the server's own PostgreSQL utilities. The dump stays inside its temporary container.
+      return run('docker', ['exec', container, command, '--username', 'postgres', '--dbname', url.pathname.slice(1),
+        ...args]);
+    }
     const env = { ...process.env };
     if (url.password || url.searchParams.has('password')) {
       env.PGPASSWORD = url.searchParams.get('password') ?? decodeURIComponent(url.password);

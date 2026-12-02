@@ -122,11 +122,11 @@ export default function DraftsScreen() {
   const selectedCategory = expenseCategories.find(item => item.name === effectiveCategory.trim());
 
   function toDetails(): DraftDetails {
-    const cardAlias = drafts.find(draft => draft.id === selected)?.details.cardAlias;
+    const { cardAlias, tag } = drafts.find(draft => draft.id === selected)?.details ?? {};
     return {
       date: date.trim() ? parseAccountingDate(date.trim()) : null,
       amount: amount.trim() ? parseMoney(normalizeAmountInput(amount, language, currency), currency) : null,
-      accountId: accountId || null, merchant, note, category: effectiveCategory, ...(cardAlias ? { cardAlias } : {}),
+      accountId: accountId || null, merchant, note, ...(tag ? { tag } : {}), category: effectiveCategory, ...(cardAlias ? { cardAlias } : {}),
     };
   }
 

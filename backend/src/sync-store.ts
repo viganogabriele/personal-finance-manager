@@ -194,13 +194,18 @@ export class SyncStore {
   async issueDevice(archiveId: string) {
     const id = randomUUID();
     const token = randomCredential();
-    const result = await this.pool.query(
-      `INSERT INTO quadra_sync_devices (id, archive_id, token_digest, can_manage)
-       SELECT $1, id, $3, mode = 'sealed' FROM quadra_sync_archives WHERE id = $2`,
-      [id, archiveId, digest(token)],
-    );
-    if (!result.rowCount) throw new SyncError(401, 'invalid_device');
-    return { id, token };
+    return this.transaction(async client => {
+      // Acquire the archive lock before the device lock, as schema initialization does.
+      const archive = await client.query<{ mode: string }>(
+        'SELECT mode FROM quadra_sync_archives WHERE id = $1 FOR KEY SHARE', [archiveId],
+      );
+      if (!archive.rowCount) throw new SyncError(401, 'invalid_device');
+      await client.query(
+        'INSERT INTO quadra_sync_devices (id, archive_id, token_digest, can_manage) VALUES ($1, $2, $3, $4)',
+        [id, archiveId, digest(token), archive.rows[0].mode === 'sealed'],
+      );
+      return { id, token };
+    });
   }
 
   listSealedDevices(token: string) {

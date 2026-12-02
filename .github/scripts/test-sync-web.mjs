@@ -252,7 +252,8 @@ try {
     for (let index = 0; index < 8; index++) await button(target, 'Cancella').click();
     for (const key of amount) await button(target, key === ',' ? 'Virgola' : key).click();
     await button(target, 'Salva modifiche').click();
-    await movement.waitFor();
+    // Wait for the committed amount before the full reload drops the in-memory connection.
+    await movement.filter({ hasText: amount }).waitFor();
     await target.goto(origin + '/sync');
   };
   await edit(a, '91,25');

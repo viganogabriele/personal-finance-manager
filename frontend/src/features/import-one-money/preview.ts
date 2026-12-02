@@ -121,11 +121,12 @@ function readAmount(
   const currency = readField(rawCurrency, currencyColumn, 'unsupported_currency', parseCurrencyCode);
   return readField(rawAmount, amountColumn, 'invalid_amount', value => {
     const precision = currencyDecimals[currency];
-    const parts = value.split('.');
+    const parts = value.split(/[.,]/);
+    if (parts.length > 2) throw new Error('Invalid decimal amount');
     const padded = parts.length === 2 && /^-?\d+$/.test(parts[0]) && parts[1].length > precision && /^0+$/.test(parts[1].slice(precision));
     const amount = parseMoney(padded
       ? [parts[0], parts[1].slice(0, precision)].filter(Boolean).join('.')
-      : value, currency);
+      : parts.join('.'), currency);
     if (requirePositive && amount.minorUnits <= 0) {
       throw new Error('Movement amount must be positive');
     }

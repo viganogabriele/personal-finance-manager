@@ -14,6 +14,7 @@ export type DraftDetails = {
   reportedCurrency?: string;
   category: string;
   note: string;
+  tag?: string;
 };
 
 export type DraftCapture = {
