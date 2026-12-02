@@ -58,6 +58,7 @@ export async function loadDemo() {
       await archive.saveReimbursementShare(expense.id, 'demo-luca', money(amount), 'shared');
       await archive.recordReimbursement({ payment: { id: payment.id }, portions: [{ shareId: JSON.stringify([expense.id, 'demo-luca']), minorUnits: amount }] });
     }
+    await archive.saveReimbursementShare(findMovement('Weekend con Luca').id, 'demo-luca', money(6000), 'shared');
     const date = parseAccountingDate(today());
     await archive.openPersonalLoan({ id: 'demo-loan', person: 'Luca', name: 'Prestito a Luca', date, amount: money(20000), type: 'asset', cashAccountId: account('Conto Corrente') });
     await archive.openPersonalLoan({ id: 'demo-bank', person: 'Banca', name: 'Prestito banca', date, amount: money(240000), type: 'liability', cashAccountId: account('Conto Corrente') });

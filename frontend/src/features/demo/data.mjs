@@ -31,6 +31,7 @@ export function demoCsv() {
   add(24, 'Entrata', 'Contanti', 'Rimborsi', '240.00', 'EUR', 'Rimborso volo');
   add(20, 'Spesa', 'Carta', 'Tecnologia', '800.00', 'EUR', 'Telefono condiviso');
   add(12, 'Entrata', 'Conto Corrente', 'Rimborsi', '300.00', 'EUR', 'Quota telefono');
+  add(6, 'Spesa', 'Carta', 'Viaggi', '120.00', 'EUR', 'Weekend con Luca');
   add(10, 'Entrata', 'Dollari', 'Freelance', '500.00', 'USD', 'Lavoro freelance');
   add(4, 'Spesa', 'Dollari', 'Svago', '35.00', 'USD', 'Libri');
   return '﻿' + rows.join('\n') + '\n';

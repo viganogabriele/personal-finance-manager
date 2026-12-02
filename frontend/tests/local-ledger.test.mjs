@@ -11,7 +11,7 @@ import { calendarOccurrences } from '../src/domain/ledger/forecast.ts';
 import { calculateExpenseTotals } from '../src/domain/ledger/ledger.ts';
 import { parseMoney } from '../src/domain/ledger/money.ts';
 import { budgetStatus, cashFlow, referenceTotal, savingsProgress, totalsByCurrency } from '../src/domain/ledger/planning.ts';
-import { personalCashFlowMovements, shareProgress } from '../src/domain/ledger/reimbursements.ts';
+import { ownShareMovements, shareProgress } from '../src/domain/ledger/reimbursements.ts';
 import { parseEcbRates, parseFrankfurterRates } from '../src/features/local-ledger/ecb-rate.ts';
 import { decryptBackup, encryptBackup } from '../src/features/local-ledger/encrypted-backup.ts';
 import { exportLedgerCsv } from '../src/features/local-ledger/export-csv.ts';
@@ -479,7 +479,7 @@ test('one expense supports several people, partial repayments and different rece
   assert.equal(stored.balances.get('cash').minorUnits, 500);
   const moves = stored.entries.map(entry => entry.movement);
   const gross = cashFlow(moves, '2026-07');
-  const personal = cashFlow(personalCashFlowMovements(moves, stored.reimbursements), '2026-07');
+  const personal = cashFlow(ownShareMovements(moves, stored.reimbursements), '2026-07');
   assert.equal(gross.find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 6000n);
   assert.equal(personal.find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 1000n);
   assert.equal(personal.some(row => row.kind === 'income'), false);
@@ -507,7 +507,7 @@ test('linking one incoming payment to two expenses never creates a second credit
   assert.equal(snapshot.balances.get('cash').minorUnits, -1800);
   assert.equal(snapshot.entries.length, 3);
   assert.deepEqual(shareProgress(snapshot.reimbursements).map(share => share.remaining), [500, 500]);
-  assert.equal(personalCashFlowMovements(snapshot.entries.map(row => row.movement), snapshot.reimbursements)
+  assert.equal(ownShareMovements(snapshot.entries.map(row => row.movement), snapshot.reimbursements)
     .find(move => move.type === 'income').amount.minorUnits, 200);
   const replacement = open();
   await replacement.archive.initialize();
@@ -561,7 +561,7 @@ test('matching a draft to an already imported CSV expense preserves a single exp
   db.close();
 });
 
-test('personal reimbursements stay in spending and shared costs do not, even on the same expense', async () => {
+test('every promised share lowers the out-of-pocket amount whatever its legacy treatment, even on the same expense', async () => {
   const { archive, db } = open();
   await archive.initialize();
   await addTestAccounts(archive);
@@ -572,10 +572,10 @@ test('personal reimbursements stay in spending and shared costs do not, even on 
   await archive.saveReimbursementShare('mixed', 'friend', parseMoney('10', 'EUR'), 'shared');
   const first = await archive.snapshot();
   const report = ({ entries, reimbursements }) => cashFlow(
-    personalCashFlowMovements(entries.map(entry => entry.movement), reimbursements), '2026-07',
+    ownShareMovements(entries.map(entry => entry.movement), reimbursements), '2026-07',
   );
   assert.equal(first.balances.get('cash').minorUnits, -6000);
-  assert.equal(report(first).find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 5000n);
+  assert.equal(report(first).find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 1000n);
   const shareId = JSON.stringify(['mixed', 'supporter']);
   await archive.recordReimbursement({
     payment: { id: 'deposit', date: sampleDate, accountId: 'cash', amount: parseMoney('25', 'EUR'), note: 'Rimborso di prova' },
@@ -584,7 +584,7 @@ test('personal reimbursements stay in spending and shared costs do not, even on 
   const posted = await archive.snapshot();
   assert.equal(posted.balances.get('cash').minorUnits, -3500);
   assert.equal(shareProgress(posted.reimbursements).find(row => row.id === shareId).remaining, 1500);
-  assert.equal(report(posted).find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 5000n);
+  assert.equal(report(posted).find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 1000n);
   assert.ok(!report(posted).some(row => row.kind === 'income'));
 
   await archive.saveMovement(sampleExpense('later', '20'), '', 'Salute');
@@ -593,7 +593,7 @@ test('personal reimbursements stay in spending and shared costs do not, even on 
   const updated = await archive.snapshot();
   assert.equal(updated.reimbursements.shares.find(row => row.expense_id === 'later').treatment, 'personal');
   assert.equal(updated.reimbursements.people.find(person => person.id === 'supporter').preferred_treatment, 'shared');
-  assert.equal(report(updated).find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 3000n);
+  assert.equal(report(updated).find(row => row.kind === 'expense' && row.categoryId === null).amount.minorUnits, 2000n);
 
   const restored = open();
   await restored.archive.initialize();
