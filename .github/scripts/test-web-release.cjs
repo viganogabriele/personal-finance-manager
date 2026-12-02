@@ -106,11 +106,12 @@ async function verifyRelease(browser, url) {
   await concurrentTab.close();
   await page.goto(url + '/movements?period=all');
   await text('12 movimenti').waitFor();
-  await button('Filtri').click();
-  await button('Revolut USD').click();
+  await button('Conto').click();
+  await page.getByRole('radio', { name: 'Revolut USD', exact: true }).click();
   await text('2 movimenti').waitFor();
-  await text('Cambio valuta per viaggio').waitFor();
-  await text('Pagamento in valuta estera').waitFor();
+  // On desktop the first row is also open in the detail column, so its title appears twice.
+  await text('Cambio valuta per viaggio').first().waitFor();
+  await text('Pagamento in valuta estera').first().waitFor();
   await page.goto(url + '/archive');
   await field('Cerca movimenti').fill('Revolut USD');
   await text('Movimenti visibili · 2').waitFor();
@@ -212,7 +213,7 @@ async function verifyRelease(browser, url) {
   await button('Spese', clean).click();
   await link('Movimenti', clean).click();
   await clean.waitForURL(target => target.pathname === '/movements');
-  await text('Prima entrata sintetica', clean).waitFor();
+  await text('Prima entrata sintetica', clean).first().waitFor();
   assert.equal(await button('Apri backup JSON', clean).count(), 0);
   await link('Nuova spesa', clean).click();
   await typeAmount(await amountField(clean).count() ? '3.50' : '3,50', clean);

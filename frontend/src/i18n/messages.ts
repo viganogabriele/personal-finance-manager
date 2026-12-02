@@ -2,6 +2,22 @@ export type Language = 'it' | 'en';
 
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
+  "Tag": "Tag",
+  "Toccalo per vedere i dettagli, modificarlo o duplicarlo.": "Tap it to see details, edit or duplicate it.",
+  "Seleziona un movimento": "Select a transaction",
+  "ricevuti": "received",
+  "ancora da ricevere": "still to receive",
+  "Copre {0} spese": "Covers {0} expenses",
+  "Copre 1 spesa": "Covers 1 expense",
+  "copre {0} spese": "covers {0} expenses",
+  "copre 1 spesa": "covers 1 expense",
+  "{0} da ricevere": "{0} to receive",
+  "Tocca un giorno per filtrarlo": "Tap a day to filter",
+  "Tutte le categorie": "All categories",
+  "Restituito": "Returned",
+  "Rimborso": "Refund",
+  "Rimborsi": "Refunds",
+  "Persona": "Person",
   "Saldo": "Balance",
   "Spese per categoria": "Spending by category",
   "Entrate per categoria": "Income by category",

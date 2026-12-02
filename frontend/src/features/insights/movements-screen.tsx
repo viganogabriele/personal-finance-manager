@@ -6,24 +6,36 @@ import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import type { Movement } from '@/domain/ledger/ledger';
 import { currencyDecimals } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
-import { ownShareMovements } from '@/domain/ledger/reimbursements';
+import { expenseOutcomes, ownShareMovements } from '@/domain/ledger/reimbursements';
+import type { Reimbursements } from '@/domain/ledger/reimbursements';
+import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { categoryLook } from '@/features/categories/appearance';
 import { today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
+import { personColor } from '@/features/preferences/person-appearance';
 import { useLanguage } from '@/i18n/use-language';
+import { Bars } from '@/ui/charts';
 import {
-  Amount, Button, Card, CardHeader, Chip, EmptyState, IconButton, ListRow, PageHeader, Screen, SearchField, useLayout,
+  Amount, Button, Card, CardHeader, ChoiceRow, Chip, EmptyState, IconButton, PageHeader, PersonAvatar, Screen, SearchField, Sheet, useLayout,
 } from '@/ui/components';
+import { showToast } from '@/ui/toast';
 import { DatePicker } from '@/ui/date-picker';
 import { dayLabel, monthLabel, numericDate, shiftDay, shiftMonth } from '@/ui/format';
 import { color, font, space, type } from '@/ui/theme';
 
-import { accountAppearance, lookups, MovementRow, movementVisual } from './rows';
-import type { Lookups } from './rows';
-import { flowTotals, inPeriod, monthPeriod, primaryCurrency } from './summary';
+import { MovementDetail } from './movement-detail';
+import { MovementListRow } from './movement-list-row';
+import { dayNets, expensesCovered, filterEntries, listTotals, refundStatus } from './movement-list';
+import type { MovementKind } from './movement-list';
+
+import { accountAppearance, lookups } from './rows';
+import { dailyFlow, inPeriod, monthPeriod, primaryCurrency } from './summary';
 import type { Period } from './summary';
 
-type Kind = '' | 'expense' | 'income' | 'transfer';
+type Kind = MovementKind;
+type Picker = 'period' | 'kind' | 'account' | 'category' | 'person' | 'currency';
+const noReimbursements: Reimbursements = { people: [], shares: [], receipts: [] };
+const maxBarDays = 62;
 const periodModes = [
   ['day', 'Giorno'], ['week', 'Settimana'], ['month', 'Mese'], ['year', 'Anno'],
   ['range', 'Intervallo'], ['all', 'Tutti i periodi'],
@@ -66,16 +78,10 @@ export default function MovementsScreen() {
       </Screen>
     );
   }
-  return <Movements snapshot={state.snapshot} />;
+  return <Movements snapshot={state.snapshot} archive={state.archive} />;
 }
 
-function matchesCategory(movement: Movement, categoryId: string) {
-  if (!categoryId) return true;
-  if (movement.type !== 'expense' && movement.type !== 'income') return false;
-  return categoryId === 'none' ? !movement.categoryId : movement.categoryId === categoryId;
-}
-
-function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
+function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: LedgerArchive }) {
   const { t, language } = useLanguage();
   const { desktop } = useLayout();
   const router = useRouter();
@@ -86,12 +92,14 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
   const [periodMode, setPeriodMode] = useState<PeriodMode>('month');
   const [anchor, setAnchor] = useState(today);
   const [range, setRange] = useState(() => monthPeriod(today().slice(0, 7)));
-  const [periodOpen, setPeriodOpen] = useState(false);
+  const [picker, setPicker] = useState<Picker | null>(null);
   const [selectedId, setSelectedId] = useState<string>();
   const [accountId, setAccountId] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const [personId, setPersonId] = useState('');
   const [currency, setCurrency] = useState<CurrencyCode | ''>('');
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [day, setDay] = useState('');
+  const [busy, setBusy] = useState(false);
 
   // Links from Home, Analysis and Accounts set filters through the route: apply them whenever they change.
   const paramsKey = JSON.stringify([params.kind, params.period, params.category, params.account, params.currency, params.basis]);
@@ -119,63 +127,57 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
   const lookup = useMemo(() => lookups(snapshot), [snapshot]);
   const period = useMemo(() => visiblePeriod(periodMode, anchor, range), [periodMode, anchor, range]);
   const term = query.trim().toLocaleLowerCase('it-IT');
-  const filtered = useMemo(() => snapshot.entries.filter(({ movement, tag }) => {
-    if (kind && movement.type !== kind) return false;
-    if (period && !inPeriod(movement.date, period)) return false;
-    if (accountId && (movement.type === 'transfer'
-      ? movement.fromAccountId !== accountId && movement.toAccountId !== accountId
-      : movement.accountId !== accountId)) return false;
-    if (!matchesCategory(movement, categoryId)) return false;
-    if (currency) {
-      const value = movement.type === 'transfer' ? movement.fromAmount : movement.amount;
-      if (movement.type !== 'transfer') {
-        if (value.currency !== currency) return false;
-      } else if (accountId === movement.toAccountId ? movement.toAmount.currency !== currency
-        : accountId === movement.fromAccountId ? value.currency !== currency
-        : value.currency !== currency && movement.toAmount.currency !== currency) return false;
-    }
-    if (!term) return true;
-    const category = (movement.type === 'expense' || movement.type === 'income') && movement.categoryId
-      ? lookup.categories.get(movement.categoryId)?.name : '';
-    const accounts = movement.type === 'transfer'
-      ? [lookup.accounts.get(movement.fromAccountId)?.name, lookup.accounts.get(movement.toAccountId)?.name]
-      : [lookup.accounts.get(movement.accountId)?.name];
-    return [movement.note, tag, category, ...accounts].some(value => (value ?? '').toLocaleLowerCase('it-IT').includes(term));
-  }).sort((a, b) => b.movement.date.localeCompare(a.movement.date)), [snapshot.entries, kind, period, accountId, categoryId, currency, term, lookup]);
-  const reportEntries = useMemo(() => {
-    if (!personal) return filtered;
-    const projection = new Map(ownShareMovements(filtered.map(entry => entry.movement), snapshot.reimbursements)
+  // A day picked on the bars only counts while it is inside the visible period.
+  const dayFilter = day && (!period || inPeriod(day, period)) ? day : '';
+  const base = useMemo(() => filterEntries(snapshot.entries, { kind, period, day: '', accountId, categoryId, personId, currency, term },
+    lookup, snapshot.reimbursements), [snapshot.entries, snapshot.reimbursements, kind, period, accountId, categoryId, personId, currency, term, lookup]);
+  const baseReport = useMemo(() => {
+    if (!personal) return base;
+    const projection = new Map(ownShareMovements(base.map(entry => entry.movement), snapshot.reimbursements)
       .map(movement => [movement.id, movement]));
-    return filtered.flatMap(entry => {
+    return base.flatMap(entry => {
       const movement = projection.get(entry.movement.id);
       return movement ? [{ ...entry, movement }] : [];
     });
-  }, [filtered, personal, snapshot.reimbursements]);
+  }, [base, personal, snapshot.reimbursements]);
+  const reportEntries = useMemo(() => dayFilter ? baseReport.filter(entry => entry.movement.date === dayFilter) : baseReport, [baseReport, dayFilter]);
+  const outcomes = useMemo(() => expenseOutcomes(snapshot.entries.map(entry => entry.movement), snapshot.reimbursements),
+    [snapshot.entries, snapshot.reimbursements]);
 
   const selectedAccount = lookup.accounts.get(accountId);
-  const selected = desktop && selectedId && reportEntries.some(row => row.movement.id === selectedId)
-    ? filtered.find(row => row.movement.id === selectedId) : undefined;
+  const selectedPerson = snapshot.reimbursements.people.find(person => person.id === personId);
+  const selectedRow = desktop ? reportEntries.find(row => row.movement.id === selectedId) ?? reportEntries[0] : undefined;
+  const selected = selectedRow ? base.find(row => row.movement.id === selectedRow.movement.id) : undefined;
   const currencies = [...new Set([...snapshot.accounts.map(account => account.currency), ...(currency ? [currency] : [])])].sort();
   const movements = useMemo(() => reportEntries.map(row => row.movement), [reportEntries]);
   const aggregate = useMemo(() => {
-    const days = new Map<string, Map<CurrencyCode, bigint>>();
-    const usedCurrencies = new Set<CurrencyCode>();
-    for (const movement of movements) {
-      if (movement.type !== 'income' && movement.type !== 'expense') continue;
-      const { currency: code, minorUnits } = movement.amount;
-      usedCurrencies.add(code);
-      const totals = days.get(movement.date) ?? new Map<CurrencyCode, bigint>();
-      days.set(movement.date, totals);
-      totals.set(code, (totals.get(code) ?? 0n) + BigInt(minorUnits) * (movement.type === 'expense' ? -1n : 1n));
-    }
+    const used = new Set<CurrencyCode>();
+    for (const movement of movements) if (movement.type === 'income' || movement.type === 'expense') used.add(movement.amount.currency);
     const codes = currency ? [currency] : selectedAccount ? [selectedAccount.currency] :
-      usedCurrencies.size ? [...usedCurrencies].sort() : [primaryCurrency(snapshot.accounts)];
-    return { days, totals: codes.map(code => ({ code, ...flowTotals(movements, null, code) })) };
-  }, [movements, selectedAccount, currency, snapshot.accounts]);
-  const filtersActive = Boolean(kind || accountId || categoryId || currency || term || personal);
+      used.size ? [...used].sort() : [primaryCurrency(snapshot.accounts)];
+    // Reports already shrunk to "di tasca tua" must not subtract the refunds a second time.
+    const reimbursements = personal ? noReimbursements : snapshot.reimbursements;
+    return { days: dayNets(movements), codes, totals: codes.map(code => ({ code, ...listTotals(movements, reimbursements, code) })) };
+  }, [movements, selectedAccount, currency, snapshot.accounts, snapshot.reimbursements, personal]);
+  const bars = useMemo(() => {
+    if (!period || (Date.parse(`${period.to}T00:00:00Z`) - Date.parse(`${period.from}T00:00:00Z`)) / 86_400_000 >= maxBarDays) return undefined;
+    return dailyFlow(baseReport.map(row => row.movement), period, aggregate.codes[0]).map(point => ({
+      key: point.date, label: String(Number(point.date.slice(8))), primary: Number(point.expense),
+    }));
+  }, [baseReport, period, aggregate.codes]);
+  const sections = useMemo(() => {
+    const groups: { date: string; rows: typeof reportEntries }[] = [];
+    for (const row of reportEntries) {
+      const last = groups[groups.length - 1];
+      if (last?.date === row.movement.date) last.rows.push(row);
+      else groups.push({ date: row.movement.date, rows: [row] });
+    }
+    return groups;
+  }, [reportEntries]);
+  const filtersActive = Boolean(kind || accountId || categoryId || personId || currency || term || personal);
 
   function reset() {
-    setKind(''); setAccountId(''); setCategoryId(''); setCurrency(''); setQuery('');
+    setKind(''); setAccountId(''); setCategoryId(''); setPersonId(''); setCurrency(''); setQuery(''); setDay('');
     if (personal) router.setParams({ basis: undefined });
   }
 
@@ -196,7 +198,18 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
     }
     if (periodMode === 'range' && mode !== 'range') setAnchor(range.from);
     setPeriodMode(mode);
-    if (mode !== 'range' && mode !== 'day') setPeriodOpen(false);
+    if (mode !== 'range' && mode !== 'day') setPicker(null);
+  }
+
+  async function remove(row: NonNullable<typeof selected>) {
+    setBusy(true);
+    try {
+      await archive.deleteMovement(row.movement.id, row.revision, snapshot.generation);
+    } catch {
+      showToast(t('Impossibile eliminare il movimento. Potrebbe essere stato modificato o collegato.'));
+    } finally {
+      setBusy(false);
+    }
   }
 
   const dateLabel = (date: string) => numericDate(new Date(`${date}T00:00:00Z`), language);
@@ -204,10 +217,64 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
     : periodMode === 'year' ? anchor.slice(0, 4) : period.from === period.to ? dateLabel(period.from)
       : `${dateLabel(period.from)} – ${dateLabel(period.to)}`;
   const navigation = periodMode === 'range' || periodMode === 'all' ? undefined : periodNavigation[periodMode];
+  const filterCategory = categoryId === 'none' ? t('Senza categoria') : lookup.categories.get(categoryId)?.name;
+  const kindLabels: Record<Exclude<Kind, ''>, string> = { expense: 'Spese', income: 'Entrate', transfer: 'Trasferimenti' };
+  const todayDate = today();
 
-  const periodPicker = periodOpen && (
+  const chipItems = (
+    <>
+      {navigation && <IconButton icon="back" label={t(navigation[0])} onPress={() => movePeriod(-1)} />}
+      <Chip label={periodLabel} icon="calendar" selected onPress={() => setPicker('period')} />
+      {navigation && <IconButton icon="forward" label={t(navigation[1])} onPress={() => movePeriod(1)} />}
+      <Chip label={kind ? t(kindLabels[kind]) : t('Tipo')} selected={!!kind} onPress={() => setPicker('kind')} />
+      <Chip label={selectedAccount?.name ?? t('Conto')} selected={!!selectedAccount} onPress={() => setPicker('account')} />
+      {kind !== 'transfer' && <Chip label={filterCategory ?? t('Categoria')} selected={!!categoryId} onPress={() => setPicker('category')} />}
+      {snapshot.reimbursements.people.length > 0 && (
+        <Chip label={selectedPerson?.name ?? t('Persona')} selected={!!personId} onPress={() => setPicker('person')} />
+      )}
+      {currencies.length > 1 && <Chip label={currency || t('Valuta')} selected={!!currency} onPress={() => setPicker('currency')} />}
+      {!!dayFilter && <Chip label={dayLabel(dayFilter, language)} icon="close" selected onPress={() => setDay('')} />}
+      {personal && <Chip label={t('Quota personale')} icon="close" selected onPress={() => router.setParams({ basis: undefined })} />}
+      {filtersActive && <Chip label={t('Azzera filtri')} icon="close" onPress={reset} />}
+    </>
+  );
+  const chipRow = desktop
+    ? <View style={styles.wrap}>{chipItems}</View>
+    : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>{chipItems}</ScrollView>;
+
+  const summary = (
     <Card>
-      <CardHeader icon="calendar" title={t('Periodo')} />
+      {aggregate.totals.map(({ code, income, expense, refunds }) => (
+        <View key={code} style={[styles.summary, (income > 999999999n || expense > 999999999n) && styles.largeSummary]}>
+          <SummaryItem label={t('Uscite')} value={<Amount value={{ currency: code, minorUnits: -expense }} size={desktop ? 17 : 15} signed />} />
+          <SummaryItem label={t(personal ? 'Entrate al netto dei rimborsi' : 'Entrate')}
+            value={<Amount value={{ currency: code, minorUnits: income }} size={desktop ? 17 : 15} signed tone="positive" />} />
+          {!personal && <SummaryItem label={t('Rimborsi')} value={<Amount value={{ currency: code, minorUnits: refunds }} size={desktop ? 17 : 15} signed tone="positive" />} />}
+        </View>
+      ))}
+      {bars && (
+        <View style={{ gap: space.xs }}>
+          <Bars points={bars} height={44} primaryColor={color.textSecondary} selected={dayFilter || undefined}
+            onSelect={key => setDay(dayFilter === key ? '' : key)} />
+          <Text style={[type.caption, { textAlign: 'center' }]}>{t('Tocca un giorno per filtrarlo')}</Text>
+        </View>
+      )}
+      <View style={styles.summaryFooter}>
+        <Text style={type.caption}>{reportEntries.length === 1 ? t('1 movimento') : t('{0} movimenti', reportEntries.length)}</Text>
+        <View style={{ alignItems: 'flex-end' }}>
+          {aggregate.totals.map(({ code, net }) => (
+            <View key={code} style={styles.net}>
+              <Text style={type.caption}>{t('Netto')}</Text>
+              <Amount value={{ currency: code, minorUnits: net }} size={13} signed tone="auto" />
+            </View>
+          ))}
+        </View>
+      </View>
+    </Card>
+  );
+
+  const periodSheet = (
+    <>
       <View style={styles.wrap}>
         {periodModes.map(([mode, label]) => (
           <Chip key={mode} label={t(label)} selected={mode === periodMode} onPress={() => selectPeriod(mode)} />
@@ -217,7 +284,7 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
         <Button label={t('Questo mese')} variant="secondary" compact onPress={() => {
           setAnchor(today());
           setPeriodMode('month');
-          setPeriodOpen(false);
+          setPicker(null);
         }} />
       ) : null}
       {periodMode === 'day' && <DatePicker label={t('Data del periodo')} value={anchor} onChange={setAnchor} />}
@@ -232,180 +299,150 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
         </>
       )}
       {(periodMode === 'day' || periodMode === 'range') &&
-        <Button label={t('Chiudi selettore periodo')} variant="secondary" compact onPress={() => setPeriodOpen(false)} />}
-    </Card>
-  );
-
-  const summary = (
-    <Card>
-      {personal && <View style={styles.wrap}>
-        <Chip label={t('Quota personale')} icon="close" selected onPress={() => router.setParams({ basis: undefined })} />
-      </View>}
-      {aggregate.totals.map(({ code, income, expense, net }) => (
-        <View key={code} style={[styles.summary, (income.minorUnits > 999999999n || expense.minorUnits > 999999999n) && styles.largeSummary]}>
-          <SummaryItem label={t(personal ? 'Entrate al netto dei rimborsi' : 'Entrate')} value={<Amount value={income} size={17} />} />
-          <SummaryItem label={t('Uscite')} value={<Amount value={expense} size={17} />} />
-          <SummaryItem label={t('Netto')} value={<Amount value={net} size={17} signed tone="auto" />} />
-        </View>
-      ))}
-      <Text style={type.caption}>{reportEntries.length === 1 ? t('1 movimento') : t('{0} movimenti', reportEntries.length)}</Text>
-    </Card>
-  );
-
-  const typeChips = (
-    <>
-      {([['', 'Tutti'], ['expense', 'Spese'], ['income', 'Entrate'], ['transfer', 'Trasferimenti']] as const).map(([value, label]) => (
-        <Chip key={value || 'all'} label={t(label)} selected={kind === value} onPress={() => {
-          setKind(value);
-          if (value === 'transfer' || (value && lookup.categories.get(categoryId)?.type && lookup.categories.get(categoryId)?.type !== value)) {
-            setCategoryId('');
-          }
-        }} />
-      ))}
+        <Button label={t('Chiudi selettore periodo')} variant="secondary" compact onPress={() => setPicker(null)} />}
     </>
   );
-  const accountChips = snapshot.accounts.filter(account => !account.archived || account.id === accountId).map(account => {
-    const look = accountAppearance(account);
-    return <Chip key={account.id} label={account.name} icon={look.icon} tint={look.color} selected={accountId === account.id}
-      onPress={() => { setAccountId(accountId === account.id ? '' : account.id); if (currency && currency !== account.currency) setCurrency(''); }} />;
-  });
-  const categoryChips = snapshot.categories.filter(item => !kind || kind === item.type).map(item => {
-    const look = categoryLook(item);
-    return <Chip key={item.id} label={item.name} icon={look.icon} tint={look.color} selected={categoryId === item.id}
-      onPress={() => setCategoryId(categoryId === item.id ? '' : item.id)} />;
-  });
-
-  const filters = (
-    <Card>
-      <Text style={type.label}>{t('Tipo')}</Text>
-      <View style={styles.wrap}>{typeChips}</View>
-      {accountChips.length > 0 && <><Text style={type.label}>{t('Conto')}</Text><View style={styles.wrap}>{accountChips}</View></>}
-      {kind !== 'transfer' && <><Text style={type.label}>{t('Categoria')}</Text><View style={styles.wrap}>
-        <Chip label={t('Senza categoria')} selected={categoryId === 'none'} onPress={() => setCategoryId(categoryId === 'none' ? '' : 'none')} />
-        {categoryChips}
-      </View></>}
-      <Text style={type.label}>{t('Valuta')}</Text>
-      <View style={styles.wrap}>
-        {currencies.filter(code => !selectedAccount || selectedAccount.currency === code || currency === code).map(code =>
-          <Chip key={code} label={code} selected={currency === code} onPress={() => setCurrency(currency === code ? '' : code)} />)}
-      </View>
-      {filtersActive && <Button label={t('Azzera filtri')} variant="ghost" compact onPress={reset} />}
-    </Card>
+  const pick = (apply: () => void) => () => { apply(); setPicker(null); };
+  const pickerRows = {
+    kind: (
+      <>
+        {([['', 'Tutti'], ['expense', 'Spese'], ['income', 'Entrate'], ['transfer', 'Trasferimenti']] as const).map(([value, label]) => (
+          <ChoiceRow key={value || 'all'} title={t(label)} selected={kind === value} onPress={pick(() => {
+            setKind(value);
+            if (value === 'transfer' || (value && lookup.categories.get(categoryId)?.type && lookup.categories.get(categoryId)?.type !== value)) {
+              setCategoryId('');
+            }
+          })} />
+        ))}
+      </>
+    ),
+    account: (
+      <>
+        <ChoiceRow title={t('Tutti i conti')} selected={!accountId} onPress={pick(() => setAccountId(''))} />
+        {snapshot.accounts.filter(account => !account.archived || account.id === accountId).map(account => {
+          const look = accountAppearance(account);
+          return <ChoiceRow key={account.id} title={account.name} subtitle={account.currency} icon={look.icon} tint={look.color}
+            selected={accountId === account.id} onPress={pick(() => {
+              setAccountId(account.id);
+              if (currency && currency !== account.currency) setCurrency('');
+            })} />;
+        })}
+      </>
+    ),
+    category: (
+      <>
+        <ChoiceRow title={t('Tutte le categorie')} selected={!categoryId} onPress={pick(() => setCategoryId(''))} />
+        <ChoiceRow title={t('Senza categoria')} selected={categoryId === 'none'} onPress={pick(() => setCategoryId('none'))} />
+        {snapshot.categories.filter(item => !kind || kind === item.type).map(item => {
+          const look = categoryLook(item);
+          return <ChoiceRow key={item.id} title={item.name} icon={look.icon} tint={look.color}
+            selected={categoryId === item.id} onPress={pick(() => setCategoryId(item.id))} />;
+        })}
+      </>
+    ),
+    person: (
+      <>
+        <ChoiceRow title={t('Tutte le persone')} selected={!personId} onPress={pick(() => setPersonId(''))} />
+        {snapshot.reimbursements.people.map(person => (
+          <ChoiceRow key={person.id} title={person.name} selected={personId === person.id} onPress={pick(() => setPersonId(person.id))}
+            leading={<PersonAvatar name={person.name} tint={personColor(person)} size={34} />} />
+        ))}
+      </>
+    ),
+    currency: (
+      <>
+        <ChoiceRow title={t('Tutte le valute')} selected={!currency} onPress={pick(() => setCurrency(''))} />
+        {currencies.filter(code => !selectedAccount || selectedAccount.currency === code || currency === code).map(code => (
+          <ChoiceRow key={code} title={code} selected={currency === code} onPress={pick(() => setCurrency(code))} />
+        ))}
+      </>
+    ),
+  };
+  const pickerTitles: Record<Picker, string> = {
+    period: 'Periodo', kind: 'Tipo', account: 'Conto', category: 'Categoria', person: 'Persona', currency: 'Valuta',
+  };
+  const sheet = (
+    <Sheet visible={picker !== null} onClose={() => setPicker(null)} title={picker ? t(pickerTitles[picker]) : undefined}>
+      {picker === 'period' ? <View style={{ gap: space.md }}>{periodSheet}</View> : picker && (
+        <ScrollView style={{ maxHeight: 440 }} contentContainerStyle={{ gap: space.xs }}>{pickerRows[picker]}</ScrollView>
+      )}
+    </Sheet>
   );
 
   const header = (
-    <PageHeader title={t('Movimenti')} subtitle={periodLabel} actions={(
-      <>
-        {navigation && <IconButton icon="back" label={t(navigation[0])} onPress={() => movePeriod(-1)} />}
-        <Chip label={t('Periodo')} icon="calendar" selected={periodOpen} onPress={() => setPeriodOpen(!periodOpen)} />
-        {navigation && <IconButton icon="forward" label={t(navigation[1])} onPress={() => movePeriod(1)} />}
-      </>
-    )} />
+    <PageHeader title={t('Movimenti')} actions={desktop ? (
+      <View style={{ width: 320 }}>
+        <SearchField value={query} onChangeText={setQuery} placeholder={t('Cerca per nota, categoria, conto o tag')} accessibilityLabel={t('Cerca movimenti')} />
+      </View>
+    ) : undefined} />
   );
-
-  const search = (
+  const search = !desktop && (
     <SearchField value={query} onChangeText={setQuery} placeholder={t('Cerca per nota, categoria, conto o tag')} accessibilityLabel={t('Cerca movimenti')} />
   );
-  const filterCategory = categoryId === 'none' ? t('Senza categoria') : lookup.categories.get(categoryId)?.name;
+
   const list = (
     <FlatList
       style={{ flex: desktop ? 1.7 : 1, minWidth: 0 }}
-      contentContainerStyle={{ paddingBottom: desktop ? space.xxl : 120, gap: space.sm }}
+      contentContainerStyle={{ paddingBottom: desktop ? space.xxl : 120, gap: space.md }}
       keyboardShouldPersistTaps="handled"
-      data={reportEntries}
-      keyExtractor={({ movement }) => movement.id}
-      ListHeaderComponent={desktop ? search : (
+      data={sections}
+      keyExtractor={section => section.date}
+      ListHeaderComponent={(
         <View style={{ gap: space.md }}>
-          {header}
-          {periodPicker}
+          {!desktop && header}
           {search}
-          <View style={styles.wrap}>
-            <Chip label={t('Filtri')} selected={filtersOpen} onPress={() => setFiltersOpen(!filtersOpen)} />
-            {!filtersOpen && selectedAccount && <Chip label={selectedAccount.name} icon="close" selected onPress={() => setAccountId('')} />}
-            {!filtersOpen && !!currency && <Chip label={currency} icon="close" selected onPress={() => setCurrency('')} />}
-            {!filtersOpen && !!filterCategory && <Chip label={filterCategory} icon="close" selected onPress={() => setCategoryId('')} />}
-          </View>
-          {filtersOpen && filters}
+          {chipRow}
           {summary}
         </View>
       )}
       ListEmptyComponent={<Card><EmptyState icon="search" title={t('Nessun movimento trovato')}
-        body={filtersActive ? t('Prova a togliere qualche filtro o a cambiare periodo.') : t('Registra una spesa con il pulsante +.')} /></Card>}
-      renderItem={({ item: { movement }, index }) => (
+        body={filtersActive || dayFilter ? t('Prova a togliere qualche filtro o a cambiare periodo.') : t('Registra una spesa con il pulsante +.')} /></Card>}
+      renderItem={({ item: section }) => (
         <View style={{ gap: space.xs }}>
-          {reportEntries[index - 1]?.movement.date !== movement.date && (
-            <View style={styles.dayHeader}>
-              <Text style={styles.dayLabel}>{dayLabel(movement.date, language)}</Text>
-              <View style={{ alignItems: 'flex-end' }}>
-                {Array.from(aggregate.days.get(movement.date) ?? []).map(([code, minorUnits]) => (
-                  <Amount key={code} value={{ currency: code, minorUnits }} size={13} signed style={{ color: color.textSecondary }} />
-                ))}
-              </View>
+          <View style={styles.dayHeader}>
+            <Text style={styles.dayLabel}>
+              {section.date === todayDate ? `${t('Oggi')} · ` : section.date === shiftDay(todayDate, -1) ? `${t('Ieri')} · ` : ''}{dayLabel(section.date, language)}
+            </Text>
+            <View style={{ alignItems: 'flex-end' }}>
+              {Array.from(aggregate.days.get(section.date) ?? []).map(([code, minorUnits]) => (
+                <Amount key={code} value={{ currency: code, minorUnits }} size={13} signed style={{ color: color.textSecondary }} />
+              ))}
             </View>
-          )}
-          <MovementRow movement={movement} lookup={lookup} showDate={false} accountId={selectedAccount?.id}
-            selected={desktop ? selected?.movement.id === movement.id : undefined}
-            onSelect={desktop ? () => setSelectedId(movement.id) : undefined} />
+          </View>
+          <Card padded={false} style={styles.dayCard}>
+            {section.rows.map(({ movement, tag }, index) => (
+              <MovementListRow key={movement.id} movement={movement} tag={tag} lookup={lookup} first={index === 0}
+                status={movement.type === 'expense' ? refundStatus(movement.id, outcomes, snapshot.reimbursements) : null}
+                covers={movement.type === 'income' ? expensesCovered(movement.id, snapshot.reimbursements) : 0}
+                accountId={selectedAccount?.id}
+                selected={desktop ? selectedRow?.movement.id === movement.id : undefined}
+                onSelect={desktop ? () => setSelectedId(movement.id) : undefined} />
+            ))}
+          </Card>
         </View>
       )}
     />
   );
-  if (!desktop) return <Screen scroll={false}>{list}</Screen>;
+  if (!desktop) return <Screen scroll={false}>{list}{sheet}</Screen>;
   return (
     <Screen scroll={false}>
       {header}
       <View style={{ flex: 1, flexDirection: 'row', gap: space.lg }}>
         {list}
         <ScrollView style={{ flex: 1, minWidth: 0 }} contentContainerStyle={{ gap: space.md, paddingBottom: space.xxl }}>
-          {periodPicker}
-          {selected && <MovementDetail entry={selected} lookup={lookup} showRecordedAmount={personal} onClose={() => setSelectedId(undefined)} />}
-          {summary}
-          {filters}
+          {selected ? (
+            <MovementDetail key={selected.movement.id} movement={selected.movement} tag={selected.tag} lookup={lookup}
+              outcome={outcomes.get(selected.movement.id)} reimbursements={snapshot.reimbursements} busy={busy}
+              onDelete={() => void remove(selected)} />
+          ) : (
+            <Card><EmptyState icon="list" title={t('Seleziona un movimento')}
+              body={t('Toccalo per vedere i dettagli, modificarlo o duplicarlo.')} /></Card>
+          )}
           <Button label={t('Modifica in blocco e riconciliazione')} variant="secondary" icon="edit" href="/archive" />
         </ScrollView>
       </View>
+      {sheet}
     </Screen>
-  );
-}
-
-function MovementDetail({ entry, lookup, showRecordedAmount, onClose }: {
-  entry: LedgerSnapshot['entries'][number]; lookup: Lookups; showRecordedAmount: boolean; onClose: () => void;
-}) {
-  const { t, language } = useLanguage();
-  const { movement, tag } = entry;
-  const visual = movementVisual(movement, lookup, t);
-  const balanceEntry = movement.type === 'opening' || movement.type === 'adjustment';
-  return (
-    <Card>
-      <CardHeader icon={visual.icon} title={t('Dettaglio movimento')}
-        right={<IconButton icon="close" label={t('Chiudi dettaglio')} onPress={onClose} />} />
-      <Text style={type.heading}>{visual.title}</Text>
-      <Text style={type.caption}>{dayLabel(movement.date, language)} · {movement.date.slice(0, 4)}</Text>
-      {movement.type === 'transfer' ? (
-        <View style={styles.detailRows}>
-          <ListRow title={lookup.accounts.get(movement.fromAccountId)?.name ?? t('Conto di partenza')}
-            subtitle={t('Conto di partenza')}
-            right={<Amount value={{ ...movement.fromAmount, minorUnits: -movement.fromAmount.minorUnits }} signed />} />
-          <ListRow title={lookup.accounts.get(movement.toAccountId)?.name ?? t('Conto di destinazione')}
-            subtitle={t('Conto di destinazione')} right={<Amount value={movement.toAmount} signed tone="positive" />} />
-        </View>
-      ) : (
-        <>
-          {showRecordedAmount && <Text style={type.label}>{t('Importo registrato')}</Text>}
-          <Amount size={36} signed tone="auto" value={movement.type === 'expense'
-            ? { ...movement.amount, minorUnits: -movement.amount.minorUnits } : movement.amount} />
-          <ListRow title={lookup.accounts.get(movement.accountId)?.name ?? t('Conto')} subtitle={t('Conto')} />
-          {visual.category && <ListRow title={visual.category.name} subtitle={t('Categoria')} icon={visual.icon} tint={visual.tint} />}
-        </>
-      )}
-      {tag.trim() !== '' && <Text style={type.caption}>{t('Tag · {0}', tag)}</Text>}
-      {balanceEntry ? (
-        <Button label={t('Apri conto')} variant="secondary" href={{ pathname: '/account', params: { id: movement.accountId } }} />
-      ) : (
-        <Button label={t('Modifica movimento')} icon="edit" variant="light"
-          href={{ pathname: '/movement', params: { id: movement.id, origin: 'movements' } }} />
-      )}
-    </Card>
   );
 }
 
@@ -421,8 +458,11 @@ function SummaryItem({ label, value }: { label: string; value: React.ReactNode }
 const styles = StyleSheet.create({
   summary: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   largeSummary: { flexDirection: 'column', alignItems: 'stretch' },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
+  summaryFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 },
+  net: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  chips: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: space.lg },
   dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
-  dayLabel: { fontFamily: font.semibold, fontSize: 13, color: color.textSecondary },
-  detailRows: { gap: space.sm },
+  dayLabel: { fontFamily: font.semibold, fontSize: 12, letterSpacing: 0.4, color: color.textSecondary, textTransform: 'uppercase' },
+  dayCard: { gap: 0, overflow: 'hidden' },
 });

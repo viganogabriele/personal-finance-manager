@@ -2,8 +2,8 @@
 // Usage (from frontend/, after `pnpm build:web`):
 //   QUADRA_PLAYWRIGHT_PATH=<dir>/node_modules/playwright node scripts/screenshots.cjs <out-dir> [routes]
 // routes: comma separated, e.g. "/,/movements,/analysis". "@/accounts>Conto Corrente" opens /accounts and clicks
-// the link "Conto Corrente"; prefix a step with # to click a button instead of a link.
-// Env: ONLY=mobile|desktop, MH / DH = viewport heights (taller shows more of the page).
+// the link "Conto Corrente"; prefix a step with # to click a button instead of a link. With DEMO=1 use "/movements>#Mese precedente".
+// Env: DEMO=1 loads the in-app demo profile (people, refunds, loans) instead of the CSV; ONLY=mobile|desktop, MH / DH = viewport heights (taller shows more of the page).
 const { execFileSync } = require('node:child_process');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { readFile } = require('node:fs/promises');
@@ -44,12 +44,19 @@ const server = createServer(async (request, response) => {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(url + '/import');
-    const chooser = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: 'Scegli il CSV di 1Money', exact: true }).click();
-    await (await chooser).setFiles(csv);
-    await page.getByRole('button', { name: 'Conferma importazione', exact: true }).click();
-    await page.waitForTimeout(1500);
+    if (process.env.DEMO) {
+      await page.goto(url + '/');
+      await page.waitForTimeout(1500);
+      await page.getByRole('button', { name: 'Prova con dati demo', exact: true }).click();
+      await page.waitForTimeout(6000);
+    } else {
+      await page.goto(url + '/import');
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: 'Scegli il CSV di 1Money', exact: true }).click();
+      await (await chooser).setFiles(csv);
+      await page.getByRole('button', { name: 'Conferma importazione', exact: true }).click();
+      await page.waitForTimeout(1500);
+    }
     for (const route of routes) {
       if (route.startsWith('@')) {
         const [path, ...steps] = route.slice(1).split('>');
@@ -58,6 +65,17 @@ const server = createServer(async (request, response) => {
         for (const step of steps) {
           const role = step.startsWith('#') ? 'button' : 'link';
           await page.getByRole(role, { name: step.replace(/^#/, ''), exact: true }).filter({ visible: true }).first().click();
+          await page.waitForTimeout(900);
+        }
+      } else if (process.env.DEMO) {
+        // The demo profile lives in memory: a full page load would lose it, so navigate with the tab links.
+        const tabs = { '/': 'Categorie', '/accounts': 'Conti', '/movements': 'Movimenti', '/analysis': 'Analisi', '/commitments': 'Impegni' };
+        const [path, ...steps] = route.split('>');
+        if (!tabs[path]) throw new Error(`DEMO supports only the tab routes (${Object.keys(tabs).join(', ')}), not ${path}`);
+        await page.getByRole('link', { name: tabs[path], exact: true }).filter({ visible: true }).first().click();
+        await page.waitForTimeout(1800);
+        for (const step of steps) {
+          await page.getByRole(step.startsWith('#') ? 'button' : 'link', { name: step.replace(/^#/, ''), exact: true }).filter({ visible: true }).first().click();
           await page.waitForTimeout(900);
         }
       } else {
