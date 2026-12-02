@@ -4,6 +4,7 @@ import { Text, View } from 'react-native';
 import { currencyCodes } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
 import { Chip, SearchField } from '@/ui/components';
+import { currencyName } from '@/ui/format';
 import { type } from '@/ui/theme';
 
 import { useLedgerPresentation } from './use-ledger-presentation';
@@ -17,7 +18,7 @@ export function CurrencyPicker({ value, onChange, disabled }: {
 }) {
   const { t, language } = useLedgerPresentation();
   const [query, setQuery] = useState('');
-  const labels = useMemo(() => typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames([language], { type: 'currency' }) : undefined, [language]);
+  const labels = useMemo(() => currencyName('EUR', language) ? { of: (code: string) => currencyName(code, language) } : undefined, [language]);
   const term = query.trim().toLocaleUpperCase(language);
   const choices = term
     ? currencyCodes.filter(code => code.includes(term) || labels?.of(code)?.toLocaleUpperCase(language).includes(term)).slice(0, 12)
