@@ -6,12 +6,12 @@ Quadra è l'app personale che sostituisce **1Money** dopo il passaggio da Androi
 
 Lavora **solo** sulla fase attiva del [piano](project-docs/personal-finance-manager/PIANO_IMPLEMENTAZIONE.md). Oggi la fase attiva è **P1 — Parità 1Money su iPhone e desktop**, riaperta il 2 dicembre 2026 con il [ridisegno](project-docs/personal-finance-manager/RIDISEGNO.md) dell'interfaccia. Ogni consegna deve rendere l'app più utile o più piacevole da usare per una persona reale, in modo visibile su una schermata.
 
-Sono **congelati** fino alla fine di P1 (solo correzioni di bug che rompono la build o i dati):
+Il proprietario ha sbloccato il 2 dicembre 2026, **solo per le voci F e S della coda**, audit, sincronizzazione e logica di previsione, da fare senza toccare le schermate in `src/ui/` e `src/app/` (ci lavora il redesign). Sono **congelati** fino alla fine di P1 (solo correzioni di bug che rompono la build o i dati):
 
-- sincronizzazione cifrata, backend, PowerSync, homelab, rotazione chiavi;
+- homelab e rotazione chiavi (la sincronizzazione cifrata e il backend sono sbloccati il 2 dicembre 2026, vedi voci S del piano);
 - Wallet / App Intents / Comandi Rapidi;
 - pipeline di rilascio, EAS, TestFlight, firma Android, CI nuova;
-- previsione e scenari oltre a quello che esiste;
+- scenari di previsione oltre alla voce S2 del piano (la logica della previsione è sbloccata);
 - nuovi smoke test di infrastruttura.
 
 Se pensi che serva toccare uno di questi punti, fermati e chiedi al proprietario.
