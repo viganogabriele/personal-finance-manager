@@ -180,7 +180,9 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
         </View>
       )}
       {rows.length === 0 ? (
-        <EmptyState icon="chart" title={t(flow === 'expense' ? 'Nessuna spesa in questo mese' : 'Nessuna entrata in questo mese')} />
+        <EmptyState icon="chart" title={t(flow === 'expense' ? 'Nessuna spesa in questo mese' : 'Nessuna entrata in questo mese')}
+          body={movements.length > 0 ? t('Prova un altro mese.') : t('Registra una spesa con il pulsante + e qui vedi dove vanno i soldi.')}
+          action={movements.length > 0 ? <Button label={t('Mese precedente')} variant="secondary" compact onPress={() => { setMonth(shiftMonth(month, -1)); setSelected(undefined); }} /> : undefined} />
       ) : (
         <>
           <View style={styles.donutWrap}>

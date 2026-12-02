@@ -4,7 +4,7 @@
 // routes: comma separated, e.g. "/,/movements,/analysis". "@/accounts>Conto Corrente" opens /accounts and clicks
 // the link "Conto Corrente"; prefix a step with # to click a button, ~ to click a tab, instead of a link.
 // "*Negozio=23.40" saves a payment draft (note + amount) through the new-expense form.
-// Env: ONLY=mobile|desktop, MH / DH = viewport heights (taller shows more of the page).
+// Env: EMPTY=1 skips the CSV import (brand-new empty archive, no demo profile); ONLY=mobile|desktop, MH / DH = viewport heights (taller shows more of the page).
 const { execFileSync } = require('node:child_process');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { readFile } = require('node:fs/promises');
@@ -45,12 +45,14 @@ const server = createServer(async (request, response) => {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(url + '/import');
-    const chooser = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: 'Scegli il CSV di 1Money', exact: true }).click();
-    await (await chooser).setFiles(csv);
-    await page.getByRole('button', { name: 'Conferma importazione', exact: true }).click();
-    await page.waitForTimeout(1500);
+    if (!process.env.EMPTY) {
+      await page.goto(url + '/import');
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: 'Scegli il CSV di 1Money', exact: true }).click();
+      await (await chooser).setFiles(csv);
+      await page.getByRole('button', { name: 'Conferma importazione', exact: true }).click();
+      await page.waitForTimeout(1500);
+    }
     for (const route of routes) {
       if (route.startsWith('@')) {
         const [path, ...steps] = route.slice(1).split('>');

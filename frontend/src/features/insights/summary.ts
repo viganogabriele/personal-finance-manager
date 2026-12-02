@@ -83,21 +83,3 @@ export function totalsByCategory(movements: readonly Movement[], period: Period,
     .map(([categoryId, { minor, count }]) => ({ categoryId, amount: { currency, minorUnits: minor }, share: sum ? Number(minor) / Number(sum) : 0, count }))
     .sort((a, b) => a.amount.minorUnits === b.amount.minorUnits ? 0 : a.amount.minorUnits > b.amount.minorUnits ? -1 : 1);
 }
-
-/** Income and expense for the `count` months ending with `lastMonth` (inclusive). */
-export function monthlyHistory(movements: readonly Movement[], lastMonth: string, count: number, currency: CurrencyCode) {
-  const months: string[] = [];
-  const date = new Date(`${lastMonth}-01T00:00:00Z`);
-  date.setUTCMonth(date.getUTCMonth() - (count - 1));
-  for (let i = 0; i < count; i++) {
-    months.push(date.toISOString().slice(0, 7));
-    date.setUTCMonth(date.getUTCMonth() + 1);
-  }
-  const values = new Map(months.map(month => [month, { month, income: 0n, expense: 0n }]));
-  for (const movement of movements) {
-    if (!isFlow(movement) || movement.amount.currency !== currency) continue;
-    const bucket = values.get(movement.date.slice(0, 7));
-    if (bucket) bucket[movement.type] += BigInt(movement.amount.minorUnits);
-  }
-  return months.map(month => values.get(month)!);
-}

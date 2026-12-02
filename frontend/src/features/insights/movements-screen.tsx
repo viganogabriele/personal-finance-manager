@@ -388,8 +388,10 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
       keyExtractor={group => group.date}
       ListHeaderComponent={desktop ? top : <View style={{ gap: space.md }}>{header}{top}</View>}
       ListEmptyComponent={<Card><EmptyState icon="search" title={t('Nessun movimento trovato')}
-        body={filtersActive ? t('Prova a togliere qualche filtro o a cambiare periodo.') : t('Registra una spesa con il pulsante +.')}
-        action={filtersActive ? <Button label={t('Azzera filtri')} variant="secondary" compact onPress={reset} /> : undefined} /></Card>}
+        body={filtersActive ? t('Prova a togliere qualche filtro o a cambiare periodo.')
+          : snapshot.entries.length > 0 ? t('In questo periodo non c’è niente. Prova un altro mese.') : t('Registra una spesa con il pulsante +.')}
+        action={filtersActive ? <Button label={t('Azzera filtri')} variant="secondary" compact onPress={reset} />
+          : snapshot.entries.length > 0 && periodMode === 'month' ? <Button label={t('Mese precedente')} variant="secondary" compact onPress={() => movePeriod(-1)} /> : undefined} /></Card>}
       renderItem={({ item: group }) => (
         <View style={{ gap: space.xs }}>
           <View style={styles.dayHeader}>

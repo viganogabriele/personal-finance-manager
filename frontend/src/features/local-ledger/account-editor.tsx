@@ -18,18 +18,18 @@ const kinds = {
   card: { label: 'Carta', icon: 'balance', color: color.orange },
   savings: { label: 'Risparmi', icon: 'savings', color: color.purple },
 } as const;
-type Kind = keyof typeof kinds;
+export type Kind = keyof typeof kinds;
 
-export function AccountEditor({ account, snapshot, archive, desktop, close, saved }: {
-  account?: LedgerAccount; snapshot: LedgerSnapshot; archive: LedgerArchive; desktop: boolean;
+export function AccountEditor({ account, snapshot, archive, desktop, close, saved, preset }: {
+  account?: LedgerAccount; preset?: { kind: Kind; name: string }; snapshot: LedgerSnapshot; archive: LedgerArchive; desktop: boolean;
   close: () => void; saved: () => Promise<void>;
 }) {
   const { t, amountInput, language } = useLedgerPresentation();
   const [id] = useState(() => account?.id ?? randomUUID());
   const primary = (snapshot.preferences.primary_currency ?? 'EUR') as CurrencyCode;
   const [currency, setCurrency] = useState(account?.currency ?? primary);
-  const [name, setName] = useState(account?.name ?? '');
-  const [kind, setKind] = useState<Kind>(account?.kind ?? (account?.type === 'liability' ? 'card' : 'bank'));
+  const [name, setName] = useState(account?.name ?? preset?.name ?? '');
+  const [kind, setKind] = useState<Kind>(account?.kind ?? preset?.kind ?? (account?.type === 'liability' ? 'card' : 'bank'));
   const [icon, setIcon] = useState<Kind>(() => (Object.keys(kinds) as Kind[]).find(k => kinds[k].icon === account?.icon) ?? kind);
   const [iconsOpen, setIconsOpen] = useState(false);
   const [initialBalance] = useState(snapshot.balances.get(id)?.minorUnits ?? 0);

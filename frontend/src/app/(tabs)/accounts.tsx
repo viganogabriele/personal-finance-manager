@@ -1,6 +1,6 @@
 import { useValuationCurrency } from '@/features/local-ledger/use-valuation-currency';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
-import { AccountEditor } from '@/features/local-ledger/account-editor';
+import { AccountEditor, type Kind } from '@/features/local-ledger/account-editor';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -18,7 +18,15 @@ import { MiniBars } from '@/ui/charts';
 import {
   Amount, Button, Card, CardHeader, Columns, EmptyState, IconBadge, IconButton, Inset, ListRow, PageHeader, Screen, useLayout,
 } from '@/ui/components';
+import { Icon, type IconName } from '@/ui/icon';
 import { color, space, type } from '@/ui/theme';
+
+const starters: { kind: Kind; name: string; icon: IconName; tint: string }[] = [
+  { kind: 'cash', name: 'Contanti', icon: 'money', tint: color.positive },
+  { kind: 'bank', name: 'Conto corrente', icon: 'bank', tint: color.blue },
+  { kind: 'card', name: 'Carta di credito', icon: 'balance', tint: color.orange },
+  { kind: 'savings', name: 'Risparmi', icon: 'savings', tint: color.purple },
+];
 
 function orderedAccounts(accounts: LedgerAccount[], order: string[]) {
   const remaining = new Map(accounts.map(account => [account.id, account]));
@@ -36,7 +44,7 @@ export default function AccountsScreen() {
   const { t } = useLanguage();
   const router = useRouter();
   const { desktop, ready } = useLayout();
-  const { create, edit } = useLocalSearchParams<{ create?: string; edit?: string }>();
+  const { create, edit, kind: presetKind } = useLocalSearchParams<{ create?: string; edit?: string; kind?: string }>();
   const { state, setState, retry } = useLocalSnapshot();
   const [draftOrder, setDraftOrder] = useState<string[]>();
   const [savingOrder, setSavingOrder] = useState(false);
@@ -112,9 +120,9 @@ export default function AccountsScreen() {
   }
 
   const { archive } = state;
-  const closeEditor = () => router.setParams({ create: undefined, edit: undefined });
+  const closeEditor = () => router.setParams({ create: undefined, edit: undefined, kind: undefined });
   const form = formOpen && <AccountEditor key={edit ?? 'new'} account={snapshot.accounts.find(a => a.id === edit)}
-    archive={archive} snapshot={snapshot} desktop={desktop} close={closeEditor} saved={async () => {
+    archive={archive} snapshot={snapshot} desktop={desktop} close={closeEditor} preset={starters.find(item => item.kind === presetKind)} saved={async () => {
       setState({ status: 'ready', archive, snapshot: await archive.snapshot() });
       closeEditor();
     }} />;
@@ -140,10 +148,21 @@ export default function AccountsScreen() {
         </View>
       )}
       {active.length === 0 && !formOpen && (
-        <Card>
-          <EmptyState icon="wallet" title={t('Nessun conto attivo')} body={t('Crea un conto o importa lo storico da 1Money.')}
-            action={<Button label={t('Nuovo conto')} variant="secondary" compact onPress={() => router.setParams({ create: '1' })} />} />
-        </Card>
+        <>
+          <Card>
+            <EmptyState icon="wallet" title={t('Dove tieni i tuoi soldi?')}
+              body={t('Aggiungi i conti che usi. Il saldo totale e i grafici si riempiono da soli.')} />
+          </Card>
+          <View style={{ gap: space.sm }}>
+            <Text style={styles.startTitle}>{t('Inizia da uno di questi')}</Text>
+            <Card>
+              {starters.map(item => <ListRow key={item.kind} icon={item.icon} tint={item.tint} title={t(item.name)}
+                right={<Icon name="plus" size={18} tint={color.textSecondary} />}
+                href={{ pathname: '/accounts', params: { create: '1', kind: item.kind } }} flat />)}
+            </Card>
+          </View>
+          <Button label={t('Importa da 1Money')} icon="download" variant="secondary" href="/import" />
+        </>
       )}
       {active.some(account => account.favorite) && !desktop && !editingOrder && <View style={{ gap: space.sm }}>
         <Text style={type.caption}>{t('In evidenza')}</Text>
@@ -310,6 +329,7 @@ function NetWorth({ snapshot }: { snapshot: LedgerSnapshot }) {
 }
 
 const styles = StyleSheet.create({
+  startTitle: { ...type.caption, textTransform: 'uppercase', letterSpacing: 0.6, paddingHorizontal: space.xs },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
   accountRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   accountLink: { flex: 1, minWidth: 0 },
