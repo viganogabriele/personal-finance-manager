@@ -2,12 +2,12 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { currencyDecimals, parseMoney } from '@/domain/ledger/money';
+import { currencyDecimals, moneyFromMinorUnits, parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode, Money } from '@/domain/ledger/money';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { budgetStatus, cashFlow } from '@/domain/ledger/planning';
 import type { Budget } from '@/domain/ledger/planning';
-import { personalCashFlowMovements } from '@/domain/ledger/reimbursements';
+import { incomeWithoutRefunds, ownShareMovements, refundHistory, refundTotals, refundTotalsByCategory } from '@/domain/ledger/reimbursements';
 import { categoryLook } from '@/features/categories/appearance';
 import { today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
@@ -17,11 +17,13 @@ import {
   Amount, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, IconBadge, IconButton, ListRow, PageHeader, ProgressBar, Screen,
   Segmented, useLayout,
 } from '@/ui/components';
-import { formatCompact, monthLabel, normalizeAmountInput, shiftMonth } from '@/ui/format';
+import { formatAmount, formatCompact, monthLabel, normalizeAmountInput, shiftMonth } from '@/ui/format';
 import { color, font, type } from '@/ui/theme';
 
-import { flowTotals, monthlyHistory, monthPeriod, primaryCurrency, totalsByCategory } from './summary';
-import type { Flow } from './summary';
+import { flowTotals, monthPeriod, primaryCurrency, totalsByCategory } from './summary';
+import type { CategoryTotal, Flow } from './summary';
+
+type CategoryRow = CategoryTotal & { paid?: bigint; returned?: bigint; pending?: bigint };
 
 export default function AnalysisScreen() {
   const { t } = useLanguage();
@@ -61,7 +63,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   const router = useRouter();
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [flow, setFlow] = useState<Flow>('expense');
-  const [basis, setBasis] = useState<'gross' | 'personal'>('gross');
+  const [basis, setBasis] = useState<'gross' | 'personal'>('personal');
   const [selected, setSelected] = useState<string>();
   const [budgetForm, setBudgetForm] = useState(false);
   const [budgetBusy, setBudgetBusy] = useState(false);
@@ -90,24 +92,35 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   const [currencyChoice, setCurrency] = useState<CurrencyCode>();
   const currency = currencyChoice ?? primaryCurrency(snapshot.accounts);
   const movements = useMemo(() => snapshot.entries.map(entry => entry.movement), [snapshot.entries]);
-  const personalMovements = useMemo(() => personalCashFlowMovements(movements, snapshot.reimbursements),
+  const personalMovements = useMemo(() => ownShareMovements(movements, snapshot.reimbursements),
     [movements, snapshot.reimbursements]);
-  const reportMovements = basis === 'personal' ? personalMovements : movements;
-  const incomeLabel = t(basis === 'personal' ? 'Entrate al netto dei rimborsi' : 'Entrate');
   const period = monthPeriod(month);
-  const totals = flowTotals(reportMovements, period, currency);
-  const rows = totalsByCategory(reportMovements, period, currency, flow);
+  const refunds = refundTotals(movements, snapshot.reimbursements, period, currency);
+  const income = flowTotals(incomeWithoutRefunds(movements, snapshot.reimbursements), period, currency).income;
   const names = new Map(snapshot.categories.map(category => [category.id, category.name]));
   const byId = new Map(snapshot.categories.map(category => [category.id, category]));
+  const own = basis === 'personal';
+  const rows: CategoryRow[] = useMemo(() => {
+    if (flow === 'income') return totalsByCategory(incomeWithoutRefunds(movements, snapshot.reimbursements), period, currency, 'income');
+    const shown = refundTotalsByCategory(movements, snapshot.reimbursements, period, currency)
+      .map(row => ({ ...row, value: own ? row.own : row.paid })).filter(row => row.value > 0n)
+      .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1));
+    const sum = shown.reduce((total, row) => total + row.value, 0n);
+    return shown.map(row => ({ categoryId: row.categoryId, amount: { currency, minorUnits: row.value }, count: row.count,
+      share: sum ? Number(row.value) / Number(sum) : 0, paid: row.paid, returned: row.returned, pending: row.pending }));
+  // `period` is derived from `month`.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flow, own, movements, snapshot.reimbursements, month, currency]);
   const looks = rows.map(row => categoryLook(row.categoryId ? byId.get(row.categoryId) : undefined, flow));
-  const total = flow === 'expense' ? totals.expense : totals.income;
+  const total = flow === 'expense' ? { currency, minorUnits: own ? refunds.own : refunds.paid } : income;
   const selectedRow = rows.find(row => (row.categoryId ?? 'none') === selected);
-  const history = monthlyHistory(reportMovements, month, 6, currency);
+  const history = refundHistory(movements, snapshot.reimbursements, month, 6, currency);
+  const money = (units: bigint) => ({ currency, minorUnits: units });
   const days = Number(period.to.slice(8));
   const elapsed = month === today().slice(0, 7) ? Number(today().slice(8)) : days;
 
   function categoryMovements(category: string | null) {
-    return { pathname: '/movements', params: { kind: flow, period: month, currency, category: category ?? 'none', basis } } as const;
+    return { pathname: '/movements', params: { kind: flow, period: month, currency, category: category ?? 'none', basis: flow === 'income' ? 'personal' : basis } } as const;
   }
 
   const header = (
@@ -120,19 +133,45 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   );
 
   const summary = (
-    <View style={styles.tiles}>
-      <Tile label={incomeLabel} full={totals.income.minorUnits > 999999999n} value={<Amount value={totals.income} size={20} />} />
-      <Tile label={t('Uscite')} full={totals.expense.minorUnits > 999999999n} value={<Amount value={totals.expense} size={20} />} />
-      <Tile label={t('Risparmio')} full={totals.net.minorUnits > 999999999n || totals.net.minorUnits < -999999999n} value={<Amount value={totals.net} size={20} tone="auto" signed />} />
-      <Tile label={t('Media al giorno')} value={<Amount value={{ currency, minorUnits: (totals.expense.minorUnits + BigInt(Math.floor(elapsed / 2))) / BigInt(Math.max(1, elapsed)) }} size={20} />} />
+    <View style={styles.stack}>
+      <Card>
+        <View style={styles.pair}>
+          <View style={styles.pairItem}>
+            <Text style={type.label}>{t('Hai pagato')}</Text>
+            <Amount value={money(refunds.paid)} size={desktop ? 32 : 28} />
+          </View>
+          <View style={styles.pairItem}>
+            <Text style={type.label}>{t('Di tasca tua')}</Text>
+            <Amount value={money(refunds.own)} size={desktop ? 32 : 28} />
+          </View>
+        </View>
+        <View accessibilityRole="image" accessibilityLabel={t('Hai pagato')} style={styles.split}>
+          {([[refunds.own, color.text], [refunds.returned, color.positive], [refunds.pending, color.warning]] as const)
+            .filter(([units]) => units > 0n).map(([units, tint]) => <View key={tint} style={{ flexGrow: Number(units), flexBasis: 0, backgroundColor: tint }} />)}
+        </View>
+        <View style={styles.legend}>
+          <LegendAmount tint={color.text} label={t('Tua')} value={money(refunds.own)} />
+          <LegendAmount tint={color.positive} label={t('Restituiti')} value={money(refunds.returned)} />
+          <LegendAmount tint={color.warning} label={t('In attesa')} value={money(refunds.pending)} />
+        </View>
+      </Card>
+      <View style={styles.tiles}>
+        <Tile label={t('Entrate')} full={income.minorUnits > 999999999n} value={<Amount value={income} size={20} />} />
+        <Tile label={t('Risparmio')} value={<Amount value={money(income.minorUnits - refunds.own)} size={20} tone="auto" signed />} />
+        <Tile label={t('Media al giorno')} value={<Amount value={money((refunds.own + BigInt(Math.floor(elapsed / 2))) / BigInt(Math.max(1, elapsed)))} size={20} />} />
+      </View>
     </View>
   );
 
   const donut = (
     <Card>
-      <CardHeader icon="chart" title={t('Per categoria')} />
+      <CardHeader icon="chart" title={t(flow === 'expense' ? 'Spese per categoria' : 'Entrate per categoria')} />
       <Segmented value={flow} onChange={value => { setFlow(value); setSelected(undefined); }}
         options={[{ value: 'expense', label: t('Spese') }, { value: 'income', label: t('Entrate') }]} />
+      {flow === 'expense' && (
+        <Segmented value={basis} onChange={value => { setBasis(value); setSelected(undefined); }}
+          options={[{ value: 'personal', label: t('Di tasca tua') }, { value: 'gross', label: t('Tutto') }]} />
+      )}
       {currencies.length > 1 && (
         <View style={styles.chips}>
           {currencies.map(code => <Chip key={code} label={code} selected={code === currency} onPress={() => setCurrency(code)} />)}
@@ -146,7 +185,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
             <Donut size={desktop ? 240 : 220} label={t('Ripartizione per categoria')} selected={selected}
               onSelect={key => { setSelected(key); router.push(categoryMovements(key)); }}
               slices={rows.map((row, index) => ({ key: row.categoryId ?? 'none', value: Number(row.amount.minorUnits), color: looks[index].color }))}>
-              <Text style={type.label}>{selectedRow ? (selectedRow.categoryId ? names.get(selectedRow.categoryId) : t('Senza categoria')) : t('Totale')}</Text>
+              <Text style={type.label}>{selectedRow ? (selectedRow.categoryId ? names.get(selectedRow.categoryId) : t('Senza categoria')) : t(flow === 'income' ? 'Entrate' : own ? 'Di tasca tua' : 'Hai pagato')}</Text>
               <Amount value={selectedRow?.amount ?? total} size={24} />
               {selectedRow && <Text style={type.caption}>{Math.round(selectedRow.share * 100)}%</Text>}
             </Donut>
@@ -158,9 +197,10 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
                 <View key={key} style={{ gap: 6 }}>
                   <ListRow icon={looks[index].icon} tint={looks[index].color} selected={selected === key}
                     title={row.categoryId ? names.get(row.categoryId) ?? '?' : t('Senza categoria')}
-                    subtitle={`${Math.round(row.share * 100)}% · ${row.count} ${t(row.count === 1 ? 'movimento' : 'movimenti')}`}
+                    subtitle={refundNote(row) ?? `${Math.round(row.share * 100)}% · ${row.count} ${t(row.count === 1 ? 'movimento' : 'movimenti')}`}
                     href={categoryMovements(row.categoryId)}
                     right={<Amount value={row.amount} />} />
+                  <ProgressBar value={Number(row.amount.minorUnits) / Math.max(1, Number(rows[0].amount.minorUnits))} tint={looks[index].color} />
                 </View>
               );
             })}
@@ -169,6 +209,14 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
       )}
     </Card>
   );
+
+  function refundNote(row: CategoryRow) {
+    if (!own || row.paid === undefined || row.paid === row.amount.minorUnits) return undefined;
+    const parts = [t('hai pagato {0}', formatAmount(moneyFromMinorUnits(Number(row.paid), currency), language))];
+    if (row.returned) parts.push(t('{0} restituiti', formatAmount(moneyFromMinorUnits(Number(row.returned), currency), language)));
+    if (row.pending) parts.push(t('{0} in attesa', formatAmount(moneyFromMinorUnits(Number(row.pending), currency), language)));
+    return parts.join(' · ');
+  }
 
   const monthBudgets = budgets.filter(budget => budget.month === month);
   const previousBudgets = budgets.filter(budget => budget.month === shiftMonth(month, -1));
@@ -233,10 +281,11 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
     <Card>
       <CardHeader icon="flow" title={t('Ultimi 6 mesi')} />
       <Bars height={150} axis={value => formatCompact(value / 10 ** currencyDecimals[currency], language, currencyDecimals[currency])} onSelect={setMonth}
-        points={history.map(item => ({ key: item.month, label: monthLabel(item.month, language, false).slice(0, 3), primary: Number(item.expense), secondary: Number(item.income) }))} />
+        primaryColor={color.textMuted} secondaryColor={color.text}
+        points={history.map(item => ({ key: item.month, label: monthLabel(item.month, language, false).slice(0, 3), primary: Number(item.paid), secondary: Number(item.own) }))} />
       <View style={styles.legend}>
-        <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: color.negative }]} /><Text style={type.caption}>{t('Uscite')}</Text></View>
-        <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: color.positive }]} /><Text style={type.caption}>{incomeLabel}</Text></View>
+        <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: color.textMuted }]} /><Text style={type.caption}>{t('Hai pagato')}</Text></View>
+        <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: color.text }]} /><Text style={type.caption}>{t('Di tasca tua')}</Text></View>
       </View>
     </Card>
   );
@@ -244,8 +293,6 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   return (
     <Screen>
       {header}
-      <Segmented value={basis} onChange={value => { setBasis(value); setSelected(undefined); }}
-        options={[{ value: 'gross', label: t('Spesa lorda') }, { value: 'personal', label: t('Quota personale') }]} />
       {summary}
       <Columns ratios={[1.2, 1]}>
         {[<View key="l" style={styles.stack}>{donut}</View>, <View key="r" style={styles.stack}>{budgetCard}{trend}</View>]}
@@ -302,6 +349,16 @@ function BudgetForm({ snapshot, currency, onSave, onCancel }: {
   );
 }
 
+function LegendAmount({ tint, label, value }: { tint: string; label: string; value: { currency: CurrencyCode; minorUnits: bigint } }) {
+  return (
+    <View style={styles.legendItem}>
+      <View style={[styles.dot, { backgroundColor: tint }]} />
+      <Text style={type.caption}>{label} </Text>
+      <Amount value={value} size={12} style={{ color: color.textSecondary, fontFamily: font.regular }} />
+    </View>
+  );
+}
+
 function Tile({ label, value, full }: { label: string; value: React.ReactNode; full?: boolean }) {
   return (
     <View style={[styles.tile, full && { flexBasis: '100%' }]}>
@@ -322,7 +379,10 @@ const styles = StyleSheet.create({
   form: { gap: 10, padding: 12, borderRadius: 16, backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.border },
   formActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
   budgetLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  legend: { flexDirection: 'row', gap: 16 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6 },
+  pair: { flexDirection: 'row', gap: 16 },
+  pairItem: { flex: 1, gap: 4 },
+  split: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', gap: 2, backgroundColor: color.surfaceRaised },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
 });

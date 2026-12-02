@@ -5,10 +5,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import { dayOffset } from '@/domain/ledger/forecast';
 import { getMovementPostings } from '@/domain/ledger/ledger';
-import { parseCurrencyCode } from '@/domain/ledger/money';
+import { moneyFromMinorUnits, parseCurrencyCode } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
 import { totalsByCurrency } from '@/domain/ledger/planning';
-import { shareProgress } from '@/domain/ledger/reimbursements';
+import { incomeWithoutRefunds, refundTotals, shareProgress } from '@/domain/ledger/reimbursements';
 import { categoryLook } from '@/features/categories/appearance';
 import { DemoControls } from '@/features/demo/controls';
 import { lookups, MovementRow } from '@/features/insights/rows';
@@ -23,7 +23,7 @@ import {
   Amount, Button, Card, CardHeader, Columns, EmptyState, HeaderIcons, Inset, PageHeader, Screen,
   useLayout,
 } from '@/ui/components';
-import { monthLabel, shiftMonth } from '@/ui/format';
+import { formatAmount, monthLabel, shiftMonth } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import { color, radius, size, space, type, withAlpha } from '@/ui/theme';
 
@@ -96,8 +96,10 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
   const selected = snapshot.accounts.find(item => item.id === account);
   const code = parseCurrencyCode(selected?.currency ?? snapshot.preferences.primary_currency ?? currency);
   const entries = movements.filter(m => !account || ('accountId' in m && m.accountId === account));
-  const totals = totalsByCategory(entries, monthPeriod(month), code, kind);
-  const total = flowTotals(entries, monthPeriod(month), code)[kind];
+  const shown = kind === 'income' ? incomeWithoutRefunds(entries, snapshot.reimbursements) : entries;
+  const totals = totalsByCategory(shown, monthPeriod(month), code, kind);
+  const total = flowTotals(shown, monthPeriod(month), code)[kind];
+  const ownExpense = { currency: code, minorUnits: refundTotals(entries, snapshot.reimbursements, monthPeriod(month), code).own };
   const categories = snapshot.categories.filter(c => c.type === kind && !c.archived);
   const cols = desktop ? 6 : 4;
   const cell = width / cols;
@@ -152,6 +154,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
         <Pressable accessibilityRole="button" accessibilityLabel={t(kind === 'expense' ? 'Entrate' : 'Spese')} onPress={switchKind} style={{ position: 'absolute', top: cell, left: middle * cell }}>
           <Donut size={cell * 2} label={t(kind === 'expense' ? 'Spese' : 'Entrate')} slices={totals.map(row => ({ key: row.categoryId ?? '', value: row.share, color: categoryLook(snapshot.categories.find(c => c.id === row.categoryId)).color }))}>
             <Text style={type.label}>{t(kind === 'expense' ? 'Hai pagato' : 'Entrate')}</Text><Amount value={total} size={20} />
+            {kind === 'expense' && <Text style={type.caption} numberOfLines={1}>{t('di tasca tua')} {formatAmount(moneyFromMinorUnits(Number(ownExpense.minorUnits), code), language)}</Text>}
             <Text style={type.caption}>{t(kind === 'expense' ? 'Entrate' : 'Spese')} ⇄</Text>
           </Donut>
         </Pressable></>}

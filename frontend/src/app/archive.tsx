@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import type { Movement } from '@/domain/ledger/ledger';
-import { personalCashFlowMovements } from '@/domain/ledger/reimbursements';
+import { ownShareMovements } from '@/domain/ledger/reimbursements';
 import { currencyDecimals, parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
 import type { BalanceCheck, LedgerArchive, UndoPreview } from '@/features/local-ledger/archive';
@@ -183,7 +183,7 @@ export default function ArchiveScreen() {
       ? movement.fromAccountId === account.id || movement.toAccountId === account.id
       : movement.accountId === account.id),
   );
-  const projected = new Map(data && basis === 'personal' ? personalCashFlowMovements(
+  const projected = new Map(data && basis === 'personal' ? ownShareMovements(
     accountEntries.map(row => row.movement), data.reimbursements,
   ).map(movement => [movement.id, movement]) : []);
   const term = query.trim().toLocaleLowerCase('it-IT');

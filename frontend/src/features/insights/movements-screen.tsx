@@ -6,7 +6,7 @@ import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import type { Movement } from '@/domain/ledger/ledger';
 import { currencyDecimals } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
-import { personalCashFlowMovements } from '@/domain/ledger/reimbursements';
+import { ownShareMovements } from '@/domain/ledger/reimbursements';
 import { categoryLook } from '@/features/categories/appearance';
 import { today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
@@ -144,7 +144,7 @@ function Movements({ snapshot }: { snapshot: LedgerSnapshot }) {
   }).sort((a, b) => b.movement.date.localeCompare(a.movement.date)), [snapshot.entries, kind, period, accountId, categoryId, currency, term, lookup]);
   const reportEntries = useMemo(() => {
     if (!personal) return filtered;
-    const projection = new Map(personalCashFlowMovements(filtered.map(entry => entry.movement), snapshot.reimbursements)
+    const projection = new Map(ownShareMovements(filtered.map(entry => entry.movement), snapshot.reimbursements)
       .map(movement => [movement.id, movement]));
     return filtered.flatMap(entry => {
       const movement = projection.get(entry.movement.id);
