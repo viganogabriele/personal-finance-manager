@@ -2,7 +2,7 @@ import type { Movement } from './ledger.ts';
 import { moneyFromMinorUnits } from './money.ts';
 
 export type ReimbursementTreatment = 'shared' | 'personal';
-export type Person = { id: string; name: string; preferred_treatment: ReimbursementTreatment };
+export type Person = { id: string; name: string; preferred_treatment: ReimbursementTreatment; color?: string | null };
 export type ReimbursementShare = {
   id: string; expense_id: string; person_id: string; minor_units: number; treatment: ReimbursementTreatment;
 };

@@ -7,6 +7,7 @@ import { moneyFromMinorUnits, parseCurrencyCode } from '../../domain/ledger/mone
 import { merchantKey } from '../../domain/ledger/merchant-rule.ts';
 import { validateDraft } from '../../domain/ledger/payment-draft.ts';
 import { parseMonth } from '../../domain/ledger/planning.ts';
+import { parsePreference } from '../../domain/ledger/preferences.ts';
 import { assertReimbursements, parseReimbursementTreatment } from '../../domain/ledger/reimbursements.ts';
 
 export const backupColumns = {
@@ -20,7 +21,7 @@ export const backupColumns = {
   budgets: ['id', 'month', 'currency', 'category_id', 'limit_minor'],
   savings_goals: ['id', 'name', 'account_id', 'target_minor'],
   savings_allocations: ['goal_id', 'movement_id'],
-  people: ['id', 'name', 'preferred_treatment'],
+  people: ['id', 'name', 'preferred_treatment', 'color'],
   personal_loans: ['account_id', 'person_id'],
   reimbursement_shares: ['id', 'expense_id', 'person_id', 'minor_units', 'treatment'],
   reimbursement_receipts: ['payment_id', 'share_id', 'minor_units'],
@@ -28,6 +29,7 @@ export const backupColumns = {
   merchant_rules: ['merchant_key', 'label', 'category_id'],
   recurrences: ['id', 'account_id', 'name', 'kind', 'frequency', 'starts_on', 'amount_minor', 'estimated', 'subscription_months', 'ends_before', 'recurrence_ends_before'],
   occurrence_exceptions: ['recurrence_id', 'date', 'amount_minor', 'skipped', 'movement_id'],
+  preferences: ['key', 'value'],
 } as const;
 
 export type BackupTable = keyof typeof backupColumns;
@@ -37,12 +39,17 @@ export type BackupRow = Record<string, BackupValue>;
 export type BackupTables = Record<BackupTable, BackupRow[]>;
 
 export function serializeBackup(tables: BackupTables) {
-  if (tables.categories.some(row => row.archived === 1)) {
-    return JSON.stringify({ format: 'quadra-local-archive', version: 12, tables }, null, 2);
+  if (tables.preferences.length > 0 || tables.people.some(row => row.color !== null)) {
+    return JSON.stringify({ format: 'quadra-local-archive', version: 13, tables }, null, 2);
   }
-  // Keep the existing format readable by older clients while no category needs the archive flag.
+  // Keep the existing formats readable by older clients while nothing needs the newer columns and tables.
+  const { preferences, ...rest } = tables;
+  const people = tables.people.map(({ color, ...row }) => row);
+  if (tables.categories.some(row => row.archived === 1)) {
+    return JSON.stringify({ format: 'quadra-local-archive', version: 12, tables: { ...rest, people } }, null, 2);
+  }
   const categories = tables.categories.map(({ archived, ...row }) => row);
-  return JSON.stringify({ format: 'quadra-local-archive', version: 11, tables: { ...tables, categories } }, null, 2);
+  return JSON.stringify({ format: 'quadra-local-archive', version: 11, tables: { ...rest, people, categories } }, null, 2);
 }
 
 function fail(): never {
@@ -86,7 +93,7 @@ function readBackupTables(value: unknown, version: number) {
     const absentFromVersion = (version === 1 && planningTables.has(table))
       || (version < 3 && reimbursementTables.has(table)) || (version < 4 && table === 'payment_drafts')
       || (version < 6 && table === 'merchant_rules')
-      || (version < 9 && table === 'personal_loans')
+      || (version < 9 && table === 'personal_loans') || (version < 13 && table === 'preferences')
       || (version < 7 && (table === 'recurrences' || table === 'occurrence_exceptions'));
     const rows = absentFromVersion ? [] : input[table];
     if (!Array.isArray(rows)) fail();
@@ -98,6 +105,7 @@ function readBackupTables(value: unknown, version: number) {
         if (version < 11 && column === 'recurrence_ends_before') return [column, null];
         if (version < 10 && table === 'categories' && (column === 'icon' || column === 'color')) return [column, null];
         if (version < 12 && table === 'categories' && column === 'archived') return [column, 0];
+        if (version < 13 && table === 'people' && column === 'color') return [column, null];
         const field = parsed[column];
         if (field !== null && typeof field !== 'string' && typeof field !== 'number') fail();
         return [column, field];
@@ -235,6 +243,7 @@ function validateRows(tables: BackupTables) {
     const name = identifier(row.name);
     assertUnique(personIds, id);
     assertUnique(personNames, name);
+    if (row.color !== null && (typeof row.color !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(row.color))) fail();
     return { id, name, preferred_treatment: parseReimbursementTreatment(row.preferred_treatment) };
   });
   const debtAccounts = new Set<string>();
@@ -320,12 +329,23 @@ function validateRows(tables: BackupTables) {
     if (exception.movement_id !== null) assertUnique(linkedMovements, identifier(exception.movement_id));
     validateOccurrenceException(exception, rule, movements.get(exception.movement_id ?? ''));
   }
+
+  const preferenceKeys = new Set<string>();
+  for (const row of tables.preferences) {
+    const key = identifier(row.key);
+    assertUnique(preferenceKeys, key);
+    try {
+      if (parsePreference(key, row.value) !== row.value) fail();
+    } catch {
+      fail();
+    }
+  }
 }
 
 export function parseBackup(textValue: string): BackupTables {
   const value = object(JSON.parse(textValue.replace(/^\uFEFF/, '')));
   if (value.format !== 'quadra-local-archive' || typeof value.version !== 'number' ||
-      !Number.isInteger(value.version) || value.version < 1 || value.version > 12) {
+      !Number.isInteger(value.version) || value.version < 1 || value.version > 13) {
     throw new Error('Unsupported backup version');
   }
   const tables = readBackupTables(value.tables, value.version);

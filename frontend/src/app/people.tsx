@@ -1,0 +1,97 @@
+import { randomUUID } from 'expo-crypto';
+import { useRouter } from 'expo-router';
+import { useRef, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+
+import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
+import { nextPersonColor, personColor } from '@/features/preferences/person-appearance';
+import { useLanguage } from '@/i18n/use-language';
+import { Button, Card, EmptyState, Field, ListRow, PageHeader, PersonAvatar, Screen, Sheet } from '@/ui/components';
+import { Icon } from '@/ui/icon';
+import { categoryPalette, color, space, type } from '@/ui/theme';
+
+type Draft = { id: string; name: string; color: string; isNew: boolean };
+
+export default function PeopleScreen() {
+  const { t } = useLanguage();
+  const router = useRouter();
+  const { state, setState, retry } = useLocalSnapshot();
+  const [draft, setDraft] = useState<Draft>();
+  const [error, setError] = useState<string>();
+  const running = useRef(false);
+  const people = state.status === 'ready' ? state.snapshot.reimbursements.people : [];
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/settings'));
+
+  function add() {
+    setError(undefined);
+    setDraft({ id: randomUUID(), name: '', color: nextPersonColor(people), isNew: true });
+  }
+
+  async function save() {
+    if (state.status !== 'ready' || !draft || running.current) return;
+    const name = draft.name.trim();
+    if (!name) return setError(t('Scrivi un nome.'));
+    if (people.some(person => person.id !== draft.id && person.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      return setError(t('Esiste già una persona con questo nome.'));
+    }
+    running.current = true;
+    try {
+      await state.archive.savePerson({ id: draft.id, name, color: draft.color });
+      setState({ status: 'ready', archive: state.archive, snapshot: await state.archive.snapshot() });
+      setDraft(undefined);
+    } catch {
+      setError(t('Non sono riuscito a salvare. Riprova.'));
+    } finally {
+      running.current = false;
+    }
+  }
+
+  return (
+    <Screen tabBar={false} maxWidth={760}>
+      <PageHeader title={t('Persone')} subtitle={t('Chi ti rimborsa o a chi presti dei soldi')} back={back}
+        actions={<Button label={t('Nuova persona')} icon="plus" variant="light" compact onPress={add} />} />
+      {state.status !== 'ready' ? (
+        <Card><EmptyState icon="people" title={t(state.status === 'loading' ? 'Apertura archivio…' : 'Impossibile aprire l’archivio locale.')}
+          action={state.status === 'error' ? <Button label={t('Riprova')} variant="secondary" onPress={retry} /> : undefined} /></Card>
+      ) : people.length === 0 ? (
+        <Card>
+          <EmptyState icon="people" title={t('Non hai ancora aggiunto nessuna persona.')}
+            body={t('Aggiungi chi di solito ti rimborsa: potrai sceglierlo con un tocco mentre registri una spesa.')}
+            action={<Button label={t('Aggiungi persona')} icon="plus" variant="light" onPress={add} />} />
+        </Card>
+      ) : (
+        <Card>
+          <View style={{ gap: space.sm }}>
+            {people.map(person => (
+              <ListRow key={person.id} title={person.name} subtitle={t('Tocca per rinominare o cambiare colore')}
+                right={<PersonAvatar name={person.name} tint={personColor(person)} size={30} />}
+                onPress={() => { setError(undefined); setDraft({ id: person.id, name: person.name, color: personColor(person), isNew: false }); }} />
+            ))}
+          </View>
+        </Card>
+      )}
+
+      <Sheet visible={!!draft} onClose={() => setDraft(undefined)} title={draft?.isNew ? t('Nuova persona') : t('Modifica persona')}>
+        {draft && (
+          <>
+            <View style={{ alignItems: 'center' }}><PersonAvatar name={draft.name || '?'} tint={draft.color} size={64} /></View>
+            <Field label={t('Nome')} value={draft.name} autoFocus onChangeText={name => setDraft({ ...draft, name })}
+              placeholder={t('Per esempio un familiare o un amico')} onSubmitEditing={save} returnKeyType="done" />
+            <Text style={type.label}>{t('Colore')}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+              {categoryPalette.map(swatch => (
+                <Pressable key={swatch} accessibilityRole="radio" accessibilityLabel={swatch} accessibilityState={{ selected: swatch === draft.color }}
+                  onPress={() => setDraft({ ...draft, color: swatch })}
+                  style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: swatch, alignItems: 'center', justifyContent: 'center' }}>
+                  {swatch === draft.color && <Icon name="check" size={18} tint={color.black} />}
+                </Pressable>
+              ))}
+            </View>
+            {!!error && <Text accessibilityRole="alert" style={[type.caption, { color: color.negative }]}>{error}</Text>}
+            <Button label={t('Salva')} icon="check" onPress={save} />
+          </>
+        )}
+      </Sheet>
+    </Screen>
+  );
+}

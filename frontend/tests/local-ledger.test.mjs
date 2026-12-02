@@ -1057,3 +1057,96 @@ test('resolves duplicate import accounts, requires explicit archived use and rev
     db.close();
   }
 });
+
+test('personal defaults and person colours survive backup, and older backups restore without them', async () => {
+  const { archive, db } = open();
+  const restored = open();
+  try {
+    await archive.initialize();
+    await restored.archive.initialize();
+    await archive.saveAccount({ id: 'card', name: 'Carta demo', type: 'asset', currency: 'EUR' });
+    const categoryId = await archive.createCategory('Ristoranti demo', 'expense');
+    await archive.savePerson({ id: 'p1', name: 'Persona demo' });
+
+    assert.equal(JSON.parse(await archive.exportBackup()).version, 11, 'nothing new in the archive keeps the old format');
+    assert.deepEqual((await archive.snapshot()).preferences, {});
+    await archive.savePerson({ id: 'p1', name: 'Persona demo', color: '#F5B935' });
+
+    await archive.savePreference('default_account', 'card');
+    await archive.savePreference('primary_currency', 'usd');
+    await archive.savePreference('reimbursement_person', 'p1');
+    await archive.savePreference('reimbursement_share', 'half');
+    await archive.savePreference('month_start_day', '27');
+    await archive.savePreference('last_category_expense', categoryId);
+    const preferences = (await archive.snapshot()).preferences;
+    assert.deepEqual(preferences, {
+      default_account: 'card', primary_currency: 'USD', reimbursement_person: 'p1', reimbursement_share: 'half',
+      month_start_day: '27', last_category_expense: categoryId,
+    });
+
+    const backup = await archive.exportBackup();
+    assert.equal(JSON.parse(backup).version, 13);
+    await restored.archive.restoreBackup(backup);
+    const after = await restored.archive.snapshot();
+    assert.deepEqual(after.preferences, preferences);
+    assert.equal(after.reimbursements.people[0].color, '#F5B935');
+
+    // A backup written by the previous version has neither the table nor the colour.
+    const previous = JSON.parse(backup);
+    previous.version = 12;
+    delete previous.tables.preferences;
+    for (const row of previous.tables.people) delete row.color;
+    const older = open();
+    try {
+      await older.archive.initialize();
+      await older.archive.restoreBackup(JSON.stringify(previous));
+      const legacy = await older.archive.snapshot();
+      assert.deepEqual(legacy.preferences, {});
+      assert.equal(legacy.reimbursements.people[0].color, null);
+      assert.equal(legacy.reimbursements.people[0].name, 'Persona demo');
+    } finally {
+      older.db.close();
+    }
+  } finally {
+    restored.db.close();
+    db.close();
+  }
+});
+
+test('personal defaults reject invalid values, missing targets and tampered backups', async () => {
+  const { archive, db } = open();
+  try {
+    await archive.initialize();
+    await archive.saveAccount({ id: 'card', name: 'Carta demo', type: 'asset', currency: 'EUR' });
+    await assert.rejects(archive.savePreference('primary_currency', 'EURO'));
+    await assert.rejects(archive.savePreference('reimbursement_share', 'most'));
+    await assert.rejects(archive.savePreference('month_start_day', '31'));
+    await assert.rejects(archive.savePreference('month_start_day', '0'));
+    await assert.rejects(archive.savePreference('default_account', 'missing'), /does not exist/);
+    await assert.rejects(archive.savePreference('reimbursement_person', 'missing'), /does not exist/);
+    await assert.rejects(archive.savePreference('unknown_key', 'x'), /Invalid preference/);
+    await assert.rejects(archive.savePerson({ id: 'p1', name: 'Persona demo', color: 'orange' }), /Invalid colour/);
+
+    await archive.savePreference('default_account', 'card');
+    await archive.savePreference('default_account', null);
+    assert.deepEqual((await archive.snapshot()).preferences, {});
+
+    await archive.savePreference('month_start_day', '5');
+    const tampered = JSON.parse(await archive.exportBackup());
+    tampered.tables.preferences[0].value = '40';
+    await assert.rejects(archive.restoreBackup(JSON.stringify(tampered)), /invalid data/);
+    tampered.tables.preferences[0] = { key: 'nonsense', value: 'x' };
+    await assert.rejects(archive.restoreBackup(JSON.stringify(tampered)), /invalid data/);
+    assert.deepEqual((await archive.snapshot()).preferences, { month_start_day: '5' });
+  } finally {
+    db.close();
+  }
+});
+
+test('a default reimbursement share is computed from the expense in minor units', async () => {
+  const { defaultReimbursementMinor } = await import('../src/domain/ledger/preferences.ts');
+  assert.equal(defaultReimbursementMinor(1840, 'all'), 1840);
+  assert.equal(defaultReimbursementMinor(1841, 'half'), 920);
+  assert.equal(defaultReimbursementMinor(1840, 'none'), 0);
+  assert.equal(defaultReimbursementMinor(1840, undefined), 0);
+});
