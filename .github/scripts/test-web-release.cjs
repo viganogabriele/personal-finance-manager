@@ -267,11 +267,11 @@ async function verifyRelease(browser, url) {
   await button('›', clean).click();
   await button('Entrate', clean).filter({ hasText: money('3,50 €') }).waitFor();
   await clean.goto(url + '/analysis');
+  await tab('Budget', clean).click();
   await button('Crea budget', clean).click();
   await field('Limite mensile · EUR', clean).fill('20');
   await button('Salva limite', clean).click();
-  await text('rimasti', clean).waitFor();
-  await text(money('16,50 €'), clean).first().waitFor();
+  await clean.getByText(money('16,50 € rimasti')).first().waitFor();
   await clean.goto(url);
   await link('Impegni', clean).click();
   await link('Nuovo abbonamento', clean).click();

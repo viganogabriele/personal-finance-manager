@@ -236,4 +236,11 @@ export const migrations = [
   DROP TABLE old_rates;
   CREATE TABLE rate_refresh(day TEXT PRIMARY KEY);
   `,
+  `
+  ALTER TABLE budgets ADD COLUMN ends_month TEXT;
+  UPDATE budgets SET ends_month = (
+    SELECT MIN(next.month) FROM budgets next
+     WHERE next.currency = budgets.currency AND next.category_id IS budgets.category_id AND next.month > budgets.month
+  );
+  `,
 ];

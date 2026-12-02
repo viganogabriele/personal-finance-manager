@@ -11,7 +11,7 @@ import { calendarOccurrences } from '../src/domain/ledger/forecast.ts';
 import { calculateExpenseTotals } from '../src/domain/ledger/ledger.ts';
 import { moneyFromMinorUnits, parseMoney } from '../src/domain/ledger/money.ts';
 import { flowTotals } from '../src/features/insights/summary.ts';
-import { budgetStatus, cashFlow, referenceTotal, savingsProgress, totalsByCurrency } from '../src/domain/ledger/planning.ts';
+import { budgetStatus, budgetsForMonth, cashFlow, referenceTotal, savingsProgress, totalsByCurrency } from '../src/domain/ledger/planning.ts';
 import { ownShareMovements, shareProgress } from '../src/domain/ledger/reimbursements.ts';
 import { parseEcbRates, parseFrankfurterRates } from '../src/features/local-ledger/ecb-rate.ts';
 import { decryptBackup, encryptBackup } from '../src/features/local-ledger/encrypted-backup.ts';
@@ -976,20 +976,32 @@ test('edits installments up to the principal and rolls back an excess on both tr
   }
 });
 
-test('copies all previous budgets atomically and preserves the target on retry', async () => {
+test('a budget lasts from its month until it changes or ends, and keeps past months', async () => {
   const { archive, db } = open();
   try {
     await archive.initialize();
-    await archive.saveBudget('2026-07', parseMoney('100', 'EUR'), null);
-    await archive.saveBudget('2026-07', parseMoney('100', 'USD'), null);
-    db.exec(`CREATE TRIGGER reject_test_budget BEFORE INSERT ON budgets WHEN NEW.month = '2026-08'
-      AND (SELECT COUNT(*) FROM budgets WHERE month = NEW.month) > 0
-      BEGIN SELECT RAISE(ABORT, 'synthetic budget failure'); END;`);
-    await assert.rejects(archive.copyBudgets('2026-07', '2026-08'), /synthetic budget failure/);
-    assert.equal((await archive.planning()).budgets.filter(row => row.month === '2026-08').length, 0);
-    db.exec('DROP TRIGGER reject_test_budget');
-    await Promise.all([archive.copyBudgets('2026-07', '2026-08'), archive.copyBudgets('2026-07', '2026-08')]);
-    assert.equal((await archive.planning()).budgets.filter(row => row.month === '2026-08').length, 2);
+    await archive.saveBudget('2026-10', parseMoney('100', 'EUR'), null);
+    await archive.saveBudget('2026-10', parseMoney('50', 'USD'), null);
+    let budgets = (await archive.planning()).budgets;
+    for (const month of ['2026-10', '2026-11', '2027-03']) {
+      assert.deepEqual(budgetsForMonth(budgets, month).map(row => [row.currency, row.limit_minor]).sort(), [['EUR', 10000], ['USD', 5000]]);
+    }
+    assert.deepEqual(budgetsForMonth(budgets, '2026-09'), []);
+    await archive.saveBudget('2026-12', parseMoney('120', 'EUR'), null);
+    budgets = (await archive.planning()).budgets;
+    assert.equal(budgetsForMonth(budgets, '2026-11').find(row => row.currency === 'EUR').limit_minor, 10000);
+    assert.equal(budgetsForMonth(budgets, '2026-12').find(row => row.currency === 'EUR').limit_minor, 12000);
+    assert.equal(budgetsForMonth(budgets, '2027-02').find(row => row.currency === 'EUR').limit_minor, 12000);
+    await archive.endBudget('2027-01', 'EUR', null);
+    budgets = (await archive.planning()).budgets;
+    assert.equal(budgetsForMonth(budgets, '2026-12').some(row => row.currency === 'EUR'), true);
+    assert.equal(budgetsForMonth(budgets, '2027-01').some(row => row.currency === 'EUR'), false);
+    assert.equal(budgetsForMonth(budgets, '2027-01').some(row => row.currency === 'USD'), true);
+    const copy = open();
+    await copy.archive.initialize();
+    await copy.archive.restoreBackup(await archive.exportBackup());
+    assert.deepEqual((await copy.archive.planning()).budgets, budgets);
+    copy.db.close();
   } finally {
     db.close();
   }

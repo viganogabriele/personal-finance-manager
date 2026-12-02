@@ -66,6 +66,10 @@ export async function loadDemo() {
     await archive.saveBudget(month, money(45000), null);
     const food = snapshot.categories.find(category => category.name === 'Spesa alimentare' && category.type === 'expense');
     if (food) await archive.saveBudget(month, money(25000), food.id);
+    for (const [name, limit] of [['Ristoranti', 10000], ['Svago', 8000], ['Trasporti', 7000]] as const) {
+      const category = snapshot.categories.find(item => item.name === name && item.type === 'expense');
+      if (category) await archive.saveBudget(month, money(limit), category.id);
+    }
     await archive.saveRecurrence({ id: 'demo-music', account_id: account('Carta'), name: 'Musica', kind: 'expense', frequency: 'monthly', starts_on: date, amount_minor: 1099, estimated: 0, subscription_months: 1 });
     await archive.saveRecurrence({ id: 'demo-video', account_id: account('Carta'), name: 'Video', kind: 'expense', frequency: 'monthly', starts_on: date, amount_minor: 1299, estimated: 0, subscription_months: 1 });
     await writeDemoStatus('ready');
