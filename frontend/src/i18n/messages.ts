@@ -3,6 +3,16 @@ export type Language = 'it' | 'en';
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
   "Saldo": "Balance",
+  "Spese per categoria": "Spending by category",
+  "Entrate per categoria": "Income by category",
+  "Di tasca tua": "Out of pocket",
+  "Tua": "Yours",
+  "Restituiti": "Returned",
+  "In attesa": "Pending",
+  "hai pagato {0}": "you paid {0}",
+  "{0} restituiti": "{0} returned",
+  "{0} in attesa": "{0} pending",
+  "di tasca tua": "out of pocket",
   "Contanti": "Cash",
   "Prova con dati demo": "Try demo data",
   "Ricomincia": "Start over",
