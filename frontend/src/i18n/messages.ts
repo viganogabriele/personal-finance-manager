@@ -2,6 +2,11 @@ export type Language = 'it' | 'en';
 
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
+  "Prova con dati demo": "Try demo data",
+  "Ricomincia": "Start over",
+  "Esci dalla demo": "Exit demo",
+  "Preparazione della demo…": "Preparing demo…",
+  "Impossibile preparare la demo. Riprova.": "Could not prepare the demo. Try again.",
   "Azzera scelte dei conti": "Reset account selections",
   "Concludi ricorrenza": "End recurring event",
   "Le scadenze non collegate da oggi in poi verranno rimosse. I movimenti collegati resteranno nel registro.": "Unlinked occurrences from today onward will be removed. Linked transactions will stay in the ledger.",

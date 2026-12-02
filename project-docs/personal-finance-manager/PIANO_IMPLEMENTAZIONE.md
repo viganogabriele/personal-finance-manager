@@ -59,6 +59,8 @@ Ogni voce è una consegna piccola, chiusa con screenshot a 390 px e 1280 px. L'o
 
 ### Coda per gli agenti
 
+**Voce autorizzata dal proprietario — Dati demo in un profilo separato, fatto su Web.** Creare e ripristinare con un clic un database demo indipendente, popolato tramite import CSV 1Money sintetico, con indicatore visibile e uscita verso i dati personali. Escludere la demo da backup e sincronizzazione dei dati personali. Verificare su Web mobile e desktop e prevedere il collaudo su iPhone con Expo Go.
+
 Ridisegno approvato il 2 dicembre 2026. Ogni voce è **una PR**, segue [RIDISEGNO.md](./RIDISEGNO.md) e [DESIGN.md](./DESIGN.md), e si confronta con la schermata corrispondente del [prototipo](./ridisegno/index.html) (gli screenshot di riferimento sono in [ridisegno/shots/](./ridisegno/shots/)). Vale la definizione di "fatto" di [AGENTS.md](../../AGENTS.md): screenshot a 390 e 1280 px, `tsc`, test, e gli script end-to-end aggiornati se cambiano etichette o percorsi.
 
 **Come prendere una voce**

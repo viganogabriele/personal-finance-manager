@@ -3,12 +3,12 @@ import type { AppIntentInvocation } from 'expo-app-intents';
 import { useEffect } from 'react';
 import { AppState, DeviceEventEmitter } from 'react-native';
 
-import { getLocalArchive } from './database';
+import { getArchiveForProfile } from './database';
 import { receiveWalletDrafts, walletDraftIntent, walletDraftsUpdated } from './wallet-intake';
 
 async function receive(invocations: AppIntentInvocation[]) {
   if (!invocations.some(invocation => invocation.name === walletDraftIntent)) return;
-  const archive = await getLocalArchive();
+  const archive = await getArchiveForProfile('personal');
   if (!archive) return;
   const result = await receiveWalletDrafts(invocations, draft => archive.captureDraft(draft), removePendingInvocationAsync);
   if (result.received > 0) DeviceEventEmitter.emit(walletDraftsUpdated);

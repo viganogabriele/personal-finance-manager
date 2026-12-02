@@ -2,7 +2,8 @@ import { hexToBytes } from '@noble/hashes/utils.js';
 import { getRandomValues, randomUUID } from 'expo-crypto';
 
 import { refreshReminders } from '../local-ledger/calendar-reminders';
-import { getLocalArchive } from '../local-ledger/database';
+import { getProfile } from '../demo/profile';
+import { getArchiveForProfile } from '../local-ledger/database';
 import { SyncHttpError, syncChannel } from './channel';
 import { syncArchive } from './client';
 import { ArchiveMergeConflict, backupsEqual } from './merge';
@@ -40,11 +41,12 @@ export function runSyncOperation<T>(work: () => Promise<T>): Promise<T> {
 }
 
 export async function syncAutomatically() {
-  if (scheduled > 0) return;
+  if (scheduled > 0 || getProfile() === 'demo') return;
   await runSyncOperation(async () => {
+    if (getProfile() === 'demo') return;
     const connection = await readConnection();
     if (!connection?.automatic || automaticSyncProblem(connection.archiveId)) return;
-    const archive = await getLocalArchive();
+    const archive = await getArchiveForProfile('personal');
     if (!archive) return;
     const { checkpoint } = await archive.syncSnapshot();
     if (!checkpoint || checkpoint.archiveId !== connection.archiveId || checkpoint.rotation) return;

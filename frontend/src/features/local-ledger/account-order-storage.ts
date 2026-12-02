@@ -1,11 +1,14 @@
+import { getProfile } from '../demo/profile';
+
 import Storage from 'expo-sqlite/kv-store';
 
-const key = 'quadra-account-order';
+const key = (profile: 'personal' | 'demo') => profile === 'demo' ? 'quadra-demo-account-order' : 'quadra-account-order';
 
 export function loadAccountOrder() {
-  return Storage.getItem(key);
+  const profile = getProfile();
+  return Storage.getItem(key(profile));
 }
 
-export function saveAccountOrder(value: string) {
-  return Storage.setItem(key, value);
+export function saveAccountOrder(value: string, profile = getProfile()) {
+  return Storage.setItem(key(profile), value);
 }

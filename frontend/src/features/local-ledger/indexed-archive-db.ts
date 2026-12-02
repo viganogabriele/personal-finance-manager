@@ -7,9 +7,9 @@ const storeName = 'archives';
 const archiveKey = 'local';
 export const archiveChannel = 'quadra-archive-changes';
 
-export function openIndexedArchive(): Promise<IDBDatabase> {
+export function openIndexedArchive(name = 'quadra'): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('quadra', 1);
+    const request = indexedDB.open(name, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(storeName);
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {

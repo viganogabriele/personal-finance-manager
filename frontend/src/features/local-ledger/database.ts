@@ -1,9 +1,10 @@
+import { getProfile } from '../demo/profile';
 import { randomUUID } from 'expo-crypto';
 import { openDatabaseAsync } from 'expo-sqlite';
 import { LedgerArchive } from './archive';
 
-async function openArchive() {
-  const db = await openDatabaseAsync('quadra.db', { useNewConnection: true });
+async function openArchive(demo: boolean) {
+  const db = await openDatabaseAsync(demo ? 'quadra-demo.db' : 'quadra.db', { useNewConnection: true });
   const archive = new LedgerArchive(db, randomUUID);
   try {
     await archive.initialize();
@@ -14,12 +15,16 @@ async function openArchive() {
   }
 }
 
-let opening: Promise<LedgerArchive> | undefined;
+const openings: Partial<Record<'personal' | 'demo', Promise<LedgerArchive>>> = {};
 
-export function getLocalArchive(): Promise<LedgerArchive | null> {
-  opening ??= openArchive().catch(error => {
-    opening = undefined;
+export function getArchiveForProfile(profile: 'personal' | 'demo'): Promise<LedgerArchive | null> {
+  openings[profile] ??= openArchive(profile === 'demo').catch(error => {
+    delete openings[profile];
     throw error;
   });
-  return opening;
+  return openings[profile]!;
+}
+
+export function getLocalArchive(): Promise<LedgerArchive | null> {
+  return getArchiveForProfile(getProfile());
 }

@@ -6,7 +6,7 @@ import { parseAccountingDate } from '../../domain/ledger/accounting-date';
 import { calendarOccurrences, dayOffset } from '../../domain/ledger/forecast';
 import { translate } from '../../i18n/messages';
 import { getLanguage } from '../../i18n/use-language';
-import { getLocalArchive } from './database';
+import { getArchiveForProfile } from './database';
 import { today } from './presentation';
 
 const preference = 'quadra-calendar-reminders';
@@ -63,7 +63,7 @@ export function refreshReminders() {
     const body = translate(language, 'Apri il calendario per vedere le scadenze di oggi.');
     if (enabled && allowed(await Notifications.getPermissionsAsync())) {
       await configureChannel(title);
-      const archive = await getLocalArchive();
+      const archive = await getArchiveForProfile('personal');
       if (!archive) throw new Error('Archive unavailable');
       const { recurrences, occurrenceExceptions } = await archive.calendar();
       const from = parseAccountingDate(today());
