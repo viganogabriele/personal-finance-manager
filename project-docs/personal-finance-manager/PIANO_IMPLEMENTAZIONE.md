@@ -38,14 +38,14 @@ Ogni voce è una consegna piccola, chiusa con screenshot a 390 px e 1280 px. L'o
 | P1.7 Analisi | Fatto | Interruttore spesa lorda / quota personale. |
 | P1.8 Budget | Fatto | — |
 | P1.9 Conti | Fatto su Web | Riordino manuale dentro i gruppi, salvato sul singolo dispositivo (sul Web, nel browser), e mini grafico del saldo degli ultimi sette giorni. Resta la prova in Expo Go su iPhone. |
-| P1.10 Schermate secondarie | Quasi fatto | Debiti, Abbonamenti, Obiettivi e valute, Import, Da ricevere, Backup ed export, Previsione e Da rivedere ridisegnati. Restano i collaudi su iPhone con Expo Go e le rifiniture delle impostazioni. |
+| P1.10 Schermate secondarie | Fatto su Web | Debiti, Abbonamenti, Obiettivi e valute, Import, Da ricevere, Backup ed export, Previsione e Da rivedere ridisegnati. Impostazioni verificate a 390 e 1280 px, con Importa e Backup nella prima scheda. Restano i collaudi su iPhone con Expo Go. |
 | P1.11 Prova personale | Da fare | Importare il proprio export 1Money e usare Quadra al posto di 1Money per due settimane. |
 
 ### Coda per gli agenti
 
-Lavora in quest'ordine, una voce per PR. Ogni voce segue la definizione di "fatto" di [AGENTS.md](../../AGENTS.md).
+Lavora in quest'ordine, una voce per PR. Ogni voce segue la definizione di "fatto" di [AGENTS.md](../../AGENTS.md). Il proprietario ha rimandato tutti i collaudi su iPhone reale alla fine. Nel frattempo proseguono i controlli Web.
 
-1. **Import da 1Money (P1.10), collaudo su iPhone.** In `frontend/src/app/import.tsx` File → Anteprima → Esito, totali per conto, righe da rivedere e conferma usano i componenti condivisi. Ripetere su Expo Go la prova Web a 390 e 1280 px con la fixture (12 movimenti, 7 conti, 0 salvati al reimport), comprese l’associazione delle colonne e la scelta tra conti omonimi.
+1. **Import da 1Money (P1.10), collaudo su iPhone.** File → Anteprima → Esito, totali per conto, righe da rivedere, associazione delle colonne e conferma usano i componenti condivisi. Verificati su Web a 390 e 1280 px la fixture (12 movimenti, 7 conti, 0 salvati al reimport), l’associazione delle colonne e la scelta tra conti omonimi. Anche al reimport con conti omonimi le righe già registrate vengono saltate senza riproporre la scelta. Resta da ripetere la prova su iPhone con Expo Go.
 2. **Da ricevere (P1.10), ridisegno verificato su Web.** Card per persona con residuo, quote con icona categoria e accredito con calendario e chip dei conti. Il caso della [roadmap](./PRODUCT_ROADMAP.md#rimborsi-personali) (60 €, quota 40 €, accredito 25 €) mostra 15 € da ricevere a 390 e 1280 px. Resta la prova in Expo Go su iPhone.
 3. **Backup ed export (P1.10), ridisegno verificato su Web.** Card per esportazione CSV, backup cifrato, ripristino e importazioni con annullamento. Storico e modifica in blocco hanno intestazioni dedicate. Resta la prova in Expo Go su iPhone.
 4. **Previsione e Da rivedere (P1.10), ridisegno verificato su Web.** Calendario per le date, importi con `Amount` e chip dei conti con icona. Verificati scadenza, scenario e conferma della bozza a 390 e 1280 px. Resta la prova in Expo Go su iPhone.
