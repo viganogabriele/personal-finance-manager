@@ -222,4 +222,18 @@ export const migrations = [
   `
   ALTER TABLE categories ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0);
   `,
+  `
+  ALTER TABLE reference_rates RENAME TO old_rates;
+  CREATE TABLE reference_rates (
+    date TEXT NOT NULL, currency TEXT NOT NULL, units_per_eur TEXT NOT NULL,
+    source TEXT NOT NULL CHECK(source IN ('ecb','frankfurter','manual')),
+    account_id TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+    CHECK ((source = 'manual') = (account_id IS NOT NULL))
+  );
+  CREATE UNIQUE INDEX daily_rates ON reference_rates(date,currency) WHERE account_id IS NULL;
+  CREATE UNIQUE INDEX account_rate ON reference_rates(account_id) WHERE account_id IS NOT NULL;
+  INSERT INTO reference_rates(date,currency,units_per_eur,source) SELECT date,currency,units_per_eur,source FROM old_rates;
+  DROP TABLE old_rates;
+  CREATE TABLE rate_refresh(day TEXT PRIMARY KEY);
+  `,
 ];

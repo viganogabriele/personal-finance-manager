@@ -73,7 +73,7 @@ export type UndoPreview = {
   changes: AccountChange[];
 };
 
-const selectAccounts = `SELECT id, name, currency, type, archived, opened_on AS openedOn, favorite, include_in_total AS includeInTotal, sort_order AS sortOrder FROM accounts ORDER BY sort_order IS NULL, sort_order, name, id`;
+const selectAccounts = `SELECT id, name, currency, type, archived, opened_on AS openedOn, kind, description, icon, color, favorite, include_in_total AS includeInTotal, sort_order AS sortOrder FROM accounts ORDER BY sort_order IS NULL, sort_order, name, id`;
 
 function readMovement({ payload }: Pick<StoredMovement, 'payload'>): Movement {
   return JSON.parse(payload) as Movement;
@@ -197,6 +197,8 @@ export class LedgerArchive {
     const personalLoans = await this.db.getAllAsync<{ account_id: string; person_id: string }>('SELECT * FROM personal_loans');
     const preferences = await this.readPreferences();
     return { preferences, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
+      manualRates: await this.db.getAllAsync<{ account_id: string; date: string; currency: string; units_per_eur: string }>(
+        "SELECT account_id,date,currency,units_per_eur FROM reference_rates WHERE source='manual'"),
       quotes: await this.readReferenceQuotes(), ...await this.readCalendar() };
   }
 
@@ -493,6 +495,50 @@ export class LedgerArchive {
 
   setAccountFavorite(id: string, favorite: boolean) {
     return this.atomic(() => this.db.runAsync('UPDATE accounts SET favorite = ? WHERE id = ?', Number(favorite), id));
+  }
+
+  claimRateRefresh(day: string) {
+    return this.atomic(async () => {
+      if ((await this.db.getAllAsync('SELECT day FROM rate_refresh WHERE day=?', day)).length) return false;
+      await this.db.runAsync('DELETE FROM rate_refresh');
+      await this.db.runAsync('INSERT INTO rate_refresh VALUES (?)', day);
+      return true;
+    });
+  }
+
+  saveAccountDetails(input: {
+    id: string; name: string; kind: NonNullable<LedgerAccount['kind']>; description: string; favorite: boolean;
+    include: boolean; icon: string; color: string; balance: Money; expectedBalance?: number; date: string; manualRate: string;
+  }) {
+    return this.atomic(async () => {
+      const date = parseAccountingDate(input.date);
+      const { currency, minorUnits } = moneyFromMinorUnits(input.balance.minorUnits, parseCurrencyCode(input.balance.currency));
+      const current = (await this.accounts()).find(account => account.id === input.id);
+      if (!input.name.trim() || Boolean(current) !== (input.expectedBalance !== undefined) || (current && current.currency !== currency)) {
+        throw new Error('Invalid account details');
+      }
+      const balance = current ? (await this.assertBalances()).get(input.id)!.minorUnits : 0;
+      if (current && balance !== input.expectedBalance) throw new Error('Account balance changed');
+      await this.db.runAsync(`INSERT INTO accounts(id,name,type,currency,kind,description,favorite,include_in_total,icon,color)
+        VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,kind=excluded.kind,
+        description=excluded.description,favorite=excluded.favorite,include_in_total=excluded.include_in_total,icon=excluded.icon,color=excluded.color`,
+        input.id,input.name.trim(),input.kind === 'card' ? 'liability' : 'asset',currency,input.kind,input.description.trim(),
+        Number(input.favorite),Number(input.include),input.icon,input.color);
+      if (balance !== minorUnits) {
+        await this.insertMovement({ id: this.createId(), type: current ? 'adjustment' : 'opening', accountId: input.id,
+          date, amount: moneyFromMinorUnits(minorUnits - balance,currency), note: current ? 'Rettifica di riconciliazione' : 'Saldo iniziale' }, '');
+      }
+      const [old] = await this.db.getAllAsync<{units_per_eur: string}>('SELECT units_per_eur FROM reference_rates WHERE account_id=?',input.id);
+      if ((old?.units_per_eur ?? '') !== input.manualRate) {
+        await this.db.runAsync('DELETE FROM reference_rates WHERE account_id=?',input.id);
+        if (input.manualRate) {
+          const quote = parseReferenceQuote(date,currency,input.manualRate,'manual');
+          await this.db.runAsync("INSERT INTO reference_rates(account_id,date,currency,units_per_eur,source) VALUES(?,?,?,?,'manual')",
+            input.id,date,currency,quote.unitsPerEuro);
+        }
+      }
+      await this.assertBalances();
+    });
   }
 
   saveAccount(input: Pick<LedgerAccount, 'id' | 'name' | 'currency' | 'type'>) {
@@ -1047,7 +1093,7 @@ export class LedgerArchive {
   private async readReferenceQuotes() {
     const rows = await this.db.getAllAsync<{ date: string; currency: string; units_per_eur: string; source: ReferenceQuote['source'] }>(
       `SELECT r.* FROM reference_rates r
-        WHERE r.date = (SELECT MAX(date) FROM reference_rates WHERE currency = r.currency)
+        WHERE r.account_id IS NULL AND r.date = (SELECT MAX(date) FROM reference_rates WHERE currency = r.currency AND account_id IS NULL)
         ORDER BY r.currency`,
     );
     return rows.map(row => parseReferenceQuote(row.date, row.currency, row.units_per_eur, row.source));
@@ -1134,11 +1180,11 @@ export class LedgerArchive {
         const valid = parseReferenceQuote(quote.date, quote.currency, quote.unitsPerEuro, quote.source);
         await this.db.runAsync(
           `INSERT INTO reference_rates (date, currency, units_per_eur, source) VALUES (?, ?, ?, ?)
-           ON CONFLICT(date, currency) DO UPDATE SET units_per_eur = excluded.units_per_eur, source = excluded.source
+           ON CONFLICT(date, currency) WHERE account_id IS NULL DO UPDATE SET units_per_eur = excluded.units_per_eur, source = excluded.source
            WHERE reference_rates.source <> 'ecb' OR excluded.source = 'ecb'`,
           valid.date, valid.currency, valid.unitsPerEuro, valid.source,
         );
-        await this.db.runAsync('DELETE FROM reference_rates WHERE currency = ? AND date < ?', valid.currency, valid.date);
+        await this.db.runAsync('DELETE FROM reference_rates WHERE account_id IS NULL AND currency = ? AND date < ?', valid.currency, valid.date);
       }
     });
   }
@@ -1191,7 +1237,7 @@ export class LedgerArchive {
   private async buildBackup() {
     const tables = {} as BackupTables;
     for (const table of backupTables) {
-      tables[table] = await this.db.getAllAsync<BackupRow>(`SELECT * FROM ${table}`);
+      tables[table] = await this.db.getAllAsync<BackupRow>(`SELECT * FROM ${table}${table === 'reference_rates' ? " WHERE source='manual'" : ''}`);
     }
     return serializeBackup(tables);
   }
@@ -1252,7 +1298,7 @@ export class LedgerArchive {
 
   private async replaceBackupTables(tables: BackupTables) {
     for (const table of [...backupTables].reverse()) {
-      await this.db.runAsync(`DELETE FROM ${table}`);
+      await this.db.runAsync(`DELETE FROM ${table}${table === 'reference_rates' ? " WHERE source='manual'" : ''}`);
     }
     for (const table of backupTables) {
       const columns = backupColumns[table];

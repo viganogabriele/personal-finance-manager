@@ -6,10 +6,11 @@ import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot'
 import { useLanguage } from '@/i18n/use-language';
 import { Amount, ListRow } from '@/ui/components';
 import { shortDate } from '@/ui/format';
-import type { IconName } from '@/ui/icon';
+import { icons, type IconName } from '@/ui/icon';
 import { color, space } from '@/ui/theme';
 
-export function accountAppearance(account: Pick<LedgerAccount, 'name' | 'type'>): { icon: IconName; color: string } {
+export function accountAppearance(account: Pick<LedgerAccount, 'name' | 'type' | 'icon' | 'color'>): { icon: IconName; color: string } {
+  if (account.icon && Object.hasOwn(icons, account.icon)) return { icon: account.icon as IconName, color: account.color ?? color.blue };
   const name = account.name.toLocaleLowerCase('it');
   if (/contant|cash|portafogl/.test(name)) return { icon: 'money', color: color.positive };
   if (/risparm|saving|deposit/.test(name)) return { icon: 'savings', color: color.purple };

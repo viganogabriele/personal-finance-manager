@@ -12,7 +12,6 @@ import { referenceTotal, totalsByCurrency, savingsProgress } from '@/domain/ledg
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { ecbSource, fetchReferenceQuotes, frankfurterSource } from '@/features/local-ledger/ecb-rate';
-import { today } from '@/features/local-ledger/presentation';
 import { categoryAppearance } from '@/features/categories/appearance';
 import { accountAppearance } from '@/features/insights/rows';
 import { Ring } from '@/ui/charts';
@@ -45,7 +44,6 @@ export default function PlanScreen() {
   const [error, setError] = useState<string>();
   const operating = useRef(false);
   const goalId = useRef<string | undefined>(undefined);
-  const rateRequestedOn = useRef('');
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -55,19 +53,6 @@ export default function PlanScreen() {
         const data = store ? await load(store) : null;
         if (!active) return;
         setState(data);
-        const date = today();
-        if (data && rateRequestedOn.current !== date && data.snapshot.accounts.some(account => (
-          !account.archived && account.currency !== 'EUR' &&
-          !data.planning.quotes.some(quote => quote.currency === account.currency && quote.date === date)
-        ))) {
-          rateRequestedOn.current = date;
-          void fetchReferenceQuotes().then(quotes => data.store.cacheReferenceQuotes(quotes))
-            .then(() => data.store.planning()).then(planning => {
-              if (active && !operating.current) setState(current => current && { ...current, planning });
-            }).catch(() => {
-              if (rateRequestedOn.current === date) rateRequestedOn.current = '';
-            });
-        }
       } catch {
         if (active) setError('Impossibile aprire l’archivio locale.');
       }

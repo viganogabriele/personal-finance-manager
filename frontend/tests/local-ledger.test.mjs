@@ -1105,6 +1105,17 @@ test('personal defaults and person colours survive backup, and older backups res
     assert.equal(JSON.parse(sorted).version, 15);
     await archive.restoreBackup(sorted);
     assert.deepEqual((await archive.snapshot()).categories.map(item => item.id), [second, categoryId]);
+    assert.deepEqual((await restored.archive.snapshot()).manualRates, []);
+    await archive.saveAccountDetails({ id: 'usd-demo', name: 'Carta demo', kind: 'card', icon: 'balance', color: '#ffffff',
+      description: '', favorite: false, include: true, balance: parseMoney('12.50','USD'), date: '2026-06-26', manualRate: '1.25' });
+    const manualBackup = await archive.exportBackup();
+    assert.equal(JSON.parse(manualBackup).version, 16);
+    await restored.archive.restoreBackup(manualBackup);
+    const restoredDetails = await restored.archive.snapshot();
+    assert.equal(restoredDetails.manualRates[0].account_id, 'usd-demo');
+    assert.equal(restoredDetails.manualRates[0].units_per_eur, '1.25');
+    assert.equal(restoredDetails.balances.get('usd-demo').minorUnits, 1250);
+
     assert.deepEqual(after.preferences, preferences);
     assert.equal(after.reimbursements.people[0].color, '#F5B935');
 
