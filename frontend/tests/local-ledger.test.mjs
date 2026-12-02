@@ -1034,16 +1034,25 @@ test('resolves duplicate import accounts, requires explicit archived use and rev
     await archive.setAccountArchived('one', true);
     assert.equal((await archive.prepareImport(file)).preview.rows[0].movement.accountId, 'existing:two');
     await archive.setAccountArchived('two', true);
-    assert.equal((await archive.prepareImport(file)).preview.rows[0].status, 'review');
+    assert.equal((await archive.prepareImport(file)).reviewRows[0].status, 'review');
     const chosen = { ...file, choices: { 2: { 'DAL CONTO': { id: 'one', archived: true } } } };
     assert.equal((await archive.prepareImport(chosen)).preview.rows[0].movement.accountId, 'existing:one');
     await archive.setAccountArchived('one', false);
     await assert.rejects(archive.confirmImport(chosen), /Review the selected import accounts/);
     await archive.setAccountArchived('one', true);
     assert.equal((await archive.confirmImport(chosen)).written, 1);
-    assert.equal((await archive.confirmImport(chosen)).written, 0);
+    const repeated = await archive.prepareImport(file);
+    assert.equal(repeated.recorded, 1);
+    assert.deepEqual(repeated.reviewRows, []);
+    assert.deepEqual(await archive.confirmImport(file), { written: 0, skipped: 1, invalid: 0, review: 0 });
     assert.equal((await archive.undo(await archive.prepareUndo(file.id))), 1);
     assert.equal((await archive.snapshot()).balances.get('one').minorUnits, 0);
+    const undone = await archive.prepareImport(file);
+    assert.equal(undone.recorded, 0);
+    assert.equal(undone.reviewRows[0].status, 'review');
+    const otherAccount = { ...file, choices: { 2: { 'DAL CONTO': { id: 'two', archived: true } } } };
+    assert.equal((await archive.confirmImport(otherAccount)).written, 1);
+    assert.equal((await archive.snapshot()).entries[0].movement.accountId, 'two');
   } finally {
     db.close();
   }

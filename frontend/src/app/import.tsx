@@ -24,6 +24,7 @@ type NativeImport = {
   input: ImportFile;
   candidates: Awaited<ReturnType<LedgerArchive['prepareImport']>>['candidates'];
   recorded: number;
+  reviewRows: Awaited<ReturnType<LedgerArchive['prepareImport']>>['reviewRows'];
   accountBalances: Map<string, Money>;
 };
 type InvalidRow = Extract<ReadyPreview['rows'][number], { status: 'invalid' }>;
@@ -90,9 +91,9 @@ export default function ImportScreen() {
       const text = selected.text.replace(/^\uFEFF/, '');
       const id = await digestStringAsync(CryptoDigestAlgorithm.SHA256, text);
       const input = { name: selected.name, id, text, mapping };
-      const prepared = await archive.prepareImport(input);
-      preview = prepared.preview;
-      local = { archive, input, candidates: prepared.candidates, recorded: prepared.recorded, accountBalances: new Map(prepared.accountBalances) };
+      const { preview: preparedPreview, accountBalances, ...prepared } = await archive.prepareImport(input);
+      preview = preparedPreview;
+      local = { archive, input, ...prepared, accountBalances: new Map(accountBalances) };
     } else {
       preview = previewOneMoneyImport(selected.text, [], mapping);
     }
@@ -152,10 +153,10 @@ export default function ImportScreen() {
     picking.current = true;
     setBusy(true);
     try {
-      const prepared = await nativeImport.archive.prepareImport(input);
-      if (prepared.preview.status !== 'preview') throw new Error('Missing preview');
-      setFile({ name: nativeImport.input.name, preview: prepared.preview });
-      setNativeImport({ ...nativeImport, input, candidates: prepared.candidates, recorded: prepared.recorded, accountBalances: new Map(prepared.accountBalances) });
+      const { preview, accountBalances, ...prepared } = await nativeImport.archive.prepareImport(input);
+      if (preview.status !== 'preview') throw new Error('Missing preview');
+      setFile({ name: nativeImport.input.name, preview });
+      setNativeImport({ ...nativeImport, input, ...prepared, accountBalances: new Map(accountBalances) });
       setSelectedLines(current => current.filter(line => prepared.candidates.some(candidate => candidate.line === line)));
       setOutcome(null);
       setError(null);
@@ -173,6 +174,8 @@ export default function ImportScreen() {
 
   const preview = file?.preview;
   const count = preview ? preview.counts.expense + preview.counts.income + preview.counts.transfer : 0;
+  const reviewRows = nativeImport?.reviewRows ?? preview?.rows.filter(row => row.status !== 'ready') ?? [];
+  const invalidRows = reviewRows.filter(row => row.status === 'invalid').length;
   const accountsToCreate = preview?.accounts.filter((account) => account.status === 'proposed').length ?? 0;
   const accounts = showAllAccounts ? preview?.accounts : preview?.accounts.slice(0, 3);
   const deltas = new Map(
@@ -278,14 +281,13 @@ export default function ImportScreen() {
             <Card>
               <Text accessibilityRole="header" style={styles.heading}>{t('Righe da rivedere')}</Text>
               <Text style={styles.secondary}>
-                {preview.counts.invalid} {t('non valide ·')} {preview.counts.review} {t('da verificare')}
+                {invalidRows} {t('non valide ·')} {reviewRows.length - invalidRows} {t('da verificare')}
               </Text>
               {nativeImport && Object.keys(nativeImport.input.choices ?? {}).length > 0 && (
                 <Button label={t('Azzera scelte dei conti')} variant="ghost" compact disabled={busy}
                   onPress={() => void reviewAgain({ ...nativeImport.input, choices: undefined })} />
               )}
-              {preview.rows.map((row) => {
-                if (row.status === 'ready') return null;
+              {reviewRows.map((row) => {
                 if (row.status === 'invalid') {
                   const column = 'column' in row.issue ? ` · ${t(row.issue.column)}` : '';
                   return (
@@ -349,7 +351,9 @@ export default function ImportScreen() {
               </Card>
             )}
             {nativeImport && nativeImport.recorded > 0 && (
-              <Text style={styles.secondary}>{nativeImport.recorded} {t('righe di questo file sono già state elaborate.')}</Text>
+              <Text style={styles.secondary}>{nativeImport.recorded === 1
+                ? t('Una riga di questo file è già stata elaborata.')
+                : `${nativeImport.recorded} ${t('righe di questo file sono già state elaborate.')}`}</Text>
             )}
             <View style={styles.notice}>
               <Text style={styles.noticeTitle}>{t('Saldo di partenza da verificare')}</Text>

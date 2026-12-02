@@ -463,6 +463,7 @@ const english: Readonly<Record<string, string>> = {
   "Quadra esclude queste righe. Seleziona soltanto i movimenti distinti.": "Quadra skips these rows. Select only distinct transactions.",
   "Già presenti:": "Already present:",
   "{0}, riga {1}": "{0}, row {1}",
+  "Una riga di questo file è già stata elaborata.": "One row in this file has already been processed.",
   "righe di questo file sono già state elaborate.": "rows in this file have already been processed.",
   "Saldo di partenza da verificare": "Starting balance to check",
   "Gli importi descrivono il file, incluse le righe simili o già registrate.": "Amounts describe the file, including similar or previously recorded rows.",
