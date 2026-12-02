@@ -429,10 +429,12 @@ export class LedgerArchive {
         const id = JSON.stringify([budget.month, budget.currency, targetId]);
         const [existing] = await this.db.getAllAsync<Budget>('SELECT * FROM budgets WHERE id = ?', id);
         const { minorUnits } = moneyFromMinorUnits(budget.limit_minor + (existing?.limit_minor ?? 0), budget.currency);
+        const ends = existing ? (existing.ends_month === null || budget.ends_month === null ? null
+          : existing.ends_month > budget.ends_month ? existing.ends_month : budget.ends_month) : budget.ends_month;
         await this.db.runAsync(
-          `INSERT INTO budgets (id, month, currency, category_id, limit_minor) VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET limit_minor = excluded.limit_minor`,
-          id, budget.month, budget.currency, targetId, minorUnits,
+          `INSERT INTO budgets (id, month, currency, category_id, limit_minor, ends_month) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET limit_minor = excluded.limit_minor, ends_month = excluded.ends_month`,
+          id, budget.month, budget.currency, targetId, minorUnits, ends,
         );
         await this.db.runAsync('DELETE FROM budgets WHERE id = ?', budget.id);
       }
@@ -1109,34 +1111,28 @@ export class LedgerArchive {
         const [found] = await this.db.getAllAsync("SELECT id FROM categories WHERE id = ? AND type = 'expense'", category);
         if (!found) throw new Error('Budget category must be an expense category');
       }
-      const id = JSON.stringify([month, limit.currency, category]);
+      await this.stopBudget(month, limit.currency, category);
       await this.db.runAsync(
-        `INSERT INTO budgets (id, month, currency, category_id, limit_minor) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET limit_minor = excluded.limit_minor`,
-        id, month, limit.currency, category, limit.minorUnits,
+        'INSERT INTO budgets (id, month, currency, category_id, limit_minor, ends_month) VALUES (?, ?, ?, ?, ?, NULL)',
+        JSON.stringify([month, limit.currency, category]), month, limit.currency, category, limit.minorUnits,
       );
     });
   }
 
-  copyBudgets(from: string, to: string) {
+  /** Ends the budget from `month` onwards; earlier months keep their limit. */
+  endBudget(month: string, currency: string, category: string | null) {
     return this.atomic(async () => {
-      parseMonth(from);
-      parseMonth(to);
-      const [existing] = await this.db.getAllAsync('SELECT 1 FROM budgets WHERE month = ? LIMIT 1', to);
-      if (existing) return;
-      const source = await this.db.getAllAsync<Budget>('SELECT * FROM budgets WHERE month = ?', from);
-      for (const budget of source) {
-        const id = JSON.stringify([to, budget.currency, budget.category_id]);
-        await this.db.runAsync(
-          'INSERT INTO budgets (id, month, currency, category_id, limit_minor) VALUES (?, ?, ?, ?, ?)',
-          id, to, budget.currency, budget.category_id, budget.limit_minor,
-        );
-      }
+      parseMonth(month);
+      await this.stopBudget(month, parseCurrencyCode(currency), category);
     });
   }
 
-  deleteBudget(id: string) {
-    return this.atomic(() => this.db.runAsync('DELETE FROM budgets WHERE id = ?', id));
+  private async stopBudget(month: string, currency: string, category: string | null) {
+    await this.db.runAsync('DELETE FROM budgets WHERE currency = ? AND category_id IS ? AND month >= ?', currency, category, month);
+    await this.db.runAsync(
+      'UPDATE budgets SET ends_month = ? WHERE currency = ? AND category_id IS ? AND month < ? AND (ends_month IS NULL OR ends_month > ?)',
+      month, currency, category, month, month,
+    );
   }
 
   saveSavingsGoal(id: string, name: string, accountId: string, target: Money) {

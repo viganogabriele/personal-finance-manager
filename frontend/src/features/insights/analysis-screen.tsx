@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { currencyDecimals, moneyFromMinorUnits, parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode, Money } from '@/domain/ledger/money';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
-import { budgetStatus, cashFlow } from '@/domain/ledger/planning';
+import { budgetsForMonth, budgetStatus, cashFlow } from '@/domain/ledger/planning';
 import type { Budget } from '@/domain/ledger/planning';
 import { incomeWithoutRefunds, ownShareMovements, refundHistory, refundTotals, refundTotalsByCategory } from '@/domain/ledger/reimbursements';
 import { categoryLook } from '@/features/categories/appearance';
@@ -13,6 +13,7 @@ import { today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
 import { Bars, Donut } from '@/ui/charts';
+import { Icon } from '@/ui/icon';
 import {
   Amount, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, IconBadge, IconButton, ListRow, PageHeader, ProgressBar, Screen,
   Segmented, useLayout,
@@ -65,7 +66,8 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   const [flow, setFlow] = useState<Flow>('expense');
   const [basis, setBasis] = useState<'gross' | 'personal'>('personal');
   const [selected, setSelected] = useState<string>();
-  const [budgetForm, setBudgetForm] = useState(false);
+  const [view, setView] = useState<'summary' | 'budget'>('summary');
+  const [budgetForm, setBudgetForm] = useState<boolean | { category: string | null; amount: string }>(false);
   const [budgetBusy, setBudgetBusy] = useState(false);
   const [budgetError, setBudgetError] = useState('');
   const budgetOperation = useRef(false);
@@ -218,62 +220,82 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
     return parts.join(' · ');
   }
 
-  const monthBudgets = budgets.filter(budget => budget.month === month);
-  const previousBudgets = budgets.filter(budget => budget.month === shiftMonth(month, -1));
+  const monthBudgets = budgetsForMonth(budgets, month).filter(budget => budget.currency === currency)
+    .sort((a, b) => (a.category_id === null ? -1 : b.category_id === null ? 1 : (names.get(a.category_id ?? '') ?? '').localeCompare(names.get(b.category_id ?? '') ?? '')));
   const personal = cashFlow(personalMovements, month);
-  const budgetCard = (
+  const statuses = monthBudgets.map(budget => ({ budget, ...budgetStatus(budget, personal) }));
+  // The overall limit, if any, is the headline; otherwise the category limits add up.
+  const overall = statuses.find(item => item.budget.category_id === null);
+  const counted = overall ? [overall] : statuses;
+  const limitTotal = counted.reduce((sum, item) => sum + BigInt(item.budget.limit_minor), 0n);
+  const spentTotal = counted.reduce((sum, item) => sum + item.spent.minorUnits, 0n);
+  const fmt = (units: bigint) => formatAmount(moneyFromMinorUnits(Number(units), currency), language);
+  const daysLeft = month === today().slice(0, 7) ? days - elapsed : undefined;
+  const editing = budgetForm === true ? { category: null as string | null, amount: '' } : budgetForm || undefined;
+
+  const budgetHero = monthBudgets.length === 0 ? null : (
     <Card>
-      <CardHeader icon="target" title={t('Budget del mese')} action={budgetForm ? undefined : t('Aggiungi')}
-        onAction={() => setBudgetForm(true)} />
-      {monthBudgets.length > 0 && <Text style={type.caption}>{t('Il limite si applica alla quota personale.')}</Text>}
-      {budgetForm && (
-        <BudgetForm snapshot={snapshot} currency={currency} onCancel={() => setBudgetForm(false)} onSave={async (limit, category) => {
-          await archive.saveBudget(month, limit, category);
-          setBudgetForm(false);
-          onBudgetsChanged();
-        }} />
-      )}
-      {monthBudgets.length === 0 && !budgetForm && (
-        <EmptyState icon="target" title={t('Nessun budget per questo mese')} body={t('Imposta un limite per categoria e vedi quanto ti resta.')}
-          action={(
-            <View style={{ gap: 8, alignItems: 'center' }}>
-              <Button label={t('Crea budget')} variant="secondary" compact onPress={() => setBudgetForm(true)} />
-              {previousBudgets.length > 0 && (
-                <Button label={t('Copia i budget di {0}', monthLabel(shiftMonth(month, -1), language, false))} variant="ghost" compact
-                  disabled={budgetBusy} onPress={() => void changeBudgets(() => archive.copyBudgets(shiftMonth(month, -1), month))} />
-              )}
-            </View>
-          )} />
-      )}
+      <Text style={type.label}>{t(month === today().slice(0, 7) ? 'Ti restano questo mese' : 'Ti restano in questo mese')}</Text>
+      <Amount value={money(limitTotal - spentTotal)} size={desktop ? 44 : 40} tone={limitTotal < spentTotal ? 'negative' : undefined} />
+      <ProgressBar value={Number(spentTotal) / Math.max(1, Number(limitTotal))} />
+      <Text style={type.caption}>
+        {[t('Su {0}', fmt(limitTotal)), t('basato su “di tasca tua”'),
+          daysLeft === undefined ? undefined : t(daysLeft === 1 ? '1 giorno alla fine del mese' : '{0} giorni alla fine del mese', daysLeft)]
+          .filter(Boolean).join(' · ')}
+      </Text>
+    </Card>
+  );
+
+  const budgetList = (
+    <Card>
       {!!budgetError && <Text accessibilityRole="alert" style={{ color: color.negative }}>{budgetError}</Text>}
-      {monthBudgets.map(budget => {
-        const { spent, remaining } = budgetStatus(budget, personal);
+      {editing && (
+        <BudgetForm key={editing.category ?? 'all'} snapshot={snapshot} currency={currency} month={month} initial={editing}
+          busy={budgetBusy} onCancel={() => setBudgetForm(false)}
+          onRemove={editing.amount ? () => void changeBudgets(async () => {
+            await archive.endBudget(month, currency, editing.category);
+            setBudgetForm(false);
+          }) : undefined}
+          onSave={async (limit, category) => {
+            await archive.saveBudget(month, limit, category);
+            setBudgetForm(false);
+            onBudgetsChanged();
+          }} />
+      )}
+      {monthBudgets.length === 0 && !editing && (
+        <EmptyState icon="target" title={t('Nessun budget per questo mese')} body={t('Imposta un limite per categoria e vedi quanto ti resta. Vale anche per i mesi dopo.')}
+          action={<Button label={t('Crea budget')} variant="secondary" compact onPress={() => setBudgetForm(true)} />} />
+      )}
+      {statuses.map(({ budget, spent, remaining }) => {
         const name = budget.category_id ? names.get(budget.category_id) : undefined;
         const look = categoryLook(budget.category_id ? byId.get(budget.category_id) : undefined);
-        const ratio = Number(spent.minorUnits) / budget.limit_minor;
+        const over = remaining.minorUnits < 0n;
+        const limit = BigInt(budget.limit_minor);
         return (
-          <View key={budget.id} style={styles.budget}>
+          <Pressable key={budget.id} accessibilityRole="button" accessibilityLabel={t('Modifica budget {0}', name ?? t('Tutte le spese'))}
+            style={styles.budget} onPress={() => setBudgetForm({ category: budget.category_id, amount: String(budget.limit_minor / 10 ** currencyDecimals[budget.currency]) })}>
             <View style={styles.budgetLine}>
-              <IconBadge icon={budget.category_id ? look.icon : 'target'} tint={budget.category_id ? look.color : color.text} size={32} />
-              <View style={{ flex: 1 }}>
-                <Text style={type.bodyStrong} numberOfLines={1}>{name ?? t('Tutte le spese')}</Text>
-                <Text style={type.caption}>
-                  <Amount value={spent} size={12} style={{ color: color.textSecondary, fontFamily: font.regular }} /> / <Amount value={{ currency: budget.currency, minorUnits: budget.limit_minor }} size={12} style={{ color: color.textSecondary, fontFamily: font.regular }} />
-                </Text>
-              </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Amount value={remaining} tone={remaining.minorUnits < 0 ? 'negative' : undefined} />
-                <Text style={type.caption}>{t(remaining.minorUnits < 0 ? 'oltre il limite' : 'rimasti')}</Text>
+              <IconBadge icon={budget.category_id ? look.icon : 'target'} tint={budget.category_id ? look.color : color.text} size={44} />
+              <View style={{ flex: 1, gap: 6 }}>
+                <View style={styles.budgetLine}>
+                  <Text style={[type.bodyStrong, { flex: 1 }]} numberOfLines={1}>{name ?? t('Tutte le spese')}</Text>
+                  <Text style={[type.bodyStrong, { color: over ? color.negative : color.text }]}>
+                    {over ? t('+{0} oltre', fmt(-remaining.minorUnits)) : t('{0} rimasti', fmt(remaining.minorUnits))}
+                  </Text>
+                </View>
+                <ProgressBar value={Number(spent.minorUnits) / budget.limit_minor} />
+                <Text style={type.caption}>{t('{0} di {1} · ogni mese', fmt(spent.minorUnits), fmt(limit))}</Text>
               </View>
             </View>
-            <ProgressBar value={ratio} />
-            <Pressable accessibilityRole="button" accessibilityLabel={t('Rimuovi limite')} hitSlop={6} style={{ alignSelf: 'flex-end' }}
-              disabled={budgetBusy} onPress={() => void changeBudgets(() => archive.deleteBudget(budget.id))}>
-              <Text style={type.caption}>{t('Rimuovi')}</Text>
-            </Pressable>
-          </View>
+          </Pressable>
         );
       })}
+      {!editing && monthBudgets.length > 0 && (
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Nuovo budget')} style={styles.newBudget} onPress={() => setBudgetForm(true)}>
+          <View style={styles.newBudgetIcon}><Icon name="plus" size={18} tint={color.textSecondary} /></View>
+          <Text style={[type.body, { color: color.textSecondary }]}>{t('Nuovo budget')}</Text>
+        </Pressable>
+      )}
     </Card>
   );
 
@@ -293,30 +315,46 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   return (
     <Screen>
       {header}
-      {summary}
-      <Columns ratios={[1.2, 1]}>
-        {[<View key="l" style={styles.stack}>{donut}</View>, <View key="r" style={styles.stack}>{budgetCard}{trend}</View>]}
-      </Columns>
-      <Card>
-        <CardHeader icon="target" title={t('Pianificare')} />
-        <View style={styles.stack}>
-          <ListRow icon="target" tint={color.positive} title={t('Obiettivi e valute')} subtitle={t('Risparmi, cambi e saldi convertiti')} href="/plan" />
-          <ListRow icon="calendar" tint={color.blue} title={t('Calendario e previsione')} subtitle={t('Saldo dei prossimi 30 giorni')} href="/forecast" />
-        </View>
-      </Card>
+      <View style={{ maxWidth: desktop ? 360 : undefined }}>
+        <Segmented value={view} onChange={setView}
+          options={[{ value: 'summary', label: t('Riepilogo') }, { value: 'budget', label: t('Budget') }]} />
+      </View>
+      {view === 'summary' ? (
+        <>
+          {summary}
+          <Columns ratios={[1.2, 1]}>
+            {[<View key="l" style={styles.stack}>{donut}</View>, <View key="r" style={styles.stack}>{trend}</View>]}
+          </Columns>
+          <Card>
+            <CardHeader icon="target" title={t('Pianificare')} />
+            <View style={styles.stack}>
+              <ListRow icon="target" tint={color.positive} title={t('Obiettivi e valute')} subtitle={t('Risparmi, cambi e saldi convertiti')} href="/plan" />
+              <ListRow icon="calendar" tint={color.blue} title={t('Calendario e previsione')} subtitle={t('Saldo dei prossimi 30 giorni')} href="/forecast" />
+            </View>
+          </Card>
+        </>
+      ) : (
+        <Columns ratios={[1.2, 1]}>
+          {[<View key="l" style={styles.stack}>{budgetHero}{budgetList}</View>, <View key="r" style={styles.stack}>{trend}</View>]}
+        </Columns>
+      )}
     </Screen>
   );
 }
 
-function BudgetForm({ snapshot, currency, onSave, onCancel }: {
+function BudgetForm({ snapshot, currency, month, initial, busy: parentBusy, onSave, onCancel, onRemove }: {
   snapshot: LedgerSnapshot;
   currency: CurrencyCode;
+  month: string;
+  initial: { category: string | null; amount: string };
+  busy: boolean;
   onSave: (limit: Money, category: string | null) => Promise<void>;
   onCancel: () => void;
+  onRemove?: () => void;
 }) {
   const { t, language } = useLanguage();
-  const [amount, setAmount] = useState('');
-  const [category, setCategory] = useState<string | null>(null);
+  const [amount, setAmount] = useState(initial.amount);
+  const [category, setCategory] = useState<string | null>(initial.category);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   return (
@@ -330,8 +368,10 @@ function BudgetForm({ snapshot, currency, onSave, onCancel }: {
         })}
       </View>
       <Field label={t('Limite mensile · {0}', currency)} value={amount} onChangeText={setAmount} inputMode="decimal" placeholder="0" />
+      <Text style={type.caption}>{t('Vale da {0} in poi, finché non lo cambi.', monthLabel(month, language))}</Text>
       {failed && <Text style={{ color: color.negative }}>{t('Inserisci un limite positivo.')}</Text>}
       <View style={styles.formActions}>
+        {onRemove && <Button label={t('Rimuovi')} variant="ghost" compact disabled={parentBusy} onPress={onRemove} />}
         <Button label={t('Annulla')} variant="ghost" compact onPress={onCancel} />
         <Button label={t('Salva limite')} variant="light" compact disabled={busy || !amount.trim()} onPress={async () => {
           setBusy(true);
@@ -378,6 +418,8 @@ const styles = StyleSheet.create({
   budget: { gap: 10, paddingVertical: 4 },
   form: { gap: 10, padding: 12, borderRadius: 16, backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.border },
   formActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
+  newBudget: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
+  newBudgetIcon: { width: 44, height: 44, borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', borderColor: color.textMuted, alignItems: 'center', justifyContent: 'center' },
   budgetLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6 },
   pair: { flexDirection: 'row', gap: 16 },

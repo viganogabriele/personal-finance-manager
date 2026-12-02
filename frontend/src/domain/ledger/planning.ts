@@ -10,6 +10,8 @@ export type Budget = {
   currency: CurrencyCode;
   category_id: string | null;
   limit_minor: number;
+  /** First month the limit no longer applies; null while it is still valid. */
+  ends_month: string | null;
 };
 export type SavingsGoal = { id: string; name: string; account_id: string; target_minor: number };
 export type SavingsAllocation = { goal_id: string; movement_id: string };
@@ -45,6 +47,19 @@ export function cashFlow(movements: readonly Movement[], month: string) {
   return [...totals.values()].map(({ units, ...group }): ReportAmounts => ({
     ...group, amount: { minorUnits: units, currency: group.currency },
   }));
+}
+
+/** Budgets in force during a month: one per currency and category, the latest that started on or before it. */
+export function budgetsForMonth(budgets: readonly Budget[], month: string) {
+  parseMonth(month);
+  const found = new Map<string, Budget>();
+  for (const budget of budgets) {
+    if (budget.month > month || (budget.ends_month !== null && budget.ends_month <= month)) continue;
+    const key = JSON.stringify([budget.currency, budget.category_id]);
+    const previous = found.get(key);
+    if (!previous || previous.month < budget.month) found.set(key, budget);
+  }
+  return [...found.values()];
 }
 
 export function budgetStatus(budget: Budget, cashFlowRows: readonly ReportAmounts[]) {
