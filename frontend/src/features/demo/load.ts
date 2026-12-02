@@ -59,6 +59,11 @@ export async function loadDemo() {
       await archive.recordReimbursement({ payment: { id: payment.id }, portions: [{ shareId: JSON.stringify([expense.id, 'demo-luca']), minorUnits: amount }] });
     }
     await archive.saveReimbursementShare(findMovement('Weekend con Luca').id, 'demo-luca', money(6000), 'shared');
+    // Two older restaurant bills split in half, so "Ha pagato" has several open shares to close from the oldest.
+    const ristoranti = snapshot.categories.find(category => category.name === 'Ristoranti' && category.type === 'expense');
+    const bills = snapshot.entries.flatMap(entry => entry.movement.type === 'expense' ? [entry.movement] : []).filter(movement => movement.categoryId === ristoranti?.id
+      && movement.note !== 'Cena per amici').sort((a, b) => a.date.localeCompare(b.date)).slice(-4, -2);
+    for (const bill of bills) await archive.saveReimbursementShare(bill.id, 'demo-luca', money(Math.floor(bill.amount.minorUnits / 2)), 'shared');
     const date = parseAccountingDate(today());
     await archive.openPersonalLoan({ id: 'demo-loan', person: 'Luca', name: 'Prestito a Luca', date, amount: money(20000), type: 'asset', cashAccountId: account('Conto Corrente') });
     await archive.openPersonalLoan({ id: 'demo-bank', person: 'Banca', name: 'Prestito banca', date, amount: money(240000), type: 'liability', cashAccountId: account('Conto Corrente') });

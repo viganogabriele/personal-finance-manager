@@ -13,6 +13,8 @@ import { primaryCurrency } from '@/features/insights/summary';
 import { today } from '@/features/local-ledger/presentation';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { personColor } from '@/features/preferences/person-appearance';
+import type { LedgerArchive } from '@/features/local-ledger/archive';
+import { ReceiveSheet } from '@/features/reimbursements/receive-sheet';
 import { useLanguage } from '@/i18n/use-language';
 import {
   Amount, Button, Card, CardHeader, Columns, EmptyState, IconBadge, IconButton, KpiTile, PageHeader, PersonAvatar, ProgressBar, Screen, Sheet,
@@ -22,6 +24,7 @@ import { formatAmount, shortDate } from '@/ui/format';
 import type { IconName } from '@/ui/icon';
 import { Icon } from '@/ui/icon';
 import { color, radius, space, type as typography } from '@/ui/theme';
+import { showToast } from '@/ui/toast';
 
 import { commitmentsSummary } from './summary';
 import type { CurrencyTotals } from './summary';
@@ -46,15 +49,16 @@ export default function CommitmentsScreen() {
       </Screen>
     );
   }
-  return <Commitments snapshot={state.snapshot} />;
+  return <Commitments snapshot={state.snapshot} archive={state.archive} />;
 }
 
 type Snapshot = Extract<ReturnType<typeof useLocalSnapshot>['state'], { status: 'ready' }>['snapshot'];
 
-function Commitments({ snapshot }: { snapshot: Snapshot }) {
+function Commitments({ snapshot, archive }: { snapshot: Snapshot; archive: LedgerArchive }) {
   const { t, language } = useLanguage();
   const { desktop } = useLayout();
   const [help, setHelp] = useState(false);
+  const [receive, setReceive] = useState(false);
   const day = today();
   const summary = useMemo(() => commitmentsSummary(snapshot, parseAccountingDate(day)), [snapshot, day]);
   const lookup = useMemo(() => lookups(snapshot), [snapshot]);
@@ -88,7 +92,7 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
       <Text style={styles.groupTitle}>{t('Persone')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.people} style={styles.peopleBleed}>
         {summary.peopleOwing.map(({ person, totals: owing }) => (
-          <Link key={person.id} href="/people" asChild>
+          <Link key={person.id} href={{ pathname: '/person', params: { id: person.id } }} asChild>
             <Pressable accessibilityRole="link" accessibilityLabel={person.name} style={styles.person}>
               <PersonAvatar name={person.name} tint={personColor(person)} size={44} />
               <Text numberOfLines={1} style={typography.bodyStrong}>{person.name}</Text>
@@ -129,22 +133,25 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
   const receivable = (
     <Card>
       <CardHeader icon="arrowDown" title={t('Da ricevere')}
-        right={desktop && summary.receivable.length > 0 ? <Button label={t('Ha pagato')} icon="plus" variant="secondary" compact href="/reimbursements" /> : undefined}
+        right={desktop && summary.receivable.length > 0 ? <Button label={t('Ha pagato')} icon="plus" variant="secondary" compact onPress={() => setReceive(true)} /> : undefined}
         action={!desktop && summary.receivable.length > 0 ? t('Tutto') : undefined} href="/reimbursements" />
       {summary.receivable.length === 0 ? empty(
         t('Quando paghi per qualcuno, registra la spesa e indica chi ti rimborsa.'),
         <Button label={t('Come funziona')} icon="plus" variant="secondary" compact onPress={() => setHelp(true)} />,
       ) : byPerson.map(({ person, shares }) => (
         <View key={person.id} style={{ gap: 2 }}>
-          <View style={styles.personHead}>
-            <PersonAvatar name={person.name} tint={personColor(person)} size={30} />
-            <Text style={[typography.bodyStrong, { flex: 1 }]} numberOfLines={1}>{person.name}</Text>
-            <View style={{ alignItems: 'flex-end' }}>
-              {[...summary.peopleOwing.find(item => item.person.id === person.id)!.totals].map(([currency, units]) => (
-                <Amount key={currency} value={{ currency, minorUnits: units }} size={16} tone="positive" dim={false} />
-              ))}
-            </View>
-          </View>
+          <Link href={{ pathname: '/person', params: { id: person.id } }} asChild>
+            <Pressable accessibilityRole="link" accessibilityLabel={person.name} style={styles.personHead}>
+              <PersonAvatar name={person.name} tint={personColor(person)} size={30} />
+              <Text style={[typography.bodyStrong, { flex: 1 }]} numberOfLines={1}>{person.name}</Text>
+              <View style={{ alignItems: 'flex-end' }}>
+                {[...summary.peopleOwing.find(item => item.person.id === person.id)!.totals].map(([currency, units]) => (
+                  <Amount key={currency} value={{ currency, minorUnits: units }} size={16} tone="positive" dim={false} />
+                ))}
+              </View>
+              <Icon name="forward" size={14} tint={color.textSecondary} />
+            </Pressable>
+          </Link>
           {shares.map(share => {
             const visual = movementVisual(share.expense, lookup, t);
             const partial = share.received > 0;
@@ -249,8 +256,9 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
       <Sheet visible={help} onClose={() => setHelp(false)} title={t('Da ricevere')}>
         <Text style={typography.body}>{t('Quando paghi una spesa anche per altri, aprila e indica chi ti rimborsa e quanto.')}</Text>
         <Text style={typography.body}>{t('Qui vedi quanto ti devono, persona per persona, finché non registri il rimborso ricevuto.')}</Text>
-        <Button label={t('Registra rimborso')} variant="light" href="/reimbursements" />
+        <Button label={t('Registra rimborso')} variant="light" onPress={() => { setHelp(false); setReceive(true); }} />
       </Sheet>
+      <ReceiveSheet visible={receive} onClose={() => setReceive(false)} snapshot={snapshot} archive={archive} onSaved={message => showToast(message)} />
     </Screen>
   );
 }

@@ -14,6 +14,7 @@ export const icons = {
   commitments: { ios: 'list.bullet.clipboard.fill', android: 'handshake' },
   settings: { ios: 'gearshape.fill', android: 'settings' },
   plus: { ios: 'plus', android: 'add' },
+  minus: { ios: 'minus', android: 'remove' },
   close: { ios: 'xmark', android: 'close' },
   back: { ios: 'chevron.left', android: 'chevron_left' },
   forward: { ios: 'chevron.right', android: 'chevron_right' },

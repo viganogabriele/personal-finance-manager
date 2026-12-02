@@ -17,6 +17,7 @@ import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { today as todayText } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { usePendingDraftCount } from '@/features/local-ledger/use-pending-drafts';
+import { ReceiveSheet } from '@/features/reimbursements/receive-sheet';
 import { useLanguage } from '@/i18n/use-language';
 import { Donut, MiniBars } from '@/ui/charts';
 import {
@@ -26,6 +27,7 @@ import {
 import { formatAmount, monthLabel, shiftMonth } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import { color, radius, size, space, type, withAlpha } from '@/ui/theme';
+import { showToast } from '@/ui/toast';
 
 const today = () => parseAccountingDate(todayText());
 
@@ -62,6 +64,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
   const [picker, setPicker] = useState(false);
   const [kind, setKind] = useState<'expense' | 'income'>('expense');
   const [ordering, setOrdering] = useState(false);
+  const [receive, setReceive] = useState(false);
   const [width, setWidth] = useState(0);
   const [error, setError] = useState(false);
   const movements = useMemo(() => snapshot.entries.map(entry => entry.movement), [snapshot.entries]);
@@ -124,6 +127,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
     </Pressable>;
   });
   const addStyle = position();
+  const refundStyle = kind === 'income' ? position() : undefined;
   const switchKind = () => setKind(kind === 'expense' ? 'income' : 'expense');
   const owed = shareProgress(snapshot.reimbursements).reduce((sum, share) => {
     const source = entries.find(m => m.id === share.expense_id);
@@ -151,6 +155,8 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
     </View>
     <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ height: Math.max(3, Math.ceil(slot / cols)) * cell }}>
       {width > 0 && <>{tiles}<Pressable accessibilityRole="link" style={addStyle} onPress={() => router.push({ pathname: '/categories', params: { kind } })}><View style={[styles.circle, styles.dashed]}><Icon name="plus" /></View><Text style={type.label}>{t('Nuova')}</Text></Pressable>
+        {kind === 'income' && <Pressable accessibilityRole="button" accessibilityLabel={t('Rimborso')} style={refundStyle} onPress={() => setReceive(true)}>
+          <View style={[styles.circle, styles.dashed, { borderColor: color.positive }]}><Icon name="arrowDown" tint={color.positive} /></View><Text style={[type.label, { color: color.positive }]}>{t('Rimborso')}</Text></Pressable>}
         <Pressable accessibilityRole="button" accessibilityLabel={t(kind === 'expense' ? 'Entrate' : 'Spese')} onPress={switchKind} style={{ position: 'absolute', top: cell, left: middle * cell }}>
           <Donut size={cell * 2} label={t(kind === 'expense' ? 'Spese' : 'Entrate')} slices={totals.map(row => ({ key: row.categoryId ?? '', value: row.share, color: categoryLook(snapshot.categories.find(c => c.id === row.categoryId)).color }))}>
             <Text style={type.label}>{t(kind === 'expense' ? 'Hai pagato' : 'Entrate')}</Text><Amount value={total} size={20} />
@@ -162,7 +168,10 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
     <Button variant="ghost" label={t(ordering ? 'Tocca una categoria per anticiparla' : 'Riordina categorie')} onPress={() => setOrdering(!ordering)} />
     {error && <Text style={type.caption}>{t('Riprova')}</Text>}
   </View>;
-  return desktop ? <Columns ratios={[1.65, 1]}>{[grid, <View key="side" style={styles.stack}>{balance}{pending > 0 && <Button label={t('Da confermare') + ' · ' + pending} href="/drafts" variant="secondary" />}{recent}</View>]}</Columns> : grid;
+  const sheet = <ReceiveSheet visible={receive} onClose={() => setReceive(false)} snapshot={snapshot} archive={archive}
+    onSaved={message => { showToast(message); void refresh(); }} />;
+  const page = desktop ? <Columns ratios={[1.65, 1]}>{[grid, <View key="side" style={styles.stack}>{balance}{pending > 0 && <Button label={t('Da confermare') + ' · ' + pending} href="/drafts" variant="secondary" />}{recent}</View>]}</Columns> : grid;
+  return <>{page}{sheet}</>;
 }
 
 function BalanceCard({ snapshot, currency }: { snapshot: LedgerSnapshot; currency: CurrencyCode }) {

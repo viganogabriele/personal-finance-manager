@@ -201,3 +201,32 @@ export function ownShareMovements(movements: readonly Movement[], data: Reimburs
 export function incomeWithoutRefunds(movements: readonly Movement[], data: Reimbursements): Movement[] {
   return ownShareMovements(movements, data).filter(movement => movement.type === 'income');
 }
+
+export type OpenShare = ReimbursementShare & { received: number; remaining: number; expenseDate: string };
+
+/** Shares of one person in one currency that still wait for money, the oldest expense first (then by id, so the order is stable). */
+export function openSharesOldestFirst(movements: readonly Movement[], data: Reimbursements, personId: string, currency: CurrencyCode): OpenShare[] {
+  const expenses = new Map(movements.flatMap(movement => movement.type === 'expense' ? [[movement.id, movement] as const] : []));
+  return shareProgress(data).flatMap(share => {
+    const expense = expenses.get(share.expense_id);
+    return share.person_id === personId && share.remaining > 0 && expense?.amount.currency === currency
+      ? [{ ...share, expenseDate: expense.date }] : [];
+  }).sort((a, b) => a.expenseDate.localeCompare(b.expenseDate) || a.expense_id.localeCompare(b.expense_id) || a.id.localeCompare(b.id));
+}
+
+/**
+ * Spreads a received amount over the given shares in order, closing each one before moving to the next.
+ * `leftover` is what no share could take: the caller decides what to do with it.
+ */
+export function allocateRefund(shares: readonly { id: string; remaining: number }[], amountMinor: number): { portions: { shareId: string; minorUnits: number }[]; leftover: number } {
+  if (!Number.isSafeInteger(amountMinor) || amountMinor < 0) throw new Error('The amount must be a non-negative safe integer');
+  let left = amountMinor;
+  const portions: { shareId: string; minorUnits: number }[] = [];
+  for (const share of shares) {
+    if (left <= 0) break;
+    const units = Math.min(left, share.remaining);
+    if (units > 0) portions.push({ shareId: share.id, minorUnits: units });
+    left -= units;
+  }
+  return { portions, leftover: left };
+}

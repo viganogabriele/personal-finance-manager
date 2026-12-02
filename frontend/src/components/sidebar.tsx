@@ -20,7 +20,7 @@ const items: Item[] = [
   { href: '/movements', title: 'Movimenti', icon: 'list', match: path => startsWithAny(path, ['/movements']) },
   { href: '/analysis', title: 'Analisi', icon: 'chart', match: path => startsWithAny(path, ['/analysis', '/plan', '/forecast']) },
   { href: '/commitments', title: 'Impegni', icon: 'commitments',
-    match: path => startsWithAny(path, ['/commitments', '/reimbursements', '/debts', '/subscriptions']) },
+    match: path => startsWithAny(path, ['/commitments', '/person', '/reimbursements', '/debts', '/subscriptions']) },
 ];
 const review: Item = { href: '/drafts', title: 'Da rivedere', icon: 'inbox', match: path => startsWithAny(path, ['/drafts']) };
 const settings: Item = { href: '/settings', title: 'Impostazioni', icon: 'settings',
