@@ -1,5 +1,6 @@
 import { parseAccountingDate } from '../../domain/ledger/accounting-date.ts';
-import { parseMoney } from '../../domain/ledger/money.ts';
+import { type CurrencyCode, parseMoney } from '../../domain/ledger/money.ts';
+import { normalizeAmountInput } from '../../ui/format.ts';
 import type { DraftCapture } from '../../domain/ledger/payment-draft.ts';
 
 export const walletDraftIntent = 'quadra.wallet-draft';
@@ -22,7 +23,8 @@ function detailsFrom(params: Record<string, unknown>): DraftCapture['details'] {
     // Leave an unavailable or unsupported date for review.
   }
   try {
-    const candidate = parseMoney(reportedAmount.replace(',', '.'), reportedCurrency.toUpperCase());
+    const currency = reportedCurrency.toUpperCase();
+    const candidate = parseMoney(normalizeAmountInput(reportedAmount, 'en', currency as CurrencyCode), currency);
     if (candidate.minorUnits > 0) amount = candidate;
   } catch {
     // Leave an unavailable or unsupported amount for review.

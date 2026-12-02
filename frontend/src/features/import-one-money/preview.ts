@@ -1,6 +1,7 @@
 import { type AccountingDate, parseAccountingDate } from '../../domain/ledger/accounting-date.ts';
 import { calculateBalances, getMovementPostings, type LedgerAccount, type Movement } from '../../domain/ledger/ledger.ts';
 import { type CurrencyCode, type Money, currencyDecimals, parseCurrencyCode, parseMoney } from '../../domain/ledger/money.ts';
+import { normalizeAmountInput } from '../../ui/format.ts';
 import { readCsvRows } from './csv.ts';
 
 import { columns, mappedValues, validMapping } from './column-mapping.ts';
@@ -119,8 +120,11 @@ function readAmount(
   requirePositive: boolean,
 ): Money {
   const currency = readField(rawCurrency, currencyColumn, 'unsupported_currency', parseCurrencyCode);
-  return readField(rawAmount, amountColumn, 'invalid_amount', value => {
+  return readField(rawAmount, amountColumn, 'invalid_amount', text => {
     const precision = currencyDecimals[currency];
+    // 1Money writes point decimals. Only three-decimal currencies (KWD, OMR…) may quote a comma decimal ("1,250").
+    const commaDecimal = precision === 3 && /^-?\d+,\d{3}$/.test(text);
+    const value = commaDecimal ? normalizeAmountInput(text, 'it', currency) : text;
     const parts = value.split('.');
     const padded = parts.length === 2 && /^-?\d+$/.test(parts[0]) && parts[1].length > precision && /^0+$/.test(parts[1].slice(precision));
     const amount = parseMoney(padded
