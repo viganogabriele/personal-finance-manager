@@ -43,15 +43,15 @@ export const font = {
 } as const;
 
 export const type = {
-  display: { fontFamily: font.semibold, fontSize: 36, letterSpacing: -1.2, color: color.text },
-  title: { fontFamily: font.bold, fontSize: 28, letterSpacing: -0.8, color: color.text },
-  heading: { fontFamily: font.semibold, fontSize: 17, letterSpacing: -0.2, color: color.text },
-  cardTitle: { fontFamily: font.semibold, fontSize: 15, color: color.text },
-  body: { fontFamily: font.regular, fontSize: 15, color: color.text },
-  bodyStrong: { fontFamily: font.medium, fontSize: 15, color: color.text },
-  label: { fontFamily: font.medium, fontSize: 12, color: color.textSecondary },
-  caption: { fontFamily: font.regular, fontSize: 12, color: color.textSecondary },
-  amount: { fontFamily: font.semibold, fontSize: 15, color: color.text, fontVariant: ['tabular-nums' as const] },
+  display: { fontFamily: font.semibold, fontSize: 36, lineHeight: 44, letterSpacing: -1.2, color: color.text },
+  title: { fontFamily: font.bold, fontSize: 28, lineHeight: 34, letterSpacing: -0.8, color: color.text },
+  heading: { fontFamily: font.semibold, fontSize: 17, lineHeight: 22, letterSpacing: -0.2, color: color.text },
+  cardTitle: { fontFamily: font.semibold, fontSize: 15, lineHeight: 20, color: color.text },
+  body: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.text },
+  bodyStrong: { fontFamily: font.medium, fontSize: 15, lineHeight: 21, color: color.text },
+  label: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: color.textSecondary },
+  caption: { fontFamily: font.regular, fontSize: 12, lineHeight: 17, color: color.textSecondary },
+  amount: { fontFamily: font.semibold, fontSize: 15, lineHeight: 20, color: color.text, fontVariant: ['tabular-nums' as const] },
 } as const;
 
 /** Width at which the web/desktop layout switches to a sidebar and multi-column content. */

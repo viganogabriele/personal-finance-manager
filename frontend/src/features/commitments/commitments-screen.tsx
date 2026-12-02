@@ -119,8 +119,8 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
       <View style={styles.row}>{action}</View>
     </View>
   );
-  const rowLink = (href: Href, label: string, children: ReactNode) => (
-    <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={label}>{({ pressed }) => (
+  const rowLink = (key: string, href: Href, label: string, children: ReactNode) => (
+    <Link key={key} href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={label}>{({ pressed }) => (
       <View style={[styles.item, pressed && { backgroundColor: color.surfacePressed }]}>{children}</View>
     )}</Pressable></Link>
   );
@@ -137,7 +137,7 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
         action={!desktop && summary.receivable.length > 0 ? t('Tutto') : undefined} href="/reimbursements" />
       {summary.receivable.length === 0 ? empty(
         t('Quando paghi per qualcuno, registra la spesa e indica chi ti rimborsa.'),
-        <Button label={t('Come funziona')} icon="plus" variant="secondary" compact onPress={() => setHelp(true)} />,
+        <Button label={t('Come funziona')} icon="help" variant="secondary" compact onPress={() => setHelp(true)} />,
       ) : byPerson.map(({ person, shares }) => (
         <View key={person.id} style={{ gap: 2 }}>
           <View style={styles.personHead}>
@@ -161,7 +161,7 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
               : share.total < share.expense.amount.minorUnits
                 ? t('{0} · parte di {1}', shortDate(share.expense.date, language), money(share.currency, share.expense.amount.minorUnits))
                 : shortDate(share.expense.date, language);
-            return rowLink({ pathname: '/reimbursements', params: { expense: share.expense.id } }, visual.title, (
+            return rowLink(share.id, { pathname: '/reimbursements', params: { expense: share.expense.id } }, visual.title, (
               <>
                 <IconBadge icon={visual.icon} tint={visual.tint} />
                 <View style={styles.copy}>
@@ -194,7 +194,7 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
         ) : loans.map(loan => {
           const settled = loan.original - loan.remaining;
           const who = loan.person?.name ?? '';
-          return rowLink(href, loan.account.name, (
+          return rowLink(loan.account.id, href, loan.account.name, (
             <>
               {lent && loan.person
                 ? <PersonAvatar name={loan.person.name} tint={personColor(loan.person)} size={38} />
@@ -231,7 +231,7 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
         const perPayment = item.rule.subscription_months !== 1 && item.monthly !== item.rule.amount_minor;
         const href: Href = item.rule.subscription_months ? '/subscriptions'
           : { pathname: '/forecast', params: { account: item.account.id, from: item.next?.date ?? day } };
-        return rowLink(href, item.rule.name, (
+        return rowLink(item.rule.id, href, item.rule.name, (
           <>
             <IconBadge icon={look.icon as IconName} tint={look.color} />
             <View style={styles.copy}>

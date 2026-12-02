@@ -111,7 +111,7 @@ export function AccountEditor({ account, snapshot, archive, desktop, close, save
         <SettingRow icon="bank" title={t('Conta nel saldo totale')} value={t(include ? 'Sì' : 'No')} onPress={() => setInclude(!include)} />
         <SettingRow icon="savings" title={t('In evidenza')} value={t(favorite ? 'Sì' : 'No')} onPress={() => setFavorite(!favorite)} />
         <Field label={t('Descrizione')} value={description} onChangeText={setDescription} />
-        {currency !== 'EUR' && <Field label={t('Cambio manuale · 1 EUR in {0}', currency)} keyboardType="decimal-pad" value={manual} onChangeText={setManual} />}
+        {currency !== 'EUR' && (!!manual || !snapshot.quotes.some(q => q.currency === currency)) && <Field label={t('Cambio manuale · 1 EUR in {0}', currency)} keyboardType="decimal-pad" value={manual} onChangeText={setManual} />}
       </Card>
       {failed && <Text accessibilityRole="alert" style={type.caption}>{t('Controlla i dati del conto e riprova.')}</Text>}
       <Button label={t(account ? 'Salva modifiche' : 'Crea conto')} disabled={saving || !name.trim()} onPress={save} />

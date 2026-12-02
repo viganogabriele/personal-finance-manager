@@ -231,6 +231,7 @@ const english: Readonly<Record<string, string>> = {
   "Patrimonio netto": "Net worth",
   "Per categoria": "By category",
   "Periodo": "Period",
+  "Scegli": "Choose",
   "Prova a togliere qualche filtro o a cambiare periodo.": "Try removing a filter or changing the period.",
   "Registra una spesa con il pulsante +.": "Record an expense with the + button.",
   "Rimborsi che ti devono": "Money others owe you",

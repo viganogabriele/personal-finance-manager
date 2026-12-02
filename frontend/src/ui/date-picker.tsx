@@ -52,7 +52,7 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
   return (
     <View style={styles.calendar}>
       {!twoWeeks && <View style={styles.calendarHeader}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Mese precedente')} hitSlop={8}
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Mese precedente')} hitSlop={4}
           disabled={previousDisabled} onPress={() => setMonth(shiftMonth(month, -1))} style={styles.nav}>
           <Icon name="back" size={16} tint={previousDisabled ? color.textMuted : color.text} />
         </Pressable>
@@ -78,7 +78,7 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
               aria-selected={selected}
               disabled={disabled} onPress={() => onChange(date)} style={styles.cell}>
               <View style={[styles.day, date === today && styles.today, selected && styles.selected]}>
-                <Text style={[styles.dayText, disabled && { color: color.textMuted }, selected && { color: color.black }]}>{Number(date.slice(8))}</Text>
+                <Text style={[styles.dayText, disabled && { color: color.textMuted }, selected && { color: color.white, fontFamily: font.semibold }]}>{Number(date.slice(8))}</Text>
                 {count > 0 && <View style={[styles.marker, selected && styles.selectedMarker]} />}
               </View>
             </Pressable>
@@ -120,21 +120,21 @@ export function DatePicker({ value, onChange, min, max, label: fieldLabel }: { v
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  dateButton: { flex: 1, minWidth: 170, minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12,
-    borderRadius: 17, backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
-  dateText: { flex: 1, fontFamily: font.medium, fontSize: 13, color: color.text },
-  calendar: { padding: 12, borderRadius: 18, backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.border, gap: 8 },
-  calendarHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  calendarTitle: { fontFamily: font.semibold, fontSize: 15, color: color.text },
-  nav: { width: 32, height: 32, borderRadius: 10, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  dateButton: { flex: 1, minWidth: 170, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12,
+    borderRadius: 22, backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
+  dateText: { flex: 1, fontFamily: font.medium, fontSize: 14, color: color.text },
+  calendar: { paddingVertical: 14, paddingHorizontal: 10, borderRadius: 22, backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.border, gap: 6 },
+  calendarHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2, paddingBottom: 6 },
+  calendarTitle: { fontFamily: font.semibold, fontSize: 17, lineHeight: 22, color: color.text },
+  nav: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   week: { flexDirection: 'row' },
-  weekday: { width: `${100 / 7}%`, textAlign: 'center', fontFamily: font.medium, fontSize: 11, color: color.textMuted },
+  weekday: { width: `${100 / 7}%`, textAlign: 'center', fontFamily: font.semibold, fontSize: 12, lineHeight: 16, paddingBottom: 4, color: color.textSecondary },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { width: `${100 / 7}%`, height: 40, alignItems: 'center', justifyContent: 'center' },
-  day: { width: 34, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  today: { borderWidth: 1, borderColor: color.textSecondary },
-  selected: { backgroundColor: color.white, borderColor: color.white },
-  dayText: { fontFamily: font.medium, fontSize: 14, color: color.text },
-  marker: { position: 'absolute', bottom: 3, width: 4, height: 4, borderRadius: 2, backgroundColor: color.orange },
-  selectedMarker: { backgroundColor: color.accentTo },
+  cell: { width: `${100 / 7}%`, height: 46, alignItems: 'center', justifyContent: 'center' },
+  day: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  today: { borderWidth: 1.5, borderColor: color.accent },
+  selected: { backgroundColor: color.accent, borderColor: color.accent },
+  dayText: { fontFamily: font.medium, fontSize: 16, lineHeight: 20, color: color.text, fontVariant: ['tabular-nums'] },
+  marker: { position: 'absolute', bottom: 4, width: 4, height: 4, borderRadius: 2, backgroundColor: color.orange },
+  selectedMarker: { backgroundColor: color.white },
 });
