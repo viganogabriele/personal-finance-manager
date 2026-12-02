@@ -28,7 +28,7 @@ type Form = {
 );
 
 export default function DebtsScreen() {
-  const { direction, new: openNew } = useLocalSearchParams<{ direction?: string; new?: string }>();
+  const { direction, new: openNew, person: personParam } = useLocalSearchParams<{ direction?: string; new?: string; person?: string }>();
   const { ready } = useLayout();
   const payable = !ready || direction !== 'receivable';
   const type = payable ? 'liability' : 'asset';
@@ -36,7 +36,7 @@ export default function DebtsScreen() {
   const router = useRouter();
   const { state, setState, retry } = useLocalSnapshot();
   const [form, setForm] = useState<Form | undefined>(() => (openNew === '1'
-    ? { id: randomUUID(), kind: 'new', name: '', person: '', currency: 'EUR', amount: '', date: today() } : undefined));
+    ? { id: randomUUID(), kind: 'new', name: '', person: personParam ?? '', currency: 'EUR', amount: '', date: today() } : undefined));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const operation = useRef(false);
@@ -173,7 +173,7 @@ export default function DebtsScreen() {
       <PageHeader title={title} back={() => (router.canGoBack() ? router.back() : router.replace('/commitments'))} actions={snapshot && !form && (
         <Button label={t(payable ? 'Nuovo debito' : 'Nuovo credito personale')} icon="plus" variant="light" compact onPress={() => {
           setError(false);
-          setForm({ id: randomUUID(), kind: 'new', name: '', person: '', currency: 'EUR', amount: '', date: today() });
+          setForm({ id: randomUUID(), kind: 'new', name: '', person: personParam ?? '', currency: 'EUR', amount: '', date: today() });
         }} />
       )} />
       <Segmented value={payable ? 'payable' : 'receivable'} onChange={value => router.setParams({ direction: value === 'payable' ? undefined : 'receivable' })}
