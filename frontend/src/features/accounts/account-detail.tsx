@@ -128,8 +128,8 @@ function useAccountDetail({ account, snapshot, archive, refresh, openBalance }: 
     pathname: '/movement' as const, params: { kind: 'transfer', origin: 'account', ...params },
   });
 
-  const subtitle = [t(kindLabels[accountKind(account)]), account.currency,
-    t(account.archived ? 'Archiviato' : account.includeInTotal === 0 ? 'fuori dal totale' : 'nel totale')].join(' · ');
+  // "nel totale" is already said above the balance ("Saldo · conta nel totale"): the subtitle does not repeat it.
+  const subtitle = [t(kindLabels[accountKind(account)]), account.currency, ...(account.archived ? [t('Archiviato')] : [])].join(' · ');
 
   const tone = sinceMonthStart > 0 ? color.positive : sinceMonthStart < 0 ? color.negative : color.textSecondary;
   const hero = (align: 'center' | 'start') => (

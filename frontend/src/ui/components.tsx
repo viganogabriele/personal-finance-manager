@@ -63,7 +63,7 @@ export function Screen({ children, scroll = true, maxWidth = 1180, tabBar = true
 }) {
   const { desktop } = useLayout();
   const content = (
-    <View style={[styles.content, { maxWidth, flex: scroll ? undefined : 1, paddingHorizontal: desktop ? 32 : 16, paddingBottom: scroll ? (tabBar && !desktop ? tabBarClearance : 40) : 0 }]}>
+    <View style={[styles.content, { maxWidth, alignSelf: desktop ? 'flex-start' : 'center', flex: scroll ? undefined : 1, paddingHorizontal: desktop ? 32 : 16, paddingBottom: scroll ? (tabBar && !desktop ? tabBarClearance : 40) : 0 }]}>
       {children}
     </View>
   );
@@ -109,6 +109,25 @@ export function PageHeader({ title, subtitle, actions, back }: {
   const { desktop } = useLayout();
   // On a phone a sub-page with its own action has no room for the shortcuts too: the title would be cut (AUDIT T-01).
   const shortcuts = desktop || !(back && actions);
+  if (back && !desktop) {
+    // Phone sub-page: ‹ and the actions in a bar, the title on its own full-width line below (iOS large title), so
+    // long titles such as "Calendario e previsione" are not cut (AUDIT PRV-05, IMPO-01, BAK-01).
+    return (
+      <View style={styles.pageHeaderStack}>
+        <View style={styles.pageHeaderBar}>
+          <IconButton icon="back" label={t('Indietro')} onPress={back} />
+          <View style={[styles.row, { flexShrink: 0 }]}>
+            {actions}
+            {shortcuts && <HeaderIcons />}
+          </View>
+        </View>
+        <View>
+          <Text accessibilityRole="header" style={type.title} numberOfLines={1}>{title}</Text>
+          {!!subtitle && <Text numberOfLines={2} style={[type.caption, styles.subtitle]}>{subtitle}</Text>}
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={styles.pageHeader}>
       <View style={styles.pageHeaderCopy}>
@@ -184,7 +203,7 @@ export function Amount({ value, size = 15, signed = false, tone, style, dim = tr
   );
 }
 
-export function Button({ label, onPress, variant = 'primary', icon, disabled, href, style, compact }: {
+export function Button({ label, onPress, variant = 'primary', icon, disabled, href, style, compact, fit }: {
   label: string;
   onPress?: () => void;
   variant?: 'primary' | 'light' | 'secondary' | 'ghost' | 'danger';
@@ -193,7 +212,11 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, hr
   href?: Href;
   style?: StyleProp<ViewStyle>;
   compact?: boolean;
+  /** Natural width on desktop instead of the whole column (AUDIT IMPO-03, BAK-04); full width on the phone. */
+  fit?: boolean;
 }) {
+  const { desktop } = useLayout();
+  const outer = fit && desktop ? StyleSheet.flatten([styles.buttonFit, style]) : style;
   const textColor = disabled ? color.disabledText : variant === 'primary' ? color.onAccent : variant === 'light' ? color.onSelected
     : variant === 'danger' ? color.negative : variant === 'ghost' ? color.textSecondary : color.text;
   const inner = (pressed: boolean) => (
@@ -210,12 +233,12 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, hr
   if (href) {
     return (
       <Link href={href} asChild>
-        <Tap accessibilityRole="link" accessibilityLabel={label} disabled={disabled} style={style} scale={0.97}>{inner(false)}</Tap>
+        <Tap accessibilityRole="link" accessibilityLabel={label} disabled={disabled} style={outer} scale={0.97}>{inner(false)}</Tap>
       </Link>
     );
   }
   return (
-    <Tap accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} onPress={onPress} disabled={disabled} style={style} scale={0.97}>
+    <Tap accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} onPress={onPress} disabled={disabled} style={outer} scale={0.97}>
       {inner(false)}
     </Tap>
   );
@@ -462,8 +485,10 @@ export function SettingRow({ icon, title, value, valueTint, href, onPress, disab
   const body = (pressed: boolean) => (
     <View style={[styles.settingRow, !last && styles.settingRowDivider, pressed && { backgroundColor: color.surfacePressed }, disabled && { opacity: 0.5 }]}>
       <View style={styles.settingIcon}><Icon name={icon} size={17} tint={color.text} /></View>
-      <Text numberOfLines={1} style={[type.body, { flex: 1 }]}>{title}</Text>
-      {!!value && <Text numberOfLines={1} style={[type.body, { color: valueTint ?? color.textSecondary, flexShrink: 1, maxWidth: '55%' }]}>{value}</Text>}
+      {/* The title never gives way to the value: "Conto predefinito" was cut to "Conto predefini…" at 390 px. */}
+      <Text numberOfLines={1} style={[type.body, { flexShrink: 0, maxWidth: '70%' }]}>{title}</Text>
+      {value ? <Text numberOfLines={1} style={[type.body, { color: valueTint ?? color.textSecondary, flex: 1, minWidth: 0, textAlign: 'right' }]}>{value}</Text>
+        : <View style={{ flex: 1 }} />}
       {!disabled && <Icon name="forward" size={14} tint={color.textMuted} />}
     </View>
   );
@@ -674,6 +699,8 @@ const styles = StyleSheet.create({
   content: { width: '100%', alignSelf: 'center', paddingTop: space.md, gap: space.lg },
   glowWrap: { position: 'absolute', top: 0, right: 0, width: '100%', height: 420 },
   pageHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, paddingTop: space.sm, minHeight: 52 },
+  pageHeaderStack: { gap: space.sm, paddingTop: space.xs },
+  pageHeaderBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
   pageHeaderCopy: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexShrink: 1, flexGrow: 1, minWidth: 0 },
   subtitle: { marginTop: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
@@ -686,12 +713,15 @@ const styles = StyleSheet.create({
   inset: { backgroundColor: color.surfaceInset, borderRadius: radius.inset, padding: 14 },
   button: { minHeight: 52, borderRadius: radius.button, paddingHorizontal: 18, paddingVertical: 8, flexDirection: 'row', alignItems: 'center',
     justifyContent: 'center', gap: 8, overflow: 'hidden' },
+  buttonFit: { alignSelf: 'flex-start' },
   buttonCompact: { minHeight: 44, borderRadius: 12, paddingHorizontal: 12 },
   buttonLight: { backgroundColor: color.selected },
   buttonSecondary: { backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
   buttonDisabled: { backgroundColor: color.disabledBg, borderColor: color.disabledBg },
   buttonText: { fontFamily: font.semibold, fontSize: 15, flexShrink: 1, textAlign: 'center' },
-  iconButton: { width: size.iconButton, height: size.iconButton, borderRadius: radius.round, backgroundColor: color.surfaceRaised,
+  // White with a 1 px border in the light theme: surfaceRaised is almost the page background there and the button disappeared.
+  iconButton: { width: size.iconButton, height: size.iconButton, borderRadius: radius.round,
+    backgroundColor: scheme === 'light' ? color.surface : color.surfaceRaised, borderWidth: 1, borderColor: color.border,
     alignItems: 'center', justifyContent: 'center' },
   iconBadge: { position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: color.accent,
     alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.bg },
@@ -719,7 +749,8 @@ const styles = StyleSheet.create({
     alignItems: 'center', gap: 6, borderWidth: 1, borderColor: color.border },
   chipSelected: { backgroundColor: color.selected, borderColor: color.selected },
   chipText: { fontFamily: font.semibold, fontSize: 14, color: color.text },
-  segmented: { flexDirection: 'row', backgroundColor: color.surfaceRaised, borderRadius: radius.pill, padding: 3, gap: 2 },
+  segmented: { flexDirection: 'row', backgroundColor: color.surfaceRaised, borderRadius: radius.pill, padding: 2, gap: 2,
+    borderWidth: 1, borderColor: color.border },
   segment: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minHeight: 38, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   segmentSelected: { backgroundColor: scheme === 'light' ? color.surface : color.surfacePressed, boxShadow: elevation.card },
   segmentText: { fontFamily: font.semibold, fontSize: 14, color: color.textSecondary, textAlign: 'center' },

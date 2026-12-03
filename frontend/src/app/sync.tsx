@@ -1,14 +1,12 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
-import { Link, Redirect, useFocusEffect } from 'expo-router';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Platform, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { useProfile } from '@/features/demo/profile';
 import { getArchiveForProfile } from '@/features/local-ledger/database';
 import { parseBackup } from '@/features/local-ledger/backup';
 import { refreshReminders } from '@/features/local-ledger/calendar-reminders';
-import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
 import { shareArchiveFile } from '@/features/local-ledger/share-backup';
 import { automaticSyncProblem, clearAutomaticSyncProblem, onAutomaticSync, runSyncOperation,
   syncAutomatically, syncRandomness as randomness } from '@/features/sync/automatic';
@@ -23,6 +21,9 @@ import { readConnection, readPendingClaim, savedAutomaticSync, savedConnectionOr
   stageRotationCredential, unlockSavedToken } from '@/features/sync/session';
 import type { SyncConnection } from '@/features/sync/session';
 import { useLanguage } from '@/i18n/use-language';
+import { Button, Card, CardHeader, Field, Inset, ListRow, LoadingState, PageHeader, Screen, Segmented, useLayout } from '@/ui/components';
+import { Icon } from '@/ui/icon';
+import { color, space, type as typography } from '@/ui/theme';
 
 export default function SyncScreen() {
   const profile = useProfile();
@@ -31,6 +32,8 @@ export default function SyncScreen() {
 
 function PersonalSyncScreen() {
   const { t } = useLanguage();
+  const router = useRouter();
+  const { desktop } = useLayout();
   const [origin, setOrigin] = useState('');
   const [savedOrigin, setSavedOrigin] = useState<string | null>(null);
   const [credential, setCredential] = useState('');
@@ -290,20 +293,22 @@ function PersonalSyncScreen() {
   const reviewedRemote = review && parseBackup(review.backup);
 
   return (
-    <SafeAreaView style={controls.screen}>
-      <ScrollView contentContainerStyle={controls.content} keyboardShouldPersistTaps="handled">
-        <Link href="/settings" style={controls.link}>{t('‹ Impostazioni')}</Link>
-        <Text accessibilityRole="header" style={controls.title}>{t('Sincronizzazione cifrata')}</Text>
-        <Text style={controls.body}>{t('Il server conserva dati cifrati. Tieni la chiave di recupero in un posto sicuro.')}</Text>
-        {!!message && <Text accessibilityLiveRegion="polite" style={controls.body}>{message}</Text>}
-        {!!error && <Text accessibilityRole="alert" style={controls.warning}>{error}</Text>}
-        {revision !== null && <Text style={controls.secondary}>{t('Revisione verificata {0}', revision)}</Text>}
-        {pending && <Text style={controls.secondary}>{t('Modifiche locali in attesa di sincronizzazione.')}</Text>}
-        {loading ? <Text style={controls.secondary}>{t('Caricamento sincronizzazione…')}</Text> : connection ? (
-          <View style={controls.card}>
-            <Text style={controls.secondary}>{connection.origin}</Text>
-            <LedgerAction label={t('Sincronizza ora')} primary disabled={busy || !!rotation} onPress={() => void perform(() => synchronize(connection))} />
-            <LedgerAction label={t('Sincronizzazione automatica')} selected={connection.automatic === true}
+    <Screen tabBar={false} maxWidth={900}>
+      <PageHeader title={t('Sincronizzazione cifrata')}
+        subtitle={t('Il server conserva dati cifrati. Tieni la chiave di recupero in un posto sicuro.')}
+        back={() => (router.canGoBack() ? router.back() : router.replace('/settings'))} />
+      {!!message && <Text accessibilityLiveRegion="polite" style={typography.body}>{message}</Text>}
+      {!!error && <Text accessibilityRole="alert" style={styles.warning}>{error}</Text>}
+      {revision !== null && <Text style={typography.caption}>{t('Revisione verificata {0}', revision)}</Text>}
+      {pending && <Text style={typography.caption}>{t('Modifiche locali in attesa di sincronizzazione.')}</Text>}
+      {loading ? <LoadingState summary={false} rows={2} /> : connection ? (
+        <Card>
+          <CardHeader icon="sync" title={t('Copia sincronizzata')} />
+          <Text style={typography.caption} numberOfLines={1}>{connection.origin}</Text>
+          <View style={styles.actions}>
+            <Button label={t('Sincronizza ora')} icon="sync" fit disabled={busy || !!rotation} onPress={() => void perform(() => synchronize(connection))} />
+            <Button label={t('Sincronizzazione automatica')} variant={connection.automatic === true ? 'light' : 'secondary'}
+              icon={connection.automatic === true ? 'check' : undefined} fit
               disabled={busy || !!rotation} onPress={() => void (async () => {
                 const next = { ...connection, automatic: !connection.automatic };
                 await perform(async () => {
@@ -313,102 +318,137 @@ function PersonalSyncScreen() {
                 });
                 if (next.automatic) void syncAutomatically().catch(() => undefined);
               })()} />
-            {connection.automatic && <Text style={controls.secondary}>{t('Quadra sincronizza ogni minuto con l’app aperta.')}</Text>}
-            {conflict && !rotation && (
-              review && reviewedLocal && reviewedRemote ? <View style={controls.card}>
-                <Text accessibilityRole="header" style={controls.heading}>{t('Confronto delle copie')}</Text>
-                <Text style={controls.body}>{t('Copia locale · {0} conti · {1} movimenti', reviewedLocal.accounts.length, reviewedLocal.movements.length)}</Text>
-                <Text style={controls.body}>{t('Copia del server · {0} conti · {1} movimenti', reviewedRemote.accounts.length, reviewedRemote.movements.length)}</Text>
-                <Text style={controls.warning}>{t('Adottare la copia del server sostituisce le modifiche locali. Quadra conserva la copia precedente nel dispositivo.')}</Text>
-                <LedgerAction label={t('Adotta la copia del server')} disabled={busy} onPress={() => void perform(() => replaceLocal(connection, review))} />
-                <LedgerAction label={t('Chiudi confronto')} disabled={busy} onPress={() => setReview(undefined)} />
-              </View> : <LedgerAction label={t('Confronta con la copia del server')} disabled={busy} onPress={() => void perform(() => inspectRemote(connection))} />
-            )}
-            <LedgerAction label={t('Mostra dispositivi')} disabled={busy} onPress={() => void perform(() => loadDevices(connection))} />
+          </View>
+          {connection.automatic && <Text style={typography.caption}>{t('Quadra sincronizza ogni minuto con l’app aperta.')}</Text>}
+          {conflict && !rotation && (
+            review && reviewedLocal && reviewedRemote ? <Inset style={styles.stack}>
+              <Text accessibilityRole="header" style={typography.cardTitle}>{t('Confronto delle copie')}</Text>
+              <Text style={typography.body}>{t('Copia locale · {0} conti · {1} movimenti', reviewedLocal.accounts.length, reviewedLocal.movements.length)}</Text>
+              <Text style={typography.body}>{t('Copia del server · {0} conti · {1} movimenti', reviewedRemote.accounts.length, reviewedRemote.movements.length)}</Text>
+              <Text style={styles.warning}>{t('Adottare la copia del server sostituisce le modifiche locali. Quadra conserva la copia precedente nel dispositivo.')}</Text>
+              <View style={styles.actions}>
+                <Button label={t('Adotta la copia del server')} variant="danger" compact fit disabled={busy} onPress={() => void perform(() => replaceLocal(connection, review))} />
+                <Button label={t('Chiudi confronto')} variant="secondary" compact fit disabled={busy} onPress={() => setReview(undefined)} />
+              </View>
+            </Inset> : <Button label={t('Confronta con la copia del server')} variant="secondary" compact fit disabled={busy} onPress={() => void perform(() => inspectRemote(connection))} />
+          )}
+          <View style={styles.actions}>
+            <Button label={t('Mostra dispositivi')} icon="people" variant="secondary" compact fit disabled={busy} onPress={() => void perform(() => loadDevices(connection))} />
             {devices.find(device => device.id === currentDevice)?.canManage && !rotation && <>
-              <LedgerAction label={t('Genera codice di abbinamento')} disabled={busy} onPress={() => void perform(async () => {
+              <Button label={t('Genera codice di abbinamento')} variant="secondary" compact fit disabled={busy} onPress={() => void perform(async () => {
                 setInvitation(await syncChannel(connection.origin, connection.token).invitation());
               })} />
-              <LedgerAction label={t('Prepara rotazione della chiave')} disabled={busy} onPress={() => void perform(() => beginRotation(connection))} />
-              {deleteRevision === undefined ? (
-                <LedgerAction label={t('Prepara eliminazione della copia sul server')} disabled={busy}
+              <Button label={t('Prepara rotazione della chiave')} variant="secondary" compact fit disabled={busy} onPress={() => void perform(() => beginRotation(connection))} />
+              {deleteRevision === undefined && (
+                <Button label={t('Prepara eliminazione della copia sul server')} variant="secondary" compact fit disabled={busy}
                   onPress={() => void perform(() => reviewServerDeletion(connection))} />
-              ) : <View style={controls.card}>
-                <Text accessibilityRole="header" style={controls.heading}>{t('Elimina copia sincronizzata')}</Text>
-                <Text style={controls.warning}>{t('Questa azione elimina la revisione {0} dal server e revoca i dispositivi. Potrai continuare con il registro locale.', deleteRevision)}</Text>
-                <LedgerAction label={t('Conferma eliminazione dal server')} disabled={busy}
-                  onPress={() => void perform(() => deleteServerCopy(connection, deleteRevision))} />
-                <LedgerAction label={t('Annulla eliminazione')} disabled={busy} onPress={() => setDeleteRevision(undefined)} />
-              </View>}
-            </>}
-            {rotation && <View style={controls.card}>
-              <Text accessibilityRole="header" style={controls.heading}>{t('Rotazione della chiave')}</Text>
-              <Text style={controls.body}>{t('Conserva la nuova chiave prima di confermare. Gli altri dispositivi e gli inviti saranno revocati.')}</Text>
-              {showNewRecovery ? <Text style={controls.body} selectable>{newRecovery}</Text> : (
-                <LedgerField label={t('Nuova chiave di recupero')} value={newRecovery} onChangeText={setNewRecovery} autoCapitalize="none" autoComplete="off" secureTextEntry />
               )}
-              <LedgerAction label={t('Conferma rotazione e revoca')} disabled={busy || !newRecovery}
-                onPress={() => void perform(() => confirmRotation(connection))} />
-              {!rotation.started && <LedgerAction label={t('Annulla rotazione')} disabled={busy}
-                onPress={() => void perform(() => cancelRotation(connection))} />}
-            </View>}
-            {invitation && <>
-              <Text style={controls.body} selectable>{invitation.code}</Text>
-              <Text style={controls.secondary}>{t('Il codice scade tra 15 minuti. Passa la chiave di recupero separatamente.')}</Text>
             </>}
-            {devices.map(device => (
-              <View key={device.id} style={controls.card}>
-                <Text style={controls.body}>{device.id === currentDevice ? t('Questo dispositivo') : device.id}</Text>
-                <Text style={controls.secondary}>{device.revoked ? t('Revocato') : device.canManage ? t('Amministratore') : t('Autorizzato')}</Text>
-                {!device.revoked && !rotation && (confirmRevoke === device.id ? (
-                  <LedgerAction label={t('Conferma revoca')} disabled={busy} onPress={() => void perform(async () => {
-                    await syncChannel(connection.origin, connection.token).revoke(device.id);
-                    setConfirmRevoke('');
-                    if (device.id === currentDevice) await disconnect();
-                    else await loadDevices(connection);
-                  })} />
-                ) : <LedgerAction label={t('Revoca dispositivo')} disabled={busy} onPress={() => setConfirmRevoke(device.id)} />)}
+          </View>
+          {devices.find(device => device.id === currentDevice)?.canManage && !rotation && deleteRevision !== undefined && (
+            <Inset style={styles.stack}>
+              <Text accessibilityRole="header" style={typography.cardTitle}>{t('Elimina copia sincronizzata')}</Text>
+              <Text style={styles.warning}>{t('Questa azione elimina la revisione {0} dal server e revoca i dispositivi. Potrai continuare con il registro locale.', deleteRevision)}</Text>
+              <View style={styles.actions}>
+                <Button label={t('Conferma eliminazione dal server')} variant="danger" compact fit disabled={busy}
+                  onPress={() => void perform(() => deleteServerCopy(connection, deleteRevision))} />
+                <Button label={t('Annulla eliminazione')} variant="secondary" compact fit disabled={busy} onPress={() => setDeleteRevision(undefined)} />
               </View>
-            ))}
-            <LedgerAction label={t('Scollega da questa copia')} disabled={busy || !!rotation?.started} onPress={() => void perform(disconnect)} />
-          </View>
-        ) : (
-          <View style={controls.card}>
-            <LedgerField label={t('Indirizzo del server')} value={origin} onChangeText={setOrigin} autoCapitalize="none" inputMode="url" />
-            <View style={controls.row}>
-              <LedgerAction label={t('Credenziale del dispositivo')} selected={!usePairing} onPress={() => { setUsePairing(false); setCredential(''); }} />
-              <LedgerAction label={t('Abbinamento')} selected={usePairing} onPress={() => { setUsePairing(true); setCredential(''); }} />
+            </Inset>
+          )}
+          {rotation && <Inset style={styles.stack}>
+            <Text accessibilityRole="header" style={typography.cardTitle}>{t('Rotazione della chiave')}</Text>
+            <Text style={typography.body}>{t('Conserva la nuova chiave prima di confermare. Gli altri dispositivi e gli inviti saranno revocati.')}</Text>
+            {showNewRecovery ? <Text style={typography.body} selectable>{newRecovery}</Text> : (
+              <Field label={t('Nuova chiave di recupero')} value={newRecovery} onChangeText={setNewRecovery} autoCapitalize="none" autoComplete="off" secureTextEntry
+                placeholder="quadra1-…" />
+            )}
+            <View style={styles.actions}>
+              <Button label={t('Conferma rotazione e revoca')} variant="danger" compact fit disabled={busy || !newRecovery}
+                onPress={() => void perform(() => confirmRotation(connection))} />
+              {!rotation.started && <Button label={t('Annulla rotazione')} variant="secondary" compact fit disabled={busy}
+                onPress={() => void perform(() => cancelRotation(connection))} />}
             </View>
-            <LedgerField label={usePairing ? t('Codice di abbinamento') : t('Token del dispositivo')}
-              value={credential} onChangeText={setCredential} autoCapitalize="none" autoComplete="off" secureTextEntry />
-            <LedgerField label={t('Chiave di recupero')} value={recovery} onChangeText={setRecovery} autoCapitalize="none" autoComplete="off" secureTextEntry />
-            <LedgerAction label={t('Collega archivio')} primary
-              disabled={busy || !origin || (!credential && (usePairing || origin.trim().replace(/\/$/, '') !== savedOrigin)) || !recovery}
-              onPress={() => void perform(connect)} />
-            {Platform.OS === 'web' && <Text style={controls.secondary}>{t('Sul Web puoi riaprire questo dispositivo con la chiave di recupero.')}</Text>}
-            {revision !== null && <LedgerAction label={t('Scollega da questa copia')} disabled={busy} onPress={() => void perform(disconnect)} />}
+          </Inset>}
+          {invitation && <Inset style={styles.stack}>
+            <Text style={typography.body} selectable>{invitation.code}</Text>
+            <Text style={typography.caption}>{t('Il codice scade tra 15 minuti. Passa la chiave di recupero separatamente.')}</Text>
+          </Inset>}
+          {devices.map(device => (
+            <Inset key={device.id} style={styles.device}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={typography.bodyStrong} numberOfLines={1}>{device.id === currentDevice ? t('Questo dispositivo') : device.id}</Text>
+                <Text style={typography.caption}>{device.revoked ? t('Revocato') : device.canManage ? t('Amministratore') : t('Autorizzato')}</Text>
+              </View>
+              {!device.revoked && !rotation && (confirmRevoke === device.id ? (
+                <Button label={t('Conferma revoca')} variant="danger" compact disabled={busy} onPress={() => void perform(async () => {
+                  await syncChannel(connection.origin, connection.token).revoke(device.id);
+                  setConfirmRevoke('');
+                  if (device.id === currentDevice) await disconnect();
+                  else await loadDevices(connection);
+                })} />
+              ) : <Button label={t('Revoca dispositivo')} variant="secondary" compact disabled={busy} onPress={() => setConfirmRevoke(device.id)} />)}
+            </Inset>
+          ))}
+          <Button label={t('Scollega da questa copia')} variant="danger" compact fit disabled={busy || !!rotation?.started} onPress={() => void perform(disconnect)} />
+        </Card>
+      ) : (
+        <Card>
+          <CardHeader icon="sync" title={t('Collega questo dispositivo')} />
+          <Field label={t('Indirizzo del server')} value={origin} onChangeText={setOrigin} autoCapitalize="none" inputMode="url"
+            placeholder="https://sync.esempio.it" />
+          {/* One segmented control instead of two stacked chips (AUDIT SYN-02). */}
+          <View style={desktop && styles.segmented}>
+            <Segmented value={usePairing ? 'pairing' : 'credential'} onChange={value => { setUsePairing(value === 'pairing'); setCredential(''); }}
+              options={[{ value: 'credential', label: t('Token') }, { value: 'pairing', label: t('Abbinamento') }]} />
           </View>
-        )}
-        {!loading && !connection && revision === null && (
-          <View style={controls.card}>
-            <Text accessibilityRole="header" style={controls.heading}>{t('Primo dispositivo')}</Text>
-            {prepared ? (
-              <>
-                <Text style={controls.body}>{t('Conserva la chiave di recupero. Consegna al gestore del server solo il file cifrato.')}</Text>
-                <Text style={controls.body} selectable>{prepared.recoveryCode}</Text>
-                <LedgerAction label={t('Esporta file di configurazione cifrato')} disabled={busy} onPress={() => void perform(async () => {
+          <Field label={usePairing ? t('Codice di abbinamento') : t('Token del dispositivo')}
+            value={credential} onChangeText={setCredential} autoCapitalize="none" autoComplete="off" secureTextEntry
+            placeholder={usePairing ? t('Il codice ricevuto dall’altro dispositivo') : t('Il token dato dal gestore del server')} />
+          <Field label={t('Chiave di recupero')} value={recovery} onChangeText={setRecovery} autoCapitalize="none" autoComplete="off" secureTextEntry
+            placeholder="quadra1-…" />
+          <Button label={t('Collega archivio')} icon="sync" fit
+            disabled={busy || !origin || (!credential && (usePairing || origin.trim().replace(/\/$/, '') !== savedOrigin)) || !recovery}
+            onPress={() => void perform(connect)} />
+          {Platform.OS === 'web' && <Text style={typography.caption}>{t('Sul Web puoi riaprire questo dispositivo con la chiave di recupero.')}</Text>}
+          {revision !== null && <Button label={t('Scollega da questa copia')} variant="danger" compact fit disabled={busy} onPress={() => void perform(disconnect)} />}
+        </Card>
+      )}
+      {!loading && !connection && revision === null && (
+        <Card>
+          <CardHeader icon="insurance" title={t('Primo dispositivo')} />
+          {prepared ? (
+            <>
+              <Text style={typography.body}>{t('Conserva la chiave di recupero. Consegna al gestore del server solo il file cifrato.')}</Text>
+              <Inset><Text style={typography.bodyStrong} selectable>{prepared.recoveryCode}</Text></Inset>
+              <View style={styles.actions}>
+                <Button label={t('Esporta file di configurazione cifrato')} icon="download" variant="secondary" compact fit disabled={busy} onPress={() => void perform(async () => {
                   await shareArchiveFile(JSON.stringify(prepared.provisioning), 'json');
                 })} />
-                <LedgerAction label={t('Nascondi chiave')} disabled={busy} onPress={() => setPrepared(null)} />
-              </>
-            ) : <LedgerAction label={t('Prepara questa copia per il sync')} disabled={busy} onPress={() => void perform(async () => {
+                <Button label={t('Nascondi chiave')} variant="secondary" compact fit disabled={busy} onPress={() => setPrepared(null)} />
+              </View>
+            </>
+          ) : <>
+            <Text style={typography.caption}>{t('Prepara una copia cifrata di questo archivio per il server.')}</Text>
+            <Button label={t('Prepara questa copia per il sync')} variant="secondary" compact fit disabled={busy} onPress={() => void perform(async () => {
               const archive = await localArchive();
               setPrepared(prepareArchiveProvisioning(await archive.exportBackup(), randomness));
-            })} />}
-          </View>
-        )}
-        <Link href="/archive" style={controls.link}>{t('Conti e storico')}</Link>
-      </ScrollView>
-    </SafeAreaView>
+            })} />
+          </>}
+        </Card>
+      )}
+      <Card padded={false}>
+        <ListRow flat icon="list" title={t('Conti e storico')} subtitle={t('Saldi, movimenti e copie precedenti')} href="/archive"
+          right={<Icon name="forward" size={14} tint={color.textMuted} />} />
+      </Card>
+    </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  warning: { ...typography.body, color: color.negative },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  stack: { gap: space.md },
+  segmented: { width: 360 },
+  device: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+});

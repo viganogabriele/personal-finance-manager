@@ -79,6 +79,7 @@ try {
   const field = (p, label) => p.getByLabel(label, { exact: true }).filter({ visible: true });
   const text = (p, label) => p.getByText(label, { exact: true }).filter({ visible: true });
   const link = (p, label) => p.getByRole('link', { name: label, exact: true }).filter({ visible: true });
+  const tab = (p, label) => p.getByRole('tab', { name: label, exact: true }).filter({ visible: true });
   const pending = p => text(p, 'Modifiche locali in attesa di sincronizzazione.').waitFor();
 
   const a = await open();
@@ -98,7 +99,7 @@ try {
   const pairing = await a.getByText(/^[A-Za-z0-9_-]{43}$/).textContent();
 
   const b = await open();
-  await button(b, 'Abbinamento').click();
+  await tab(b, 'Abbinamento').click();
   await field(b, 'Indirizzo del server').fill(origin);
   await field(b, 'Codice di abbinamento').fill(pairing);
   await field(b, 'Chiave di recupero').fill(recovery);
@@ -225,7 +226,7 @@ try {
   await button(a, 'Genera codice di abbinamento').click();
   const thirdInvite = await a.getByText(/^[A-Za-z0-9_-]{43}$/).textContent();
   const c = await open();
-  await button(c, 'Abbinamento').click();
+  await tab(c, 'Abbinamento').click();
   await field(c, 'Indirizzo del server').fill(origin);
   await field(c, 'Codice di abbinamento').fill(thirdInvite);
   await field(c, 'Chiave di recupero').fill(recovery);

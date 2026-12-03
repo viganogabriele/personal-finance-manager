@@ -6,7 +6,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { nextPersonColor, personColor } from '@/features/preferences/person-appearance';
 import { useLanguage } from '@/i18n/use-language';
-import { ArchiveStatus, Button, Card, EmptyState, Field, ListRow, PageHeader, PersonAvatar, Screen, Sheet } from '@/ui/components';
+import { ArchiveStatus, Button, Card, EmptyState, Field, IconButton, ListRow, PageHeader, PersonAvatar, Screen, Sheet, useLayout } from '@/ui/components';
 import { Icon } from '@/ui/icon';
 import { categoryPalette, color, space, type } from '@/ui/theme';
 
@@ -20,6 +20,7 @@ export default function PeopleScreen() {
   const [error, setError] = useState<string>();
   const running = useRef(false);
   const people = state.status === 'ready' ? state.snapshot.reimbursements.people : [];
+  const { desktop } = useLayout();
   const back = () => (router.canGoBack() ? router.back() : router.replace('/settings'));
 
   function add() {
@@ -49,7 +50,10 @@ export default function PeopleScreen() {
   return (
     <Screen tabBar={false} maxWidth={760}>
       <PageHeader title={t('Persone')} subtitle={t('Chi ti rimborsa o a chi presti dei soldi')} back={back}
-        actions={<Button label={t('Nuova persona')} icon="plus" variant="light" compact onPress={add} />} />
+        // With no people the empty state has the one "Aggiungi persona" button: no second white button (AUDIT PEO-01).
+        actions={state.status !== 'ready' || people.length === 0 ? undefined : desktop
+          ? <Button label={t('Nuova persona')} icon="plus" variant="light" compact onPress={add} />
+          : <IconButton icon="plus" label={t('Nuova persona')} onPress={add} />} />
       {state.status !== 'ready' ? (
         <ArchiveStatus status={state.status} onRetry={retry} summary={false} />
       ) : people.length === 0 ? (

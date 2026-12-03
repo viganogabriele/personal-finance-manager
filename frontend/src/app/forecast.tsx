@@ -2,12 +2,12 @@ import { useProfile } from '@/features/demo/profile';
 import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
 import { CalendarGrid, DatePicker } from '@/ui/date-picker';
 import { color, space, type as typography } from '@/ui/theme';
-import { normalizeAmountInput } from '@/ui/format';
+import { normalizeAmountInput, shortDate, shortDayLabel } from '@/ui/format';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { randomUUID } from 'expo-crypto';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import { calendarOccurrences, canLinkOccurrence, dayOffset, futureLedgerChanges, projectBalance } from '@/domain/ledger/forecast';
@@ -21,7 +21,7 @@ import { getLocalArchive } from '@/features/local-ledger/database';
 import { accountOptions } from '@/features/pickers/options';
 import { SelectField } from '@/ui/picker';
 import { today } from '@/features/local-ledger/presentation';
-import { Amount, Button, Card, CardHeader, Chip, Columns, ConfirmDialog, EmptyState, ErrorState, Field, IconButton, Inset, ListRow, LoadingState, PageHeader, Screen, useLayout } from '@/ui/components';
+import { Amount, Button, Card, CardHeader, Chip, Columns, ConfirmDialog, EmptyState, ErrorState, Field, IconButton, Inset, ListRow, LoadingState, PageHeader, Screen, Segmented, useLayout } from '@/ui/components';
 
 type Snapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
 type Repeat = 'once' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
@@ -29,10 +29,14 @@ type RuleDraft = Pick<Recurrence, 'id' | 'name' | 'kind' | 'estimated'> & { repe
 
 export default function ForecastScreen() {
   const profile = useProfile();
-  const { t, formatDelta, dateFormat, amountInput, language } = useLedgerPresentation();
+  const { t, formatDelta, amountInput, language } = useLedgerPresentation();
   const router = useRouter();
   const { desktop } = useLayout();
-  const dateLabel = (date: string) => dateFormat.format(new Date(`${date}T00:00:00Z`));
+  // Readable dates instead of "02/12/26" (AUDIT PRV-05): "Gio 3 dic", with the year only when it is not this one.
+  const currentYear = today().slice(0, 4);
+  const dateLabel = (date: string) => shortDayLabel(date, language, currentYear);
+  const periodLabel = (start: string, end: string) => [start, end]
+    .map(date => `${shortDate(date, language)}${date.slice(0, 4) === currentYear ? '' : ` ${date.slice(0, 4)}`}`).join(' – ');
   const route = useLocalSearchParams<{ account?: string; from?: string; occurrence?: string; new?: string }>();
   const [data, setData] = useState<Snapshot>();
   const [accountId, setAccountId] = useState(route.account ?? '');
@@ -214,11 +218,18 @@ export default function ForecastScreen() {
   const calendarColumns = account && tab === 'calendar' ? [
     <View key="calendar-controls" style={styles.stack}>
       <Card>
-        <CardHeader icon="calendar" title={`${dateLabel(calendarFrom)} – ${dateLabel(calendarThrough)}`} />
-        <View style={styles.chips}>
-          <Button variant="secondary" compact label={t('30 giorni precedenti')} onPress={() => showCalendarPeriod(dayOffset(calendarFrom, -30))} />
-          <Button variant="secondary" compact label={t('Da oggi')} onPress={() => showCalendarPeriod(from)} />
-          <Button variant="secondary" compact label={t('30 giorni successivi')} onPress={() => showCalendarPeriod(dayOffset(calendarFrom, 30))} />
+        {/* One period control (‹ period ›) instead of three text buttons that wrapped (AUDIT PRV-01, PRV-05). */}
+        <View style={styles.period}>
+          <IconButton icon="back" label={t('30 giorni precedenti')} onPress={() => showCalendarPeriod(dayOffset(calendarFrom, -30))} />
+          <View style={styles.periodCopy}>
+            <Text style={typography.cardTitle} numberOfLines={1}>{periodLabel(calendarFrom, calendarThrough)}</Text>
+            {calendarFrom === from ? <Text style={typography.caption}>{t('Da oggi, 30 giorni')}</Text> : (
+              <Pressable accessibilityRole="button" accessibilityLabel={t('Da oggi')} onPress={() => showCalendarPeriod(from)} hitSlop={8}>
+                <Text style={styles.periodReset}>{t('Torna a oggi')}</Text>
+              </Pressable>
+            )}
+          </View>
+          <IconButton icon="forward" label={t('30 giorni successivi')} onPress={() => showCalendarPeriod(dayOffset(calendarFrom, 30))} />
         </View>
         <CalendarGrid key={calendarFrom} value={calendarDay ?? calendarFrom}
           min={calendarFrom} max={calendarThrough} occurrenceCounts={occurrenceCounts} showSelection={Boolean(calendarDay)}
@@ -233,7 +244,7 @@ export default function ForecastScreen() {
             setNotify(enabled);
             if (!notify && !enabled) setError(t('Consenti le notifiche nelle impostazioni del dispositivo.'));
           }, t('Impossibile aggiornare i promemoria.'))} />}
-        {!rule && <Button label={t('Aggiungi scadenza')} disabled={busy} onPress={() => {
+        {!rule && <Button label={t('Aggiungi scadenza')} icon="plus" variant="light" fit disabled={busy} onPress={() => {
           setRule({ id: randomUUID(), name: '', kind: 'expense', repeat: 'monthly', estimated: 0, date: calendarDay ?? calendarFrom, amount: '' });
         }} />}
       </Card>
@@ -354,9 +365,9 @@ export default function ForecastScreen() {
         )}
         {account && (
           <>
-            <View style={styles.chips}>
-              <Chip label={t('Calendario')} selected={tab === 'calendar'} onPress={() => setTab('calendar')} />
-              <Chip label={t('Previsione a 30 giorni')} selected={tab === 'forecast'} onPress={() => setTab('forecast')} />
+            <View style={desktop && styles.tabs}>
+              <Segmented value={tab} onChange={setTab}
+                options={[{ value: 'calendar', label: t('Calendario') }, { value: 'forecast', label: t('Previsione') }]} />
             </View>
             <Card>
               <SelectField label={t('Conto')} value={account.id} disabled={busy} options={accountOptions(accounts, { balances: data?.balances })}
@@ -421,6 +432,10 @@ export default function ForecastScreen() {
 
 const styles = StyleSheet.create({
   stack: { gap: space.lg },
+  tabs: { width: 360 },
+  period: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  periodCopy: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2 },
+  periodReset: { ...typography.caption, color: color.accent },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   selected: { borderColor: color.textSecondary },
   warning: { ...typography.caption, color: color.warning },

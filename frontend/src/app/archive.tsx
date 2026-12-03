@@ -1,7 +1,7 @@
 import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
 import { DatePicker } from '@/ui/date-picker';
 import { color, radius, scheme, space, type } from '@/ui/theme';
-import { normalizeAmountInput } from '@/ui/format';
+import { normalizeAmountInput, shortDate } from '@/ui/format';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { getRandomBytesAsync } from 'expo-crypto';
 import { ArchiveStatus, Button, Card, CardHeader, Columns, ConfirmDialog, Field, Inset, LoadingState, PageHeader, useLayout } from '@/ui/components';
@@ -229,7 +229,7 @@ export default function ArchiveScreen() {
         key={accountId ?? 'archive'}
         data={entries}
         keyExtractor={({ movement }) => movement.id}
-        contentContainerStyle={[styles.content, { paddingHorizontal: desktop ? space.xxl : space.lg }]}
+        contentContainerStyle={[styles.content, { alignSelf: desktop ? 'flex-start' : 'center', paddingHorizontal: desktop ? space.xxxl : space.lg }]}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={styles.header}>
@@ -319,14 +319,14 @@ export default function ArchiveScreen() {
                 <Columns>{[
                   <Card key="csv">
                     <CardHeader icon="list" title={t('Esportazione CSV')} />
-                    <Button variant="secondary" compact icon="download" label={t('Esporta registro CSV')} disabled={busy} onPress={() => void perform(async store => {
+                    <Button variant="secondary" compact fit icon="download" label={t('Esporta registro CSV')} disabled={busy} onPress={() => void perform(async store => {
                       const snapshot = await store.snapshot();
                       await shareArchiveFile(exportLedgerCsv(snapshot.accounts, snapshot.categories, snapshot.entries), 'csv');
                     }, t('Impossibile esportare il registro.'))} />
                   </Card>,
                   <Card key="backup">
                     <CardHeader icon="insurance" title={t('Backup cifrato')} />
-                    <Button compact variant={exportingBackup || encryptedFile || backup || undo ? 'secondary' : 'light'}
+                    <Button compact fit variant={exportingBackup || encryptedFile || backup || undo ? 'secondary' : 'light'}
                       icon="insurance" label={t('Esporta backup cifrato')} disabled={busy} onPress={() => {
                       setEncryptedFile(undefined); setBackup(undefined);
                       setPassword(''); setPasswordAgain(''); setExportingBackup(!exportingBackup);
@@ -338,7 +338,7 @@ export default function ArchiveScreen() {
                         <Field label={t('Ripeti password')} secureTextEntry autoCapitalize="none"
                           value={passwordAgain} onChangeText={setPasswordAgain} editable={!busy} />
                         <Text style={styles.secondary}>{t('Usa almeno 12 caratteri. La password serve per riaprire il file.')}</Text>
-                        <Button label={Platform.OS === 'web' ? t('Cifra e scarica') : t('Cifra e condividi')}
+                        <Button fit label={Platform.OS === 'web' ? t('Cifra e scarica') : t('Cifra e condividi')}
                           disabled={busy || password !== passwordAgain || [...password].length < 12}
                           onPress={() => void perform(async store => {
                             const encrypted = await encryptBackup(await store.exportBackup(), password, await getRandomBytesAsync(28));
@@ -352,7 +352,7 @@ export default function ArchiveScreen() {
                 <Columns>{[
                   <Card key="restore">
                     <CardHeader icon="upload" title={t('Ripristino')} />
-                    <Button compact variant="secondary" label={t('Apri backup JSON')} disabled={busy} onPress={() => void perform(async () => {
+                    <Button compact fit variant="secondary" label={t('Apri backup JSON')} disabled={busy} onPress={() => void perform(async () => {
                       setBackup(undefined); setExportingBackup(false); setEncryptedFile(undefined); setPassword(''); setPasswordAgain('');
                       const input = await pickLocalTextFile();
                       if (!input) return;
@@ -364,7 +364,7 @@ export default function ArchiveScreen() {
                         <Text style={styles.body}>{encryptedFile.name}</Text>
                         <Field label={t('Password del backup')} secureTextEntry autoCapitalize="none"
                           value={password} onChangeText={setPassword} editable={!busy} />
-                        <Button variant="secondary" compact label={t('Sblocca anteprima')} disabled={busy || !password}
+                        <Button variant="secondary" compact fit label={t('Sblocca anteprima')} disabled={busy || !password}
                           onPress={() => void perform(async () => {
                             showBackup(await decryptBackup(encryptedFile.text, password), encryptedFile.name);
                             setPassword(''); setEncryptedFile(undefined);
@@ -372,7 +372,7 @@ export default function ArchiveScreen() {
                       </>
                     )}
                     {data.hasPreviousBackup && (
-                      <Button variant="secondary" compact label={t('Rivedi l’archivio precedente')} disabled={busy} onPress={() => void perform(async store => {
+                      <Button variant="secondary" compact fit label={t('Rivedi l’archivio precedente')} disabled={busy} onPress={() => void perform(async store => {
                         setEncryptedFile(undefined); setExportingBackup(false); setPassword(''); setPasswordAgain('');
                         const previous = await store.previousBackup();
                         if (previous) showBackup(previous, t('Archivio precedente'));
@@ -389,7 +389,7 @@ export default function ArchiveScreen() {
                         )}
                         {backup.recurrences > 0 && <Text style={styles.body}>{t('Scadenze programmate')} {backup.recurrences}</Text>}
                         <Text style={styles.warning}>{t('Il ripristino sostituirà l’archivio corrente e ne conserverà una copia locale.')}</Text>
-                        <Button variant="danger" label={t('Sostituisci archivio')} disabled={busy} onPress={() => setConfirming('restore')} />
+                        <Button fit variant="danger" label={t('Sostituisci archivio')} disabled={busy} onPress={() => setConfirming('restore')} />
                         <ConfirmDialog visible={confirming === 'restore'} busy={busy} onClose={() => setConfirming(undefined)} icon="upload"
                           title={t('Sostituire l’archivio?')} body={t('Il ripristino sostituirà l’archivio corrente e ne conserverà una copia locale.')}
                           confirmLabel={t('Sostituisci')} onConfirm={() => { setConfirming(undefined); void perform(async store => {
@@ -400,16 +400,16 @@ export default function ArchiveScreen() {
                           setMessage(t('Archivio ripristinato.'));
                           void refreshReminders().catch(() => setError(t('Archivio ripristinato. Impossibile aggiornare i promemoria.')));
                         }, t('Il ripristino non è riuscito. L’archivio corrente è rimasto intatto.')); }} />
-                        <Button variant="secondary" compact label={t('Chiudi backup')} disabled={busy} onPress={() => setBackup(undefined)} />
+                        <Button variant="secondary" compact fit label={t('Chiudi backup')} disabled={busy} onPress={() => setBackup(undefined)} />
                       </Inset>
                     )}
                   </Card>,
                   <Card key="imports">
                     <CardHeader icon="download" title={t('Importazioni')} />
-                    <Button href="/import" icon="download" variant="secondary" compact label={t('Importa storico da 1Money')} />
+                    <Button href="/import" icon="download" variant="secondary" compact fit label={t('Importa storico da 1Money')} />
                     {data.batches.length === 0 && <Text style={styles.secondary}>{t('Nessuna importazione registrata.')}</Text>}
                     {data.batches.map(batch => (
-                      <Button variant="secondary" compact key={batch.id} label={t('Rivedi annullamento · {0} · {1}', batch.filename, dateFormat.format(new Date(batch.created_at)))}
+                      <Button variant="secondary" compact fit key={batch.id} label={t('Rivedi annullamento · {0} · {1}', batch.filename, shortDate(batch.created_at.slice(0, 10), language))}
                         disabled={busy} onPress={() => void perform(async store => setUndo(await store.prepareUndo(batch.id)),
                           t('Impossibile calcolare gli effetti dell’annullamento.'))} />
                     ))}
@@ -424,7 +424,7 @@ export default function ArchiveScreen() {
                         {undo.changes.map(change => (
                           <Text key={change.account.id} style={styles.secondary}>{change.account.name} · {formatDelta(change.amount)}</Text>
                         ))}
-                        <Button variant="danger" label={t('Conferma annullamento')} disabled={busy || undo.removable === 0}
+                        <Button fit variant="danger" label={t('Conferma annullamento')} disabled={busy || undo.removable === 0}
                           onPress={() => setConfirming('undo')} />
                         <ConfirmDialog visible={confirming === 'undo'} busy={busy} onClose={() => setConfirming(undefined)}
                           title={t('Annullare l’importazione?')}
@@ -435,7 +435,7 @@ export default function ArchiveScreen() {
                             setData(await store.snapshot());
                             setMessage(t('{0} movimenti rimossi.', removed));
                           }, t('L’annullamento non è riuscito. Rivedi gli effetti prima di riprovare.')); }} />
-                        <Button variant="secondary" compact label={t('Chiudi riepilogo')} disabled={busy} onPress={() => setUndo(undefined)} />
+                        <Button variant="secondary" compact fit label={t('Chiudi riepilogo')} disabled={busy} onPress={() => setUndo(undefined)} />
                       </Inset>
                     )}
                   </Card>,
@@ -457,7 +457,7 @@ export default function ArchiveScreen() {
                 <Card>
                   <CardHeader icon="list" title={account ? t('Movimenti del conto') : t('Storico movimenti')} />
                   <Button href={{ pathname: '/movement', params: { account: account?.id, origin: 'archive' } }}
-                    variant="secondary" compact label={t('＋ Nuovo movimento')} />
+                    variant="secondary" compact fit icon="plus" label={t('Nuovo movimento')} />
                   {basis === 'personal' && <Text style={styles.secondary}>{t('Quote personali ed entrate al netto dei rimborsi abbinati')}</Text>}
                   <Field label={t('Cerca movimenti')} value={query} onChangeText={setQuery} placeholder={t('Nota, tag, conto o categoria')} />
                   <LedgerAction label={filterOpen ? t('Nascondi filtri') : t('Mostra filtri')}
@@ -496,7 +496,7 @@ export default function ArchiveScreen() {
                           ? formatDelta({ currency, minorUnits: Number(units) }) : t('Subtotale fuori limite')}
                       </Text>
                     ))}
-                    <Button variant="secondary" compact label={bulk ? t('Chiudi selezione') : t('Seleziona movimenti')} onPress={() => {
+                    <Button variant="secondary" compact fit label={bulk ? t('Chiudi selezione') : t('Seleziona movimenti')} onPress={() => {
                         setBulk(!bulk); setSelectedIds([]); setBulkPreview(undefined); setBulkCategory(undefined); setChangeTag(false);
                     }} />
                     {bulk && (

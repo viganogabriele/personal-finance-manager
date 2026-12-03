@@ -14,7 +14,7 @@ import type { ImportFile, ImportOutcome, LedgerArchive } from '@/features/local-
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { BalanceAfterImport } from '@/features/accounts/balance-after-import';
 import { accountAppearance } from '@/features/insights/rows';
-import { Amount, Button, Card, CardHeader, Columns, ListRow, PageHeader, Screen } from '@/ui/components';
+import { Amount, Button, Card, CardHeader, Columns, EmptyState, ListRow, PageHeader, Screen } from '@/ui/components';
 import { color, font, space, type } from '@/ui/theme';
 
 type ReadyPreview = Extract<OneMoneyPreview, { status: 'preview' }>;
@@ -213,7 +213,7 @@ export default function ImportScreen() {
                 <Text style={styles.link}>{t('Torna all’anteprima')}</Text>
               </Pressable>
             )}
-            <Button href="/archive" variant="secondary" label={t('Apri conti, storico e importazioni')} />
+            <Button href="/archive" variant="secondary" fit label={t('Apri conti, storico e importazioni')} />
           </Card>
             <BalanceAfterImport />
           </>
@@ -369,14 +369,18 @@ export default function ImportScreen() {
           <CsvMappingForm key={JSON.stringify(pendingMapping.header)} filename={pendingMapping.name}
             header={pendingMapping.header} busy={busy} onApply={applyMapping} />
         ) : (
-          <Text style={styles.body}>{t('Scegli il file CSV esportato da 1Money per esaminare i movimenti.')}</Text>
+          <Card>
+            <EmptyState icon="download" title={t('Scegli il file di 1Money')}
+              body={t('Vedrai un’anteprima dei movimenti prima di salvarli.')}
+              action={<Button disabled={busy} onPress={selectFile} icon="download" label={busy ? t('Operazione in corso…') : t('Scegli il CSV di 1Money')} />} />
+          </Card>
         )}
 
         {!outcome && nativeImport && preview?.totals.status === 'ready' && preview.rows.length > 0 && (
-          <Button disabled={busy} onPress={confirm} label={busy ? t('Operazione in corso…') : t('Conferma importazione')} />
+          <Button disabled={busy} onPress={confirm} fit label={busy ? t('Operazione in corso…') : t('Conferma importazione')} />
         )}
-        <Button disabled={busy} onPress={selectFile} variant={file || pendingMapping ? 'secondary' : 'primary'}
-          label={busy ? t('Operazione in corso…') : file ? t('Scegli un altro CSV') : t('Scegli il CSV di 1Money')} />
+        {(outcome || (file && preview) || pendingMapping) && <Button disabled={busy} onPress={selectFile} variant="secondary" fit
+          label={busy ? t('Operazione in corso…') : file ? t('Scegli un altro CSV') : t('Scegli il CSV di 1Money')} />}
     </Screen>
   );
 }

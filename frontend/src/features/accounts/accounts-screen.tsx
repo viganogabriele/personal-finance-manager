@@ -258,7 +258,7 @@ export function AccountsScreen({ panelId, closePanel, openBalance }: { panelId?:
                 href={{ pathname: '/accounts', params: { create: '1', kind: item.kind } }} flat />)}
             </Card>
           </View>
-          <Button label={t('Importa da 1Money')} icon="download" variant="secondary" href="/import" />
+          <Button label={t('Importa da 1Money')} icon="download" variant="secondary" fit href="/import" />
         </>
       )}
       {favorites.length > 0 && (

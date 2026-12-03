@@ -17,7 +17,7 @@ import { accountOptions, currencyOptions } from '@/features/pickers/options';
 import { SelectField } from '@/ui/picker';
 import { Ring } from '@/ui/charts';
 import { Amount, ArchiveStatus, Button, Card, CardHeader, Columns, EmptyState, Field, IconButton, Inset, LoadingState, PageHeader, Screen, useLayout } from '@/ui/components';
-import { normalizeAmountInput } from '@/ui/format';
+import { normalizeAmountInput, shortDate } from '@/ui/format';
 import { color, font, type as typography } from '@/ui/theme';
 
 type State = {
@@ -33,7 +33,7 @@ async function load(store: LedgerArchive): Promise<State> {
 }
 
 export default function PlanScreen() {
-  const { t, dateFormat, decimalSeparator, language } = useLedgerPresentation();
+  const { t, decimalSeparator, language } = useLedgerPresentation();
   const router = useRouter();
   const { desktop } = useLayout();
   const [state, setState] = useState<State | null>();
@@ -139,7 +139,7 @@ export default function PlanScreen() {
                     <View key={movement.id} style={styles.allocation}>
                       <View style={{ flex: 1 }}>
                         <Amount value={movement.toAmount} />
-                        <Text style={typography.caption}>{dateFormat.format(new Date(movement.date))}{movement.note ? ` · ${movement.note}` : ''}</Text>
+                        <Text style={typography.caption}>{shortDate(movement.date, language)}{movement.note ? ` · ${movement.note}` : ''}</Text>
                       </View>
                       <Button label={allocation ? t('Rimuovi accantonamento') : t('Accantona')} variant={allocation ? 'ghost' : 'secondary'} compact disabled={busy}
                         onPress={() => void run(async store => {
@@ -160,7 +160,7 @@ export default function PlanScreen() {
           onChangeText={setGoalAmount} inputMode="decimal" placeholder="0" />
         <SelectField label={t('Conto di destinazione')} value={goalAccountId} placeholder={t('Scegli un conto')} onChange={setGoalAccountId}
           options={accountOptions(accounts)} />
-        <Button label={t('Crea obiettivo')} variant="light" compact disabled={busy || !goalAccount || !goalName.trim() || !goalAmount.trim()}
+        <Button label={t('Crea obiettivo')} variant="light" compact fit disabled={busy || !goalAccount || !goalName.trim() || !goalAmount.trim()}
           onPress={() => void run(async store => {
             if (!goalAccount) return;
             goalId.current ??= randomUUID();
@@ -192,7 +192,7 @@ export default function PlanScreen() {
       {converted && (valuationCurrency !== 'EUR' || totals.some(total => total.currency !== 'EUR' && total.minorUnits !== 0n)) && (
         <View style={styles.allocation}>
           <Text style={[typography.caption, { flex: 1 }]}>
-            {valuationCurrency === 'EUR' ? t('Totale indicativo in euro ·') : t('Totale indicativo in {0} ·', valuationCurrency)}
+            {valuationCurrency === 'EUR' ? t('Totale indicativo in euro') : t('Totale indicativo in {0}', valuationCurrency)}
           </Text>
           <Amount value={converted} size={17} />
         </View>
@@ -200,11 +200,11 @@ export default function PlanScreen() {
       {!converted && <Text style={[typography.caption, { color: color.warning }]}>{t('Cambio mancante per almeno una valuta. I saldi restano nelle valute originali.')}</Text>}
       {quotes?.filter(quote => totals.some(total => total.currency === quote.currency)).map(quote => (
         <Link key={quote.currency} href={quote.source === 'ecb' ? ecbSource : frankfurterSource} style={styles.quote}>
-          {quote.source === 'ecb' ? 'BCE' : 'Frankfurter'} · {dateFormat.format(new Date(quote.date))}
+          {quote.source === 'ecb' ? 'BCE' : 'Frankfurter'} · {shortDate(quote.date, language)}
           {` · 1 EUR = ${quote.unitsPerEuro.replace('.', decimalSeparator)} ${quote.currency}`}
         </Link>
       ))}
-      <Button label={t('Aggiorna cambi')} icon="sync" variant="secondary" compact disabled={busy} onPress={() => void run(async store => {
+      <Button label={t('Aggiorna cambi')} icon="sync" variant="secondary" compact fit disabled={busy} onPress={() => void run(async store => {
         await store.cacheReferenceQuotes(await fetchReferenceQuotes());
       }, t('Aggiornamento cambi non disponibile. I tassi salvati restano utilizzabili.'))} />
     </Card>
@@ -229,7 +229,8 @@ export default function PlanScreen() {
 const styles = StyleSheet.create({
   goal: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 16, backgroundColor: color.surfaceRaised },
   ringText: { fontFamily: font.semibold, fontSize: 11, color: color.text },
-  inner: { gap: 10, padding: 12, borderRadius: 16, backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.border },
+  // A section of the card under a divider, not a card inside the card (AUDIT OBV-01).
+  inner: { gap: 10, paddingTop: 14, borderTopWidth: 1, borderTopColor: color.border },
   allocation: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   quote: { fontFamily: font.medium, fontSize: 13, color: color.textSecondary },
 });

@@ -253,7 +253,7 @@ export default function DebtsScreen() {
 
   return (
     <Screen tabBar={false} maxWidth={1100}>
-      <PageHeader title={t(payable ? 'Da pagare' : 'Prestiti fatti')} back={() => (router.canGoBack() ? router.back() : router.replace('/commitments'))}
+      <PageHeader title={t('Debiti e prestiti')} back={() => (router.canGoBack() ? router.back() : router.replace('/commitments'))}
  />
       <View style={desktop && styles.segmented}>
         <Segmented value={payable ? 'payable' : 'receivable'} onChange={value => {
