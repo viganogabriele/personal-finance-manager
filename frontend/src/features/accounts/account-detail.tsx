@@ -2,6 +2,7 @@ import { Link } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { investmentSummary, investmentValueSeries, isInvestmentAccount, paidOn } from '@/domain/ledger/investments';
 import type { LedgerAccount, Movement } from '@/domain/ledger/ledger';
 import { currencyDecimals, moneyFromMinorUnits } from '@/domain/ledger/money';
 import { accountAppearance, lookups, movementVisual } from '@/features/insights/rows';
@@ -17,11 +18,13 @@ import {
 } from '@/ui/components';
 import { dayLabel, formatAmount, formatCompact, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
-import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
+import { color, font, kpiGradients, radius, space, type, withAlpha } from '@/ui/theme';
 
 import { BalanceChart, balancePeriods, type BalancePeriod } from './balance-chart';
 import { BalanceSheet } from './balance-sheet';
+import { percentLabel, remainingLabel } from './investment-format';
 import { accountKind, kindLabels } from './totals';
+import { ValuationSheet } from './valuation-sheet';
 
 type DetailProps = {
   account: LedgerAccount;
@@ -41,6 +44,7 @@ export function AccountDetail({ back, ...props }: DetailProps & { back: () => vo
       {detail.hero('center')}
       {detail.actions}
       {detail.chart}
+      {detail.extras}
       {detail.list}
       {detail.footer}
       {detail.overlays}
@@ -70,6 +74,7 @@ export function AccountPanel({ close, ...props }: DetailProps & { close: () => v
         {detail.hero('start')}
         {detail.actions}
         {detail.chart}
+        {detail.extras}
         {detail.list}
         {detail.footer}
       </ScrollView>
@@ -83,6 +88,8 @@ function useAccountDetail({ account, snapshot, archive, refresh, openBalance }: 
   const { desktop } = useLayout();
   const [editing, setEditing] = useState(false);
   const [balancing, setBalancing] = useState(!!openBalance);
+  const [valuing, setValuing] = useState(false);
+  const investment = isInvestmentAccount(account);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [period, setPeriod] = useState<BalancePeriod>('1M');
   const [error, setError] = useState<string>();
@@ -98,8 +105,18 @@ function useAccountDetail({ account, snapshot, archive, refresh, openBalance }: 
 
   const end = today();
   const days = balancePeriods.find(item => item.key === period)!.days;
-  const history = useMemo(() => accountBalanceHistory(snapshot, entries, [account.id], end, days)
-    .get(account.id) ?? [], [snapshot, entries, account.id, end, days]);
+  const history = useMemo(() => {
+    const points = accountBalanceHistory(snapshot, entries, [account.id], end, days).get(account.id) ?? [];
+    if (!investment) return points;
+    // An investment account's line is its value: the latest valuation plus the deposits made after it.
+    const movements = snapshot.entries.map(entry => entry.movement);
+    const refs = new Map(snapshot.accounts.map(item => [item.id, item]));
+    return investmentValueSeries(snapshot.valuations.filter(item => item.account_id === account.id), points, date => paidOn(account.id, movements, refs, date));
+  }, [snapshot, entries, account.id, end, days, investment]);
+  const summary = useMemo(() => investment ? investmentSummary({
+    account, valuations: snapshot.valuations, movements: snapshot.entries.map(entry => entry.movement),
+    accounts: new Map(snapshot.accounts.map(item => [item.id, item])), asOf: end,
+  }) : undefined, [investment, account, snapshot, end]);
   // Change since the last day of the previous month, whatever the chart period is.
   const sinceMonthStart = useMemo(() => {
     const points = accountBalanceHistory(snapshot, entries, [account.id], end, Number(end.slice(8)) + 1).get(account.id) ?? [];
@@ -132,7 +149,26 @@ function useAccountDetail({ account, snapshot, archive, refresh, openBalance }: 
   const subtitle = [t(kindLabels[accountKind(account)]), account.currency, ...(account.archived ? [t('Archiviato')] : [])].join(' · ');
 
   const tone = sinceMonthStart > 0 ? color.positive : sinceMonthStart < 0 ? color.negative : color.textSecondary;
-  const hero = (align: 'center' | 'start') => (
+  const money = (minorUnits: number) => moneyFromMinorUnits(minorUnits, account.currency);
+  const gainTone = summary && summary.gain > 0 ? color.positive : color.textSecondary;
+  const investmentHero = (align: 'center' | 'start') => summary && (
+    <View style={[styles.hero, { alignItems: align === 'center' ? 'center' : 'flex-start' }]}>
+      {align === 'center' && <IconBadge icon={look.icon} tint={look.color} size={44} />}
+      <Text style={type.label}>{t('Valore oggi')}</Text>
+      <Amount value={money(summary.value)} size={46} style={align === 'center' ? { textAlign: 'center' } : undefined} />
+      <Text style={type.caption}>
+        {t('Versato')} <Text style={{ fontFamily: font.medium, color: color.text }}>{formatAmount(money(summary.paid), language)}</Text>
+        {summary.valuedOn ? ` · ${t('valore del {0}', shortDate(summary.valuedOn, language))}` : ` · ${t('conta quanto hai versato')}`}
+      </Text>
+      <View style={[styles.pill, { backgroundColor: withAlpha(gainTone, 0.14) }]}>
+        <Icon name={summary.gain >= 0 ? 'arrowUp' : 'arrowDown'} size={12} tint={gainTone} />
+        <Text style={[styles.pillText, { color: gainTone }]}>
+          {formatAmount(money(summary.gain), language, true)}{summary.gainBasisPoints === null ? '' : ` · ${percentLabel(summary.gainBasisPoints, language)}`} {t('lordo')}
+        </Text>
+      </View>
+    </View>
+  );
+  const hero = (align: 'center' | 'start') => investment ? investmentHero(align) : (
     <View style={[styles.hero, { alignItems: align === 'center' ? 'center' : 'flex-start' }]}>
       {align === 'center' && <IconBadge icon={look.icon} tint={look.color} size={44} />}
       <Text style={type.label}>{t(account.includeInTotal === 0 ? 'Saldo · fuori dal totale' : 'Saldo · conta nel totale')}</Text>
@@ -158,7 +194,17 @@ function useAccountDetail({ account, snapshot, archive, refresh, openBalance }: 
   );
 
   const disabledTransfer = !others.length || account.archived;
-  const actions = (
+  const investmentActions = (
+    <View style={styles.actions}>
+      <View style={styles.action}><ActionButton icon="arrowDown" label={t('Versa')} disabled={disabledTransfer} href={transfer({ from: preferredSource?.id, to: account.id })} /></View>
+      <View style={styles.action}><ActionButton icon="arrowUp" label={t('Preleva')} disabled={disabledTransfer} href={transfer({ from: account.id, to: preferredSource?.id })} /></View>
+      <View style={styles.action}><ActionButton icon="chartUp" label={t('Aggiorna valore')} disabled={account.archived} onPress={() => setValuing(true)} /></View>
+      <View style={styles.action}><ActionButton icon="edit" label={t('Modifica')} onPress={() => setEditing(true)} /></View>
+      <View style={styles.action}><ActionButton icon="star" label={t('Preferito')} active={!!account.favorite} disabled={busy}
+        onPress={() => void update(() => archive.setAccountFavorite(account.id, !account.favorite))} /></View>
+    </View>
+  );
+  const actions = investment ? investmentActions : (
     <View style={styles.actions}>
       <View style={styles.action}><ActionButton icon="arrowDown" label={t('Ricarica')} disabled={disabledTransfer} href={transfer({ from: preferredSource?.id, to: account.id })} /></View>
       <View style={styles.action}><ActionButton icon="arrowUp" label={t('Preleva')} disabled={disabledTransfer} href={transfer({ from: account.id, to: cash?.id })} /></View>
@@ -170,11 +216,58 @@ function useAccountDetail({ account, snapshot, archive, refresh, openBalance }: 
     </View>
   );
 
+  const maturity = summary?.maturity;
+  const valuations = snapshot.valuations.filter(item => item.account_id === account.id).sort((a, b) => b.date.localeCompare(a.date));
+  const extras = investment && summary ? (
+    <View style={{ gap: space.lg }}>
+      {maturity && (maturity.date || maturity.amount !== null) && (
+        <View style={styles.maturity}>
+          <Text style={styles.maturityLabel}>{t('A scadenza')}{maturity.date ? ` · ${shortDate(maturity.date, language)}` : ''}</Text>
+          {maturity.amount !== null && <Amount value={money(maturity.amount)} size={30} dim={false} style={{ color: '#FFFFFF' }} />}
+          {maturity.remaining && <Text style={styles.maturityNote}>{maturity.remaining.past ? t('scaduto') : t('tra {0}', remainingLabel(maturity.remaining, t))}</Text>}
+          {maturity.gain !== null && (
+            <Text style={styles.maturityNote}>{t('Guadagno previsto {0} sul versato, lordo', formatAmount(money(maturity.gain), language, true))}</Text>
+          )}
+          <Text style={styles.maturityNote}>{t('Una tua previsione: non entra in nessun totale.')}</Text>
+        </View>
+      )}
+      <Card>
+        <CardHeader title={t('Come si legge')} />
+        {[
+          [t('Versato'), t('I soldi che hai messo e tolto con trasferimenti. Si aggiorna da solo.')],
+          [t('Valore oggi'), t('L’ultimo valore che hai scritto, più i versamenti fatti dopo. Senza valore conta quanto hai versato.')],
+          [t('Guadagno lordo'), t('Valore meno versato, prima di tasse e commissioni. Non è realizzato finché non incassi.')],
+        ].map(([title, body]) => (
+          <View key={title} style={{ gap: 2, paddingVertical: space.xs }}>
+            <Text style={type.bodyStrong}>{title}</Text>
+            <Text style={type.caption}>{body}</Text>
+          </View>
+        ))}
+      </Card>
+      <Card style={styles.listCard}>
+        <View style={{ paddingHorizontal: space.sm }}>
+          <CardHeader title={t('Valori scritti')} right={<IconButton icon="plus" label={t('Aggiorna valore')} onPress={() => setValuing(true)} />} />
+        </View>
+        {!valuations.length && <Text style={[type.caption, { padding: space.lg }]}>{t('Nessun valore ancora: l’investimento conta quanto hai versato.')}</Text>}
+        {valuations.map(item => (
+          <ListRow key={item.date} flat icon="calendar" title={dayLabel(item.date, language)}
+            right={(
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+                <Amount value={money(item.value_minor)} />
+                <IconButton icon="close" label={t('Elimina il valore del {0}', shortDate(item.date, language))} disabled={busy}
+                  onPress={() => void update(() => archive.deleteValuation(account.id, item.date))} />
+              </View>
+            )} />
+        ))}
+      </Card>
+    </View>
+  ) : null;
+
   const shown = entries.slice(0, desktop ? 20 : 8);
   const list = (
     <Card style={styles.listCard}>
       <View style={{ paddingHorizontal: space.sm }}>
-        <CardHeader title={t('Ultimi movimenti')} right={(
+        <CardHeader title={t(investment ? 'Versamenti e prelievi' : 'Ultimi movimenti')} right={(
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             {entries.length > 0 && <Link href={{ pathname: '/movements', params: { account: account.id } }} style={styles.all}>{t('Vedi tutti')}</Link>}
             {!account.archived && <IconButton icon="plus" label={t('Aggiungi movimento')}
@@ -211,6 +304,8 @@ function useAccountDetail({ account, snapshot, archive, refresh, openBalance }: 
     <>
       <BalanceSheet visible={balancing} onClose={() => setBalancing(false)} account={account} snapshot={snapshot} archive={archive}
         onDone={async () => { setBalancing(false); await refresh(); }} />
+      {valuing && <ValuationSheet account={account} snapshot={snapshot} archive={archive} onClose={() => setValuing(false)}
+        onSaved={async () => { await refresh(); setValuing(false); }} />}
       {editing && <AccountEditor account={account} snapshot={snapshot} archive={archive} desktop={desktop}
         close={() => setEditing(false)} saved={async () => { await refresh(); setEditing(false); }} />}
       <ConfirmDialog visible={confirmArchive} onClose={() => setConfirmArchive(false)} icon="inbox" busy={busy}
@@ -220,7 +315,7 @@ function useAccountDetail({ account, snapshot, archive, refresh, openBalance }: 
     </>
   );
 
-  return { subtitle, hero, actions, chart, list, footer, overlays };
+  return { subtitle, hero, actions, chart, extras, list, footer, overlays };
 }
 
 /** Movement row inside one account: the account's name is not repeated in every row (AUDIT DET-04). */
@@ -249,6 +344,9 @@ function AccountMovementRow({ movement, lookup, accountId }: { movement: Movemen
 }
 
 const styles = StyleSheet.create({
+  maturity: { gap: 4, padding: space.lg, borderRadius: radius.card, backgroundColor: kpiGradients.invest[1] },
+  maturityLabel: { fontFamily: font.semibold, fontSize: 13, color: 'rgba(255,255,255,0.82)' },
+  maturityNote: { fontFamily: font.regular, fontSize: 13, color: 'rgba(255,255,255,0.82)' },
   hero: { gap: 6, paddingVertical: space.xs },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 24, paddingHorizontal: 9, borderRadius: radius.pill, marginTop: 2 },
   pillText: { fontFamily: font.semibold, fontSize: 12 },
