@@ -92,12 +92,21 @@ Scritto per la direzione raccomandata (**A · Notte** con le aggiunte di B e C, 
 - **Nessun modello dati**: la migrazione `holdings` / `holding_lots` / `prices` ([ARCHITETTURA.md](./ARCHITETTURA.md#investimenti)) richiede l'approvazione del proprietario.
 - **Accettazione:** schermata 9 del prototipo nella versione vuota.
 
-### V2-11 · Scontrino — **fatta (parti 1 e 2)**
+### V2-11 · Scontrino — **parti 1 e 2 fatte, parte 3 iPhone da verificare**
 
 - Prima parte: fotocamera e Galleria in Expo Go, anteprima, foto nella card di Nuova spesa e salvataggio in "Da rivedere".
 - Seconda parte: parser TypeScript con test sintetici, OCR Tesseract.js sul Web, suggerimenti locali e campi da controllare evidenziati.
-- Terza parte (dopo P1, con dev build): Apple Vision / ML Kit.
+- Terza parte iPhone (anticipata con l'autorizzazione del proprietario): implementato Apple Vision. Legge la foto sul dispositivo e passa il testo al parser già usato sul Web, quindi riapre la stessa bozza con suggerimenti, campi da verificare e conferma manuale. In Expo Go l'anteprima avvisa che la lettura automatica è assente e «Usa» apre la compilazione manuale. ML Kit per Android resta dopo P1.
 - **Accettazione:** schermate 10 e 11. [Screenshot Web](screenshots-v2-11/).
+
+#### Prova su iPhone con una dev build locale
+
+1. Dopo l'autorizzazione alla build nativa, usa un Mac con Xcode, firma configurata per il progetto e un iPhone collegato con Modalità sviluppatore attiva. In una copia pulita del ramo esegui `cd frontend`, `pnpm install --frozen-lockfile` e `pnpm exec expo run:ios --device`. Scegli l'iPhone. Expo genera il progetto iOS se manca, compila il modulo locale, installa l'app e avvia Metro. Una modifica Swift richiede una nuova compilazione. [Guida Expo alle build locali](https://docs.expo.dev/guides/local-app-development/).
+2. Usa uno scontrino inventato con queste righe: `Bottega della Cometa`, `03/12/2026`, `PANE 3,50`, `MELE 5,30`, `TOTALE 8,80`. Fotografalo e poi prova la stessa immagine da Galleria con un file HEIC o JPEG ruotato tramite metadati. Verifica esercente, data, totale 8,80 € e due righe lette. Controlla che l'importo resti modificabile e che i suggerimenti per conto e categoria compaiano dopo aver registrato una spesa per lo stesso esercente.
+3. Dopo aver caricato l'app da Metro, togli la connessione e ripeti con una foto già scaricata sul telefono. Prova anche una foto vuota e uno scontrino sbiadito. Verifica il messaggio di errore o i campi da controllare, poi prova «Rifai» e la chiusura durante la lettura.
+4. Verifica «Salva per dopo» in Da rivedere e «Salva spesa». Con «Allega la foto» spento, la spesa salvata deve contenere solo i dati contabili. Apri infine lo stesso ramo in Expo Go e verifica l'avviso in anteprima e la compilazione manuale.
+
+Su iPhone restano da verificare la compilazione e il caricamento del modulo, i permessi, la qualità della lettura e l'intero flusso di conferma. I test sintetici locali coprono la ricostruzione delle righe, la confidenza, l'assenza del modulo, gli errori e l'annullamento lato app.
 
 ## Fuori da questa coda
 

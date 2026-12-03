@@ -49,6 +49,7 @@ const english: Readonly<Record<string, string>> = {
   "Rifai": "Redo",
   "Usa": "Use",
   "Verifica che il totale e la data siano leggibili.": "Check that the total and date are readable.",
+  "Lettura automatica non disponibile in questa versione. Tocca «Usa» per compilare i campi con la foto accanto.": "Automatic reading is unavailable in this version. Tap Use to fill in the fields using the photo.",
   "Controlla lo scontrino": "Review the receipt",
   "Da scontrino · {0}": "From receipt · {0}",
   "Lettura non riuscita. Compila i campi con la foto accanto.": "Could not read the receipt. Fill in the fields using the photo.",

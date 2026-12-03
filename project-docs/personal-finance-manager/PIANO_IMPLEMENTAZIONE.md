@@ -81,7 +81,7 @@ Dettaglio, accettazione e regole di ogni voce in [PIANO_RIDISEGNO_V2.md](./ridis
 | V2-08 | Conti e dettaglio conto | Fatta · #59 |
 | V2-09 | Stati, vuoti e rifiniture trasversali | Fatta · #61 |
 | V2-10 | Investimenti (segnaposto, nessun modello dati) | Fatta · #62 |
-| V2-11 | Scontrino | Fatta (parti 1 e 2) · #63; parte 3 dopo P1 con dev build |
+| V2-11 | Scontrino | Parti 1 e 2 fatte · #63. Parte 3 iPhone implementata con Apple Vision, da verificare su iPhone reale con dev build. ML Kit per Android dopo P1. |
 | V2-12 | Rifinitura difetti residui (AGG-10, MOV-08, PRV-05, IMPO-03, BAK-04, SYN-03 e nuovi difetti dall'audit di tutte le schermate, vedi [AUDIT.md](./ridisegno-v2/AUDIT.md)) | Fatta · #65 |
 | V2-13 | Caccia ai bug di funzionamento ([elenco](./controlli/06-bug-funzionali.md)) | Fatta · #64 |
 
