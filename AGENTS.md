@@ -4,7 +4,7 @@ Quadra è l'app personale che sostituisce **1Money** dopo il passaggio da Androi
 
 ## Regola numero uno: prima la parità con 1Money, con un'interfaccia bella
 
-Lavora **solo** sulla fase attiva del [piano](project-docs/personal-finance-manager/PIANO_IMPLEMENTAZIONE.md). Oggi la fase attiva è **P1 — Parità 1Money su iPhone e desktop**, riaperta il 2 dicembre 2026 con il [ridisegno](project-docs/personal-finance-manager/RIDISEGNO.md) dell'interfaccia. Ogni consegna deve rendere l'app più utile o più piacevole da usare per una persona reale, in modo visibile su una schermata.
+Lavora **solo** sulla fase attiva del [piano](project-docs/personal-finance-manager/PIANO_IMPLEMENTAZIONE.md). Oggi la fase attiva è **P1 — Parità 1Money su iPhone e desktop**, riaperta il 2 dicembre 2026 con il [ridisegno](project-docs/personal-finance-manager/RIDISEGNO.md) dell'interfaccia. Dal 3 dicembre 2026 la coda attiva è l'**Area V · Ridisegno v2** (direzione A, vedi [ridisegno-v2](project-docs/personal-finance-manager/ridisegno-v2/README.md)): dove [DESIGN-v2.md](project-docs/personal-finance-manager/ridisegno-v2/DESIGN-v2.md) e DESIGN.md non coincidono, vale DESIGN-v2 finché la voce V2-01 non aggiorna DESIGN.md. Ogni consegna deve rendere l'app più utile o più piacevole da usare per una persona reale, in modo visibile su una schermata.
 
 Il proprietario ha sbloccato il 2 dicembre 2026, **solo per le voci F e S della coda**, audit, sincronizzazione e logica di previsione, da fare senza toccare le schermate in `src/ui/` e `src/app/` (ci lavora il redesign). Sono **congelati** fino alla fine di P1 (solo correzioni di bug che rompono la build o i dati):
 

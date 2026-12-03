@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quadra · Ridisegno v2 · direzione B</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Urbanist:wght@400;500;600;700&family=DM+Mono:wght@300;400;500&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/shell.css">
+</head>
+<body data-fixed-dir="b">
+<header class="top">
+  <div class="top-r">
+    <h1>Quadra · Ridisegno v2</h1>
+    <div class="grp" role="tablist" aria-label="Direzione">
+      <button data-dir-tab="a">A · Notte</button><button data-dir-tab="b">B · Vetri</button><button data-dir-tab="c">C · Studio</button>
+    </div>
+    <div class="grp" aria-label="Formato"><button data-fmt="m" data-icon="phone">Mobile</button><button data-fmt="d" data-icon="desktop">Desktop</button></div>
+    <div class="grp" aria-label="Tema"><button data-theme-btn="dark" data-icon="moon">Scuro</button><button data-theme-btn="light" data-icon="sun">Chiaro</button></div>
+    <span class="sp"></span>
+    <span class="hint"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> direzione · <kbd>m</kbd> formato · <kbd>t</kbd> tema · dati finti, oggi è lunedì 30 novembre 2026</span>
+  </div>
+  <div id="dir-line"></div>
+</header>
+<main id="stage"></main>
+<script src="assets/icons.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/ui.js"></script>
+<script src="assets/screens-1.js"></script>
+<script src="assets/screens-2.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

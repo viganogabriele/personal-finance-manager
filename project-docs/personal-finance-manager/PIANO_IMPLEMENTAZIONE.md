@@ -1,6 +1,6 @@
 # Piano di implementazione di Quadra
 
-Aggiornato il 2 dicembre 2026. Sostituisce la versione per fasi 0 → 1.0 del 30 novembre, che si trova nella cronologia Git.
+Aggiornato il 3 dicembre 2026. Sostituisce la versione per fasi 0 → 1.0 del 30 novembre, che si trova nella cronologia Git.
 
 ## Perché questo piano è cambiato
 
@@ -37,6 +37,10 @@ La proposta grafica è in [RIDISEGNO.md](./RIDISEGNO.md), con il prototipo [ridi
 | R0 Proposta grafica (mappa, flussi, schermate, concorrenti, modifiche ai dati, errori trovati) | Approvata dal proprietario il 2 dicembre 2026 |
 | Voci del ridisegno, una per PR, divise per aree parallele | In coda qui sotto |
 
+## Ridisegno v2 (3 dicembre 2026)
+
+Dopo il collaudo della prima versione del ridisegno, il proprietario ha chiesto un ridisegno più profondo. La proposta è in [ridisegno-v2/](./ridisegno-v2/README.md): audit, tre direzioni con prototipo, bozza di design, architettura e piano. Il **3 dicembre 2026** il proprietario ha scelto la **direzione A · Notte**, con le card a gradiente di B usate poco (solo Analisi e Conti) e C come riferimento per il dettaglio su desktop. Le voci sono nell'**Area V** in cima alla coda e hanno la precedenza su tutto il resto.
+
 ## P1 — Parità 1Money su iPhone e desktop (fase attiva, prima versione)
 
 Ogni voce è una consegna piccola, chiusa con screenshot a 390 px e 1280 px. L'ordine conta: le prime tre sono fondamenta per le altre.
@@ -60,6 +64,26 @@ Le verifiche su iPhone e la prova personale indicate nella tabella sono sostitui
 | P1.11 Prova personale | Da fare | Importare il proprio export 1Money e usare Quadra al posto di 1Money per due settimane. |
 
 ### Coda per gli agenti
+
+**Area V · Ridisegno v2 (attiva dal 3 dicembre 2026, in ordine)**
+
+Dettaglio, accettazione e regole di ogni voce in [PIANO_RIDISEGNO_V2.md](./ridisegno-v2/PIANO_RIDISEGNO_V2.md); riferimento visivo la direzione A del [prototipo v2](./ridisegno-v2/index.html) e [DESIGN-v2.md](./ridisegno-v2/DESIGN-v2.md). Le voci vanno in ordine: V2-01 e V2-02 sono la base. Ogni voce chiude con screenshot a 390 e 1280 px in tema **scuro e chiaro**.
+
+| # | Consegna | Stato |
+| --- | --- | --- |
+| V2-01 | Sistema di design v2, temi scuro/chiaro, tab bar con il `+` e registro delle sezioni | Aperta |
+| V2-02 | Selettore unico e componenti di base | Aperta |
+| V2-03 | Home Categorie | Aperta |
+| V2-04 | Aggiunta spesa | Aperta |
+| V2-05 | Movimenti | Aperta |
+| V2-06 | Analisi | Aperta |
+| V2-07 | Impegni | Aperta |
+| V2-08 | Conti e dettaglio conto | Aperta |
+| V2-09 | Stati, vuoti e rifiniture trasversali | Aperta |
+| V2-10 | Investimenti (segnaposto, nessun modello dati) | Aperta |
+| V2-11 | Scontrino | Bloccata: serve l'approvazione del proprietario |
+
+**Prima versione del ridisegno (2 dicembre 2026, quasi tutta fatta)**
 
 **Voce autorizzata dal proprietario — Dati demo in un profilo separato, fatta su Web (PR #24).** Creare e ripristinare con un clic un database demo indipendente, popolato tramite import CSV 1Money sintetico, con indicatore visibile e uscita verso i dati personali. Escludere la demo da backup e sincronizzazione dei dati personali. Verificare su Web mobile e desktop e prevedere il collaudo su iPhone con Expo Go.
 
