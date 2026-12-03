@@ -105,3 +105,29 @@ export function parseMaturity(maturesOn: string | null, maturityMinor: number | 
   if (maturityMinor !== null && (!Number.isSafeInteger(maturityMinor) || maturityMinor < 0)) throw new Error('Invalid maturity amount');
   return { maturesOn: maturesOn === null ? null : parseAccountingDate(maturesOn), maturityMinor };
 }
+
+/**
+ * Value of an investment account day by day, from its balance on each day (`points`, chronological): each day is the latest
+ * valuation up to then plus the deposits made after it. Days before the first valuation count at what was paid in.
+ * `paid` gives the balance on a valuation day, which can fall before the first point.
+ */
+export function investmentValueSeries(
+  valuations: readonly Pick<AccountValuation, 'date' | 'value_minor'>[],
+  points: readonly { date: string; value: number }[],
+  paid: (date: string) => number,
+) {
+  const sorted = [...valuations].sort((a, b) => a.date.localeCompare(b.date));
+  const anchors = new Map<string, number>();
+  const anchor = (date: string) => {
+    if (!anchors.has(date)) anchors.set(date, paid(date));
+    return anchors.get(date)!;
+  };
+  return points.map(point => {
+    let latest: (typeof sorted)[number] | undefined;
+    for (const valuation of sorted) {
+      if (valuation.date > point.date) break;
+      latest = valuation;
+    }
+    return { date: point.date, value: latest ? Math.max(0, latest.value_minor + point.value - anchor(latest.date)) : point.value };
+  });
+}

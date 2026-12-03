@@ -2,6 +2,7 @@ import { parseAccountingDate } from './accounting-date.ts';
 import type { AccountingDate } from './accounting-date.ts';
 import { calendarOccurrences, dayOffset, futureLedgerChanges, projectBalance } from './forecast.ts';
 import type { OccurrenceException, Recurrence } from './forecast.ts';
+import { isInvestmentAccount } from './investments.ts';
 import { calculateBalances } from './ledger.ts';
 import type { LedgerAccount, Movement } from './ledger.ts';
 import type { CurrencyCode } from './money.ts';
@@ -40,7 +41,8 @@ export function forecast30Days(input: {
       const projection = projectBalance(account.id, initial, occurrences, from, through, undefined, registered);
       return [account.id, projection.days.at(-1)?.closing ?? initial] as const;
     }));
-    const totals = totalsByCurrency(input.accounts, balances);
+    // Investment accounts are not liquidity: they stay out of the forecast total (their own balance is still projected).
+    const totals = totalsByCurrency(input.accounts.filter(account => !isInvestmentAccount(account)), balances);
     return { balances, totals, referenceTotal: referenceTotal(totals, input.quotes, input.referenceCurrency) };
   }
   return { from, through, base: calculate(false), scenario: scenario ? calculate(true) : null };

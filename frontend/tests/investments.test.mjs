@@ -188,3 +188,55 @@ test('sync merges valuations written on two devices on different days and flags 
   assert.deepEqual(merged.tables.account_valuations.map(row => row.date).sort(), ['2026-11-01', '2026-12-01', '2026-12-02']);
   assert.throws(() => mergeArchives(common, withRow(common, '2026-12-01', 200), withRow(common, '2026-12-01', 999)), /Concurrent archive changes/);
 });
+
+import { investmentValueSeries } from '../src/domain/ledger/investments.ts';
+import { portfolioFigures } from '../src/features/accounts/portfolio.ts';
+import { forecast30Days } from '../src/domain/ledger/forecast-30.ts';
+
+test('the daily value series follows the latest valuation plus later deposits, and counts at what was paid before the first', () => {
+  const points = [
+    { date: '2026-10-31', value: 100000 }, { date: '2026-11-01', value: 100000 }, { date: '2026-11-02', value: 100000 },
+    { date: '2026-12-01', value: 150000 },
+  ];
+  const series = investmentValueSeries([{ date: '2026-11-01', value_minor: 104000 }], points, date => (date === '2026-11-01' ? 100000 : 0));
+  assert.deepEqual(series.map(point => point.value), [100000, 104000, 104000, 154000]);
+});
+
+test('portfolio figures sum converted value, paid and gain, and leave out accounts without a rate (I3)', () => {
+  const accounts = [
+    { id: 'eur', name: 'Titoli', currency: 'EUR', kind: 'investment', type: 'asset', archived: false },
+    { id: 'usd', name: 'Dollari', currency: 'USD', kind: 'investment', type: 'asset', archived: false },
+    { id: 'chf', name: 'Franchi', currency: 'CHF', kind: 'investment', type: 'asset', archived: false },
+  ];
+  const refs = new Map(accounts.map(account => [account.id, account]));
+  const money = (id, minor) => ({ minorUnits: minor, currency: accounts.find(a => a.id === id).currency });
+  const movements = [
+    { id: 'o1', type: 'opening', accountId: 'eur', amount: money('eur', 420000), date: '2026-01-01' },
+    { id: 'o2', type: 'opening', accountId: 'usd', amount: money('usd', 100000), date: '2026-01-01' },
+    { id: 'o3', type: 'opening', accountId: 'chf', amount: money('chf', 5000), date: '2026-01-01' },
+  ];
+  const figures = portfolioFigures({
+    accounts, valuations: [{ account_id: 'eur', date: '2026-12-01', value_minor: 461200 }], movements, accountRefs: refs, asOf: '2026-12-03',
+    convert: (account, minor) => (account.currency === 'EUR' ? minor : account.currency === 'USD' ? Math.round(minor / 2) : null),
+  });
+  assert.equal(figures.paid, 420000 + 50000);
+  assert.equal(figures.value, 461200 + 50000); // the dollar account has no valuation: counted at what was paid in
+  assert.equal(figures.gain, 41200);
+  assert.equal(figures.basisPoints, 877);
+  assert.deepEqual(figures.missing.map(account => account.id), ['chf']);
+  assert.equal(figures.perAccount.get('eur').gain, 41200);
+});
+
+test('the 30-day forecast total leaves out investment accounts (I3)', () => {
+  const accounts = [
+    { id: 'banca', name: 'Conto', currency: 'EUR', kind: 'bank', type: 'asset', archived: false },
+    { id: 'titoli', name: 'Titoli', currency: 'EUR', kind: 'investment', type: 'asset', archived: false },
+  ];
+  const movements = [
+    { id: 'a', type: 'opening', accountId: 'banca', amount: { currency: 'EUR', minorUnits: 100000 }, date: '2026-12-01' },
+    { id: 'b', type: 'opening', accountId: 'titoli', amount: { currency: 'EUR', minorUnits: 900000 }, date: '2026-12-01' },
+  ];
+  const result = forecast30Days({ from: '2026-12-03', accounts, movements, recurrences: [], exceptions: [] });
+  assert.equal(result.base.referenceTotal.minorUnits, 100000n);
+  assert.equal(Number(result.base.balances.get('titoli').minorUnits), 900000);
+});

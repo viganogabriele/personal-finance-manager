@@ -10,6 +10,7 @@ import { dayOffset } from '@/domain/ledger/forecast';
 import { getMovementPostings } from '@/domain/ledger/ledger';
 import { parseCurrencyCode } from '@/domain/ledger/money';
 import type { CurrencyCode, ExactMoney } from '@/domain/ledger/money';
+import { isInvestmentAccount } from '@/domain/ledger/investments';
 import { totalsByCurrency } from '@/domain/ledger/planning';
 import { incomeWithoutRefunds, refundTotals } from '@/domain/ledger/reimbursements';
 import { categoryLook } from '@/features/categories/appearance';
@@ -391,7 +392,7 @@ function Tile({ label, look, amount, dashed, link, onPress, style, ordering }: O
 function BalanceCard({ snapshot, currency }: { snapshot: LedgerSnapshot; currency: CurrencyCode }) {
   const { t } = useLanguage();
   // Like Conti, the total leaves out the accounts marked "fuori dal totale" (V2-13 B10).
-  const totals = useMemo(() => totalsByCurrency(snapshot.accounts.filter(account => account.includeInTotal !== 0), snapshot.balances), [snapshot]);
+  const totals = useMemo(() => totalsByCurrency(snapshot.accounts.filter(account => account.includeInTotal !== 0 && !isInvestmentAccount(account)), snapshot.balances), [snapshot]);
   const main = totals.find(total => total.currency === currency) ?? { currency, minorUnits: 0n };
   const others = totals.filter(total => total.currency !== currency && total.minorUnits !== 0n);
   const series = useMemo(() => {
@@ -402,7 +403,7 @@ function BalanceCard({ snapshot, currency }: { snapshot: LedgerSnapshot; currenc
       if (movement.date < dayOffset(from, -6)) continue;
       for (const posting of getMovementPostings(movement, accounts)) {
         const account = accounts.get(posting.accountId);
-        if (posting.amount.currency !== currency || account?.archived || account?.includeInTotal === 0) continue;
+        if (posting.amount.currency !== currency || account?.archived || account?.includeInTotal === 0 || (account && isInvestmentAccount(account))) continue;
         daily.set(movement.date, (daily.get(movement.date) ?? 0n) + BigInt(posting.amount.minorUnits));
       }
     }
