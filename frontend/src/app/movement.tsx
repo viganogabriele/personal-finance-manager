@@ -7,7 +7,6 @@ import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleS
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
-import type { LedgerAccount } from '@/domain/ledger/ledger';
 import { currencyDecimals, moneyFromMinorUnits, parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
 import type { Preferences, ReimbursementShareChoice } from '@/domain/ledger/preferences';
@@ -25,17 +24,20 @@ import { Keypad } from '@/features/quick-add/keypad';
 import { joinNoteAndTags, splitNoteAndTags } from '@/features/quick-add/note-tags';
 import { defaultRefundEntry, refundSummary, resolveRefundShares } from '@/features/quick-add/refund-split';
 import type { RefundEntry, RefundMode } from '@/features/quick-add/refund-split';
-import { Button, IconBadge, IconButton, PersonAvatar, Segmented, useLayout } from '@/ui/components';
+import { accountOptions, categoryOptions } from '@/features/pickers/options';
+import { Button, Chip, IconBadge, IconButton, PersonAvatar, Segmented, useLayout } from '@/ui/components';
 import { CalendarGrid } from '@/ui/date-picker';
 import { currencySymbol, dayLabel, normalizeAmountInput, shiftDay, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import type { IconName } from '@/ui/icon';
+import { Picker } from '@/ui/picker';
 import { color, font, radius, scheme, type as typography, withAlpha } from '@/ui/theme';
 import { showToast } from '@/ui/toast';
 
 const movementTypes = { expense: 'Spesa', income: 'Entrata', transfer: 'Trasferimento' } as const;
 type Kind = keyof typeof movementTypes;
-type Panel = 'main' | 'account' | 'destination' | 'category' | 'date' | 'refund';
+type Panel = 'main' | 'newCategory' | 'date' | 'refund';
+type Picking = 'account' | 'destination' | 'category';
 type ArchiveSnapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
 
 const titles = { expense: 'Nuova spesa', income: 'Nuova entrata', transfer: 'Nuovo trasferimento' } as const;
@@ -57,15 +59,18 @@ function suggestedCategory(snapshot: ArchiveSnapshot | undefined, preferences: P
   return match?.name ?? recentCategory(snapshot, type, accountId);
 }
 
-/** Categories of a kind, most used first, so the grid shows the likely ones on top. */
-function rankedCategories(snapshot: ArchiveSnapshot | undefined, kind: 'expense' | 'income') {
-  if (!snapshot) return [];
-  const usage = new Map<string, number>();
-  for (const { movement } of snapshot.entries) {
-    if (movement.type === kind && movement.categoryId) usage.set(movement.categoryId, (usage.get(movement.categoryId) ?? 0) + 1);
+/** The last different notes written for a category, newest first: tapping one fills the note. */
+function recentNotes(snapshot: ArchiveSnapshot | undefined, categoryId: string | undefined) {
+  if (!snapshot || !categoryId) return [];
+  const notes: string[] = [];
+  const rows = snapshot.entries.filter(({ movement }) => (movement.type === 'expense' || movement.type === 'income') && movement.categoryId === categoryId)
+    .sort((a, b) => b.movement.date.localeCompare(a.movement.date));
+  for (const { movement } of rows) {
+    const note = movement.note?.trim();
+    if (note && !notes.some(item => item.toLocaleLowerCase() === note.toLocaleLowerCase())) notes.push(note);
+    if (notes.length === 3) break;
   }
-  return snapshot.categories.filter(item => item.type === kind && !item.archived)
-    .sort((a, b) => (usage.get(b.id) ?? 0) - (usage.get(a.id) ?? 0) || a.name.localeCompare(b.name));
+  return notes;
 }
 
 /** "sab 28 nov": the short weekday and date shown on the date chip. */
@@ -87,6 +92,8 @@ export default function MovementScreen() {
   const [preferences, setPreferences] = useState<Preferences>({});
   const [type, setType] = useState<Kind>('expense');
   const [panel, setPanel] = useState<Panel>('main');
+  const [picking, setPicking] = useState<Picking>();
+  const [mainHeight, setMainHeight] = useState(0);
   const [date, setDate] = useState(today);
   const [accountId, setAccountId] = useState('');
   const [destinationId, setDestinationId] = useState('');
@@ -94,7 +101,6 @@ export default function MovementScreen() {
   const [destinationAmount, setDestinationAmount] = useState('');
   const [category, setCategory] = useState('');
   const [noteText, setNoteText] = useState('');
-  const [newCategory, setNewCategory] = useState(false);
   const [refund, setRefund] = useState<RefundEntry[]>([]);
   const [newPerson, setNewPerson] = useState<string>();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -148,9 +154,10 @@ export default function MovementScreen() {
         } else {
           // Account: the one the person came from, then the default from the settings, then the last used.
           const active = (accountId: string | undefined) => snapshot.accounts.find(item => item.id === accountId && !item.archived)?.id;
-          const recent = snapshot.entries.find(({ movement }) =>
+          // The account of the newest expense (AGG-01: not the first row of the archive).
+          const recent = snapshot.entries.filter(({ movement }) =>
             movement.type === 'expense' && snapshot.accounts.some(item => item.id === movement.accountId && !item.archived),
-          )?.movement;
+          ).reduce<ArchiveSnapshot['entries'][number] | undefined>((newest, row) => !newest || row.movement.date > newest.movement.date ? row : newest, undefined)?.movement;
           const suggestedAccount = active(account) ?? active(saved.default_account)
             ?? (recent?.type === 'expense' ? recent.accountId : snapshot.accounts.find(item => !item.archived)?.id ?? '');
           if (startKind === 'transfer') {
@@ -193,7 +200,7 @@ export default function MovementScreen() {
   function selectType(next: Kind) {
     if (type === next) return;
     setType(next);
-    setNewCategory(false);
+    
     if (next !== 'expense') setRefund([]);
     setCategory(next === 'transfer' ? '' : suggestedCategory(data, preferences, next, accountId));
   }
@@ -201,7 +208,8 @@ export default function MovementScreen() {
   const available = data?.accounts.filter(item => !item.archived || item.id === accountId || item.id === destinationId) ?? [];
   const source = available.find(item => item.id === accountId);
   const destination = available.find(item => item.id === destinationId);
-  const categories = type === 'transfer' ? [] : rankedCategories(data, type);
+  // Same order as the Home grid, so the picker and the grid match (AGG-07).
+  const categories = type === 'transfer' ? [] : (data?.categories ?? []).filter(item => item.type === type && !item.archived);
   const currency: CurrencyCode = source?.currency ?? 'EUR';
   const decimals = currencyDecimals[currency];
 
@@ -210,11 +218,6 @@ export default function MovementScreen() {
   }, [decimalSeparator, decimals]);
   const clearAmount = useCallback(() => setAmount(''), []);
 
-  function chooseAccount(item: LedgerAccount) {
-    if (panel === 'destination') setDestinationId(item.id);
-    else setAccountId(item.id);
-    setPanel('main');
-  }
 
   function close() {
     if (duplicateMode) {
@@ -336,6 +339,7 @@ export default function MovementScreen() {
 
   // Desktop: Enter saves and Esc closes (or leaves the open sub-page).
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (picking) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       if (panel === 'main') close(); else setPanel('main');
@@ -364,6 +368,7 @@ export default function MovementScreen() {
   const selectedCategory = categories.find(item => item.name === category);
   const categoryAppearance = selectedCategory ? categoryLook(selectedCategory) : { icon: 'other' as const, color: color.textSecondary };
   const todayDate = today();
+  const otherDay = date !== todayDate && date !== shiftDay(todayDate, -1);
   const dateLabel = date === todayDate ? t('Oggi, {0}', chipDate(date, language))
     : date === shiftDay(todayDate, -1) ? t('Ieri, {0}', chipDate(date, language)) : chipDate(date, language);
 
@@ -419,15 +424,15 @@ export default function MovementScreen() {
     <View style={styles.tiles}>
       <PickTile label={type === 'transfer' ? t('Da') : t('Dal conto')} value={source?.name ?? t('Scegli')}
         accessibilityLabel={`${t('Conto')}: ${source?.name ?? t('Scegli conto')}`}
-        icon={sourceLook?.icon ?? 'bank'} tint={sourceLook?.color ?? color.textSecondary} onPress={() => setPanel('account')} />
+        icon={sourceLook?.icon ?? 'bank'} tint={sourceLook?.color ?? color.textSecondary} onPress={() => setPicking('account')} />
       {type === 'transfer' ? (
         <PickTile label={t('A')} value={destination?.name ?? t('Scegli')}
           accessibilityLabel={`${t('A')}: ${destination?.name ?? t('Scegli destinazione')}`}
-          icon={destinationLook?.icon ?? 'bank'} tint={destinationLook?.color ?? color.textSecondary} onPress={() => setPanel('destination')} />
+          icon={destinationLook?.icon ?? 'bank'} tint={destinationLook?.color ?? color.textSecondary} onPress={() => setPicking('destination')} />
       ) : (
         <PickTile label={t('Categoria')} value={category || t('Scegli')}
           accessibilityLabel={`${t('Categoria')}: ${category || t('Scegli categoria')}`}
-          icon={categoryAppearance.icon} tint={categoryAppearance.color} onPress={() => setPanel('category')} />
+          icon={categoryAppearance.icon} tint={categoryAppearance.color} onPress={() => setPicking('category')} />
       )}
     </View>
   );
@@ -463,6 +468,17 @@ export default function MovementScreen() {
         accessibilityLabel={t('Nota')} returnKeyType="done" onSubmitEditing={save} autoCapitalize="sentences" style={styles.noteInput} />
     </View>
   );
+  const suggestions = !noteText && type !== 'transfer' ? recentNotes(data, selectedCategory?.id) : [];
+  const noteSuggestions = suggestions.length > 0 && (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.suggestions}>
+      {suggestions.map(note => (
+        <Pressable key={note} accessibilityRole="button" accessibilityLabel={t('Usa la nota «{0}»', note)} onPress={() => setNoteText(note)} style={styles.suggestion}>
+          <Icon name="note" size={12} tint={color.textMuted} />
+          <Text numberOfLines={1} style={styles.suggestionText}>{note}</Text>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
 
   const received = type === 'transfer' && source && destination && source.currency !== destination.currency && (
     <View style={styles.noteField}>
@@ -475,17 +491,19 @@ export default function MovementScreen() {
 
   const chips = (
     <View style={styles.chips}>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('Data')} accessibilityHint={dateLabel} onPress={() => setPanel('date')} style={styles.chip}>
-        <Icon name="calendar" size={15} tint={color.textSecondary} />
-        <Text style={styles.chipText} numberOfLines={1}>{dateLabel}</Text>
-        <Icon name="forward" size={12} tint={color.textSecondary} style={{ transform: [{ rotate: '90deg' }] }} />
+      <Chip label={t('Oggi')} selected={date === todayDate} onPress={() => setDate(todayDate)} />
+      <Chip label={t('Ieri')} selected={date === shiftDay(todayDate, -1)} onPress={() => setDate(shiftDay(todayDate, -1))} />
+      <Pressable accessibilityRole="button" accessibilityLabel={t('Data')} accessibilityHint={dateLabel} onPress={() => setPanel('date')}
+        style={[styles.chip, otherDay && styles.chipSelected, !otherDay && styles.chipIcon]}>
+        <Icon name="calendar" size={16} tint={otherDay ? color.onSelected : color.textSecondary} />
+        {otherDay && <Text style={[styles.chipText, { color: color.onSelected }]} numberOfLines={1}>{dateLabel}</Text>}
       </Pressable>
       {refundAllowed && (
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Qualcuno ti rimborsa?')} accessibilityState={{ selected: refundOn }}
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Dividi con…')} accessibilityState={{ selected: refundOn }}
           onPress={toggleRefund}
-          style={[styles.chip, refundOn && { backgroundColor: color.positive, borderColor: color.positive }]}>
-          <Icon name="people" size={15} tint={refundOn ? color.onSelected : color.textSecondary} />
-          <Text style={[styles.chipText, refundOn && { color: color.onSelected }]} numberOfLines={1}>{t('Rimborso')}</Text>
+          style={[styles.chip, refundOn && styles.chipSelected]}>
+          <Icon name="people" size={16} tint={refundOn ? color.onSelected : color.textSecondary} />
+          <Text style={[styles.chipText, refundOn && { color: color.onSelected }]} numberOfLines={1}>{t('Dividi con…')}</Text>
         </Pressable>
       )}
       {editing && !!id && data?.entries.some(row => row.movement.id === id && row.movement.type === 'expense') && (
@@ -514,8 +532,27 @@ export default function MovementScreen() {
     </View>
   );
 
-  const main = data && (
+  const pickingDestination = picking === 'destination';
+  const pickers = data && (
     <>
+      <Picker visible={picking === 'account' || picking === 'destination'} onClose={() => setPicking(undefined)}
+        title={pickingDestination ? t('A') : type === 'transfer' ? t('Da') : t('Dal conto')}
+        value={pickingDestination ? destinationId : accountId}
+        onChange={value => { if (pickingDestination) setDestinationId(value); else setAccountId(value); }}
+        options={accountOptions(available.filter(item => item.id !== (pickingDestination ? accountId : type === 'transfer' ? destinationId : null)),
+          { balances: data.balances, keep: pickingDestination ? destinationId : accountId })}
+        footer={<Button label={t('Nuovo conto')} icon="plus" variant="secondary" compact href="/accounts?create=1" />} />
+      <Picker visible={picking === 'category'} onClose={() => setPicking(undefined)} title={t('Categoria')}
+        value={selectedCategory?.id ?? ''} searchPlaceholder={t('Cerca categoria')}
+        onChange={value => { setCategory(categories.find(item => item.id === value)?.name ?? ''); }}
+        options={categoryOptions(categories, { kind: type === 'transfer' ? '' : type })}
+        footer={<Button label={t('Nuova categoria')} icon="plus" variant="secondary" compact
+          onPress={() => { setPicking(undefined); setCategory(''); setPanel('newCategory'); }} />} />
+    </>
+  );
+
+  const main = data && (
+    <View style={{ gap: 10 }} onLayout={event => setMainHeight(event.nativeEvent.layout.height)}>
       {header}
       <Segmented value={type} onChange={selectType}
         options={(Object.keys(movementTypes) as Kind[]).map(value => ({ value, label: t(movementTypes[value]) }))} />
@@ -523,6 +560,7 @@ export default function MovementScreen() {
       {amountBlock}
       {received}
       {noteField}
+      {noteSuggestions}
       {chips}
       {refundRow}
       {!keyboardOpen && <Keypad onKey={press} onClear={clearAmount} separator={decimalSeparator} backLabel={t('Cancella')}
@@ -531,77 +569,38 @@ export default function MovementScreen() {
       {desktop && (
         <Text style={styles.hint}>{t('Scrivi l’importo con la tastiera · Invio salva · Esc chiude')}</Text>
       )}
-    </>
+      {pickers}
+    </View>
   );
 
   const subPage = (name: string, content: ReactNode) => (
-    <>
+    <View style={{ gap: 10, minHeight: mainHeight || undefined }}>
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('Indietro')} hitSlop={8} onPress={() => setPanel('main')} style={styles.back}>
           <Icon name="back" size={18} tint={color.text} />
         </Pressable>
         <Text accessibilityRole="header" style={[typography.heading, { flex: 1 }]}>{name}</Text>
       </View>
-      {content}
-    </>
+      <View style={{ flex: 1 }}>{content}</View>
+    </View>
   );
 
-  const accountList = (
-    <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
-      {available.filter(item => item.id !== (panel === 'destination' ? accountId : type === 'transfer' ? destinationId : null)).map(item => {
-        const look = accountAppearance(item);
-        const selected = item.id === (panel === 'destination' ? destinationId : accountId);
-        return (
-          <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.name} · ${item.currency}`} accessibilityState={{ selected }}
-            onPress={() => chooseAccount(item)} style={[styles.accountRow, selected && { borderColor: color.textSecondary }]}>
-            <IconBadge icon={look.icon} tint={look.color} size={36} />
-            <Text style={[typography.bodyStrong, { flex: 1 }]} numberOfLines={1}>{item.name}</Text>
-            <Text style={typography.caption}>{item.currency}</Text>
-          </Pressable>
-        );
-      })}
-      <Button label={t('Nuovo conto')} icon="plus" variant="secondary" compact href="/accounts?create=1" />
-    </ScrollView>
-  );
-
-  const categoryGrid = (
-    <View style={{ gap: 12 }}>
-      <View style={styles.grid}>
-        {categories.map(item => {
-          const look = categoryLook(item);
-          const selected = item.name === category && !newCategory;
-          return (
-            <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.name} accessibilityState={{ selected }} aria-selected={selected}
-              onPress={() => { setNewCategory(false); setCategory(item.name); setPanel('main'); }}
-              style={[styles.tile, selected && { borderColor: look.color, backgroundColor: color.surfaceRaised }]}>
-              <IconBadge icon={look.icon} tint={selected ? color.onSelected : look.color} size={48} background={selected ? look.color : undefined} />
-              <Text numberOfLines={1} style={[styles.tileText, selected && { color: color.text }]}>{item.name}</Text>
-            </Pressable>
-          );
-        })}
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Nuova categoria')} onPress={() => { setNewCategory(true); setCategory(''); }}
-          style={[styles.tile, newCategory && { borderColor: color.textSecondary }]}>
-          <IconBadge icon="plus" tint={color.textSecondary} size={48} background={color.surfaceRaised} />
-          <Text numberOfLines={1} style={styles.tileText}>{t('Nuova')}</Text>
-        </Pressable>
+  const newCategoryPage = (
+    <View style={styles.confirmRow}>
+      <View style={[styles.noteField, { flex: 1 }]}>
+        <TextInput placeholder={t('Nome della nuova categoria')} placeholderTextColor={color.textMuted} value={category} autoFocus
+          accessibilityLabel={t('Nome della nuova categoria')} onChangeText={setCategory} editable={!busy}
+          onSubmitEditing={() => category.trim() && setPanel('main')} style={styles.noteInput} />
       </View>
-      {newCategory && (
-        <View style={styles.confirmRow}>
-          <View style={[styles.noteField, { flex: 1 }]}>
-            <TextInput placeholder={t('Nome della nuova categoria')} placeholderTextColor={color.textMuted} value={category} autoFocus
-              accessibilityLabel={t('Nome della nuova categoria')} onChangeText={setCategory} editable={!busy}
-              onSubmitEditing={() => category.trim() && setPanel('main')} style={styles.noteInput} />
-          </View>
-          <Button label={t('Fine')} variant="light" disabled={!category.trim()} onPress={() => setPanel('main')} />
-        </View>
-      )}
+      <Button label={t('Fine')} variant="light" disabled={!category.trim()} onPress={() => setPanel('main')} />
     </View>
   );
 
   const calendar = (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 12, flex: 1, justifyContent: 'space-between' }}>
       <CalendarGrid value={date} onChange={setDate} />
-      <Button label={dayLabel(date, language)} variant="light" onPress={() => setPanel('main')} />
+      <View style={{ flex: 1 }} />
+      <Button label={t('Fatto')} icon="check" variant="light" onPress={() => setPanel('main')} />
     </View>
   );
 
@@ -630,7 +629,7 @@ export default function MovementScreen() {
     { value: 'all', label: t('Tutto') }, { value: 'half', label: t('Metà') }, { value: 'amount', label: t('Importo') },
   ];
   const refundPanel = (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 12, flex: 1 }}>
       <View style={styles.refundBox}>
         {people.map(person => {
           const index = refund.findIndex(entry => entry.personId === person.id);
@@ -644,7 +643,8 @@ export default function MovementScreen() {
                   <Text style={typography.bodyStrong} numberOfLines={1}>{person.name}</Text>
                   {person.id === preferences.reimbursement_person && <Text style={typography.caption}>{t('predefinita')}</Text>}
                 </View>
-                <Text style={typography.bodyStrong}>{entry ? `${amountInput({ currency, minorUnits: shares[index] })} ${symbol}` : '—'}</Text>
+                {entry ? <Text style={typography.bodyStrong}>{`${amountInput({ currency, minorUnits: shares[index] })} ${symbol}`}</Text>
+                  : <Icon name="plus" size={16} tint={color.textSecondary} />}
               </Pressable>
               {entry && (
                 <View style={{ gap: 8 }}>
@@ -681,11 +681,12 @@ export default function MovementScreen() {
         <View style={styles.summaryLine}><Text style={typography.body}>{t('Hai pagato')}</Text>
           <Text style={typography.bodyStrong}>{amountInput({ currency, minorUnits: refundTotal.paid })} {symbol}</Text></View>
         <View style={styles.summaryLine}><Text style={typography.body}>{t('Ti restituiscono')}</Text>
-          <Text style={[typography.bodyStrong, { color: color.positive }]}>−{amountInput({ currency, minorUnits: refundTotal.returned })} {symbol}</Text></View>
+          <Text style={[typography.bodyStrong, refundTotal.returned > 0 && { color: color.positive }]}>{amountInput({ currency, minorUnits: refundTotal.returned })} {symbol}</Text></View>
         <View style={[styles.summaryLine, styles.summaryTotal]}><Text style={typography.bodyStrong}>{t('Di tasca tua')}</Text>
           <Text style={typography.bodyStrong}>{amountInput({ currency, minorUnits: refundTotal.own })} {symbol}</Text></View>
       </View>
       {invalidRefund && <Text accessibilityRole="alert" style={styles.error}>{t('Inserisci una quota positiva per ogni persona o rimuovila dal rimborso.')}</Text>}
+      <View style={{ flex: 1 }} />
       <Button label={t('Fatto')} icon="check" variant="light" onPress={() => setPanel('main')} />
     </View>
   );
@@ -700,9 +701,7 @@ export default function MovementScreen() {
         {archive === null ? t('L’inserimento è disponibile nell’app mobile.') : error ? t(error) : t('Apertura archivio…')}
       </Text>
     </>
-  ) : panel === 'account' ? subPage(type === 'transfer' ? t('Da') : t('Dal conto'), accountList)
-    : panel === 'destination' ? subPage(t('A'), accountList)
-    : panel === 'category' ? subPage(t('Categoria'), categoryGrid)
+  ) : panel === 'newCategory' ? subPage(t('Nuova categoria'), newCategoryPage)
     : panel === 'date' ? subPage(t('Data'), calendar)
     : panel === 'refund' ? subPage(t('Chi ti rimborsa?'), refundPanel)
     : main;
@@ -716,6 +715,7 @@ export default function MovementScreen() {
         style={[web ? undefined : { flex: 1 }, web && desktop && styles.cardDesktopWrap]}>
         <SafeAreaView edges={desktop ? [] : ['bottom', ...(web ? [] : ['left', 'right'] as const)]}
           style={[styles.card, web && !desktop && styles.cardSheet, web && desktop && styles.cardDialog, !web && { flex: 1 }]}>
+          {web && !desktop && <View style={styles.grabber} />}
           {body}
         </SafeAreaView>
       </KeyboardAvoidingView>
@@ -754,7 +754,8 @@ const styles = StyleSheet.create({
   scrim: { backgroundColor: color.veil },
   scrimBottom: { justifyContent: 'flex-end' },
   scrimCentered: { alignItems: 'center', justifyContent: 'center' },
-  cardDesktopWrap: { width: 440, maxWidth: '94%' },
+  cardDesktopWrap: { width: 448, maxWidth: '94%' },
+  grabber: { alignSelf: 'center', width: 38, height: 5, borderRadius: radius.pill, backgroundColor: color.borderStrong, marginTop: -6, marginBottom: 2 },
   card: { backgroundColor: color.sheet, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14, gap: 10 },
   cardSheet: { borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, borderTopWidth: 1, borderColor: color.border },
   cardDialog: { borderRadius: radius.dialog, borderWidth: 1, borderColor: color.border, padding: 18 },
@@ -773,9 +774,15 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: color.border, backgroundColor: color.surfaceInset },
   noteInput: { flex: 1, minHeight: 44, fontFamily: font.regular, fontSize: 15, color: color.text, outlineStyle: 'none' } as object,
   chips: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  chip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, borderRadius: radius.chip,
+  chip: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 14, borderRadius: radius.pill,
     backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border, flexShrink: 1 },
-  chipText: { fontFamily: font.medium, fontSize: 13, color: color.text, flexShrink: 1 },
+  chipSelected: { backgroundColor: color.selected, borderColor: color.selected },
+  chipIcon: { width: 44, paddingHorizontal: 0, justifyContent: 'center' },
+  suggestions: { flexDirection: 'row', gap: 6 },
+  suggestion: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 30, maxWidth: 200, paddingHorizontal: 10, borderRadius: radius.pill,
+    backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.border },
+  suggestionText: { fontFamily: font.medium, fontSize: 12.5, color: color.textSecondary, flexShrink: 1 },
+  chipText: { fontFamily: font.semibold, fontSize: 14, color: color.text, flexShrink: 1 },
   refundRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 12, borderRadius: radius.inset,
     borderWidth: 1, borderColor: withAlpha(color.positive, 0.4), backgroundColor: withAlpha(color.positive, 0.12) },
   refundChange: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: radius.chip, backgroundColor: color.surfaceRaised },
@@ -785,12 +792,6 @@ const styles = StyleSheet.create({
   summaryLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   summaryTotal: { borderTopWidth: 1, borderTopColor: color.border, paddingTop: 8, marginTop: 2 },
   confirmRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  accountRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, borderRadius: radius.row,
-    backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: 'transparent' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
-  tile: { alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 4, borderRadius: radius.inset, borderWidth: 1,
-    borderColor: 'transparent', width: '23%' },
-  tileText: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: color.textSecondary, textAlign: 'center', alignSelf: 'stretch' },
   hint: { fontFamily: font.regular, fontSize: 12, color: color.textMuted, textAlign: 'center' },
   error: { fontFamily: font.regular, fontSize: 13, color: color.negative },
 });
