@@ -268,3 +268,31 @@ test('the interest categories preference is a comma list of ids and survives bac
   await other.archive.restoreBackup(await archive.exportBackup());
   assert.equal((await other.archive.snapshot()).preferences.interest_categories, 'x,y');
 });
+
+test('review: interest booked on the account is a return, not money paid in', () => {
+  const accounts = new Map([['banca', { id: 'banca', currency: 'EUR' }], ['titoli', { id: 'titoli', currency: 'EUR' }]]);
+  const movements = [
+    transferIn('t1', 'titoli', 1000000, '2026-01-10'),
+    { id: 'i1', type: 'income', accountId: 'titoli', amount: eur(20000), date: '2026-06-30', categoryId: 'interessi' },
+    { id: 'f1', type: 'expense', accountId: 'titoli', amount: eur(500), date: '2026-07-01', categoryId: 'commissioni' },
+  ];
+  const summary = investmentSummary({ account: { id: 'titoli' }, valuations: [], movements, accounts, asOf: '2026-12-03' });
+  assert.equal(summary.paid, 1000000);
+  assert.equal(summary.value, 1019500);
+  assert.equal(summary.gain, 19500);
+});
+
+test('review: a short month ending on its last day counts as a full month', () => {
+  assert.equal(timeUntil('2026-01-31', '2026-02-28').totalMonths, 1);
+  assert.equal(timeUntil('2027-02-28', '2028-02-29').totalMonths, 12);
+  assert.equal(timeUntil('2026-01-31', '2026-02-27').totalMonths, 0);
+});
+
+test('review: changing an account to a card makes it a liability, and back again', async t => {
+  const { archive } = await openLedger(t);
+  await archive.saveAccountDetails(details({ id: 'c', kind: 'bank', balance: eur(0) }));
+  await archive.saveAccountDetails(details({ id: 'c', kind: 'card', balance: eur(0), expectedBalance: 0 }));
+  assert.equal((await archive.snapshot()).accounts.find(account => account.id === 'c').type, 'liability');
+  await archive.saveAccountDetails(details({ id: 'c', kind: 'bank', balance: eur(0), expectedBalance: 0 }));
+  assert.equal((await archive.snapshot()).accounts.find(account => account.id === 'c').type, 'asset');
+});

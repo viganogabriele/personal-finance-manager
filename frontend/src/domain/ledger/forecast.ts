@@ -190,7 +190,9 @@ export function projectBalance(
   const scheduled = occurrences.filter(item => item.rule.account_id === accountId && item.status === 'pending')
     .map(item => ({
       id: item.id,
-      date: scenario?.kind === 'move' && scenario.id === item.id && item.rule.kind === 'expense' ? scenario.date : item.date,
+      // A moved expense stays inside the window, so it never disappears from the projection.
+      date: scenario?.kind === 'move' && scenario.id === item.id && item.rule.kind === 'expense'
+        ? (scenario.date < from ? from : scenario.date > through ? through : scenario.date) : item.date,
       label: item.rule.name,
       delta: item.amountMinor * (item.rule.kind === 'expense' ? -1 : 1),
       estimated: item.rule.estimated === 1,

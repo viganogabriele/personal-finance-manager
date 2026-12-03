@@ -35,3 +35,24 @@ test('totali multivaluta, precisione e scenari in entrata e uscita', () => {
   assert.equal(expense.scenario.balances.get('jpy').minorUnits, 950);
   assert.throws(() => forecast30Days({ ...input, scenario: { accountId: 'jpy', date: '2028-01-31', kind: 'expense', amountMinor: 50 } }));
 });
+
+test('review: accounts left out of the total stay out of the forecast total; latest quote wins', async () => {
+  const { forecast30Days } = await import('../src/domain/ledger/forecast-30.ts');
+  const { referenceTotal } = await import('../src/domain/ledger/planning.ts');
+  const { moneyFromMinorUnits } = await import('../src/domain/ledger/money.ts');
+  const accounts = [
+    { id: 'a', currency: 'EUR', name: 'A', type: 'asset', archived: false },
+    { id: 'b', currency: 'EUR', name: 'B', type: 'asset', archived: false, includeInTotal: 0 },
+  ];
+  const movements = [
+    { id: 'o1', type: 'opening', accountId: 'a', amount: moneyFromMinorUnits(1000, 'EUR'), date: '2026-12-01' },
+    { id: 'o2', type: 'opening', accountId: 'b', amount: moneyFromMinorUnits(5000, 'EUR'), date: '2026-12-01' },
+  ];
+  const result = forecast30Days({ from: '2026-12-03', accounts, movements, recurrences: [], exceptions: [] });
+  assert.equal(result.base.referenceTotal.minorUnits, 1000n);
+  const quotes = [
+    { date: '2026-12-02', currency: 'USD', unitsPerEuro: '2', source: 'manual' },
+    { date: '2026-01-02', currency: 'USD', unitsPerEuro: '1', source: 'manual' },
+  ];
+  assert.equal(referenceTotal([moneyFromMinorUnits(200, 'USD')], quotes).minorUnits, 100n);
+});

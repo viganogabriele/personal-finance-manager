@@ -87,3 +87,10 @@ test('refund shares never exceed the expense and follow the saved default', asyn
   assert.deepEqual(resolveRefundShares(10000, [entry('a', 'amount', 'abc')], 'it', 'EUR'), [0]);
   assert.deepEqual(refundSummary(10000, [4000, 1500]), { paid: 10000, returned: 5500, own: 4500 });
 });
+
+test('review: the calculator rounds once per term', async () => {
+  const { evaluateAmountExpression } = await import('../src/features/quick-add/calculator.ts');
+  assert.equal(evaluateAmountExpression('10÷3×3', 'it', 'EUR'), 1000);
+  assert.equal(evaluateAmountExpression('100÷3×3', 'it', 'EUR'), 10000);
+  assert.equal(evaluateAmountExpression('10÷3+1', 'it', 'EUR'), 433);
+});

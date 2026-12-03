@@ -41,8 +41,8 @@ export function forecast30Days(input: {
       const projection = projectBalance(account.id, initial, occurrences, from, through, undefined, registered);
       return [account.id, projection.days.at(-1)?.closing ?? initial] as const;
     }));
-    // Investment accounts are not liquidity: they stay out of the forecast total (their own balance is still projected).
-    const totals = totalsByCurrency(input.accounts.filter(account => !isInvestmentAccount(account)), balances);
+    // Accounts left out of the total and investment accounts are not liquidity: they stay out of the forecast total (their own balance is still projected).
+    const totals = totalsByCurrency(input.accounts.filter(account => !isInvestmentAccount(account) && account.includeInTotal !== 0), balances);
     return { balances, totals, referenceTotal: referenceTotal(totals, input.quotes, input.referenceCurrency) };
   }
   return { from, through, base: calculate(false), scenario: scenario ? calculate(true) : null };
