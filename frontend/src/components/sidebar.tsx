@@ -1,38 +1,31 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Link, usePathname, useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ComponentRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { SourceMenu } from '@/components/source-menu';
+import type { MenuAnchor } from '@/components/source-menu';
 import { usePendingDraftCount } from '@/features/local-ledger/use-pending-drafts';
+import { defaultSource } from '@/features/sources/registry';
 import { useLanguage } from '@/i18n/use-language';
 import { Icon } from '@/ui/icon';
-import type { IconName } from '@/ui/icon';
-import { color, font } from '@/ui/theme';
+import { sectionForPath, sidebarSections } from '@/ui/navigation/sections';
+import type { Section } from '@/ui/navigation/sections';
+import { color, elevation, font, radius } from '@/ui/theme';
 
-type Item = { href: Href; title: string; icon: IconName; match: (path: string) => boolean };
+const newMovement = defaultSource.route as Href;
 
-const startsWithAny = (path: string, prefixes: string[]) => prefixes.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
-
-const items: Item[] = [
-  { href: '/', title: 'Categorie', icon: 'grid', match: path => path === '/' },
-  { href: '/accounts', title: 'Conti', icon: 'wallet', match: path => startsWithAny(path, ['/accounts', '/account']) },
-  { href: '/movements', title: 'Movimenti', icon: 'list', match: path => startsWithAny(path, ['/movements']) },
-  { href: '/analysis', title: 'Analisi', icon: 'chart', match: path => startsWithAny(path, ['/analysis', '/plan', '/forecast']) },
-  { href: '/commitments', title: 'Impegni', icon: 'commitments',
-    match: path => startsWithAny(path, ['/commitments', '/reimbursements', '/debts', '/subscriptions']) },
-];
-const review: Item = { href: '/drafts', title: 'Da rivedere', icon: 'inbox', match: path => startsWithAny(path, ['/drafts']) };
-const settings: Item = { href: '/settings', title: 'Impostazioni', icon: 'settings',
-  match: path => startsWithAny(path, ['/settings', '/categories', '/import', '/archive', '/sync']) };
-const newMovement = { pathname: '/movement', params: { origin: 'tabs' } } as const;
-
-/** Persistent desktop navigation, shown on every screen at ≥ 1024 px. */
+/** Persistent desktop navigation, shown on every screen at ≥ 1024 px. Built from the sections registry. */
 export function Sidebar() {
   const { t } = useLanguage();
   const path = usePathname();
   const router = useRouter();
   const pending = usePendingDraftCount(path);
+  const active = sectionForPath(path)?.id;
+  const split = useRef<ComponentRef<typeof View>>(null);
+  const [menu, setMenu] = useState<MenuAnchor>();
 
   // "N" opens a new expense from anywhere, unless the user is typing.
   useEffect(() => {
@@ -48,58 +41,91 @@ export function Sidebar() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [router]);
 
+  function openMenu() {
+    split.current?.measureInWindow((x, y, width, height) => setMenu({ x, y: y + height, width }));
+  }
+
+  const link = (section: Section) => (
+    <SideLink key={section.id} section={section} active={section.id === active} label={t(section.label)}
+      count={section.badge === 'pendingDrafts' ? pending : undefined} />
+  );
+
   return (
     <View style={styles.sidebar}>
       <View style={styles.brand}>
-        <LinearGradient colors={[color.accentFrom, color.accentTo]} style={styles.brandMark}>
-          <Text style={styles.brandLetter}>Q</Text>
-        </LinearGradient>
+        <BrandMark />
         <Text style={styles.brandName}>Quadra</Text>
       </View>
-      <Link href={newMovement} asChild>
-        <Pressable accessibilityRole="link" accessibilityLabel={t('Nuova spesa')} accessibilityHint={t('Scorciatoia: tasto N')} style={styles.add}>
-          <LinearGradient colors={[color.accentFrom, color.accentTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
-          <Icon name="plus" size={18} tint={color.white} />
-          <Text style={styles.addText}>{t('Nuova spesa')}</Text>
-          <Text style={styles.addKey}>N</Text>
+      <View ref={split} style={styles.split}>
+        <LinearGradient colors={[color.accentFrom, color.accentTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        <Link href={newMovement} asChild>
+          <Pressable accessibilityRole="link" accessibilityLabel={t('Nuova spesa')} accessibilityHint={t('Scorciatoia: tasto N')}
+            style={styles.splitMain}>
+            <Icon name="plus" size={18} tint={color.onAccent} />
+            <Text numberOfLines={1} style={styles.addText}>{t('Nuova spesa')}</Text>
+            <View style={styles.key}><Text style={styles.keyText}>N</Text></View>
+          </Pressable>
+        </Link>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Altri modi di aggiungere')} onPress={openMenu}
+          style={({ pressed, hovered }) => [styles.splitSide, (pressed || hovered || !!menu) && styles.splitHover]}>
+          <Icon name="chevronDown" size={15} tint={color.onAccent} />
         </Pressable>
-      </Link>
-      {items.map(item => <SideLink key={item.title} item={item} active={item.match(path)} label={t(item.title)} />)}
-      <View style={styles.separator} />
-      <SideLink item={review} active={review.match(path)} label={t(review.title)} count={pending} />
+      </View>
+      {sidebarSections('main').map(link)}
+      <Text style={styles.group}>{t('Strumenti')}</Text>
+      {sidebarSections('tools').map(link)}
       <View style={{ flex: 1 }} />
-      <SideLink item={settings} active={settings.match(path)} label={t(settings.title)} />
+      {sidebarSections('footer').map(link)}
+      <SourceMenu visible={!!menu} anchor={menu} onClose={() => setMenu(undefined)} />
     </View>
   );
 }
 
-function SideLink({ item, active, label, count }: { item: Item; active: boolean; label: string; count?: number }) {
+/** The Quadra mark: a rounded square with three squares and one accent dot (a 2 × 2 grid, like the categories). */
+function BrandMark() {
   return (
-    <Link href={item.href} asChild>
-      <Pressable accessibilityRole="link" accessibilityLabel={label} aria-current={active ? 'page' : undefined}
+    <View style={styles.mark}>
+      <View style={[styles.cell, { left: 7, top: 7 }]} />
+      <View style={[styles.cell, { left: 16, top: 7 }]} />
+      <View style={[styles.cell, { left: 7, top: 16 }]} />
+      <View style={[styles.cell, styles.dot, { left: 16, top: 16 }]} />
+    </View>
+  );
+}
+
+function SideLink({ section, active, label, count }: { section: Section; active: boolean; label: string; count?: number }) {
+  return (
+    <Link href={section.href as Href} asChild>
+      <Pressable accessibilityRole="link" accessibilityLabel={count ? `${label} (${count})` : label} aria-current={active ? 'page' : undefined}
         style={StyleSheet.flatten([styles.link, active && styles.active])}>
-        <Icon name={item.icon} size={19} tint={active ? color.black : color.textSecondary} />
-        <Text style={StyleSheet.flatten([styles.linkText, active && { color: color.black }])}>{label}</Text>
-        {!!count && <View style={styles.count}><Text style={styles.countText}>{count}</Text></View>}
+        <Icon name={section.icon} size={19} tint={active ? color.onSelected : color.textSecondary} />
+        <Text numberOfLines={1} style={StyleSheet.flatten([styles.linkText, active && styles.linkTextActive])}>{label}</Text>
+        {!!count && <View style={styles.count}><Text style={styles.countText}>{count > 99 ? '99+' : count}</Text></View>}
       </Pressable>
     </Link>
   );
 }
 
 const styles = StyleSheet.create({
-  sidebar: { width: 244, gap: 4, padding: 18, borderRightWidth: 1, borderRightColor: color.border, backgroundColor: color.surfaceInset },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 6, paddingVertical: 8, marginBottom: 10 },
-  brandMark: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  brandLetter: { fontFamily: font.bold, fontSize: 18, color: color.white },
-  brandName: { fontFamily: font.bold, fontSize: 19, color: color.text, letterSpacing: -0.5 },
-  add: { height: 46, borderRadius: 14, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 14 },
-  addText: { fontFamily: font.semibold, fontSize: 14, color: color.white },
-  addKey: { fontFamily: font.semibold, fontSize: 11, color: color.white, borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)', borderRadius: 6,
-    paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden' },
-  separator: { height: 14 },
-  count: { marginLeft: 'auto', minWidth: 22, height: 20, borderRadius: 10, paddingHorizontal: 7, backgroundColor: color.accentTo, alignItems: 'center', justifyContent: 'center' },
-  countText: { fontFamily: font.bold, fontSize: 11, color: color.white },
-  link: { height: 44, borderRadius: 13, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12 },
-  active: { backgroundColor: color.white },
-  linkText: { fontFamily: font.medium, fontSize: 14, color: color.textSecondary },
+  sidebar: { width: 240, gap: 4, paddingHorizontal: 14, paddingVertical: 20, borderRightWidth: 1, borderRightColor: color.border, backgroundColor: color.bg },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 18 },
+  mark: { width: 30, height: 30, borderRadius: 9, backgroundColor: color.text },
+  cell: { position: 'absolute', width: 7, height: 7, borderRadius: 2, backgroundColor: color.bg },
+  dot: { borderRadius: 4, backgroundColor: color.accent },
+  brandName: { fontFamily: font.bold, fontSize: 17, color: color.text, letterSpacing: -0.4 },
+  split: { height: 46, borderRadius: radius.button, overflow: 'hidden', flexDirection: 'row', marginBottom: 14, boxShadow: elevation.accent },
+  splitMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
+  splitSide: { width: 36, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderLeftColor: color.shadeStrong },
+  splitHover: { backgroundColor: color.shade },
+  addText: { flexShrink: 1, fontFamily: font.semibold, fontSize: 14, color: color.onAccent },
+  key: { marginLeft: 'auto', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 5, backgroundColor: color.shadeStrong },
+  keyText: { fontFamily: font.semibold, fontSize: 11, color: color.onAccent },
+  group: { fontFamily: font.semibold, fontSize: 11.5, letterSpacing: 0.4, textTransform: 'uppercase', color: color.textMuted,
+    paddingHorizontal: 10, paddingTop: 14, paddingBottom: 6 },
+  link: { height: 42, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12 },
+  active: { backgroundColor: color.selected },
+  linkText: { flex: 1, fontFamily: font.medium, fontSize: 14.5, color: color.textSecondary },
+  linkTextActive: { color: color.onSelected, fontFamily: font.semibold },
+  count: { minWidth: 22, height: 20, borderRadius: 10, paddingHorizontal: 7, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center' },
+  countText: { fontFamily: font.bold, fontSize: 11, color: color.onAccent },
 });

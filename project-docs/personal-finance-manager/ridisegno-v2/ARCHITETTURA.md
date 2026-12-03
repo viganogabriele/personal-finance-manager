@@ -181,15 +181,15 @@ Quando verrà sbloccata: migrazione in coda a `schema.ts`, `holdings`/`holding_l
 
 ## Temi e token
 
-Oggi `src/ui/theme.ts` esporta un oggetto `color` statico, importato da 38 file. Per avere il tema chiaro serve che i colori arrivino dal tema attivo.
+Realizzato nella voce V2-01, in modo più semplice della bozza (niente `useTokens()` né `makeStyles()` in 38 file):
 
-1. **`src/ui/tokens.ts`**: token semantici (`bg`, `surface`, `surface2`, `text`, `text2`, `text3`, `accent`, `pos`, `neg`, `warn`, `tabBg`, `sheetBg`, `veil`, `disabledBg`, `kpiSpent`…) per `dark` e `light`, con i valori di [DESIGN-v2.md](./DESIGN-v2.md#colori-token-per-tema). Spaziature, raggi, tipi di testo e durate restano costanti.
-2. **`ThemeProvider` + `useTokens()`** in `src/ui/`. La scelta sta in `preferences` (chiave `theme`: `auto` | `dark` | `light`), `auto` segue `useColorScheme()`. `app.json` passa `userInterfaceStyle` da `dark` a `automatic`.
-3. **`StyleSheet` per tema**: un piccolo `makeStyles((t) => ({…}))` memorizzato per tema, così le schermate non ricreano gli stili a ogni render.
-4. **Migrazione dei 38 file** in più PR, una schermata per volta, nell'ordine del [piano](./PIANO_RIDISEGNO_V2.md). Finché un file non è migrato, `color` resta come alias del tema scuro: niente si rompe.
-5. **Test di guardia**: uno unitario che cerca `#[0-9a-f]{3,8}` e `rgba(` in `src/app/` e `src/components/` e fallisce se ne trova (oggi: zero hex, un `rgba` in `src/app/` da spostare nei token).
-6. **Sfocatura e aptica**: `expo-blur` per la sola tab bar, `expo-haptics` per `+`, conferme e scorrimenti. Entrambi fanno parte dell'SDK e girano in Expo Go; sul Web la tab bar usa `backdrop-filter`.
-7. **Font**: `@expo-google-fonts/inter` (direzione A) caricato con `useFonts`; finché carica si usa il font di sistema, senza schermo bianco.
+1. **`src/ui/theme.ts`** contiene le due tavolozze (`dark`, `light`) della direzione A con gli stessi nomi di prima (`color.bg`, `color.surface`, `color.textSecondary`…) più quelli nuovi (`onAccent`, `selected`, `onSelected`, `tabBar`, `veil`, `dangerSurface`, `chartGrid`…). All'avvio sceglie la tavolozza dalla preferenza salvata sul dispositivo e dall'aspetto del sistema ed esporta `color`, `categoryPalette`, `elevation`, `scheme`. Le schermate continuano a importare `color` e ricevono i valori giusti senza modifiche.
+2. **Preferenza**: Impostazioni → App → Aspetto (Automatico, Scuro, Chiaro), salvata con `expo-sqlite/kv-store` su iPhone/Android e in `localStorage` sul Web (`src/ui/theme-preference.ts` e `.web.ts`). È del dispositivo: non entra nel backup né nel sync, e la demo la condivide.
+3. **Cambio di tema = ricarica** (`reloadAppAsync` su iPhone, `location.reload()` sul Web): gli stili sono costruiti una volta sola, e l'archivio è su disco, quindi non si perde nulla. In "Automatico" l'app si ricarica quando il sistema cambia aspetto (sul Web non mentre si cambia pagina né nei primi istanti, per non annullare una navigazione).
+4. **Web statico**: le pagine sono generate senza finestra, quindi in tema scuro. Il layout principale disegna l'app solo dopo l'idratazione e uno script nell'HTML colora il fondo prima del caricamento, così il tema chiaro non lampeggia scuro e non c'è differenza tra server e client.
+5. **Test di guardia** (`tests/design-system.test.mjs`): nessun colore esadecimale o `rgba(` in `src/app/` e `src/components/`; contrasto ≥ 4,5:1 delle coppie di testo in entrambe le tavolozze; registro delle sezioni e delle fonti coerente con le route e tradotto.
+6. **Sfocatura e aptica**: `expo-blur` (o Liquid Glass con `expo-glass-effect` su iOS 26) solo per la barra delle tab; sul Web `backdrop-filter`; su Android barra opaca. `expo-haptics` per `+`, tab e menu (`src/ui/haptics.ts`).
+7. **Font**: Inter con il peso 300 per le cifre grandi (`Amount` dai 26 pt in su).
 
 ## Vincoli che restano
 

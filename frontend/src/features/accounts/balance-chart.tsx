@@ -49,7 +49,7 @@ export function BalanceChart({ values, period, onPeriod, tint = color.blue }: {
         {balancePeriods.map(item => (
           <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected: item.key === period }} onPress={() => onPeriod(item.key)}
             style={[styles.period, item.key === period && styles.periodSelected]}>
-            <Text style={[styles.periodText, item.key === period && { color: color.black }]}>{item.key}</Text>
+            <Text style={[styles.periodText, item.key === period && { color: color.onSelected }]}>{item.key}</Text>
           </Pressable>
         ))}
       </View>
@@ -60,6 +60,6 @@ export function BalanceChart({ values, period, onPeriod, tint = color.blue }: {
 const styles = StyleSheet.create({
   periods: { flexDirection: 'row', justifyContent: 'center', gap: space.sm },
   period: { minWidth: 48, height: 32, borderRadius: radius.chip, alignItems: 'center', justifyContent: 'center', backgroundColor: color.surfaceRaised },
-  periodSelected: { backgroundColor: color.white },
+  periodSelected: { backgroundColor: color.selected },
   periodText: { fontFamily: font.semibold, fontSize: 13, color: color.textSecondary },
 });

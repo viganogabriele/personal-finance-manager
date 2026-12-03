@@ -110,7 +110,7 @@ export default function CategoriesScreen() {
           <Pressable key={icon} accessibilityRole="button" accessibilityLabel={icon} aria-selected={look.icon === icon}
             onPress={() => setStyle({ ...style, icon })}
             style={[styles.iconChoice, look.icon === icon && { backgroundColor: look.color }]}>
-            <Icon name={icon} size={18} tint={look.icon === icon ? color.white : color.textSecondary} />
+            <Icon name={icon} size={18} tint={look.icon === icon ? color.onSelected : color.textSecondary} />
           </Pressable>
         ))}
       </View>
@@ -222,5 +222,5 @@ const styles = StyleSheet.create({
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   iconChoice: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: color.surfaceRaised },
   colorChoice: { width: 32, height: 32, borderRadius: 16 },
-  colorSelected: { borderWidth: 3, borderColor: color.white },
+  colorSelected: { borderWidth: 3, borderColor: color.selected },
 });

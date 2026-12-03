@@ -1,8 +1,8 @@
-import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, useFonts } from '@expo-google-fonts/inter';
-import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import { Inter_300Light, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, useFonts } from '@expo-google-fonts/inter';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
-import { Appearance, Platform, View } from 'react-native';
+import { useEffect, useSyncExternalStore } from 'react';
+import { Platform, View } from 'react-native';
 
 import '@/global.css';
 
@@ -17,19 +17,25 @@ import PreferencesBridge from '@/features/preferences/preferences-bridge';
 import AutomaticSyncBridge from '@/features/sync/automatic-bridge';
 import { useLayout } from '@/ui/components';
 import { ToastHost } from '@/ui/toast';
-import { color } from '@/ui/theme';
+import { color, scheme } from '@/ui/theme';
+import { useSystemAppearance } from '@/ui/theme-preference';
 
-// Quadra only has a dark theme: keep system chrome (status bar, Liquid Glass tab bar, sheets) dark even when the
-// iPhone is in light mode.
-if (Platform.OS !== 'web') Appearance.setColorScheme('dark');
-
+const base = scheme === 'light' ? DefaultTheme : DarkTheme;
 const theme = {
-  ...DarkTheme,
-  colors: { ...DarkTheme.colors, background: color.bg, card: color.surface, primary: color.accent, text: color.text, border: color.border },
+  ...base,
+  colors: { ...base.colors, background: color.bg, card: color.surface, primary: color.accent, text: color.text, border: color.border },
 };
 
+// The static Web pages are rendered without a window, so always with the dark palette. Rendering the app only after
+// hydration lets the light theme (read from this browser) apply without a server/client mismatch.
+const noop = () => () => {};
+const hydrated = () => true;
+const notHydrated = () => Platform.OS !== 'web';
+
 export default function RootLayout() {
-  useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
+  useFonts({ Inter_300Light, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
+  useSystemAppearance();
+  const ready = useSyncExternalStore(noop, hydrated, notHydrated);
   const { desktop } = useLayout();
   const profile = useProfile();
   const profileRevision = useProfileRevision();
@@ -40,9 +46,10 @@ export default function RootLayout() {
     }
     void refresh().catch(() => { /* Keep the last available rates offline. */ });
   }, []);
+  if (!ready) return <View style={{ flex: 1 }} />;
   return (
     <ThemeProvider value={theme}>
-      <StatusBar style="light" />
+      <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
       {profile === 'personal' && <><WalletBridge /><CalendarReminderBridge /><AutomaticSyncBridge /></>}
       <PreferencesBridge key={`${profile}-${profileRevision}`} />
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor: color.bg }}>

@@ -1,6 +1,6 @@
 import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
 import { DatePicker } from '@/ui/date-picker';
-import { space } from '@/ui/theme';
+import { scheme, space } from '@/ui/theme';
 import { normalizeAmountInput } from '@/ui/format';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { getRandomBytesAsync } from 'expo-crypto';
@@ -219,7 +219,7 @@ export default function ArchiveScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <StatusBar style="light" />
+      <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
       <FlatList
         key={accountId ?? 'archive'}
         data={entries}

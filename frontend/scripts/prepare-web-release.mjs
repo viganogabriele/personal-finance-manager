@@ -17,12 +17,17 @@ async function filesIn(relative = '') {
   return result.flat();
 }
 
-const htmlTags = `<link rel="manifest" href="/${manifestFile}"><link rel="apple-touch-icon" href="/quadra-icon-192.png"><meta name="theme-color" content="#171820"><script defer src="/${registrationFile}"></script>`;
+// Paints the page in the chosen theme before the app loads (same key and rule as src/ui/theme.ts).
+const themeScript = `<script>(function(){var p='auto';try{p=localStorage.getItem('quadra.theme')||'auto'}catch(e){}`
+  + `var l=p==='light'||(p==='auto'&&window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches);`
+  + `var c=l?'#F4F4F6':'#0B0B0C';document.documentElement.style.background=c;document.documentElement.style.colorScheme=l?'light':'dark';`
+  + `var m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',c)})()</script>`;
+const htmlTags = `<link rel="manifest" href="/${manifestFile}"><link rel="apple-touch-icon" href="/quadra-icon-192.png"><meta name="theme-color" content="#0B0B0C">${themeScript}<script defer src="/${registrationFile}"></script>`;
 await Promise.all(iconSizes.map(size =>
   copyFile(new URL(`../assets/web/icon-${size}.png`, import.meta.url), inDist(`quadra-icon-${size}.png`))));
 await writeFile(inDist(manifestFile), JSON.stringify({
   id: '/', name: 'Quadra', short_name: 'Quadra', start_url: '/', scope: '/', display: 'standalone',
-  background_color: '#171820', theme_color: '#171820',
+  background_color: '#0B0B0C', theme_color: '#0B0B0C',
   icons: iconSizes.map(size => ({ src: `/quadra-icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png' })),
 }));
 await writeFile(inDist(registrationFile), `if ('serviceWorker' in navigator) {

@@ -1,5 +1,7 @@
 # Ridisegno di Quadra: proposta
 
+> **Superato dal [ridisegno v2](./ridisegno-v2/README.md)** (direzione A, scelta il 3 dicembre 2026). Questo documento resta per la mappa delle funzioni, i flussi e i calcoli dei rimborsi, che restano validi; per l'aspetto valgono [DESIGN.md](./DESIGN.md) e il [prototipo v2](./ridisegno-v2/index.html).
+
 Stato: **approvata dal proprietario il 2 dicembre 2026.** Le voci di lavoro sono nella [coda del piano](./PIANO_IMPLEMENTAZIONE.md#coda-per-gli-agenti) (R1–R2, poi aree A–E in parallelo).
 
 - Prototipo con tutte le schermate a 390 px e 1280 px: [ridisegno/index.html](./ridisegno/index.html) (aprilo nel browser).

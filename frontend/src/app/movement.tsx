@@ -30,7 +30,7 @@ import { CalendarGrid } from '@/ui/date-picker';
 import { currencySymbol, dayLabel, normalizeAmountInput, shiftDay, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import type { IconName } from '@/ui/icon';
-import { color, font, radius, type as typography, withAlpha } from '@/ui/theme';
+import { color, font, radius, scheme, type as typography, withAlpha } from '@/ui/theme';
 import { showToast } from '@/ui/toast';
 
 const movementTypes = { expense: 'Spesa', income: 'Entrata', transfer: 'Trasferimento' } as const;
@@ -162,7 +162,7 @@ export default function MovementScreen() {
           }
           setAccountId(suggestedAccount);
           const tile = snapshot.categories.find(c => c.id === categoryId && !c.archived);
-          const kind = tile?.type ?? 'expense';
+          const kind = tile?.type ?? (startKind === 'income' ? 'income' : 'expense');
           setType(kind);
           setCategory(tile?.name ?? suggestedCategory(snapshot, saved, kind, suggestedAccount));
         }
@@ -484,8 +484,8 @@ export default function MovementScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel={t('Qualcuno ti rimborsa?')} accessibilityState={{ selected: refundOn }}
           onPress={toggleRefund}
           style={[styles.chip, refundOn && { backgroundColor: color.positive, borderColor: color.positive }]}>
-          <Icon name="people" size={15} tint={refundOn ? color.black : color.textSecondary} />
-          <Text style={[styles.chipText, refundOn && { color: color.black }]} numberOfLines={1}>{t('Rimborso')}</Text>
+          <Icon name="people" size={15} tint={refundOn ? color.onSelected : color.textSecondary} />
+          <Text style={[styles.chipText, refundOn && { color: color.onSelected }]} numberOfLines={1}>{t('Rimborso')}</Text>
         </Pressable>
       )}
       {editing && !!id && data?.entries.some(row => row.movement.id === id && row.movement.type === 'expense') && (
@@ -574,7 +574,7 @@ export default function MovementScreen() {
             <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.name} accessibilityState={{ selected }} aria-selected={selected}
               onPress={() => { setNewCategory(false); setCategory(item.name); setPanel('main'); }}
               style={[styles.tile, selected && { borderColor: look.color, backgroundColor: color.surfaceRaised }]}>
-              <IconBadge icon={look.icon} tint={selected ? color.white : look.color} size={48} background={selected ? look.color : undefined} />
+              <IconBadge icon={look.icon} tint={selected ? color.onSelected : look.color} size={48} background={selected ? look.color : undefined} />
               <Text numberOfLines={1} style={[styles.tileText, selected && { color: color.text }]}>{item.name}</Text>
             </Pressable>
           );
@@ -710,7 +710,7 @@ export default function MovementScreen() {
   const web = Platform.OS === 'web';
   return (
     <View style={[styles.screen, web && styles.scrim, web && (desktop ? styles.scrimCentered : styles.scrimBottom)]}>
-      <StatusBar style="light" />
+      <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
       {web && <Pressable focusable={false} accessible={false} onPress={close} style={StyleSheet.absoluteFill} />}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[web ? undefined : { flex: 1 }, web && desktop && styles.cardDesktopWrap]}>
@@ -751,7 +751,7 @@ function amountFieldWidth(text: string, fontSize: number) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.sheet },
-  scrim: { backgroundColor: 'rgba(0,0,0,0.62)' },
+  scrim: { backgroundColor: color.veil },
   scrimBottom: { justifyContent: 'flex-end' },
   scrimCentered: { alignItems: 'center', justifyContent: 'center' },
   cardDesktopWrap: { width: 440, maxWidth: '94%' },

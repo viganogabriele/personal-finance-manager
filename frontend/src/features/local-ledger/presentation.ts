@@ -1,20 +1,21 @@
 import { decimalParts } from '@/domain/ledger/money';
 import type { Money } from '@/domain/ledger/money';
 import { groupDigits, numericDate } from '@/ui/format';
+import { color } from '@/ui/theme';
 
-// Legacy screens still use this palette; it maps onto the design tokens in src/ui/theme.ts.
+// Legacy screens still use this palette; it maps onto the design tokens in src/ui/theme.ts (dark and light).
 export const palette = {
-  background: '#0A0A0A',
-  text: '#F5F5F5',
-  secondary: '#8C8C8C',
-  border: '#242424',
-  panel: '#161616',
-  lavender: '#F3A07A',
-  accent: '#F5F5F5',
-  accentText: '#0A0A0A',
-  positive: '#3DD68C',
-  warning: '#F7A29F',
-  warningPanel: '#2A1716',
+  background: color.bg,
+  text: color.text,
+  secondary: color.textSecondary,
+  border: color.border,
+  panel: color.surface,
+  lavender: color.accent,
+  accent: color.selected,
+  accentText: color.onSelected,
+  positive: color.positive,
+  warning: color.negative,
+  warningPanel: color.dangerSurface,
 };
 
 export const ledgerFormats = {

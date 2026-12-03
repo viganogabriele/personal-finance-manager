@@ -46,6 +46,12 @@ export const icons = {
   star: { ios: 'star.fill', android: 'star' },
   trash: { ios: 'trash', android: 'delete' },
   copy: { ios: 'doc.on.doc', android: 'content_copy' },
+  camera: { ios: 'camera.fill', android: 'photo_camera' },
+  receipt: { ios: 'doc.text.viewfinder', android: 'document_scanner' },
+  contactless: { ios: 'wave.3.right', android: 'contactless' },
+  income: { ios: 'arrow.down.left', android: 'south_west' },
+  expense: { ios: 'arrow.up.right', android: 'north_east' },
+  appearance: { ios: 'circle.lefthalf.filled', android: 'contrast' },
   // Categories
   cart: { ios: 'cart.fill', android: 'shopping_cart' },
   food: { ios: 'fork.knife', android: 'restaurant' },
