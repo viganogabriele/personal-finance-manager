@@ -11,7 +11,7 @@ import { accountOptions, currencyOptions } from '@/features/pickers/options';
 import { personColor } from '@/features/preferences/person-appearance';
 import { changeLanguage, useLanguage } from '@/i18n/use-language';
 import {
-  Button, Card, ChoiceRow, Chip, Columns, EmptyState, PageHeader, PersonAvatar, Screen, Segmented, SettingRow, SettingsGroup, Sheet,
+  ArchiveStatus, Button, ChoiceRow, Chip, Columns, EmptyState, PageHeader, PersonAvatar, Screen, Segmented, SettingRow, SettingsGroup, Sheet,
 } from '@/ui/components';
 import { Picker } from '@/ui/picker';
 import { color, space, themePreference, type } from '@/ui/theme';
@@ -65,7 +65,7 @@ export default function SettingsScreen() {
   );
   const organize = (
     <SettingsGroup title={t('Organizza')}>
-      <SettingRow icon="grid" title={t('Categorie')} value={snapshot ? `${expenseCategories} + ${incomeCategories}` : undefined} href="/categories" />
+      <SettingRow icon="grid" title={t('Categorie')} value={snapshot ? t('{0} spese · {1} entrate', expenseCategories, incomeCategories) : undefined} href="/categories" />
       <SettingRow icon="people" title={t('Persone')} value={snapshot ? String(people.length) : undefined} href="/people" last />
     </SettingsGroup>
   );
@@ -97,7 +97,7 @@ export default function SettingsScreen() {
     <Screen tabBar={false}>
       <PageHeader title={t('Impostazioni')} back={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       {state.status === 'error' && (
-        <Card><EmptyState icon="close" title={t('Impossibile aprire l’archivio locale.')} action={<Button label={t('Riprova')} variant="secondary" onPress={retry} />} /></Card>
+        <ArchiveStatus status="error" onRetry={retry} />
       )}
       {failed && <Text accessibilityRole="alert" style={[type.caption, { color: color.negative }]}>{t('Non sono riuscito a salvare. Riprova.')}</Text>}
       <Columns>

@@ -21,7 +21,7 @@ import { getLocalArchive } from '@/features/local-ledger/database';
 import { accountOptions } from '@/features/pickers/options';
 import { SelectField } from '@/ui/picker';
 import { today } from '@/features/local-ledger/presentation';
-import { Amount, Button, Card, CardHeader, Chip, Columns, Field, Inset, ListRow, PageHeader, Screen, useLayout } from '@/ui/components';
+import { Amount, Button, Card, CardHeader, Chip, Columns, ConfirmDialog, EmptyState, ErrorState, Field, IconButton, Inset, ListRow, LoadingState, PageHeader, Screen, useLayout } from '@/ui/components';
 
 type Snapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
 type Repeat = 'once' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
@@ -61,6 +61,9 @@ export default function ForecastScreen() {
   const [notify, setNotify] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [openFailed, setOpenFailed] = useState(false);
+  /** Bumped by "Riprova" when the calendar could not be opened. */
+  const [attempt, setAttempt] = useState(0);
   const operation = useRef(false);
   const openedOccurrence = useRef<string | undefined>(undefined);
 
@@ -74,15 +77,18 @@ export default function ForecastScreen() {
         if (active) {
           setData(snapshot);
           setNotify(enabled);
+          setOpenFailed(false);
         }
       } catch {
-        if (active) setError('Impossibile aprire il calendario locale.');
+        if (active) setOpenFailed(true);
       }
     }
     void read();
     const stop = subscribeToArchiveChanges(() => void read());
     return () => { active = false; stop(); };
-  }, []));
+    // "Riprova" bumps attempt to open the calendar again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt]));
 
   const accounts = data?.accounts.filter(account => !account.archived) ?? [];
   const account = accounts.find(item => item.id === accountId) ?? accounts[0];
@@ -313,18 +319,19 @@ export default function ForecastScreen() {
             </>)}
           {data && selected?.id === item.id && item.rule.frequency === 'monthly' &&
             !item.rule.subscription_months && !item.rule.recurrence_ends_before && (
-              endingRule === item.id ? (
-                <Card>
-                  <Text style={typography.body}>{t('Le scadenze non collegate da oggi in poi verranno rimosse. I movimenti collegati resteranno nel registro.')}</Text>
-                  <Button label={t('Conferma conclusione')} variant="danger" compact disabled={busy}
-                    onPress={() => void perform(async store => {
+              <>
+                <Button label={t('Concludi ricorrenza')} variant="secondary" compact disabled={busy}
+                  onPress={() => setEndingRule(item.id)} />
+                <ConfirmDialog visible={endingRule === item.id} busy={busy} onClose={() => setEndingRule(undefined)} icon="calendar"
+                  title={t('Concludere {0}?', item.rule.name)}
+                  body={t('Le scadenze non collegate da oggi in poi verranno rimosse. I movimenti collegati resteranno nel registro.')}
+                  confirmLabel={t('Concludi')} onConfirm={() => {
+                    setEndingRule(undefined);
+                    void perform(async store => {
                       await store.endRecurrence(item.rule, parseAccountingDate(today()), data.generation);
-                      setEndingRule(undefined);
-                    }, t('Impossibile concludere la ricorrenza. Riaprila e riprova.'), true)} />
-                  <Button label={t('Annulla')} variant="ghost" compact disabled={busy} onPress={() => setEndingRule(undefined)} />
-                </Card>
-              ) : <Button label={t('Concludi ricorrenza')} variant="secondary" compact disabled={busy}
-                onPress={() => setEndingRule(item.id)} />
+                    }, t('Impossibile concludere la ricorrenza. Riaprila e riprova.'), true);
+                  }} />
+              </>
             )}
         </Card>
       ))}
@@ -335,9 +342,16 @@ export default function ForecastScreen() {
     <Screen tabBar={false}>
         <PageHeader title={t('Calendario e previsione')} subtitle={t('Scadenze future e saldo dei prossimi 30 giorni')}
           back={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-          actions={<Button label={t('Abbonamenti')} icon="subscription" variant="secondary" compact href="/subscriptions" />} />
+          actions={desktop ? <Button label={t('Abbonamenti')} icon="subscription" variant="secondary" compact href="/subscriptions" />
+            : <IconButton icon="subscription" label={t('Abbonamenti')} href="/subscriptions" />} />
         {!!error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
-        {data && !account && <Text style={typography.body}>{t('Aggiungi un conto per pianificare le scadenze.')}</Text>}
+        {!data && (openFailed
+          ? <ErrorState title={t('Impossibile aprire il calendario locale.')} onRetry={() => { setOpenFailed(false); setAttempt(value => value + 1); }} />
+          : <LoadingState />)}
+        {data && !account && (
+          <Card><EmptyState icon="calendar" title={t('Nessun conto')} body={t('Aggiungi un conto per pianificare le scadenze.')}
+            action={<Button label={t('Crea conto')} icon="plus" compact href="/accounts?create=1" />} /></Card>
+        )}
         {account && (
           <>
             <View style={styles.chips}>

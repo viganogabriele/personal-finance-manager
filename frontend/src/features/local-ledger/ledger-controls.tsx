@@ -1,7 +1,6 @@
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { TextInputProps } from 'react-native';
 
-import { palette } from './presentation';
 import { color, font } from '@/ui/theme';
 
 export function LedgerAction({ label, onPress, selected, primary, disabled }: {
@@ -15,7 +14,7 @@ export function LedgerAction({ label, onPress, selected, primary, disabled }: {
     <Pressable accessibilityRole="button" accessibilityState={{ selected, disabled }}
       onPress={onPress} disabled={disabled}
       style={[controls.action, primary && controls.primary, selected && controls.selected, disabled && controls.disabled]}>
-      <Text style={primary ? controls.primaryText : selected ? controls.selectedText : controls.actionText}>{label}</Text>
+      <Text style={[primary ? controls.primaryText : selected ? controls.selectedText : controls.actionText, disabled && controls.disabledText]}>{label}</Text>
     </Pressable>
   );
 }
@@ -24,7 +23,7 @@ export function LedgerField({ label, style, ...props }: TextInputProps & { label
   return (
     <View style={controls.field}>
       <Text style={controls.secondary}>{label}</Text>
-      <TextInput {...props} accessibilityLabel={label} placeholderTextColor={palette.secondary} style={[controls.input, style]} />
+      <TextInput {...props} accessibilityLabel={label} placeholderTextColor={color.textMuted} style={[controls.input, style]} />
     </View>
   );
 }
@@ -36,8 +35,8 @@ export const controls = StyleSheet.create({
   heading: { color: color.text, fontSize: 17, fontFamily: font.semibold },
   body: { color: color.text, fontSize: 15, fontFamily: font.regular },
   secondary: { color: color.textSecondary, fontSize: 13, fontFamily: font.regular },
-  link: { color: palette.lavender, fontSize: 15, fontFamily: font.medium },
-  warning: { color: palette.warning, fontSize: 14, fontFamily: font.regular },
+  link: { color: color.accent, fontSize: 15, fontFamily: font.medium },
+  warning: { color: color.negative, fontSize: 14, fontFamily: font.regular },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   card: { backgroundColor: color.surface, borderRadius: 22, borderWidth: 1, borderColor: color.border, padding: 14, gap: 10 },
   action: { minHeight: 40, justifyContent: 'center', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 14, borderRadius: 14,
@@ -46,7 +45,8 @@ export const controls = StyleSheet.create({
   primary: { backgroundColor: color.selected, borderColor: color.selected, alignSelf: 'stretch', minHeight: 50, borderRadius: 16 },
   selected: { backgroundColor: color.selected, borderColor: color.selected },
   selectedText: { color: color.onSelected, fontSize: 14, fontFamily: font.semibold },
-  disabled: { opacity: 0.45 },
+  disabled: { backgroundColor: color.disabledBg, borderColor: color.disabledBg },
+  disabledText: { color: color.disabledText },
   primaryText: { color: color.onSelected, fontSize: 15, fontFamily: font.semibold },
   field: { gap: 6 },
   input: { minHeight: 46, color: color.text, borderWidth: 1, borderColor: color.border, backgroundColor: color.surfaceInset,

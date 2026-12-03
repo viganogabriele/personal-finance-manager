@@ -12,7 +12,7 @@ import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot'
 import { personColor } from '@/features/preferences/person-appearance';
 import { useLanguage } from '@/i18n/use-language';
 import {
-  ActionButton, Amount, Button, Card, CardHeader, Columns, EmptyState, IconBadge, PageHeader, PersonAvatar, Screen,
+  ArchiveStatus, ActionButton, Amount, Button, Card, CardHeader, Columns, EmptyState, IconBadge, PageHeader, PersonAvatar, Screen,
   Segmented, Sheet, useLayout,
 } from '@/ui/components';
 import { formatAmount, shortDate } from '@/ui/format';
@@ -32,9 +32,7 @@ export default function PersonScreen() {
     return (
       <Screen tabBar={false}>
         <PageHeader title={t('Persona')} back={back} />
-        <Card><EmptyState icon={state.status === 'error' ? 'close' : 'inbox'}
-          title={t(state.status === 'loading' ? 'Apertura archivio…' : 'Impossibile aprire l’archivio locale.')}
-          action={state.status === 'error' ? <Button label={t('Riprova')} variant="secondary" onPress={retry} /> : undefined} /></Card>
+        <ArchiveStatus status={state.status} onRetry={retry} />
       </Screen>
     );
   }

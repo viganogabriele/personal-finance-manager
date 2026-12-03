@@ -15,7 +15,7 @@ import { personColor } from '@/features/preferences/person-appearance';
 import { accountOptions, categoryOptions, currencyOptions, personOptions } from '@/features/pickers/options';
 import { useLanguage } from '@/i18n/use-language';
 import {
-  Amount, Button, Card, Chip, ConfirmDialog, EmptyState, IconBadge, IconButton, ListRow, PageHeader, PersonAvatar, Screen, SearchField, Sheet, useLayout,
+  ArchiveStatus, Amount, Button, Card, Chip, ConfirmDialog, EmptyState, IconBadge, IconButton, ListRow, PageHeader, PersonAvatar, Screen, SearchField, Sheet, useLayout,
 } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
 import { FilterChip } from '@/ui/picker';
@@ -69,10 +69,7 @@ export default function MovementsScreen() {
     return (
       <Screen>
         <PageHeader title={t('Movimenti')} />
-        <Card>
-          <EmptyState icon="list" title={t(state.status === 'loading' ? 'Apertura archivio…' : 'Impossibile aprire l’archivio locale.')}
-            action={state.status === 'error' ? <Button label={t('Riprova')} variant="secondary" onPress={retry} /> : undefined} />
-        </Card>
+        <ArchiveStatus status={state.status} onRetry={retry} rows={6} summary={false} />
       </Screen>
     );
   }
@@ -391,8 +388,14 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
       ListEmptyComponent={<Card><EmptyState icon="search" title={t('Nessun movimento trovato')}
         body={filtersActive ? t('Prova a togliere qualche filtro o a cambiare periodo.')
           : snapshot.entries.length > 0 ? t('In questo periodo non c’è niente. Prova un altro mese.') : t('Registra una spesa con il pulsante +.')}
-        action={filtersActive ? <Button label={t('Azzera filtri')} variant="secondary" compact onPress={reset} />
-          : snapshot.entries.length > 0 && periodMode === 'month' ? <Button label={t('Mese precedente')} variant="secondary" compact onPress={() => movePeriod(-1)} /> : undefined} /></Card>}
+        action={filtersActive ? <Button label={t('Azzera filtri')} variant="secondary" compact onPress={reset} /> : (
+          <View style={styles.emptyActions}>
+            {snapshot.entries.length > 0 && periodMode === 'month' && <Button label={t('Mese precedente')} variant="secondary" compact onPress={() => movePeriod(-1)} />}
+            {snapshot.accounts.some(account => !account.archived)
+              ? <Button label={t('Nuova spesa')} icon="plus" compact href={{ pathname: '/movement', params: { origin: 'movements' } }} />
+              : <Button label={t('Crea conto')} icon="plus" compact href="/accounts?create=1" />}
+          </View>
+        )} /></Card>}
       renderItem={({ item: group }) => (
         <View style={{ gap: space.xs }}>
           <View style={styles.dayHeader}>
@@ -688,6 +691,7 @@ function SummaryItem({ label, value }: { label: string; value: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  emptyActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm, marginTop: space.sm },
   summary: { gap: space.md },
   summaryNumbers: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },

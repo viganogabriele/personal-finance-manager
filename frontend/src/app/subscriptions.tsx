@@ -16,7 +16,7 @@ import { today } from '@/features/local-ledger/presentation';
 import { accountOptions } from '@/features/pickers/options';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
-import { Amount, Button, Card, CardHeader, Columns, EmptyState, Field, IconBadge, ListRow, PageHeader, Screen, Segmented, useLayout } from '@/ui/components';
+import { ArchiveStatus, Amount, ConfirmDialog, Button, Card, CardHeader, Columns, EmptyState, Field, IconBadge, ListRow, PageHeader, Screen, Segmented, useLayout } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
 import { SelectField } from '@/ui/picker';
 import { dayLabel, formatAmount, normalizeAmountInput, shortDate } from '@/ui/format';
@@ -52,10 +52,7 @@ export default function SubscriptionsScreen() {
           }
         }} />
       ) : (
-        <Card>
-          <EmptyState icon="subscription" title={t(state.status === 'error' ? 'Impossibile aprire l’archivio locale.' : 'Apertura archivio…')}
-            action={state.status === 'error' ? <Button label={t('Riprova')} variant="secondary" onPress={retry} /> : undefined} />
-        </Card>
+        <ArchiveStatus status={state.status} onRetry={retry} />
       )}
     </Screen>
   );
@@ -187,23 +184,21 @@ function SubscriptionManager({ snapshot, save }: {
               [t('Primo addebito'), dayLabel(rule.starts_on, language)],
               ...(annual ? [[t('Costo medio al mese'), money(account.currency, Math.round(rule.amount_minor / 12))] as [string, string]] : []),
             ]} />
-            {ending === rule.id ? (
-              <View style={{ gap: space.sm }}>
-                <Text style={typography.caption}>{t('Rimuovi le scadenze future dal calendario a partire da oggi.')}</Text>
-                <View style={styles.actions}>
-                  <Button label={t('Annulla')} variant="secondary" compact disabled={busy} onPress={() => setEnding('')} />
-                  <Button label={t('Conferma conclusione')} variant="danger" compact disabled={busy} onPress={() => void perform(
-                    archive => archive.updateSubscription(rule, { ends_before: from }),
-                    t('Impossibile concludere l’abbonamento. Riapri la schermata e riprova.'),
-                  )} />
-                </View>
-              </View>
-            ) : !form && (
+            {!form && (
               <View style={styles.actions}>
                 <Button label={t('Concludi abbonamento')} variant="secondary" compact disabled={busy} onPress={() => setEnding(rule.id)} />
                 <Button label={t('Modifica')} icon="edit" variant="light" compact disabled={busy} onPress={() => startEdit(rule)} />
               </View>
             )}
+            <ConfirmDialog visible={ending === rule.id} busy={busy} onClose={() => setEnding('')} icon="calendar"
+              title={t('Concludere {0}?', rule.name)} body={t('Da oggi le scadenze future escono dal calendario. I pagamenti già registrati restano.')}
+              confirmLabel={t('Concludi')} onConfirm={() => {
+                setEnding('');
+                void perform(
+                  archive => archive.updateSubscription(rule, { ends_before: from }),
+                  t('Impossibile concludere l’abbonamento. Riapri la schermata e riprova.'),
+                );
+              }} />
           </>
         )}
       </>

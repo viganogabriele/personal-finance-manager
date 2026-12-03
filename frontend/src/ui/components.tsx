@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Link, usePathname } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { AccessibilityInfo, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { StyleProp, TextInputProps, TextStyle, ViewStyle } from 'react-native';
@@ -39,7 +39,7 @@ type TapProps = Omit<ComponentProps<typeof Pressable>, 'children' | 'style'> & {
 
 /** Pressable that gives a short spring on touch (native driver, no re-render) and passes everything else to Pressable. */
 export function Tap({ children, style, scale = 0.96, onPressIn, onPressOut, ...props }: TapProps) {
-  const value = useRef(new Animated.Value(1)).current;
+  const [value] = useState(() => new Animated.Value(1));
   const to = (toValue: number) => Animated.spring(value, { toValue, useNativeDriver: Platform.OS !== 'web', speed: 60, bounciness: 0 }).start();
   return (
     <Pressable {...props} onPressIn={event => { to(scale); onPressIn?.(event); }} onPressOut={event => { to(1); onPressOut?.(event); }} style={style}>
@@ -106,6 +106,9 @@ export function PageHeader({ title, subtitle, actions, back }: {
   back?: () => void;
 }) {
   const { t } = useLanguage();
+  const { desktop } = useLayout();
+  // On a phone a sub-page with its own action has no room for the shortcuts too: the title would be cut (AUDIT T-01).
+  const shortcuts = desktop || !(back && actions);
   return (
     <View style={styles.pageHeader}>
       <View style={styles.pageHeaderCopy}>
@@ -117,7 +120,7 @@ export function PageHeader({ title, subtitle, actions, back }: {
       </View>
       <View style={[styles.row, { flexShrink: 0 }]}>
         {actions}
-        <HeaderIcons />
+        {shortcuts && <HeaderIcons />}
       </View>
     </View>
   );
@@ -458,7 +461,7 @@ export function SettingRow({ icon, title, value, valueTint, href, onPress, disab
 }) {
   const body = (pressed: boolean) => (
     <View style={[styles.settingRow, !last && styles.settingRowDivider, pressed && { backgroundColor: color.surfacePressed }, disabled && { opacity: 0.5 }]}>
-      <Icon name={icon} size={20} tint={color.textSecondary} />
+      <View style={styles.settingIcon}><Icon name={icon} size={17} tint={color.text} /></View>
       <Text numberOfLines={1} style={[type.body, { flex: 1 }]}>{title}</Text>
       {!!value && <Text numberOfLines={1} style={[type.body, { color: valueTint ?? color.textSecondary, flexShrink: 1, maxWidth: '55%' }]}>{value}</Text>}
       {!disabled && <Icon name="forward" size={14} tint={color.textMuted} />}
@@ -559,6 +562,65 @@ export function Skeleton({ width = '100%', height = 16, round = 8, style }: {
     style={[styles.skeleton, { width, height, borderRadius: round, opacity: pulse }, style]} />;
 }
 
+/** A card of list rows still loading: icon, two lines and an amount, like the rows that will replace it. */
+export function ListSkeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <Card>
+      {Array.from({ length: rows }, (_, index) => (
+        <View key={index} style={styles.skeletonRow}>
+          <Skeleton width={38} height={38} round={radius.icon} style={styles.skeletonOnCard} />
+          <View style={styles.skeletonCopy}>
+            <Skeleton width="62%" height={12} round={6} style={styles.skeletonOnCard} />
+            <Skeleton width="38%" height={10} round={6} style={styles.skeletonOnCard} />
+          </View>
+          <Skeleton width={64} height={12} round={6} style={styles.skeletonOnCard} />
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+/**
+ * The page while the archive opens: an optional summary card and a list of rows, with the same height as the page that
+ * follows. Read aloud as "Apertura archivio…".
+ */
+export function LoadingState({ summary = true, rows = 4 }: { summary?: boolean; rows?: number }) {
+  const { t } = useLanguage();
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={t('Apertura archivio…')} style={styles.loading}>
+      {summary && <Skeleton height={120} round={radius.card} />}
+      <ListSkeleton rows={rows} />
+    </View>
+  );
+}
+
+/** Something failed and can be tried again: red-tinted card, what happened, and "Riprova" on the right. */
+export function ErrorState({ title, body, onRetry }: { title: string; body?: string; onRetry?: () => void }) {
+  const { t } = useLanguage();
+  return (
+    <View accessibilityRole="alert" style={[styles.card, styles.cardPadded, styles.errorCard]}>
+      <IconBadge icon="close" tint={color.negative} size={36} />
+      <View style={styles.errorCopy}>
+        <Text style={type.bodyStrong}>{title}</Text>
+        {!!body && <Text style={type.caption}>{body}</Text>}
+      </View>
+      {onRetry && <Button label={t('Riprova')} variant="secondary" compact onPress={onRetry} />}
+    </View>
+  );
+}
+
+/** Loading or failure of the local archive, the same on every page. */
+export function ArchiveStatus({ status, onRetry, summary, rows }: {
+  status: 'loading' | 'error';
+  onRetry: () => void;
+  summary?: boolean;
+  rows?: number;
+}) {
+  const { t } = useLanguage();
+  if (status === 'loading') return <LoadingState summary={summary} rows={rows} />;
+  return <ErrorState title={t('Impossibile aprire l’archivio locale.')} body={t('I dati restano su questo dispositivo. Riprova tra un attimo.')} onRetry={onRetry} />;
+}
+
 /**
  * Asks before something that cannot be undone. The title names the object, the body says the effect,
  * the buttons are short words (no truncated labels, AUDIT MOV-02). `destructive` paints the action red.
@@ -586,7 +648,7 @@ export function ConfirmDialog({ visible, onClose, onConfirm, title, body, confir
           {!!body && <Text style={[type.body, { color: color.textSecondary }]}>{body}</Text>}
           <View style={styles.confirmActions}>
             <Button label={t('Annulla')} variant="secondary" onPress={onClose} style={{ flex: 1 }} />
-            <Button label={confirmLabel} variant={destructive ? 'danger' : 'primary'} icon={destructive ? 'trash' : undefined}
+            <Button label={confirmLabel} variant={destructive ? 'danger' : 'primary'} icon={destructive ? icon : undefined}
               onPress={onConfirm} disabled={busy} style={{ flex: 1 }} />
           </View>
         </View>
@@ -669,6 +731,7 @@ const styles = StyleSheet.create({
   listRowRight: { alignItems: 'flex-end', gap: 2, maxWidth: '50%' },
   groupTitle: { fontFamily: font.semibold, fontSize: 12, color: color.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginLeft: 4 },
   group: { backgroundColor: color.surface, borderRadius: 18, borderWidth: 1, borderColor: color.border, overflow: 'hidden', boxShadow: elevation.card },
+  settingIcon: { width: 30, height: 30, borderRadius: 9, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   settingRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 },
   settingRowDivider: { borderBottomWidth: 1, borderBottomColor: color.border },
   /** Same look as a picker row: one style for "choose one" everywhere. */
@@ -683,6 +746,12 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, color: color.text, fontFamily: font.regular, fontSize: 15, minHeight: 44 },
   empty: { alignItems: 'center', gap: 8, paddingVertical: 32, paddingHorizontal: 16 },
   skeleton: { backgroundColor: color.surfaceRaised },
+  skeletonRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10 },
+  skeletonCopy: { flex: 1, gap: 7 },
+  skeletonOnCard: { backgroundColor: color.surfacePressed },
+  loading: { gap: space.lg },
+  errorCard: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: color.dangerSurface, borderColor: withAlpha(color.negative, 0.22) },
+  errorCopy: { flex: 1, gap: 3, minWidth: 0 },
   confirmIcon: { alignSelf: 'flex-start' },
   confirmActions: { flexDirection: 'row', gap: space.sm, marginTop: space.sm },
 });

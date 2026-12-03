@@ -15,7 +15,7 @@ import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/u
 import { useValuationCurrency } from '@/features/local-ledger/use-valuation-currency';
 import { useLanguage } from '@/i18n/use-language';
 import {
-  Amount, Button, Card, CardHeader, EmptyState, IconButton, ListRow, PageHeader, Screen, Skeleton, useLayout,
+  ArchiveStatus, Amount, Button, Card, CardHeader, EmptyState, IconButton, ListRow, PageHeader, Screen, Skeleton, useLayout,
 } from '@/ui/components';
 import { formatAmount, formatCompact, monthLabel, shiftDay, shiftMonth, shortDate } from '@/ui/format';
 import { Icon, type IconName } from '@/ui/icon';
@@ -157,10 +157,7 @@ export function AccountsScreen({ panelId, closePanel, openBalance }: { panelId?:
             <Skeleton height={260} round={radius.card} />
           </View>
         ) : (
-          <Card>
-            <EmptyState icon="wallet" title={t('Impossibile aprire l’archivio locale.')}
-              action={<Button label={t('Riprova')} variant="secondary" onPress={retry} />} />
-          </Card>
+          <ArchiveStatus status="error" onRetry={retry} />
         )}
       </Screen>
     );

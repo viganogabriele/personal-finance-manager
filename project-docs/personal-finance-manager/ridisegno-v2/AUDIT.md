@@ -253,6 +253,46 @@ Stati: [lunga 390](audit/impostazioni-lunga-390.png) · [lunga 1280](audit/impos
 - **Archivio completamente vuoto** (primo avvio, `EMPTY=1`): non fotografato. Gli stati vuoti di Debiti, Persone, Da rivedere, Budget, Abbonamenti e Impegni sono invece presenti.
 - **Budget con dati**, **obiettivo creato**, **debito / prestito con rate**: non creati.
 
+## Stato dei difetti a bassa gravità (V2-09, 3 dicembre 2026)
+
+Controllati sul codice e sugli screenshot dopo le voci V2-01…V2-08 e la passata di V2-09 ([screenshots-v2-09/](./screenshots-v2-09/)).
+**Risolto** = non si vede più; **Aperto** = ancora presente; **Non più applicabile** = la schermata è stata rifatta e il difetto non ha più senso.
+
+| Codice | Stato | Nota |
+| --- | --- | --- |
+| CAT-10 | Risolto | Zeri in `textMuted` in Home e Movimenti; il chip "Ti devono" compare solo se qualcuno deve qualcosa (V2-03). |
+| CAT-11 | Risolto | Mini barre leggibili; "465,00 $" ora ha l'etichetta "Altre valute" (V2-03). |
+| AGG-09 | Risolto | Maniglia 38 × 5 nella card di aggiunta sul Web a 390; su iPhone la card è un modale nativo. |
+| AGG-10 | Aperto | Su desktop l'importo è un campo di testo: i decimali non si possono attenuare dentro il campo. Su iPhone sono attenuati. |
+| AGG-11 | Risolto | Il selettore del conto mostra il saldo (V2-02); "Bozza" esiste solo per le spese, per scelta. |
+| MOV-07 | Risolto | Zeri attenuati, nessun verde a zero; il conteggio è il titolo della card riassunto (V2-05). |
+| MOV-08 | Aperto | Intestazioni dei giorni ora uguali ovunque (maiuscola iniziale); le righe restano alte circa 70 pt invece di 58. |
+| CON-04 | Non più applicabile | Conti rifatto per tipo di conto, senza mini barre (V2-08). |
+| NC-03 | Risolto | Il nome del conto ha un segnaposto (V2-09); card, divisore e icone in testa rifatti in V2-08. |
+| DET-03 | Risolto | "Archivia conto" è un pulsante rosso con `ConfirmDialog`; "Tutti" è diventato "Vedi tutti" nella card (V2-08). |
+| DET-04 | Risolto | Le righe del dettaglio non ripetono il tipo di conto; azioni rotonde ben distanziate a 390 (V2-08). |
+| ANA-06 | Non più applicabile | Analisi rifatta senza la card "Pianificare" (V2-06). |
+| ANA-07 | Risolto | Budget vuoto con "Crea budget" primario; il grafico 6 mesi non si ripete nella scheda Budget (V2-06). |
+| IMP-05 | Non più applicabile | Impegni rifatto con card riassunto e lista (V2-07): niente casella tratteggiata né "+42,00 $". |
+| PER-03 | Risolto | "Riepilogo" ha l'icona nota; la barra compare solo con un rimborso parziale. |
+| RIM-03 | Risolto | Stato disabilitato con superficie e testo dedicati (`disabledBg` / `disabledText`, T-04). |
+| DEB-04 | Risolto | Stato vuoto con "Nuovo debito" (V2-07). Su desktop la card vuota occupa la colonna destra, come il dettaglio. |
+| ABB-04 | Risolto | "Costo medio al mese" mostra sempre la cifra, 0,00 € se vuoto. |
+| PRV-05 | Aperto | A 390 "Abbonamenti" è ora un'icona e il titolo non va più a capo (V2-09), ma è ancora troncato ("Calendario e pre…"); l'intervallo resta numerico. |
+| OBV-03 | Risolto | Sottotitolo descrittivo, "Budget" come icona su iPhone, niente chip dei conti (selettore). Il titolo a 390 resta un po' troncato (T-01). |
+| DRV-02 | Risolto | Stato vuoto con "Nuova spesa" quando esiste un conto (V2-09). |
+| DRV-03 | Risolto | Su desktop la card della bozza è larga al massimo 560 px (V2-09). |
+| IMPO-03 | Aperto | Le etichette dei passi hanno la stessa misura e il colore d'accento (V2-09); su desktop il pulsante è ancora largo quanto la colonna. |
+| BAK-04 | Aperto | Pulsanti ancora a tutta larghezza; "Esporta backup cifrato" resta l'unico primario. Ora il ripristino e l'annullamento chiedono conferma con `ConfirmDialog`. |
+| GCA-02 | Risolto | Ogni riga è toccabile e finisce con una freccia, niente "Modifica" grigio (V2-09). |
+| GCA-03 | Non più applicabile | La prima tab ora ha come titolo il mese ("Dicembre"), non "Categorie". |
+| SET-03 | Risolto | "11 spese · 4 entrate" al posto di "11 + 4"; icone delle righe in un quadrato come nelle card (V2-09). |
+| SYN-03 | Aperto | Sincronizzazione non toccata: la schermata è nell'area S e nei test di sync. |
+
+Totale bassa gravità (28): **18 risolti**, **4 non più applicabili**, **6 aperti** (AGG-10, MOV-08, PRV-05, IMPO-03, BAK-04, SYN-03).
+
+Trasversali toccati da V2-09: **T-13** risolto (stati vuoti con icona, frase e azione; caricamenti con `Skeleton`; errori con "Riprova" in una card rossa); **T-04** chiuso anche per i controlli di `ledger-controls` (niente più opacità); **T-01** migliorato (su iPhone una sotto-pagina con un'azione propria nasconde le scorciatoie Da rivedere / Impostazioni).
+
 ## Tabella riassuntiva
 
 | Schermata | Alta | Media | Bassa | Totale |

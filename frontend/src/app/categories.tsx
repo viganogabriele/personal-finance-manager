@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { categoryAppearance, categoryIcons, categoryLook } from '@/features/categories/appearance';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
-import { Button, Card, CardHeader, Columns, EmptyState, Field, IconBadge, ListRow, PageHeader, Screen, Segmented, useLayout } from '@/ui/components';
+import { ArchiveStatus, Button, Card, CardHeader, Columns, ConfirmDialog, EmptyState, Field, IconBadge, ListRow, PageHeader, Screen, Segmented, useLayout } from '@/ui/components';
 import { Icon } from '@/ui/icon';
 import type { IconName } from '@/ui/icon';
 import { categoryPalette, color, space, type } from '@/ui/theme';
@@ -20,6 +20,7 @@ export default function CategoriesScreen() {
   const [editing, setEditing] = useState<string>();
   const [merging, setMerging] = useState(false);
   const [targetId, setTargetId] = useState<string>();
+  const [confirmMerge, setConfirmMerge] = useState(false);
   const [name, setName] = useState('');
   const [style, setStyle] = useState<{ icon: IconName | null; color: string | null }>({ icon: null, color: null });
   const [draft, setDraft] = useState('');
@@ -56,8 +57,7 @@ export default function CategoriesScreen() {
     return (
       <Screen tabBar={false}>
         <PageHeader title={t('Categorie')} back={back} />
-        <Card><EmptyState icon="other" title={t(state.status === 'loading' ? 'Apertura archivio…' : 'Impossibile aprire l’archivio locale.')}
-          action={state.status === 'error' ? <Button label={t('Riprova')} variant="secondary" onPress={retry} /> : undefined} /></Card>
+        <ArchiveStatus status={state.status} onRetry={retry} summary={false} />
       </Screen>
     );
   }
@@ -77,6 +77,7 @@ export default function CategoriesScreen() {
   const targets = active.filter(category => category.id !== editing);
   const look = item && categoryAppearance(name || item.name, item.type, style);
   const count = item ? usage.get(item.id) ?? 0 : 0;
+  const mergeTarget = targets.find(target => target.id === targetId)?.name ?? '';
   const editor = item && look && (merging ? (
       <Card>
         <CardHeader icon="transfer" title={t('Unisci categorie')} />
@@ -90,11 +91,16 @@ export default function CategoriesScreen() {
         <View style={styles.actions}>
           <Button label={t('Annulla')} variant="ghost" compact disabled={busy}
             onPress={() => { setMerging(false); setTargetId(undefined); }} />
-          <Button label={t('Conferma unione')} variant="danger" compact disabled={busy || !targets.some(target => target.id === targetId)}
-            onPress={() => {
-              if (targetId) void perform(() => archive.mergeCategories(item.id, targetId), t('Impossibile unire le categorie.'));
-            }} />
+          <Button label={t('Unisci')} variant="danger" compact disabled={busy || !targets.some(target => target.id === targetId)}
+            onPress={() => setConfirmMerge(true)} />
         </View>
+        <ConfirmDialog visible={confirmMerge && !!targetId} busy={busy} onClose={() => setConfirmMerge(false)} icon="transfer"
+          title={t('Unire {0} in {1}?', item.name, mergeTarget)}
+          body={t('Movimenti e budget di {0} passano a {1}. I limiti dello stesso mese e della stessa valuta verranno sommati.', item.name, mergeTarget)}
+          confirmLabel={t('Unisci')} onConfirm={() => {
+            setConfirmMerge(false);
+            if (targetId) void perform(() => archive.mergeCategories(item.id, targetId), t('Impossibile unire le categorie.'));
+          }} />
       </Card>
   ) : (
     <Card>
@@ -162,7 +168,7 @@ export default function CategoriesScreen() {
             setTargetId(undefined);
             setError(undefined);
           }}
-          right={<Text style={type.caption}>{t('Modifica')}</Text>} />
+          right={<Icon name="forward" size={14} tint={color.textMuted} />} />
         {!desktop && editing === category.id && editor}
       </View>
     );

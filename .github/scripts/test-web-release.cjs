@@ -258,11 +258,11 @@ async function verifyRelease(browser, url) {
   await original.waitFor();
   await link('Spesa di prova', clean).filter({ hasText: money('−5,00 €') }).click();
   await button('Elimina', clean).click();
-  await button('Conferma eliminazione', clean).click();
+  await button('Elimina', clean.getByRole('alertdialog')).click();
   await clean.waitForURL(target => target.pathname === '/');
   await original.click();
   await button('Elimina', clean).click();
-  await button('Conferma eliminazione', clean).click();
+  await button('Elimina', clean.getByRole('alertdialog')).click();
   await clean.waitForURL(target => target.pathname === '/');
   await clean.reload();
   await button('Entrate', clean).filter({ hasText: money('3,50 €') }).waitFor();
@@ -302,7 +302,7 @@ async function verifyRelease(browser, url) {
   await clean.getByLabel('+16,00 €', { exact: true }).last().waitFor();
   await button('Indietro', clean).click();
   await button('Concludi abbonamento', clean).click();
-  await button('Conferma conclusione', clean).click();
+  await button('Concludi', clean.getByRole('alertdialog')).click();
   await text('Nessun abbonamento attivo.', clean).waitFor();
   await button('Indietro', clean).click();
   await link('Nuovo abbonamento', clean).waitFor();
@@ -350,6 +350,7 @@ async function verifyRelease(browser, url) {
   await text('Conti 7 · Movimenti 12 · Importazioni 1', clean).waitFor();
   await firstBalance.waitFor();
   await button('Sostituisci archivio', clean).click();
+  await button('Sostituisci', clean.getByRole('alertdialog')).click();
   await text('Archivio ripristinato.', clean).waitFor();
   await clean.reload();
   await text('+83,51 USD', clean).waitFor();

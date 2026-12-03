@@ -15,7 +15,7 @@ import { getLocalArchive } from '@/features/local-ledger/database';
 import { BalanceAfterImport } from '@/features/accounts/balance-after-import';
 import { accountAppearance } from '@/features/insights/rows';
 import { Amount, Button, Card, CardHeader, Columns, ListRow, PageHeader, Screen } from '@/ui/components';
-import { color, space, type } from '@/ui/theme';
+import { color, font, space, type } from '@/ui/theme';
 
 type ReadyPreview = Extract<OneMoneyPreview, { status: 'preview' }>;
 type NativeImport = {
@@ -388,8 +388,8 @@ const styles = StyleSheet.create({
   stack: { gap: space.md },
   steps: { flexDirection: 'row', gap: space.sm },
   step: { flex: 1, alignItems: 'center', borderTopWidth: 3, borderColor: color.border, paddingTop: space.sm },
-  stepReached: { borderColor: color.orange },
-  currentStep: type.bodyStrong,
+  stepReached: { borderColor: color.accent },
+  currentStep: { ...type.caption, fontFamily: font.semibold, color: color.text },
   count: type.title,
   row: { gap: space.sm, borderBottomWidth: 1, borderColor: color.border, paddingVertical: space.sm },
   accountName: type.body,
