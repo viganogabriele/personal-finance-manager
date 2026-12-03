@@ -94,6 +94,20 @@ export const categoryPalettes: Record<Scheme, readonly string[]> = {
   light: ['#3F5FE0', '#7A55F0', '#C4458E', '#C98A12', '#138C99', '#2F7FCC', '#9A5FD0', '#9C7650', '#66718A', '#8F8B23'],
 };
 
+/**
+ * Gradient KPI cards (from direction B, at most three per screen, only on Analisi and Conti). Same values in both
+ * themes: the card is its own dark surface with white text. The colour says which number it is.
+ */
+export const kpiGradients = {
+  spent: ['#9A28B2', '#7E1D96', '#48105A'],
+  budget: ['#8F4B09', '#7A3E07', '#4F2604'],
+  balance: ['#2F52DE', '#2443C4', '#15226B'],
+  invest: ['#643DD6', '#5532BE', '#2B176E'],
+} as const;
+export type KpiKind = keyof typeof kpiGradients;
+/** Text, pill and border on a gradient KPI card. */
+export const kpiInk = { text: '#FFFFFF', textSecondary: '#FFFFFFDB', pill: '#FFFFFF2B', border: '#FFFFFF2E', tile: '#FFFFFF' } as const;
+
 declare const require: (id: string) => any;
 
 function isReactNative() {
