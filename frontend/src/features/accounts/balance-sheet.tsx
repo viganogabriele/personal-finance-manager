@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { calculateBalances } from '@/domain/ledger/ledger';
 import type { LedgerAccount } from '@/domain/ledger/ledger';
 import { currencyDecimals, moneyFromMinorUnits, parseMoney } from '@/domain/ledger/money';
 import { accountAppearance } from '@/features/insights/rows';
@@ -47,7 +48,12 @@ export function BalanceSheet({ visible, onClose, account, snapshot, archive, onD
 }) {
   const { t, language } = useLanguage();
   const look = accountAppearance(account);
-  const current = snapshot.balances.get(account.id) ?? moneyFromMinorUnits(0, account.currency);
+  // The balance of today: what the bank shows does not include movements already written for later dates (V2-13 B08).
+  const current = useMemo(() => {
+    const day = today();
+    return calculateBalances(snapshot.accounts, snapshot.entries.map(entry => entry.movement).filter(movement => movement.date <= day))
+      .get(account.id) ?? moneyFromMinorUnits(0, account.currency);
+  }, [snapshot, account.id, account.currency]);
   const [text, setText] = useState('');
   const [negative, setNegative] = useState(current.minorUnits < 0);
   const [mode, setMode] = useState<BalanceMode>();

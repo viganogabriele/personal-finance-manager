@@ -10,6 +10,7 @@ import { accountOptions, categoryOptions } from '@/features/pickers/options';
 import { defaultRefundEntry, resolveRefundShares } from '@/features/quick-add/refund-split';
 import type { RefundEntry, RefundMode } from '@/features/quick-add/refund-split';
 import { personColor } from '@/features/preferences/person-appearance';
+import { ReceiptImage } from '@/features/receipts/review';
 import { useLanguage } from '@/i18n/use-language';
 import { Amount, Button, Card, IconBadge, PersonAvatar, Segmented } from '@/ui/components';
 import { formatAmount, shortDate } from '@/ui/format';
@@ -32,7 +33,7 @@ export type DraftConfirmation = {
  * Confirmation card for one pending payment draft: merchant, big amount, account, category proposed by
  * `merchant_rules`, "Qualcuno ti rimborsa?", then Scarta · Modifica · Conferma.
  */
-export function DraftCard({ draft, position, total, snapshot, rules, preferences, busy, onConfirm, onDiscard, onEdit }: {
+export function DraftCard({ draft, position, total, snapshot, rules, preferences, busy, photo, onConfirm, onDiscard, onEdit }: {
   draft: PaymentDraft;
   position: number;
   total: number;
@@ -40,6 +41,7 @@ export function DraftCard({ draft, position, total, snapshot, rules, preferences
   rules: MerchantRule[];
   preferences: Preferences;
   busy: boolean;
+  photo?: string;
   onConfirm: (choice: DraftConfirmation) => void;
   onDiscard: () => void;
   onEdit: () => void;
@@ -76,13 +78,15 @@ export function DraftCard({ draft, position, total, snapshot, rules, preferences
   const subtitle = [account?.name, rule && !chosenCategory && !details.category.trim() ? t('come l’ultima volta') : undefined]
     .filter(Boolean).join(' · ');
   const refundModes: { value: RefundMode; label: string }[] = [{ value: 'all', label: t('Tutto') }, { value: 'half', label: t('Metà') }];
-  const ready = !!amount && !!accountId && !busy;
+  const ready = !!amount && eligible.some(item => item.id === accountId) && !busy;
 
   return (
     <Card>
       <Text style={typography.caption}>{t('Da confermare · {0} di {1}', String(position), String(total))}
         {details.date ? ` · ${shortDate(details.date, language)}` : ''}
-        {draft.source === 'wallet' ? ' · Wallet' : ''}</Text>
+        {draft.source === 'wallet' ? ' · Wallet' : ''}
+        {draft.source === 'receipt' ? ` · ${t('Scontrino')}` : ''}</Text>
+      {photo && <ReceiptImage uri={photo} height={160} />}
       <View style={styles.hero}>
         <IconBadge icon={look.icon} tint={look.color} size={72} />
         <Text accessibilityRole="header" style={[typography.heading, styles.merchant]} numberOfLines={2}>

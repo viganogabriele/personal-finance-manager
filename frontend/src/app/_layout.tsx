@@ -63,6 +63,7 @@ export default function RootLayout() {
         <Stack.Screen name="import" />
         <Stack.Screen name="archive" />
         <Stack.Screen name="movement" options={{ presentation: Platform.OS === 'web' ? 'transparentModal' : 'modal', animation: Platform.OS === 'web' ? 'fade' : undefined }} />
+        <Stack.Screen name="receipt" options={{ presentation: Platform.OS === 'web' ? 'transparentModal' : 'fullScreenModal', animation: Platform.OS === 'web' ? 'fade' : undefined }} />
         <Stack.Screen name="categories" />
         <Stack.Screen name="account" />
         <Stack.Screen name="plan" />

@@ -28,3 +28,13 @@ export function joinNoteAndTags(note: string, tag: string) {
   const hashtags = tagWords(tag).map(word => `#${word}`).join(' ');
   return [note.trim(), hashtags].filter(Boolean).join(' ');
 }
+
+/**
+ * Note and tag to save from the single field. While the field still shows exactly what was loaded, the stored note
+ * and tag are kept as they are: a note written elsewhere ("Fattura #12" from 1Money) must not turn into a tag just
+ * because the amount or the category of the movement was changed (V2-13 B09).
+ */
+export function noteAndTagsToSave(text: string, loaded?: { note: string; tag: string }) {
+  if (loaded && text === joinNoteAndTags(loaded.note, loaded.tag)) return { note: loaded.note, tag: loaded.tag };
+  return splitNoteAndTags(text);
+}

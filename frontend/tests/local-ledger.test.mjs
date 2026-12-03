@@ -1272,3 +1272,38 @@ test('Bilancio brings the balance exactly to the written value as expense, incom
   assert.equal((await archive.snapshot()).entries.length, count);
   db.close();
 });
+
+test('restores a pre-receipt backup and keeps receipt attachments out of backups', async () => {
+  const previous = open();
+  await previous.archive.initialize();
+  await addTestAccounts(previous.archive);
+  const oldDetails = { date: sampleDate, amount: parseMoney('2.60', 'EUR'), accountId: 'cash', merchant: '', category: '', note: 'Nota sintetica' };
+  const oldId = await previous.archive.captureDraft({ source: 'manual', externalId: 'draft-before-receipts', details: oldDetails });
+  await previous.archive.captureDraft({ source: 'wallet', externalId: 'wallet-before-receipts', details: oldDetails });
+  const backup = await previous.archive.exportBackup();
+  assert.ok(JSON.parse(backup).version < 19);
+  const current = open();
+  await current.archive.initialize();
+  await current.archive.restoreBackup(backup);
+  assert.deepEqual(await current.archive.listDrafts(), await previous.archive.listDrafts());
+  assert.equal(await current.archive.receiptPhoto('draft', oldId), undefined);
+
+  const details = { ...oldDetails, merchant: 'Bottega della Cometa', category: 'Alimentari', note: '' };
+  const syntheticPhoto = 'data:image/jpeg;base64,LOCAL-ONLY-TEST-PHOTO';
+  const id = await current.archive.captureDraft({ source: 'receipt', externalId: 'receipt-test', details }, syntheticPhoto);
+  assert.equal(await current.archive.receiptPhoto('draft', id), syntheticPhoto);
+  assert.equal((await current.archive.snapshot()).balances.get('cash').minorUnits, 0);
+  const receiptBackup = await current.archive.exportBackup();
+  assert.equal(JSON.parse(receiptBackup).version, 19);
+  assert.ok(!receiptBackup.includes(syntheticPhoto));
+
+  await previous.archive.restoreBackup(receiptBackup);
+  assert.equal((await previous.archive.listDrafts()).find(item => item.id === id).source, 'receipt');
+  assert.equal(await previous.archive.receiptPhoto('draft', id), undefined);
+  const movementId = await current.archive.resolveDraft(id, details);
+  assert.equal(await current.archive.receiptPhoto('draft', id), undefined);
+  assert.equal(await current.archive.receiptPhoto('movement', movementId), syntheticPhoto);
+  assert.equal((await current.archive.listMerchantRules())[0].label, details.merchant);
+  current.db.close();
+  previous.db.close();
+});

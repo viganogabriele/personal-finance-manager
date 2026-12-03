@@ -33,6 +33,7 @@ export type Movement = Readonly<
           accountId: string;
           amount: Money;
           categoryId?: string;
+          merchant?: string;
         }
       | {
           type: 'transfer';
