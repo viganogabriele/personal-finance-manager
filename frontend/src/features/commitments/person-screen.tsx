@@ -1,6 +1,6 @@
-import { Link, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Share, StyleSheet, Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import type { CurrencyCode } from '@/domain/ledger/money';
@@ -12,12 +12,13 @@ import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot'
 import { personColor } from '@/features/preferences/person-appearance';
 import { useLanguage } from '@/i18n/use-language';
 import {
-  ActionButton, Amount, Button, Card, CardHeader, Columns, EmptyState, IconBadge, ListRow, PageHeader, PersonAvatar, ProgressBar, Screen,
+  ActionButton, Amount, Button, Card, CardHeader, Columns, EmptyState, IconBadge, PageHeader, PersonAvatar, Screen,
   Segmented, Sheet, useLayout,
 } from '@/ui/components';
 import { formatAmount, shortDate } from '@/ui/format';
 import { color, radius, space, type } from '@/ui/theme';
 
+import { AwaitingAmount, CommitRow, StatusPill, awaitingTint } from './parts';
 import { personPage } from './person';
 import { ReceiveSheet } from './receive-sheet';
 
@@ -76,12 +77,12 @@ function Person({ snapshot, archive, id, back, refresh }: {
       <Text accessibilityRole="header" style={type.title}>{person.name}</Text>
       <Text style={type.caption}>{t(hasDebt ? 'Ti deve' : 'Non ti deve niente')}</Text>
       {(hasDebt ? owing : [[fallback, 0] as const]).map(([currency, units]) => (
-        <Amount key={currency} value={{ currency, minorUnits: units }} size={40} tone={hasDebt ? 'positive' : undefined} />
+        <Amount key={currency} value={{ currency, minorUnits: units }} size={40} style={hasDebt && units ? { color: awaitingTint } : undefined} />
       ))}
       <View style={styles.actions}>
-        <ActionButton icon="download" label={t('Ha pagato')} active disabled={!hasDebt} onPress={() => setReceive(true)} />
+        <ActionButton icon="download" label={t('Ha pagato')} disabled={!hasDebt} onPress={() => setReceive(true)} />
         <ActionButton icon="people" label={t('Prestito')} href={loanHref} />
-        <ActionButton icon="upload" label={t('Riepilogo')} disabled={!hasDebt && page.settled.length === 0} onPress={() => setSummary(true)} />
+        <ActionButton icon="note" label={t('Riepilogo')} disabled={!hasDebt && page.settled.length === 0} onPress={() => setSummary(true)} />
       </View>
     </View>
   );
@@ -91,32 +92,28 @@ function Person({ snapshot, archive, id, back, refresh }: {
     <Card>
       <Segmented value={tab} onChange={setTab} options={[
         { value: 'open', label: `${t('Da ricevere')} · ${page.open.length}` },
-        { value: 'settled', label: `${t('Saldati')} · ${page.settled.length}` },
+        { value: 'settled', label: `${t('Restituiti')} · ${page.settled.length}` },
       ]} />
       {shareRows.length === 0 ? (
         <Text style={[type.caption, { paddingVertical: space.md, textAlign: 'center' }]}>
           {t(tab === 'open' ? 'Nessuna spesa aperta: ti ha restituito tutto.' : 'Ancora nessuna quota saldata.')}
         </Text>
-      ) : shareRows.map(share => {
+      ) : <View>{shareRows.map((share, index) => {
         const visual = movementVisual(share.expense, lookup, t);
         const received = 'received' in share ? share.received : share.total;
         const shown = 'remaining' in share ? share.remaining : share.total;
+        const partial = received > 0 && received < share.total;
         return (
-          <Link key={share.id} href={{ pathname: '/movement', params: { id: share.expense.id } }} asChild>
-            <Pressable accessibilityRole="link" accessibilityLabel={visual.title} style={styles.shareRow}>
-              <IconBadge icon={visual.icon} tint={visual.tint} />
-              <View style={styles.copy}>
-                <Text numberOfLines={1} style={type.bodyStrong}>{visual.title}</Text>
-                <Text numberOfLines={1} style={type.caption}>
-                  {t('{0} · ricevuti {1} di {2}', shortDate(share.expense.date, language), money(share.currency, received), money(share.currency, share.total))}
-                </Text>
-                <ProgressBar value={share.total ? received / share.total : 1} tint={color.positive} />
-              </View>
-              <Amount value={{ currency: share.currency, minorUnits: shown }} size={16} />
-            </Pressable>
-          </Link>
+          <CommitRow key={share.id} first={index === 0} href={{ pathname: '/movement', params: { id: share.expense.id } }} title={visual.title}
+            leading={<IconBadge icon={visual.icon} tint={visual.tint} />}
+            subtitle={partial ? t('{0} · restituiti {1} di {2}', shortDate(share.expense.date, language), money(share.currency, received), money(share.currency, share.total))
+              : shortDate(share.expense.date, language)}
+            progress={partial ? received / share.total : undefined}
+            right={tab === 'open' ? <AwaitingAmount currency={share.currency} minorUnits={shown} />
+              : <Amount value={{ currency: share.currency, minorUnits: shown }} size={16} />}
+            rightSub={tab === 'open' ? undefined : <StatusPill label={t('Restituito')} tint={color.positive} />} />
         );
-      })}
+      })}</View>}
     </Card>
   );
 
@@ -125,15 +122,15 @@ function Person({ snapshot, archive, id, back, refresh }: {
       <Text style={styles.groupTitle}>{t('Ultimi rimborsi')}</Text>
       <Card>
         {page.receipts.length === 0 ? <Text style={type.caption}>{t('Nessun rimborso ricevuto da {0}.', person.name)}</Text>
-          : page.receipts.slice(0, 5).map(item => {
+          : <View>{page.receipts.slice(0, 5).map((item, index) => {
             const account = lookup.accounts.get(item.payment.accountId);
             return (
-              <ListRow key={item.payment.id} icon="download" tint={color.positive}
+              <CommitRow key={item.payment.id} first={index === 0} leading={<IconBadge icon="download" tint={color.positive} />}
                 title={t('Rimborso')} href={{ pathname: '/movement', params: { id: item.payment.id } }}
                 subtitle={[shortDate(item.payment.date, language), account?.name, t(item.shares === 1 ? '1 spesa' : '{0} spese', item.shares)].filter(Boolean).join(' · ')}
                 right={<Amount value={{ currency: item.payment.amount.currency, minorUnits: item.amount }} signed tone="positive" size={16} />} />
             );
-          })}
+          })}</View>}
       </Card>
     </View>
   );
@@ -141,12 +138,19 @@ function Person({ snapshot, archive, id, back, refresh }: {
   const loans = page.loans.length > 0 && (
     <Card>
       <CardHeader icon="people" title={t('Prestiti fatti')} />
-      {page.loans.map(loan => (
-        <ListRow key={loan.account.id} icon="people" tint={color.blue} title={loan.account.name}
-          subtitle={t('restituiti {0} di {1}', money(loan.currency, loan.original - loan.remaining), money(loan.currency, loan.original))}
-          right={<Amount value={{ currency: loan.currency, minorUnits: loan.remaining }} size={16} />}
-          href={{ pathname: '/debts', params: { direction: 'receivable' } }} />
-      ))}
+      <View>
+        {page.loans.map((loan, index) => {
+          const settled = loan.original - loan.remaining;
+          return (
+            <CommitRow key={loan.account.id} first={index === 0} leading={<IconBadge icon="people" tint={color.blue} />} title={loan.account.name}
+              subtitle={settled > 0 ? t('restituiti {0} di {1}', money(loan.currency, settled), money(loan.currency, loan.original))
+                : t('{0} all’inizio', money(loan.currency, loan.original))}
+              progress={settled > 0 ? settled / loan.original : undefined}
+              right={<AwaitingAmount currency={loan.currency} minorUnits={loan.remaining} />}
+              href={{ pathname: '/debts', params: { direction: 'receivable', id: loan.account.id } }} />
+          );
+        })}
+      </View>
     </Card>
   );
 
@@ -180,7 +184,5 @@ const styles = StyleSheet.create({
   hero: { alignItems: 'center', gap: space.xs, paddingVertical: space.sm },
   actions: { flexDirection: 'row', justifyContent: 'space-around', alignSelf: 'stretch', marginTop: space.lg },
   groupTitle: { ...type.label, textTransform: 'uppercase', letterSpacing: 0.5, marginLeft: 4 },
-  shareRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 8, paddingHorizontal: 4 },
-  copy: { flex: 1, gap: 3, minWidth: 0 },
   summary: { backgroundColor: color.surfaceInset, borderRadius: radius.inset, padding: space.lg },
 });

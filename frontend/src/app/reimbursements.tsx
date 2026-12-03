@@ -15,10 +15,14 @@ import { getLocalArchive } from '@/features/local-ledger/database';
 import { today } from '@/features/local-ledger/presentation';
 import { accountOptions, currencyOptions, personOptions } from '@/features/pickers/options';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
-import { Amount, Button, Card, CardHeader, Chip, Columns, Field, Inset, ListRow, PageHeader, Screen, useLayout } from '@/ui/components';
+import { AwaitingAmount, CommitRow, DetailGroup, StatusPill, SummaryCard, sortedTotals } from '@/features/commitments/parts';
+import { personColor } from '@/features/preferences/person-appearance';
+import {
+  Amount, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, IconBadge, IconButton, ListRow, PageHeader, PersonAvatar, Screen, useLayout,
+} from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
 import { SelectField } from '@/ui/picker';
-import { normalizeAmountInput, shortDate } from '@/ui/format';
+import { formatAmount, normalizeAmountInput, shortDate } from '@/ui/format';
 import { color, space, type as typography } from '@/ui/theme';
 
 type Data = Awaited<ReturnType<LedgerArchive['snapshot']>>;
@@ -28,9 +32,9 @@ const treatmentLabels: Record<ReimbursementTreatment, string> = {
 };
 
 export default function ReimbursementsScreen() {
-  const { t, formatDelta, amountInput, language } = useLedgerPresentation();
+  const { t, amountInput, language } = useLedgerPresentation();
   const router = useRouter();
-  const { ready } = useLayout();
+  const { ready, desktop } = useLayout();
   const params = useLocalSearchParams<{ expense?: string }>();
   const expense = ready ? params.expense : undefined;
   const [context, setContext] = useState<{ archive: LedgerArchive; data: Data } | null>();
@@ -45,6 +49,7 @@ export default function ReimbursementsScreen() {
   const [paymentId, setPaymentId] = useState('');
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [showDeposits, setShowDeposits] = useState(false);
+  const [openShare, setOpenShare] = useState('');
   const [error, setError] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -183,15 +188,17 @@ export default function ReimbursementsScreen() {
     }, t('Controlla che le quote non superino il residuo o l’accredito disponibile.'));
   }
 
-  const personForm = (addingPerson || people.length === 0) && (
+  const personForm = (addingPerson || (expense && people.length === 0)) && (
     <>
-      <Field label={t('Nome della persona')} value={newName} onChangeText={setNewName} editable={!busy} />
-      <Button label={t('Aggiungi persona')} icon="plus" variant="secondary" compact
-        disabled={busy || !newName.trim()} onPress={addPerson} />
-      {people.length > 0 && (
-        <Button label={t('Annulla')} variant="ghost" compact disabled={busy}
-          onPress={() => { setAddingPerson(false); setNewName(''); }} />
-      )}
+      <Field label={t('Nome della persona')} placeholder={t('Es. Marta')} value={newName} onChangeText={setNewName} editable={!busy} />
+      <View style={styles.actions}>
+        {(people.length > 0 || !expense) && (
+          <Button label={t('Annulla')} variant="secondary" compact disabled={busy}
+            onPress={() => { setAddingPerson(false); setNewName(''); }} />
+        )}
+        <Button label={t('Aggiungi persona')} icon="plus" variant="light" compact
+          disabled={busy || !newName.trim()} onPress={addPerson} />
+      </View>
     </>
   );
 
@@ -246,7 +253,7 @@ export default function ReimbursementsScreen() {
             const label = source?.note?.trim() || (source && shortDate(source.date, language)) || t('Spesa');
             return (
               <Field key={share.id} inputMode="decimal" editable={!busy}
-                label={t('Quota {0} · {1} · residuo {2}', i + 1, label, formatDelta({ currency, minorUnits: share.remaining }))}
+                label={t('Quota {0} · {1} · da ricevere {2}', i + 1, label, formatAmount({ currency, minorUnits: share.remaining }, language))}
                 value={amounts[share.id] ?? ''}
                 onChangeText={value => setAmounts(values => ({ ...values, [share.id]: value }))} />
             );
@@ -265,160 +272,187 @@ export default function ReimbursementsScreen() {
     </Card>
   );
 
+  const totals = new Map<CurrencyCode, number>();
+  let openCount = 0;
+  for (const share of progress) {
+    const source = index.get(share.expense_id);
+    if (source?.type !== 'expense' || share.remaining <= 0) continue;
+    openCount += 1;
+    totals.set(source.amount.currency, (totals.get(source.amount.currency) ?? 0) + share.remaining);
+  }
+  const fallback = (data?.preferences.primary_currency ?? 'EUR') as CurrencyCode;
+
+  const peopleCard = (
+    <Card>
+      <CardHeader icon="people" title={t('Persone')}
+        right={people.length > 0 && !addingPerson ? <IconButton icon="plus" label={t('Aggiungi persona')} disabled={busy} onPress={() => setAddingPerson(true)} /> : undefined} />
+      {personForm}
+      {people.length === 0 && !addingPerson && (
+        <EmptyState icon="people" title={t('Nessuna persona')} body={t('Aggiungi chi divide le spese con te: qui vedi quanto ti deve.')}
+          action={<Button label={t('Aggiungi persona')} icon="plus" variant="light" compact onPress={() => setAddingPerson(true)} />} />
+      )}
+      <View>
+        {people.map((person, position) => {
+          const balances = outstanding.get(person.id);
+          const count = progress.filter(share => share.person_id === person.id && share.remaining > 0).length;
+          return (
+            <CommitRow key={person.id} first={position === 0} title={person.name} selected={personId === person.id}
+              leading={<PersonAvatar name={person.name} tint={personColor(person)} size={38} />}
+              subtitle={count ? t(count === 1 ? '1 quota aperta' : '{0} quote aperte', count) : t('Nessuna quota aperta.')}
+              right={balances
+                ? [...balances].map(([code, minorUnits]) => <AwaitingAmount key={code} currency={code} minorUnits={Number(minorUnits)} />)
+                : count === 0 && progress.some(share => share.person_id === person.id) ? <StatusPill label={t('Restituito')} tint={color.positive} /> : undefined}
+              onPress={() => { if (!busy) selectPerson(personId === person.id ? '' : person.id); }} />
+          );
+        })}
+      </View>
+    </Card>
+  );
+
+  const sharesCard = data && lookup && (
+    <Card>
+      <CardHeader icon="list" title={selectedPerson && !expense ? t('Quote di {0}', selectedPerson.name) : t('Quote')}
+        right={selectedPerson && !expense ? <Button label={t('Tutte')} variant="ghost" compact onPress={() => { if (!busy) selectPerson(''); }} /> : undefined} />
+      {relevantShares.length === 0 && (
+        <EmptyState icon="arrowDown" title={t('Nessuna quota registrata.')}
+          body={t('Quando paghi per altri, apri la spesa e scegli «Dividi»: le quote compaiono qui.')} />
+      )}
+      <View>
+        {relevantShares.map((share, position) => {
+          const source = index.get(share.expense_id);
+          if (source?.type !== 'expense') return null;
+          const visual = movementVisual(source, lookup, t);
+          const person = people.find(item => item.id === share.person_id);
+          const money = (minorUnits: number) => ({ currency: source.amount.currency, minorUnits });
+          const plain = (minorUnits: number) => formatAmount(money(minorUnits), language);
+          const open = openShare === share.id;
+          return (
+            <CommitRow key={share.id} first={position === 0} title={visual.title} selected={open}
+              leading={<IconBadge icon={visual.icon} tint={visual.tint} />}
+              subtitle={[person?.name, shortDate(source.date, language)].filter(Boolean).join(' · ')}
+              progress={share.received > 0 && share.remaining > 0 ? share.received / share.minor_units : undefined}
+              right={share.remaining > 0
+                ? <AwaitingAmount currency={source.amount.currency} minorUnits={share.remaining} />
+                : <StatusPill label={t('Restituito')} tint={color.positive} />}
+              onPress={() => setOpenShare(open ? '' : share.id)}>
+              {open && (
+                <>
+                  <DetailGroup rows={[
+                    [t('Quota'), plain(share.minor_units)],
+                    [t('Restituito'), plain(share.received)],
+                    [t('Da ricevere'), plain(share.remaining)],
+                    [t('Come conta'), t(treatmentLabels[share.treatment])],
+                  ]} />
+                  {reimbursements?.receipts.filter(receipt => receipt.share_id === share.id).map(receipt => {
+                    const credit = index.get(receipt.payment_id);
+                    if (credit?.type !== 'income') return null;
+                    const account = lookup.accounts.get(credit.accountId);
+                    const look = account && accountAppearance(account);
+                    return (
+                      <View key={receipt.payment_id} style={styles.stack}>
+                        <ListRow icon={look?.icon ?? 'arrowDown'} tint={look?.color}
+                          title={account?.name ?? t('Entrata')} subtitle={shortDate(credit.date, language)}
+                          href={{ pathname: '/movement', params: { id: credit.id } }}
+                          right={<Amount value={money(receipt.minor_units)} signed tone="positive" />} />
+                        <Button label={t('Scollega accredito dalla quota')} variant="ghost" compact disabled={busy}
+                          onPress={() => void perform(async archive => {
+                            await archive.unlinkReimbursement(receipt.payment_id, share.id);
+                            setMessage(t('Quota scollegata. L’accredito resta nel registro.'));
+                          }, t('Impossibile scollegare l’accredito.'))} />
+                      </View>
+                    );
+                  })}
+                  <View style={styles.actions}>
+                    {selectedExpense && share.received === 0 && (
+                      <Button label={t('Rimuovi quota')} variant="danger" compact disabled={busy} onPress={() => void perform(async archive => {
+                        await archive.removeReimbursementShare(share.id);
+                      }, t('Impossibile rimuovere una quota già rimborsata.'))} />
+                    )}
+                    <Button label={t('Apri la spesa')} variant="secondary" compact href={{ pathname: '/movement', params: { id: source.id } }} />
+                  </View>
+                </>
+              )}
+            </CommitRow>
+          );
+        })}
+      </View>
+    </Card>
+  );
+
+  const expenseColumn = (
+    <>
+      <Card>
+        <CardHeader icon="people" title={t('Persone')} />
+        {people.length > 0 && (
+          <SelectField label={t('Chi ti rimborsa')} value={personId} placeholder={t('Scegli una persona')} disabled={busy}
+            options={personOptions(people)} onChange={id => {
+              const person = people.find(item => item.id === id);
+              if (!person) return;
+              const old = relevantShares.find(share => share.person_id === person.id);
+              selectPerson(person.id, old?.treatment ?? person.preferred_treatment);
+              if (old && selectedExpense) setShareAmount(amountInput({
+                currency: selectedExpense.amount.currency, minorUnits: old.minor_units,
+              }));
+            }} />
+        )}
+        {personForm}
+        {people.length > 0 && !addingPerson && (
+          <Button label={t('Aggiungi persona')} icon="plus" variant="secondary" compact disabled={busy}
+            onPress={() => setAddingPerson(true)} />
+        )}
+      </Card>
+      {selectedExpense && (
+        <Card>
+          <CardHeader icon="money" title={t('Spesa lorda')} />
+          <Amount value={selectedExpense.amount} size={28} />
+          {selectedPerson && (
+            <>
+              <Field label={t('Quota di {0} · {1}', selectedPerson.name, selectedExpense.amount.currency)}
+                inputMode="decimal" value={shareAmount} onChangeText={setShareAmount} editable={!busy} />
+              <Text style={typography.label}>{t('Come conta nel riepilogo')}</Text>
+              <View style={styles.chips}>
+                {(['shared', 'personal'] as const).map(option => (
+                  <Chip key={option} label={t(treatmentLabels[option])} selected={treatment === option}
+                    onPress={() => { if (!busy) setTreatment(option); }} />
+                ))}
+              </View>
+              <Text style={typography.caption}>
+                {treatment === 'shared'
+                  ? t('La quota della persona viene esclusa dalle tue spese personali.')
+                  : t('La quota resta nelle tue spese personali anche dopo il rimborso.')}
+              </Text>
+              <Button label={t('Salva quota')} disabled={busy || !shareAmount.trim()} onPress={() => void perform(async archive => {
+                await archive.saveReimbursementShare(selectedExpense.id, personId,
+                  parseMoney(normalizeAmountInput(shareAmount, language, selectedExpense.amount.currency), selectedExpense.amount.currency), treatment);
+                setMessage(t('Quota salvata.'));
+              }, t('La quota deve essere positiva e rispettare la spesa lorda e i rimborsi ricevuti.'))} />
+            </>
+          )}
+          <Button href="/reimbursements" variant="secondary" compact label={t('Apri Da ricevere per registrare un rimborso')} />
+        </Card>
+      )}
+      {!!expense && !selectedExpense && <Text style={styles.warning}>{t('Spesa non disponibile.')}</Text>}
+    </>
+  );
+
+  const summary = (
+    <SummaryCard label={t('Da ricevere')} totals={sortedTotals(totals, fallback)} awaiting
+      icon={<IconBadge icon="arrowDown" tint={color.warning} size={28} />}
+      caption={openCount ? t(openCount === 1 ? '1 quota aperta' : '{0} quote aperte', openCount) : t(progress.length ? 'Ti hanno restituito tutto.' : 'Nessuna quota aperta.')} />
+  );
+
   return (
-    <Screen tabBar={false} maxWidth={1000}>
+    <Screen tabBar={false} maxWidth={1100}>
       <PageHeader title={expense ? t('Quote da rimborsare') : t('Da ricevere')}
-        subtitle={expense ? t('Chi ti deve restituire una parte di questa spesa') : t('Soldi che altre persone ti devono restituire')}
+        subtitle={desktop ? (expense ? t('Chi ti deve restituire una parte di questa spesa') : t('Soldi che altre persone ti devono restituire')) : undefined}
         back={() => (router.canGoBack() ? router.back() : expense ? router.dismissTo({ pathname: '/movement', params: { id: expense } }) : router.dismissTo('/'))} />
       {context === null && <Text style={typography.caption}>{t('Impossibile aprire l’archivio locale.')}</Text>}
       {!!error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
       {!!message && <Text accessibilityLiveRegion="polite" style={styles.success}>{message}</Text>}
       {data && lookup && (
-        <Columns ratios={[1, 1.4]}>{[
-          <View key="people" style={styles.column}>
-            {expense ? (
-              <Card>
-                <CardHeader icon="people" title={t('Persone')} />
-                {people.length > 0 && (
-                  <SelectField label={t('Chi ti rimborsa')} value={personId} placeholder={t('Scegli una persona')} disabled={busy}
-                    options={personOptions(people)} onChange={id => {
-                      const person = people.find(item => item.id === id);
-                      if (!person) return;
-                      const old = relevantShares.find(share => share.person_id === person.id);
-                      selectPerson(person.id, old?.treatment ?? person.preferred_treatment);
-                      if (old && selectedExpense) setShareAmount(amountInput({
-                        currency: selectedExpense.amount.currency, minorUnits: old.minor_units,
-                      }));
-                    }} />
-                )}
-                {personForm}
-                {people.length > 0 && !addingPerson && (
-                  <Button label={t('Aggiungi persona')} icon="plus" variant="secondary" compact disabled={busy}
-                    onPress={() => setAddingPerson(true)} />
-                )}
-              </Card>
-            ) : (
-              <>
-                {people.length > 0 && (
-                  <View style={styles.chips}>
-                    <Chip label={t('Tutte le persone')} selected={!personId} onPress={() => { if (!busy) selectPerson(''); }} />
-                    {!addingPerson && <Chip label={t('Aggiungi persona')} icon="plus" onPress={() => { if (!busy) setAddingPerson(true); }} />}
-                  </View>
-                )}
-                {personForm && <Card>{personForm}</Card>}
-                {people.map(person => {
-                  const balances = outstanding.get(person.id);
-                  return (
-                    <Card key={person.id} style={personId === person.id && styles.selectedPerson}>
-                      <CardHeader icon="people" title={person.name} />
-                      {balances ? (
-                        <View style={styles.balances}>
-                          {[...balances].map(([code, minorUnits]) => (
-                            <View key={code} style={styles.stack}>
-                              <Text style={typography.label}>{t('Residuo')} · {code}</Text>
-                              <Amount value={{ currency: code, minorUnits }} size={28} tone="positive" />
-                            </View>
-                          ))}
-                        </View>
-                      ) : <Text style={typography.caption}>{t('Nessuna quota aperta.')}</Text>}
-                      {personId !== person.id && <Button label={t('Mostra quote di {0}', person.name)} variant="secondary" compact
-                        disabled={busy} onPress={() => selectPerson(person.id)} />}
-                    </Card>
-                  );
-                })}
-              </>
-            )}
-
-            {selectedExpense && (
-              <Card>
-                <CardHeader icon="money" title={t('Spesa lorda')} />
-                <Amount value={selectedExpense.amount} size={28} />
-                {selectedPerson && (
-                  <>
-                    <Field label={t('Quota di {0} · {1}', selectedPerson.name, selectedExpense.amount.currency)}
-                      inputMode="decimal" value={shareAmount} onChangeText={setShareAmount} editable={!busy} />
-                    <Text style={typography.label}>{t('Come conta nel riepilogo')}</Text>
-                    <View style={styles.chips}>
-                      {(['shared', 'personal'] as const).map(option => (
-                        <Chip key={option} label={t(treatmentLabels[option])} selected={treatment === option}
-                          onPress={() => { if (!busy) setTreatment(option); }} />
-                      ))}
-                    </View>
-                    <Text style={typography.caption}>
-                      {treatment === 'shared'
-                        ? t('La quota della persona viene esclusa dalle tue spese personali.')
-                        : t('La quota resta nelle tue spese personali anche dopo il rimborso.')}
-                    </Text>
-                    <Button label={t('Salva quota')} disabled={busy || !shareAmount.trim()} onPress={() => void perform(async archive => {
-                      await archive.saveReimbursementShare(selectedExpense.id, personId,
-                        parseMoney(normalizeAmountInput(shareAmount, language, selectedExpense.amount.currency), selectedExpense.amount.currency), treatment);
-                      setMessage(t('Quota salvata.'));
-                    }, t('La quota deve essere positiva e rispettare la spesa lorda e i rimborsi ricevuti.'))} />
-                  </>
-                )}
-                <Button href="/reimbursements" variant="secondary" compact label={t('Apri Da ricevere per registrare un rimborso')} />
-              </Card>
-            )}
-            {!!expense && !selectedExpense && <Text style={styles.warning}>{t('Spesa non disponibile.')}</Text>}
-          </View>,
-          <View key="shares" style={styles.column}>
-            {paymentForm}
-            <Card>
-              <CardHeader icon="list" title={t('Quote e accrediti')} />
-              {relevantShares.length === 0 && <Text style={typography.caption}>{t('Nessuna quota registrata.')}</Text>}
-              {relevantShares.map(share => {
-                const source = index.get(share.expense_id);
-                if (source?.type !== 'expense') return null;
-                const visual = movementVisual(source, lookup, t);
-                const person = people.find(item => item.id === share.person_id);
-                const subtitle = [person?.name, shortDate(source.date, language)].filter(Boolean).join(' · ');
-                const money = (minorUnits: number) => ({ currency: source.amount.currency, minorUnits });
-                return (
-                  <Inset key={share.id} style={styles.stack}>
-                    <ListRow icon={visual.icon} tint={visual.tint} title={visual.title} subtitle={subtitle}
-                      href={{ pathname: '/movement', params: { id: source.id } }}
-                      right={<Amount value={money(share.remaining)} tone={share.remaining > 0 ? 'positive' : undefined} />}
-                      rightSub={t('Residuo')} />
-                    <View style={styles.balances}>
-                      <View>
-                        <Text style={typography.label}>{t('Quota')}</Text>
-                        <Amount value={money(share.minor_units)} />
-                      </View>
-                      <View>
-                        <Text style={typography.label}>{t('Ricevuto')}</Text>
-                        <Amount value={money(share.received)} />
-                      </View>
-                    </View>
-                    <Text style={typography.caption}>{visual.subtitle} · {t(treatmentLabels[share.treatment])}</Text>
-                    {reimbursements?.receipts.filter(receipt => receipt.share_id === share.id).map(receipt => {
-                      const credit = index.get(receipt.payment_id);
-                      if (credit?.type !== 'income') return null;
-                      const account = lookup.accounts.get(credit.accountId);
-                      const look = account && accountAppearance(account);
-                      return (
-                        <View key={receipt.payment_id} style={styles.stack}>
-                          <ListRow icon={look?.icon ?? 'arrowDown'} tint={look?.color}
-                            title={account?.name ?? t('Entrata')} subtitle={shortDate(credit.date, language)}
-                            href={{ pathname: '/movement', params: { id: credit.id } }}
-                            right={<Amount value={money(receipt.minor_units)} signed tone="positive" />} />
-                          <Button label={t('Scollega accredito dalla quota')} variant="ghost" compact disabled={busy}
-                            onPress={() => void perform(async archive => {
-                              await archive.unlinkReimbursement(receipt.payment_id, share.id);
-                              setMessage(t('Quota scollegata. L’accredito resta nel registro.'));
-                            }, t('Impossibile scollegare l’accredito.'))} />
-                        </View>
-                      );
-                    })}
-                    {selectedExpense && share.received === 0 && (
-                      <Button label={t('Rimuovi quota')} variant="ghost" compact disabled={busy} onPress={() => void perform(async archive => {
-                        await archive.removeReimbursementShare(share.id);
-                      }, t('Impossibile rimuovere una quota già rimborsata.'))} />
-                    )}
-                  </Inset>
-                );
-              })}
-            </Card>
-          </View>,
+        <Columns ratios={[1, 1.25]}>{[
+          <View key="people" style={styles.column}>{expense ? expenseColumn : <>{summary}{peopleCard}</>}</View>,
+          <View key="shares" style={styles.column}>{paymentForm}{sharesCard}</View>,
         ]}</Columns>
       )}
     </Screen>
@@ -429,8 +463,7 @@ const styles = StyleSheet.create({
   column: { gap: space.lg },
   stack: { gap: space.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  balances: { flexDirection: 'row', flexWrap: 'wrap', gap: space.lg },
-  selectedPerson: { borderColor: color.textSecondary },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: space.sm },
   warning: { ...typography.caption, color: color.warning },
   success: { ...typography.body, color: color.positive },
 });
