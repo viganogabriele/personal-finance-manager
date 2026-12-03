@@ -1,6 +1,6 @@
-# Piano del ridisegno v2 (bozza)
+# Piano del ridisegno v2
 
-Proposta di coda per **dopo** la scelta della direzione. Non sostituisce [PIANO_IMPLEMENTAZIONE.md](../PIANO_IMPLEMENTAZIONE.md), che questa PR non tocca: se il proprietario la approva, le voci si copiano lì nella "Coda per gli agenti".
+**Approvato il 3 dicembre 2026 con la direzione A.** Le voci sono nell'Area V della [coda per gli agenti](../PIANO_IMPLEMENTAZIONE.md#coda-per-gli-agenti); qui c'è il dettaglio di ciascuna.
 
 Scritto per la direzione raccomandata (**A · Notte** con le aggiunte di B e C, vedi [DIREZIONI.md](./DIREZIONI.md#raccomandazione)). Se la scelta è B o C cambiano solo V2-03 (Home) e V2-06 (Analisi), più i valori dei token in V2-01.
 

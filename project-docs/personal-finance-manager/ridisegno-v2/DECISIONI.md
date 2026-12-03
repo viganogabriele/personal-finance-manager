@@ -14,6 +14,7 @@ Notte tra il 2 e il 3 dicembre 2026. Prima di cominciare ho fatto quattro domand
 | P6 | Prima pagina | **Libera per direzione**. A tiene la griglia di 1Money con la ciambella; B mette in cima le card KPI e la griglia sotto; C mostra un cruscotto con le categorie come righe a tacche. |
 | P7 | Investimenti | **Dentro Conti** su iPhone (segmento Liquidità · Investimenti); voce propria nella barra laterale su desktop. |
 | P8 | Audit | Tutte le schermate, PNG nella repo in `ridisegno-v2/audit/`. |
+| P9 | Direzione | **A · Notte**, scelta il 3 dicembre 2026. Le card a gradiente di B piacciono ma solo se usate poco; C resta il riferimento per il dettaglio. Proposta unita come riferimento; le voci sono nell'Area V del piano. |
 
 ## Decise da me
 
