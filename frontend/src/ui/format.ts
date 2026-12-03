@@ -80,33 +80,33 @@ export function formatCompact(value: number, language: Language = 'it', decimals
 const capitalize = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
 function parseDay(date: string) {
-  const [year, month, day] = date.split('-').map(Number);
+  const [year = 0, month = 1, day = 1] = date.split('-').map(Number);
   return { year, month, day, weekday: new Date(Date.UTC(year, month - 1, day)).getUTCDay() };
 }
 
 export function monthLabel(month: string, language: Language = 'it', withYear = true) {
   const { year, month: index } = parseDay(`${month}-01`);
-  return `${capitalize(months[language][index - 1])}${withYear ? ` ${year}` : ''}`;
+  return `${capitalize(months[language][index - 1] ?? '')}${withYear ? ` ${year}` : ''}`;
 }
 
 export function dayLabel(date: string, language: Language = 'it') {
   const { month, day, weekday } = parseDay(date);
-  const names = `${capitalize(weekdays[language][weekday])} ${day} ${months[language][month - 1]}`;
-  return language === 'it' ? names : `${capitalize(weekdays.en[weekday])}, ${day} ${months.en[month - 1]}`;
+  const names = `${capitalize(weekdays[language][weekday] ?? '')} ${day} ${months[language][month - 1] ?? ''}`;
+  return language === 'it' ? names : `${capitalize(weekdays.en[weekday] ?? '')}, ${day} ${months.en[month - 1] ?? ''}`;
 }
 
 /** "Gio 3 dic" / "Thu 3 Dec", with the year when it is not `currentYear`: fits a 390 px row without truncation (AUDIT T-10). */
 export function shortDayLabel(date: string, language: Language = 'it', currentYear?: string) {
   const { year, month, day, weekday } = parseDay(date);
   const short = (text: string) => capitalize(text.slice(0, 3));
-  const monthText = months[language][month - 1].slice(0, 3);
-  const label = `${short(weekdays[language][weekday])} ${day} ${language === 'it' ? monthText : capitalize(monthText)}`;
+  const monthText = (months[language][month - 1] ?? '').slice(0, 3);
+  const label = `${short(weekdays[language][weekday] ?? '')} ${day} ${language === 'it' ? monthText : capitalize(monthText)}`;
   return currentYear && String(year) !== currentYear ? `${label} ${year}` : label;
 }
 
 export function shortDate(date: string, language: Language = 'it') {
   const { month, day } = parseDay(date);
-  return `${day} ${months[language][month - 1].slice(0, 3)}`;
+  return `${day} ${(months[language][month - 1] ?? '').slice(0, 3)}`;
 }
 
 /** "26/12/01"-style short date used by legacy screens: dd/mm/yy (it) or dd/mm/yyyy (en). */
@@ -135,13 +135,13 @@ export function normalizeAmountInput(text: string, language: Language = 'it', cu
 
 
   function read(decimalMark: string, groupMark: string) {
-    const [whole, fraction, ...extra] = value.split(decimalMark);
+    const [whole = '', fraction, ...extra] = value.split(decimalMark);
     if (extra.length || (fraction !== undefined && (!precision || !/^\d*$/.test(fraction) || fraction.length > precision))) {
       return undefined;
     }
     const sign = whole.startsWith('-') ? '-' : '';
     const groups = whole.slice(sign.length).split(groupMark);
-    const [first, ...rest] = groups;
+    const [first = '', ...rest] = groups;
     if (!/^\d+$/.test(first) || (rest.length && (first.length > 3 || rest.some(part => !/^\d{3}$/.test(part))))) {
       return undefined;
     }
