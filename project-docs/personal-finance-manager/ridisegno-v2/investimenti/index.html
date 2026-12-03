@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quadra · Investimenti (proposta)</title>
+<style>
+  html, body { margin: 0; padding: 0; }
+  * { box-sizing: border-box; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; font: 600 13px/1 system-ui, sans-serif; }
+  .bar .grp { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border, #8884); border-radius: 999px; }
+  .bar button { all: unset; cursor: pointer; padding: 8px 10px; white-space: nowrap; border-radius: 999px; font: 600 13px/1 system-ui, sans-serif; opacity: .7; }
+  .bar button[aria-pressed="true"] { background: var(--foreground, #111); color: var(--background, #fff); opacity: 1; }
+  .note { font: 13px/1.5 system-ui, sans-serif; opacity: .75; margin: 10px 2px 0; }
+  .stage { display: flex; justify-content: center; }
+
+  /* ---------- token di Quadra v2 (direzione A · Notte) ---------- */
+  .app { --bg:#0B0B0C; --surface:#151516; --surface2:#1D1D1F; --surface3:#27272A; --border:rgba(255,255,255,.06); --borderStrong:rgba(255,255,255,.12);
+    --divider:rgba(255,255,255,.08); --text:#F4F4F5; --text2:#A1A1A8; --text3:#6E6E76; --accent:#A99BFF; --accentInk:#15112E; --accentSoft:rgba(169,155,255,.14);
+    --pos:#5EC557; --posSoft:rgba(94,197,87,.14); --neg:#FF5A52; --warn:#F5A524; --warnSoft:rgba(245,165,36,.14);
+    --primaryBg:#F4F4F5; --primaryFg:#0B0B0C; --plus:linear-gradient(135deg,#BDB2FF,#8B7CF6);
+    --tabBg:rgba(28,28,30,.86); --tabActiveBg:#F4F4F5; --tabActiveFg:#0B0B0C; --veil:rgba(0,0,0,.62); --glow:rgba(169,155,255,.20);
+    --grid:rgba(255,255,255,.10); --shadow:0 18px 40px rgba(0,0,0,.55);
+    --c1:#5B7CFA; --c2:#9B7BFF; --c3:#E46BB0; --c4:#F2B33D; --c5:#2BB3C0; --c6:#56A8F5; --c7:#C08CF0; --c8:#C9A27A;
+    --kpiInvest: linear-gradient(135deg,#8E48D8,#4A1F88); }
+  .app[data-theme="light"] { --bg:#F4F4F6; --surface:#FFFFFF; --surface2:#F1F1F4; --surface3:#E7E7EC; --border:rgba(0,0,0,.06); --borderStrong:rgba(0,0,0,.12);
+    --divider:rgba(0,0,0,.07); --text:#141416; --text2:#5E5E67; --text3:#8F8F98; --accent:#6A58E0; --accentInk:#FFFFFF; --accentSoft:rgba(106,88,224,.10);
+    --pos:#1B7040; --posSoft:rgba(27,112,64,.09); --neg:#BF2B26; --warn:#8A5606; --warnSoft:rgba(138,86,6,.11);
+    --primaryBg:#141416; --primaryFg:#FFFFFF; --plus:linear-gradient(135deg,#6A58E0,#4A37C2);
+    --tabBg:rgba(255,255,255,.9); --tabActiveBg:#141416; --tabActiveFg:#FFFFFF; --veil:rgba(20,20,22,.32); --glow:rgba(106,88,224,.10);
+    --grid:rgba(0,0,0,.10); --shadow:0 6px 20px rgba(0,0,0,.08);
+    --c1:#3F5FE0; --c2:#7A55F0; --c3:#C4458E; --c4:#C98A12; --c5:#138C99; --c6:#2F7FCC; --c7:#9A5FD0; --c8:#9C7650;
+    --kpiInvest: linear-gradient(135deg,#8E48D8,#4A1F88); }
+
+  .app { font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); position: relative; overflow: hidden;
+    font-feature-settings: "tnum" 1; -webkit-font-smoothing: antialiased; }
+  .app svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .phone { width: 390px; height: 940px; border-radius: 34px; border: 1px solid var(--borderStrong); }
+  .phone .scroll { position: absolute; inset: 0; padding: 54px 16px 140px; overflow: hidden; }
+  .glow { position: absolute; right: -80px; top: -80px; width: 340px; height: 340px; background: radial-gradient(closest-side, var(--glow), transparent); pointer-events: none; }
+  .status { position: absolute; top: 14px; left: 28px; right: 28px; display: flex; justify-content: space-between; font: 600 14px/1 Inter, system-ui; z-index: 5; }
+
+  .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; position: relative; }
+  .head h1 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: -.025em; line-height: 1.1; }
+  .head .acts { display: flex; gap: 8px; }
+  .ib { width: 44px; height: 44px; border-radius: 50%; background: var(--surface2); display: grid; place-items: center; font-size: 19px; color: var(--text); }
+  .ib.back { width: 40px; height: 40px; }
+  .label { font-size: 12.5px; font-weight: 500; color: var(--text2); }
+  .display { font-size: 46px; font-weight: 300; letter-spacing: -.02em; line-height: 1; margin: 6px 0 10px; }
+  .display i, .kpi i { font-style: normal; color: var(--text2); }
+  .display i.u { font-size: 50%; }
+  .kpi { font-size: 34px; font-weight: 300; letter-spacing: -.02em; line-height: 1; }
+  .sub { font-size: 13.5px; color: var(--text2); display: flex; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 10px; }
+  .sub b { color: var(--text); font-weight: 600; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--surface2); color: var(--text2); white-space: nowrap; }
+  .pill.pos { background: var(--posSoft); color: var(--pos); }
+  .pill.warn { background: var(--warnSoft); color: var(--warn); }
+  .pill.acc { background: var(--accentSoft); color: var(--accent); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 24px; padding: 18px; margin-bottom: 12px; }
+  .app[data-theme="light"] .card { box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 6px 20px rgba(0,0,0,.04); }
+  .card h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  .card h3 span { font-size: 13px; font-weight: 500; color: var(--text2); }
+  .seg { display: flex; background: var(--surface2); border-radius: 999px; padding: 3px; margin: 2px 0 14px; }
+  .seg div { flex: 1; text-align: center; height: 36px; line-height: 36px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--text2); }
+  .seg div.on { background: var(--surface3); color: var(--text); }
+  .app[data-theme="light"] .seg div.on { background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 6px 0; }
+  .row { position: relative; }
+  .row + .row::before { content: ""; position: absolute; top: 0; left: 52px; right: 0; border-top: 1px solid var(--divider); }
+  .row .ico { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; font-size: 19px; flex: none; }
+  .row .mid { flex: 1; min-width: 0; margin-left: 0; }
+  .row .t { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .s { font-size: 12.5px; color: var(--text2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .r { text-align: right; font-size: 15px; font-weight: 500; flex: none; }
+  .row .r .s { white-space: normal; }
+  .list { padding: 0; }
+  .app svg.chart { width: 100%; height: auto; display: block; }
+  .tint1 { background: color-mix(in srgb, var(--c1) 18%, transparent); color: var(--c1); }
+  .tint5 { background: color-mix(in srgb, var(--c5) 18%, transparent); color: var(--c5); }
+  .tint8 { background: color-mix(in srgb, var(--c8) 18%, transparent); color: var(--c8); }
+  .tint4 { background: color-mix(in srgb, var(--c4) 18%, transparent); color: var(--c4); }
+  .tint7 { background: color-mix(in srgb, var(--c7) 18%, transparent); color: var(--c7); }
+  .kpicard { border-radius: 30px; padding: 18px 20px; color: #fff; border: 1px solid rgba(255,255,255,.18); margin-bottom: 12px; }
+  .kpicard.inv { background: var(--kpiInvest); }
+  .kpicard .top { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; margin-bottom: 14px; }
+  .kpicard .top .bub { width: 34px; height: 34px; border-radius: 12px; background: rgba(255,255,255,.17); display: grid; place-items: center; font-size: 18px; }
+  .kpicard .kpi i { color: rgba(255,255,255,.7); }
+  .kpicard .pill { background: rgba(255,255,255,.17); color: #fff; margin-top: 12px; }
+  .info { display: flex; gap: 12px; align-items: flex-start; background: var(--surface2); border-radius: 18px; padding: 14px; font-size: 13px; line-height: 1.45; color: var(--text2); margin-bottom: 12px; }
+  .info svg { font-size: 20px; margin-top: 1px; color: var(--text); }
+  .info b { color: var(--text); font-weight: 600; }
+  .bars { display: flex; height: 10px; border-radius: 6px; overflow: hidden; gap: 3px; margin: 12px 0 14px; }
+  .bars span { display: block; height: 100%; }
+  .leg { display: flex; align-items: center; gap: 10px; font-size: 14px; padding: 5px 0; }
+  .leg .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .leg .n { flex: 1; } .leg .p { color: var(--text2); width: 44px; text-align: right; font-size: 13px; }
+  .chart { display: block; width: 100%; height: auto; margin: 6px 0 0; }
+  .chart text { fill: var(--text3); stroke: none; font-size: 10px; font-family: inherit; }
+  .legend { display: flex; gap: 16px; font-size: 12.5px; color: var(--text2); margin-top: 6px; }
+  .legend span::before { content: ""; display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--text); vertical-align: middle; margin-right: 6px; }
+  .legend span.d::before { border-top: 2px dotted var(--accent); }
+
+  /* tab bar */
+  .tabbar { position: absolute; left: 14px; right: 14px; bottom: 18px; height: 70px; border-radius: 999px; background: var(--tabBg); border: 1px solid var(--borderStrong); display: flex; align-items: center; justify-content: space-around; padding: 0 6px; z-index: 8; }
+  .tab { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; font-weight: 600; color: var(--text2); width: 64px; }
+  .tab svg { font-size: 21px; }
+  .tab.on { color: var(--text); }
+  .tab.on .pi { background: var(--tabActiveBg); color: var(--tabActiveFg); }
+  .tab .pi { width: 44px; height: 30px; border-radius: 999px; display: grid; place-items: center; }
+  .plus { width: 62px; height: 62px; border-radius: 50%; background: var(--plus); color: var(--accentInk); display: grid; place-items: center; font-size: 28px; margin-top: -26px; box-shadow: 0 10px 26px rgba(139,124,246,.45); }
+
+  /* actions */
+  .actions { display: flex; justify-content: space-between; margin: 14px 0 16px; }
+  .act { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; width: 64px; color: var(--text); }
+  .act .c { width: 52px; height: 52px; border-radius: 50%; background: var(--surface2); display: grid; place-items: center; font-size: 20px; }
+  .act.on .c { background: var(--tabActiveBg); color: var(--tabActiveFg); }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border-radius: 16px; background: var(--primaryBg); color: var(--primaryFg); font-size: 16px; font-weight: 600; }
+  .btn.sec { background: var(--surface2); color: var(--text); }
+
+  /* sheet */
+  .veil { position: absolute; inset: 0; background: var(--veil); z-index: 20; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--surface); border: 1px solid var(--borderStrong); border-radius: 30px 30px 0 0; padding: 10px 18px 28px; box-shadow: var(--shadow); }
+  .grab { width: 38px; height: 5px; border-radius: 3px; background: var(--surface3); margin: 0 auto 14px; }
+  .sheet h2 { margin: 0 0 2px; font-size: 18px; font-weight: 650; text-align: center; }
+  .chips { display: flex; gap: 8px; justify-content: center; margin: 12px 0; }
+  .chip { height: 40px; padding: 0 14px; border-radius: 999px; background: var(--surface2); display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+  .chip svg { font-size: 16px; }
+  .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0; }
+  .keys div { height: 48px; border-radius: 14px; background: var(--surface2); display: grid; place-items: center; font-size: 22px; font-weight: 400; }
+  .field { background: var(--surface2); border-radius: 16px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .field .k { font-size: 12.5px; color: var(--text2); } .field .v { font-size: 15px; font-weight: 500; white-space: nowrap; }
+  .field .grow { flex: 1; }
+  .field svg { font-size: 20px; color: var(--text2); }
+  .toggle { width: 46px; height: 28px; border-radius: 999px; background: var(--surface3); position: relative; flex: none; }
+  .toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--text2); }
+  .toggle.on { background: var(--accent); } .toggle.on::after { left: 21px; background: var(--accentInk); }
+
+  /* ---------- desktop ---------- */
+  .desk { width: 1280px; height: 840px; border-radius: 14px; border: 1px solid var(--borderStrong); display: flex; zoom: .54; }
+  .side { width: 240px; border-right: 1px solid var(--divider); padding: 22px 14px; display: flex; flex-direction: column; gap: 4px; flex: none; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; margin: 0 8px 20px; }
+  .brand .lg { width: 30px; height: 30px; border-radius: 9px; background: var(--primaryBg); display: grid; place-items: center; color: var(--primaryFg); }
+  .newbtn { height: 46px; border-radius: 14px; background: var(--plus); color: var(--accentInk); font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 10px; padding: 0 14px; margin-bottom: 14px; }
+  .newbtn kbd { margin-left: auto; font: 600 11px/1 Inter; background: rgba(0,0,0,.14); padding: 3px 6px; border-radius: 6px; }
+  .nav { height: 42px; border-radius: 999px; display: flex; align-items: center; gap: 12px; padding: 0 14px; font-size: 14.5px; font-weight: 500; color: var(--text2); }
+  .nav svg { font-size: 19px; }
+  .nav.on { background: var(--tabActiveBg); color: var(--tabActiveFg); }
+  .nav.sep { margin-top: 14px; font-size: 11px; font-weight: 600; letter-spacing: .06em; height: 24px; }
+  .main { flex: 1; padding: 22px 32px; position: relative; overflow: hidden; }
+  .main .head h1 { font-size: 28px; } .main .head small { display: block; font-size: 13.5px; color: var(--text2); font-weight: 400; margin-top: 3px; letter-spacing: 0; }
+  .cols { display: grid; grid-template-columns: 1fr 360px; gap: 16px; align-items: start; }
+  .herocard { display: grid; grid-template-columns: 1fr 1.1fr; gap: 24px; align-items: center; }
+  .btn.sm { height: 44px; padding: 0 16px; border-radius: 14px; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="grp" id="screens"></div>
+  <div class="grp" id="themes">
+    <button data-theme="dark" aria-pressed="true">Scuro</button>
+    <button data-theme="light" aria-pressed="false">Chiaro</button>
+  </div>
+</div>
+<div class="stage"><div id="view"></div></div>
+<p class="note" id="caption"></p>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 17l5-5 4 4 8-9"/><path d="M15 7h5v5"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 7l11-3v3"/><circle cx="16" cy="13.5" r="1.2"/></symbol>
+    <symbol id="i-bank" viewBox="0 0 24 24"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></symbol>
+    <symbol id="i-piggy" viewBox="0 0 24 24"><path d="M5 12a7 6 0 0 1 12-3h2v3l1 1v3h-2l-1 2h-2v-1H9v1H7l-1-3a5 5 0 0 1-1-3z"/><circle cx="15" cy="11" r=".6"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 13l2-8h12l2 8v6H4z"/><path d="M4 13h5l1 2h4l1-2h5"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></symbol>
+    <symbol id="i-donut" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 4.5V9M19.5 12H15"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M3 12l4-4 4 2 4-2 6 5-5 5-3-1-3 1z"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v13M6 13l6 6 6-6"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M5 9h13l-3-3M19 15H6l3 3"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5L12 16.6 7.1 19.2l.9-5.5-4-3.9L9.5 9z"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.1"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-down2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4M4 4v4h4M4 13a8 8 0 0 0 14 4M20 20v-4h-4"/></symbol>
+    <symbol id="i-coins" viewBox="0 0 24 24"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></symbol>
+  </defs>
+</svg>
+
+<script>
+const ic = (n) => `<svg><use href="#i-${n}"/></svg>`;
+const fmt = (v, opts = {}) => {
+  const neg = v < 0, abs = Math.abs(v), whole = Math.floor(abs), dec = String(Math.round((abs - whole) * 100)).padStart(2, '0');
+  const w = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return { sign: opts.sign ? (neg ? '−' : '+') : (neg ? '−' : ''), w, dec };
+};
+const amt = (v, o = {}) => { const f = fmt(v, o); return `${f.sign}${f.w}<i>,${f.dec}${o.unit === false ? '' : ' €'}</i>`; };
+const plain = (v, o = {}) => { const f = fmt(v, o); return `${f.sign}${f.w},${f.dec}${o.unit === false ? '' : ' €'}`; };
+
+/* ---------- dati sintetici (nessun marchio, nessun dato reale) ---------- */
+const D = {
+  liquidita: 7545.46,
+  conti: [
+    { id: 'titoli', nome: 'Conto titoli', icona: 'chart', tint: 'tint1', versato: 4200, valore: 4612, data: '1 dic', sott: 'Azioni e ETF · valore a mano' },
+    { id: 'buono',  nome: 'Buono postale', icona: 'file', tint: 'tint8', versato: 2000, valore: 2140, data: '30 nov', sott: 'Scade dic 2029', scad: { data: 'dic 2029', tra: 'tra 3 anni', importo: 2290 } },
+    { id: 'dep',    nome: 'Deposito vincolato', icona: 'lock', tint: 'tint5', versato: 3000, valore: null, data: null, sott: 'Scade dic 2027', scad: { data: 'dic 2027', tra: 'tra 1 anno', importo: 3090 } },
+  ],
+};
+D.versato = D.conti.reduce((s, c) => s + c.versato, 0);
+D.valore = D.conti.reduce((s, c) => s + (c.valore ?? c.versato), 0);
+D.guadagno = D.valore - D.versato;
+D.pct = D.guadagno / D.versato * 100;
+const pctText = (p) => (p >= 0 ? '+' : '−') + Math.abs(p).toFixed(1).replace('.', ',') + ' %';
+const totale = D.liquidita + D.valore;
+
+/* ---------- pezzi riusabili ---------- */
+const status = `<div class="status"><span>9:41</span><span>●●● 100%</span></div>`;
+const tabbar = (on) => `<div class="tabbar">
+  <div class="tab ${on === 'cat' ? 'on' : ''}"><div class="pi">${ic('grid')}</div>Categorie</div>
+  <div class="tab ${on === 'conti' ? 'on' : ''}"><div class="pi">${ic('wallet')}</div>Conti</div>
+  <div class="plus">${ic('plus')}</div>
+  <div class="tab"><div class="pi">${ic('receipt')}</div>Movimenti</div>
+  <div class="tab"><div class="pi">${ic('donut')}</div>Analisi</div></div>`;
+const head = (title, acts) => `<div class="head"><h1>${title}</h1><div class="acts">${acts}</div></div>`;
+const stdActs = `<div class="ib">${ic('plus')}</div><div class="ib">${ic('inbox')}</div><div class="ib">${ic('gear')}</div>`;
+
+function stepChart(w, h) {
+  // versato cumulativo (vero, dai trasferimenti) e valore (solo nei giorni in cui l'hai aggiornato)
+  const months = ['giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
+  const versato = [3000, 4200, 5200, 6200, 7200, 8700, 9200];
+  const valore = [[0, 3000], [2, 5240], [4, 7390], [5, 9020], [6, 9752]];
+  const min = 2500, max = 10200, padL = 4, padR = 8, padT = 8, padB = 20;
+  const X = (i) => padL + i * (w - padL - padR) / (months.length - 1);
+  const Y = (v) => padT + (1 - (v - min) / (max - min)) * (h - padT - padB);
+  let path = `M${X(0)},${Y(versato[0])}`;
+  versato.forEach((v, i) => { if (i) path += ` H${X(i)} V${Y(v)}`; });
+  const area = path + ` V${h - padB} H${X(0)} Z`;
+  const dots = valore.map(([i, v]) => `<circle cx="${X(i)}" cy="${Y(v)}" r="3.5" fill="var(--surface)" stroke="var(--accent)" stroke-width="2"/>`).join('');
+  const line = 'M' + valore.map(([i, v]) => `${X(i)},${Y(v)}`).join(' L');
+  const grid = [3000, 6000, 9000].map(v => `<line x1="${padL}" x2="${w - padR}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)" stroke-dasharray="3 4"/><text x="${padL}" y="${Y(v) - 4}">${v / 1000} k</text>`).join('');
+  const labels = months.map((m, i) => `<text x="${X(i)}" y="${h - 4}" text-anchor="${i === 0 ? 'start' : i === months.length - 1 ? 'end' : 'middle'}">${m}</text>`).join('');
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" style="font-size:inherit">
+    <defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--text)" stop-opacity=".16"/><stop offset="1" stop-color="var(--text)" stop-opacity="0"/></linearGradient></defs>
+    ${grid}<path d="${area}" fill="url(#ga)"/><path d="${path}" fill="none" stroke="var(--text)" stroke-width="2"/>
+    <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="1 5"/>${dots}${labels}</svg>
+    <div class="legend"><span>Versato</span><span class="d">Valore (quando lo aggiorni)</span></div>`;
+}
+
+const accountRow = (c) => {
+  const val = c.valore ?? c.versato;
+  const g = c.valore == null ? null : c.valore - c.versato;
+  return `<div class="row"><div class="ico ${c.tint}">${ic(c.icona)}</div>
+    <div class="mid"><div class="t">${c.nome}</div><div class="s">${c.sott}</div></div>
+    <div class="r"><div>${plain(val)}</div>
+    <div class="s">${g == null ? '<span class="pill warn" style="height:22px;margin-top:3px">Aggiungi valore</span>'
+      : `<span style="color:var(--pos)">${plain(g, { sign: true })}</span> · ${pctText(g / c.versato * 100)}`}</div></div></div>`;
+};
+
+const scadenzeCard = () => {
+  const l = D.conti.filter(c => c.scad).sort((a, b) => a.scad.data.slice(-4) - b.scad.data.slice(-4));
+  const tot = l.reduce((s, c) => s + c.scad.importo, 0);
+  return `<div class="card"><h3>Scadenze <span>Non entrano nel totale</span></h3><div class="list">${l.map(c => `<div class="row"><div class="ico ${c.tint}">${ic('cal')}</div>
+    <div class="mid"><div class="t">${c.nome}</div><div class="s">${c.scad.data} · ${c.scad.tra}</div></div>
+    <div class="r"><div>${plain(c.scad.importo)}</div><div class="s"><span style="color:var(--pos)">${plain(c.scad.importo - c.versato, { sign: true })}</span> lordo</div></div></div>`).join('')}</div>
+    <div class="label" style="margin-top:8px">Cifre scritte da te. In arrivo entro il 2029: <b style="color:var(--text)">${plain(tot)}</b></div></div>`;
+};
+const noteCard = `<div class="info">${ic('info')}<div><b>Valori lordi.</b> Il valore di un investimento può scendere fino a zero e, se vendi, paghi le imposte sul guadagno. Quadra non le calcola: il numero più solido è quanto hai versato.</div></div>`;
+
+const breakdown = () => {
+  const items = [
+    { n: 'Conto titoli', v: 4612, c: 'var(--c1)' }, { n: 'Buono postale', v: 2140, c: 'var(--c8)' }, { n: 'Deposito vincolato', v: 3000, c: 'var(--c5)' },
+  ];
+  const tot = items.reduce((s, i) => s + i.v, 0);
+  return `<div class="card"><h3>Dove sono i soldi</h3>
+    <div class="bars">${items.map(i => `<span style="flex:${i.v};background:${i.c}"></span>`).join('')}</div>
+    ${items.map(i => `<div class="leg"><span class="dot" style="background:${i.c}"></span><span class="n">${i.n}</span><b style="font-weight:600">${plain(i.v)}</b><span class="p">${Math.round(i.v / tot * 100)} %</span></div>`).join('')}</div>`;
+};
+
+/* ---------- schermate ---------- */
+const S = {};
+
+S.conti = () => `<div class="app phone" data-theme="__T__">${status}<div class="glow"></div><div class="scroll">
+  ${head('Conti', stdActs)}
+  <div class="label">Patrimonio totale</div>
+  <div class="display">${amt(totale)}</div>
+  <div class="sub"><span>Liquidità <b>${plain(D.liquidita)}</b></span><span>Investimenti <b>${plain(D.valore)}</b></span></div>
+  <div class="seg"><div class="on">Liquidità</div><div>Investimenti</div></div>
+  <div class="card"><h3>Carte <span>Riordina</span></h3><div class="list">
+    <div class="row"><div class="ico tint4">${ic('wallet')}</div><div class="mid"><div class="t">Carta</div><div class="s">55 movimenti</div></div><div class="r">708,88 €</div></div></div></div>
+  <div class="card"><h3>Conti correnti</h3><div class="list">
+    <div class="row"><div class="ico tint1">${ic('bank')}</div><div class="mid"><div class="t">Conto Corrente</div><div class="s">11 movimenti</div></div><div class="r">5.440,00 €</div></div>
+    <div class="row"><div class="ico tint7">${ic('piggy')}</div><div class="mid"><div class="t">Risparmi</div><div class="s">3 movimenti</div></div><div class="r">900,00 €</div></div></div></div>
+  </div>${tabbar('conti')}</div>`;
+
+S.inv = () => `<div class="app phone" data-theme="__T__">${status}<div class="glow"></div><div class="scroll">
+  ${head('Conti', stdActs)}
+  <div class="label">Patrimonio totale</div>
+  <div class="display" style="font-size:38px">${amt(totale)}</div>
+  <div class="seg"><div>Liquidità</div><div class="on">Investimenti</div></div>
+  <div class="label">Hai investito</div>
+  <div class="display">${amt(D.versato)}</div>
+  <div class="sub"><span>Valore oggi <b>${plain(D.valore)}</b></span><span class="pill pos">${plain(D.guadagno, { sign: true })} · ${pctText(D.pct)}</span></div>
+  <div class="card" style="padding-bottom:12px">${stepChart(330, 150)}</div>
+  <div class="card"><h3>Conti di investimento <span>3</span></h3><div class="list">${D.conti.map(accountRow).join('')}</div></div>
+  ${scadenzeCard()}
+  ${noteCard}
+  </div>${tabbar('conti')}</div>`;
+
+S.det = () => { const c = D.conti[0]; const g = c.valore - c.versato; return `<div class="app phone" data-theme="__T__">${status}<div class="glow"></div><div class="scroll">
+  <div class="head"><div style="display:flex;align-items:center;gap:10px"><div class="ib back">${ic('back')}</div><h1 style="font-size:24px">Conto titoli</h1></div><div class="acts"><div class="ib">${ic('gear')}</div></div></div>
+  <div class="label">Hai versato</div>
+  <div class="display">${amt(c.versato)}</div>
+  <div class="sub"><span>Valore del ${c.data} <b>${plain(c.valore)}</b></span></div>
+  <div style="margin-bottom:6px"><span class="pill pos">${plain(g, { sign: true })} · ${pctText(g / c.versato * 100)} lordo</span></div>
+  <div class="actions">
+    <div class="act"><div class="c">${ic('down')}</div>Versa</div>
+    <div class="act"><div class="c">${ic('up')}</div>Preleva</div>
+    <div class="act on"><div class="c">${ic('refresh')}</div>Aggiorna<br>valore</div>
+    <div class="act"><div class="c">${ic('edit')}</div>Modifica</div>
+    <div class="act"><div class="c">${ic('star')}</div>Preferito</div></div>
+  <div class="card" style="padding-bottom:10px"><h3>Valori che hai inserito</h3><div class="list">
+    <div class="row"><div class="ico tint1">${ic('cal')}</div><div class="mid"><div class="t">1 dicembre</div><div class="s">Da 4.380,00 € a novembre</div></div><div class="r">4.612,00 €</div></div>
+    <div class="row"><div class="ico tint1">${ic('cal')}</div><div class="mid"><div class="t">1 novembre</div></div><div class="r">4.380,00 €</div></div>
+    <div class="row"><div class="ico tint1">${ic('cal')}</div><div class="mid"><div class="t">1 ottobre</div></div><div class="r">4.150,00 €</div></div></div></div>
+  <div class="card"><h3>Versamenti <span>Tutti ›</span></h3><div class="list">
+    <div class="row"><div class="ico tint1">${ic('down')}</div><div class="mid"><div class="t">Da Conto Corrente</div><div class="s">12 nov</div></div><div class="r">+500,00 €</div></div>
+    <div class="row"><div class="ico tint1">${ic('down')}</div><div class="mid"><div class="t">Da Conto Corrente</div><div class="s">3 ott</div></div><div class="r">+300,00 €</div></div></div></div>
+  </div>${tabbar('conti')}</div>`; };
+
+S.buono = () => { const c = D.conti[1]; return `<div class="app phone" data-theme="__T__">${status}<div class="glow"></div><div class="scroll">
+  <div class="head"><div style="display:flex;align-items:center;gap:10px"><div class="ib back">${ic('back')}</div><h1 style="font-size:24px">Buono postale</h1></div><div class="acts"><div class="ib">${ic('gear')}</div></div></div>
+  <div class="label">Hai versato</div>
+  <div class="display">${amt(c.versato)}</div>
+  <div class="kpicard inv" style="margin-top:10px"><div class="top"><div class="bub">${ic('cal')}</div>A scadenza, dic 2029</div><div class="kpi">${amt(c.scad.importo)}</div><span class="pill">${plain(c.scad.importo - c.versato, { sign: true })} lordo · ${c.scad.tra}</span></div>
+  <div class="card"><h3>Come si legge</h3>
+    <div class="row"><div class="ico tint8">${ic('coins')}</div><div class="mid"><div class="t">Versato</div><div class="s">Dal trasferimento del 3 ott 2024</div></div><div class="r">${plain(c.versato)}</div></div>
+    <div class="row"><div class="ico tint8">${ic('refresh')}</div><div class="mid"><div class="t">Valore oggi</div><div class="s">Dal simulatore · del 30 nov</div></div><div class="r">${plain(c.valore)}</div></div>
+    <div class="row"><div class="ico tint8">${ic('cal')}</div><div class="mid"><div class="t">A scadenza</div><div class="s">Dic 2029 · scritto da te</div></div><div class="r">${plain(c.scad.importo)}</div></div></div>
+  <div class="actions"><div class="act on"><div class="c">${ic('refresh')}</div>Aggiorna<br>valore</div><div class="act"><div class="c">${ic('cal')}</div>Cambia<br>scadenza</div><div class="act"><div class="c">${ic('edit')}</div>Modifica</div><div class="act"><div class="c">${ic('up')}</div>Riscuoti</div></div>
+  <div class="info">${ic('info')}<div><b>Nel totale conta il valore di oggi</b> (se non l'hai inserito, quanto hai versato). La cifra a scadenza è solo da promemoria e non viene sommata.</div></div>
+  </div>${tabbar('conti')}</div>`; };
+
+S.agg = () => { const c = D.conti[0]; const nuovo = 4640; const g = nuovo - c.versato; return `<div class="app phone" data-theme="__T__">${status}<div class="glow"></div>
+  <div class="scroll" style="filter:none">
+  <div class="head"><div style="display:flex;align-items:center;gap:10px"><div class="ib back">${ic('back')}</div><h1 style="font-size:24px">Conto titoli</h1></div></div>
+  <div class="label">Hai versato</div><div class="display">${amt(c.versato)}</div></div>
+  <div class="veil"></div>
+  <div class="sheet"><div class="grab"></div>
+    <h2>Aggiorna valore</h2>
+    <div class="label" style="text-align:center">Conto titoli · copia il totale dall'app del tuo broker</div>
+    <div class="display" style="text-align:center;margin:16px 0 8px">${amt(nuovo)}</div>
+    <div class="chips"><span class="chip">${ic('cal')} Oggi ${ic('down2')}</span></div>
+    <div class="field"><div class="grow"><div class="k">Versato</div><div class="v">${plain(c.versato)}</div></div>
+      <div class="grow" style="text-align:right"><div class="k">Guadagno lordo</div><div class="v" style="color:var(--pos)">${plain(g, { sign: true })} · ${pctText(g / c.versato * 100)}</div></div></div>
+    <div class="keys"><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div><div>8</div><div>9</div><div>,</div><div>0</div><div>⌫</div></div>
+    <div class="btn">Salva valore</div>
+  </div></div>`; };
+
+S.nuovo = () => `<div class="app phone" data-theme="__T__">${status}<div class="glow"></div><div class="scroll">
+  <div class="head"><div style="display:flex;align-items:center;gap:10px"><div class="ib back">${ic('back')}</div><h1 style="font-size:24px">Nuovo conto</h1></div></div>
+  <div class="label" style="margin-bottom:8px">Tipo di conto</div>
+  <div class="chips" style="justify-content:flex-start;flex-wrap:wrap;margin:0 0 14px">
+    <span class="chip">${ic('coins')} Contanti</span><span class="chip">${ic('bank')} Conto</span><span class="chip">${ic('wallet')} Carta</span><span class="chip">${ic('piggy')} Risparmi</span>
+    <span class="chip" style="background:var(--tabActiveBg);color:var(--tabActiveFg)">${ic('chart')} Investimenti</span></div>
+  <div class="field"><div class="grow"><div class="k">Nome</div><div class="v">Buono postale</div></div></div>
+  <div class="field"><div class="grow"><div class="k">Quanto hai versato</div><div class="v">2.000,00 €</div></div></div>
+  <div class="field"><div class="grow"><div class="k">Valore di oggi (facoltativo)</div><div class="v">2.140,00 €</div></div>${ic('chev')}</div>
+  <div class="field"><div class="grow"><div class="k">Data di scadenza (facoltativa)</div><div class="v">dicembre 2029</div></div>${ic('cal')}</div>
+  <div class="field"><div class="grow"><div class="k">Quanto avrai a scadenza (facoltativo)</div><div class="v">2.290,00 €</div></div></div>
+  <div class="field"><div class="grow"><div class="v">Conta nel patrimonio totale</div><div class="k">Al valore lordo, prima delle tasse</div></div><div class="toggle on"></div></div>
+  <div class="field"><div class="grow"><div class="v">Compare nei movimenti</div><div class="k">I versamenti sono trasferimenti: non sono spese</div></div></div>
+  <div class="btn" style="margin-top:14px">Crea conto</div>
+  </div></div>`;
+
+S.desk = () => { const c = D.conti; return `<div class="app desk" data-theme="__T__"><div class="glow"></div>
+  <div class="side"><div class="brand"><div class="lg">${ic('grid')}</div>Quadra</div>
+    <div class="newbtn">${ic('plus')} Nuova spesa <kbd>N</kbd></div>
+    <div class="nav">${ic('grid')} Categorie</div><div class="nav">${ic('wallet')} Conti</div><div class="nav">${ic('receipt')} Movimenti</div><div class="nav">${ic('donut')} Analisi</div><div class="nav">${ic('hand')} Impegni</div>
+    <div class="nav on">${ic('chart')} Investimenti</div>
+    <div class="nav sep">STRUMENTI</div><div class="nav">${ic('inbox')} Da rivedere</div>
+    <div style="flex:1"></div><div class="nav">${ic('gear')} Impostazioni</div></div>
+  <div class="main">
+    <div class="head"><h1>Investimenti<small>3 conti · valori lordi, prima delle tasse</small></h1><div class="acts"><div class="btn sec sm" style="padding:0 16px">${ic('plus')} Nuovo conto</div><div class="ib">${ic('inbox')}</div><div class="ib">${ic('gear')}</div></div></div>
+    <div class="cols"><div>
+      <div class="card"><div class="herocard"><div><div class="label">Hai investito</div><div class="display">${amt(D.versato)}</div>
+        <div class="sub"><span>Valore oggi <b>${plain(D.valore)}</b></span></div><span class="pill pos">${plain(D.guadagno, { sign: true })} · ${pctText(D.pct)} lordo</span></div>
+        <div>${stepChart(420, 170)}</div></div></div>
+      <div class="card"><h3>Conti di investimento <span>Riordina</span></h3><div class="list">${c.map(accountRow).join('')}</div></div>
+    </div><div>
+      <div class="kpicard inv"><div class="top"><div class="bub">${ic('chart')}</div>Valore oggi</div><div class="kpi">${amt(D.valore)}</div><span class="pill">${plain(D.guadagno, { sign: true })} dal versato</span></div>
+      ${scadenzeCard()}
+      ${breakdown()}
+      ${noteCard}
+    </div></div></div></div>`; };
+
+const screens = [
+  ['conti', 'Conti', 'Conti (mobile): la divisione Liquidità · Investimenti c\'è già nel progetto. Qui il patrimonio somma le due parti e il segmento apre gli investimenti.'],
+  ['inv', 'Investimenti', 'Investimenti (mobile): il numero grande è quanto hai versato, vero e automatico. Il valore e il guadagno sono accanto, in piccolo, e sempre "lordi". Sotto la lista c\'è la card Scadenze: quando scade ciascun conto, la cifra che ti aspetti e quanto manca (non entra nel totale).'],
+  ['det', 'Conto titoli', 'Dettaglio di un conto di investimento: stesse azioni rotonde dei Conti di oggi. "Aggiorna valore" è quella evidenziata.'],
+  ['buono', 'Buono postale', 'Dettaglio di un buono: versato, cifra a scadenza (riquadro viola, con il tempo che manca), valore di oggi facoltativo. Il totale usa il valore di oggi, non quello a scadenza.'],
+  ['agg', 'Aggiorna valore', 'Aggiorna valore: un solo numero per conto, copiato dall\'app del broker. Vedi subito il guadagno lordo. Una volta al mese basta.'],
+  ['nuovo', 'Nuovo conto', 'Nuovo conto con il tipo "Investimenti": vale per buono postale, deposito vincolato o conto titoli. Data e cifra a scadenza sono promemoria scritti da te, nessun calcolo.'],
+  ['desk', 'Desktop', 'Desktop (1280 px, ridotto): voce "Investimenti" nella barra laterale, lista a sinistra, colonna destra con il riquadro viola (come da DESIGN-v2: viola = investimenti), ripartizione e avviso.'],
+];
+let cur = 'inv', theme = 'dark';
+function draw() {
+  document.getElementById('view').innerHTML = S[cur]().replaceAll('__T__', theme);
+  document.getElementById('caption').textContent = screens.find(s => s[0] === cur)[2] + ' Dati inventati.';
+  document.querySelectorAll('#screens button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === cur));
+  document.querySelectorAll('#themes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.theme === theme));
+}
+document.getElementById('screens').innerHTML = screens.map(s => `<button data-k="${s[0]}" aria-pressed="false">${s[1]}</button>`).join('');
+document.getElementById('screens').addEventListener('click', e => { const k = e.target.dataset.k; if (k) { cur = k; draw(); } });
+document.getElementById('themes').addEventListener('click', e => { const t = e.target.dataset.theme; if (t) { theme = t; draw(); } });
+draw();
+</script>
+</body>
+</html>
