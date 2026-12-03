@@ -287,4 +287,15 @@ export const migrations = [
     PRIMARY KEY (owner_type, owner_id)
   );
   `,
+  // Investimenti (Area I): value written by hand, one number per account and day, and an expected maturity.
+  `
+  ALTER TABLE accounts ADD COLUMN matures_on TEXT;
+  ALTER TABLE accounts ADD COLUMN maturity_minor INTEGER CHECK (maturity_minor IS NULL OR maturity_minor >= 0);
+  CREATE TABLE account_valuations (
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    date TEXT NOT NULL,
+    value_minor INTEGER NOT NULL CHECK (value_minor >= 0),
+    PRIMARY KEY (account_id, date)
+  );
+  `,
 ];

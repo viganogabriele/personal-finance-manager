@@ -101,7 +101,7 @@ function fixture(version) {
 
 const accountDefaults = { kind: null, include_in_total: 1, favorite: 0, sort_order: null, description: null, icon: null, color: null };
 const restoreDefaults = {
-  accounts: accountDefaults,
+  accounts: { ...accountDefaults, matures_on: null, maturity_minor: null },
   categories: { icon: null, color: null, archived: 0, sort_order: 0 },
   people: { preferred_treatment: 'shared', color: null },
   reimbursement_shares: { treatment: 'shared' },
@@ -192,7 +192,7 @@ for (let version = 1; version <= migrations.length; version++) {
 }
 
 test('rejects backup versions outside the supported range', () => {
-  for (const version of [0, 20, 1.5]) {
+  for (const version of [0, 21, 1.5]) {
     assert.throws(() => parseBackup(JSON.stringify({ format: 'quadra-local-archive', version, tables: {} })), /Unsupported backup version/);
   }
 });

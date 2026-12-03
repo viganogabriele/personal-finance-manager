@@ -1,0 +1,107 @@
+import { type AccountingDate, parseAccountingDate } from './accounting-date.ts';
+import { getMovementPostings } from './ledger.ts';
+import type { AccountRef, LedgerAccount, Movement } from './ledger.ts';
+
+/** Value a person wrote for an investment account on a day (one number per account, copied from the broker or from Poste). */
+export type AccountValuation = Readonly<{ account_id: string; date: string; value_minor: number }>;
+
+export const isInvestmentAccount = (account: Pick<LedgerAccount, 'kind'>) => account.kind === 'investment';
+
+/** What was put into the account (net of withdrawals) up to and including `date`, in minor units: the account balance on that day. */
+export function paidOn(accountId: string, movements: readonly Movement[], accounts: ReadonlyMap<string, AccountRef>, date: string) {
+  let total = 0n;
+  for (const movement of movements) {
+    if (movement.date > date) continue;
+    for (const posting of getMovementPostings(movement, accounts)) {
+      if (posting.accountId === accountId) total += BigInt(posting.amount.minorUnits);
+    }
+  }
+  return Number(total);
+}
+
+/**
+ * The account's value on `asOf`: the latest valuation up to that day plus the net deposits made after it, so a new deposit
+ * never looks like a loss. Without a valuation the account counts at what was paid in. Never below zero.
+ */
+export function investmentValue(
+  valuations: readonly Pick<AccountValuation, 'date' | 'value_minor'>[],
+  paid: (date: string) => number,
+  asOf: string,
+) {
+  let latest: Pick<AccountValuation, 'date' | 'value_minor'> | undefined;
+  for (const valuation of valuations) {
+    if (valuation.date <= asOf && (!latest || valuation.date > latest.date)) latest = valuation;
+  }
+  if (!latest) return { value: Math.max(0, paid(asOf)), valuedOn: null as string | null };
+  return { value: Math.max(0, latest.value_minor + paid(asOf) - paid(latest.date)), valuedOn: latest.date as string | null };
+}
+
+/** Whole years and months from `from` to `to` (a day that has not come yet counts as the month before). */
+export function timeUntil(from: string, to: string) {
+  const start = parseAccountingDate(from);
+  const end = parseAccountingDate(to);
+  if (end <= start) return { past: true, years: 0, months: 0, totalMonths: 0 };
+  let months = (Number(end.slice(0, 4)) - Number(start.slice(0, 4))) * 12 + Number(end.slice(5, 7)) - Number(start.slice(5, 7));
+  if (Number(end.slice(8, 10)) < Number(start.slice(8, 10))) months -= 1;
+  months = Math.max(0, months);
+  return { past: false, years: Math.floor(months / 12), months: months % 12, totalMonths: months };
+}
+
+/** Percentage in hundredths (basis points), rounded half away from zero; null when nothing was paid in. */
+export function basisPoints(gain: number, paid: number) {
+  if (paid <= 0) return null;
+  const exact = BigInt(gain);
+  const scaled = ((exact < 0n ? -exact : exact) * 10000n * 2n + BigInt(paid)) / (BigInt(paid) * 2n);
+  return exact < 0n ? -Number(scaled) : Number(scaled);
+}
+
+export type InvestmentSummary = Readonly<{
+  /** Deposits minus withdrawals: always known, always the cautious figure. */
+  paid: number;
+  /** Value today, gross and before tax. Equal to `paid` until a valuation is written. */
+  value: number;
+  /** Day of the valuation behind `value`, or null when the account counts at what was paid in. */
+  valuedOn: string | null;
+  gain: number;
+  gainBasisPoints: number | null;
+  /** What the person expects at maturity: a reminder, never part of any total. */
+  maturity: null | Readonly<{
+    date: string | null;
+    amount: number | null;
+    gain: number | null;
+    remaining: ReturnType<typeof timeUntil> | null;
+  }>;
+}>;
+
+export function investmentSummary(input: {
+  account: Pick<LedgerAccount, 'id' | 'maturesOn' | 'maturityMinor'>;
+  valuations: readonly AccountValuation[];
+  movements: readonly Movement[];
+  accounts: ReadonlyMap<string, AccountRef>;
+  asOf: string;
+}): InvestmentSummary {
+  const { account, movements, accounts, asOf } = input;
+  const own = input.valuations.filter(valuation => valuation.account_id === account.id);
+  const paid = paidOn(account.id, movements, accounts, asOf);
+  const { value, valuedOn } = investmentValue(own, date => paidOn(account.id, movements, accounts, date), asOf);
+  const gain = value - paid;
+  const date = account.maturesOn ?? null;
+  const amount = account.maturityMinor ?? null;
+  return {
+    paid, value, valuedOn, gain, gainBasisPoints: basisPoints(gain, paid),
+    maturity: date === null && amount === null ? null : {
+      date, amount, gain: amount === null ? null : amount - paid, remaining: date === null ? null : timeUntil(asOf, date),
+    },
+  };
+}
+
+export function parseValuation(accountId: string, date: string, valueMinor: number): AccountValuation {
+  parseAccountingDate(date);
+  if (!accountId.trim() || !Number.isSafeInteger(valueMinor) || valueMinor < 0) throw new Error('Invalid valuation');
+  return { account_id: accountId, date, value_minor: valueMinor };
+}
+
+export function parseMaturity(maturesOn: string | null, maturityMinor: number | null): { maturesOn: AccountingDate | null; maturityMinor: number | null } {
+  if (maturityMinor !== null && (!Number.isSafeInteger(maturityMinor) || maturityMinor < 0)) throw new Error('Invalid maturity amount');
+  return { maturesOn: maturesOn === null ? null : parseAccountingDate(maturesOn), maturityMinor };
+}
