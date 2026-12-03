@@ -308,8 +308,9 @@ async function verifyRelease(browser, url) {
   await link('Nuovo abbonamento', clean).waitFor();
   await link('Conti', clean).first().click();
   await clean.waitForURL(target => target.pathname === '/accounts');
+  // Desktop: the account opens as a panel over the veiled list (/account), closed with "Chiudi".
   await button('Conto sintetico', clean).filter({ hasText: money('21,90 €') }).click();
-  await link('Dettaglio conto', clean).click();
+  await clean.waitForURL(target => target.pathname === '/account');
   await text('Saldo · conta nel totale', clean).waitFor();
   const secondAccountsTab = await cleanContext.newPage();
   await secondAccountsTab.goto(url + '/accounts');
@@ -320,7 +321,7 @@ async function verifyRelease(browser, url) {
   await button('Salva modifiche', clean).click();
   await clean.getByRole('heading', { name: 'Conto di test' }).waitFor();
   await text('Prima spesa sintetica', clean).waitFor();
-  await button('Indietro', clean).click();
+  await button('Chiudi', clean).click();
   await clean.waitForURL(target => target.pathname === '/accounts');
   await button('Conto di test', clean).filter({ hasText: money('21,90 €') }).waitFor();
   await secondAccountsTab.bringToFront();
@@ -380,7 +381,6 @@ async function verifyRelease(browser, url) {
   await text(money('700 ¥'), clean).first().waitFor();
   await clean.goto(url + '/accounts');
   await button('Conto yen', clean).filter({ hasText: money('700 ¥') }).click();
-  await link('Dettaglio conto', clean).click();
   await link('Aggiungi movimento', clean).click();
   await tab('Entrata', clean).click();
   await typeAmount('1000', clean);
