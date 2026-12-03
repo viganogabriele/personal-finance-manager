@@ -33,6 +33,7 @@ visit(parse(`${root}/${messagesPath}`), node => {
 assert.ok(english.size > 0);
 
 const intl = [];
+const locale = [];
 const amount = [];
 const missing = [];
 for (const path of paths.sort()) {
@@ -46,6 +47,14 @@ for (const path of paths.sort()) {
   visit(source, node => {
     if (filename !== formatPath && ts.isPropertyAccessExpression(node) && node.expression.getText() === 'Intl') {
       intl.push(`${position(node)} · ${node.getText()}`);
+    }
+    if (filename !== formatPath && ts.isIdentifier(node) && node.text === 'Intl'
+        && !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node)) {
+      intl.push(`${position(node)} · ${node.parent.getText()}`);
+    }
+    if (filename !== formatPath && ts.isPropertyAccessExpression(node)
+        && ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString', 'formatToParts'].includes(node.name.text)) {
+      locale.push(`${position(node)} · ${node.getText()}`);
     }
     if (!ts.isCallExpression(node)) return;
     const [first, second] = node.arguments;
@@ -68,5 +77,6 @@ function assertNoOccurrences(occurrences) {
 }
 
 test('keeps Intl member access inside the formatting module', () => assertNoOccurrences(intl));
+test('keeps locale-dependent number and date formatting inside the formatting module', () => assertNoOccurrences(locale));
 test('uses the shared amount normalizer in place of comma-to-point substitutions', () => assertNoOccurrences(amount));
 test('has an English dictionary entry for every literal t() call', () => assertNoOccurrences(missing));
