@@ -13,6 +13,7 @@ import { categoryLook } from '@/features/categories/appearance';
 import { ReceiveSheet } from '@/features/commitments/receive-sheet';
 import { DemoControls } from '@/features/demo/controls';
 import { lookups, MovementRow } from '@/features/insights/rows';
+import { accountOptions, monthOptions } from '@/features/pickers/options';
 import { flowTotals, monthPeriod, primaryCurrency, totalsByCategory } from '@/features/insights/summary';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { today as todayText } from '@/features/local-ledger/presentation';
@@ -21,12 +22,12 @@ import { usePendingDrafts } from '@/features/local-ledger/use-pending-drafts';
 import { useLanguage } from '@/i18n/use-language';
 import { Donut, MiniBars } from '@/ui/charts';
 import {
-  Amount, Button, Card, CardHeader, ChoiceRow, Columns, EmptyState, HeaderIcons, IconBadge, IconButton, Inset, ListRow, PageHeader, Screen,
-  Sheet, useLayout,
+  Amount, Button, Card, CardHeader, Columns, EmptyState, HeaderIcons, IconBadge, Inset, ListRow, PageHeader, Screen, useLayout,
 } from '@/ui/components';
+import { FilterChip, Picker, usePickerAnchor } from '@/ui/picker';
 import { formatAmount, monthLabel, shiftMonth, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
-import { color, radius, size, space, type, withAlpha } from '@/ui/theme';
+import { color, radius, space, type, withAlpha } from '@/ui/theme';
 
 const today = () => parseAccountingDate(todayText());
 
@@ -60,14 +61,16 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
   const [account, setAccount] = useState('');
   const pendingDrafts = usePendingDrafts('/');
   const pending = pendingDrafts.length;
-  const [periodPicker, setPeriodPicker] = useState(false);
-  const [picker, setPicker] = useState(false);
+  const { ref: periodRef, anchor: periodAnchor, open: openPeriod, close: closePeriod, visible: periodOpen } = usePickerAnchor();
   const [kind, setKind] = useState<'expense' | 'income'>('expense');
   const [ordering, setOrdering] = useState(false);
   const [receive, setReceive] = useState(false);
   const [width, setWidth] = useState(0);
   const [error, setError] = useState(false);
   const movements = useMemo(() => snapshot.entries.map(entry => entry.movement), [snapshot.entries]);
+  // The period picker lists every month from the first movement (at least the last twelve, at most ten years) to this month.
+  const firstMonth = useMemo(() => movements.reduce((first, movement) => movement.date.slice(0, 7) < first ? movement.date.slice(0, 7) : first,
+    shiftMonth(today().slice(0, 7), -11)), [movements]);
 
   if (snapshot.accounts.length === 0) {
     return (
@@ -135,36 +138,28 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
   }, 0n);
   const grid = <View key="grid" style={{ gap: space.md }}>
     <View style={styles.header}>
-      <View style={{ flex: 1 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Periodo')} onPress={() => setPeriodPicker(!periodPicker)} hitSlop={8} style={styles.titleButton}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Pressable ref={periodRef} accessibilityRole="button" accessibilityLabel={t('Periodo')} accessibilityHint={monthLabel(month, language)}
+          aria-haspopup="listbox" onPress={openPeriod} hitSlop={8} style={styles.titleButton}>
           <Text numberOfLines={1} style={[type.title, { flexShrink: 1 }]}>{monthLabel(month, language, month.slice(0, 4) !== today().slice(0, 4))}</Text>
-          <Icon name="chevronDown" size={16} tint={color.textSecondary} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Conto')} onPress={() => setPicker(!picker)} hitSlop={8} style={styles.subtitleButton}>
-          <Text numberOfLines={1} style={[type.caption, { flexShrink: 1 }]}>{selected?.name ?? t('Tutti i conti')}</Text>
-          <Icon name="chevronDown" size={11} tint={color.textSecondary} />
+          <View style={styles.titleCaret}><Icon name="chevronDown" size={14} tint={color.text} /></View>
         </Pressable>
       </View>
       <HeaderIcons />
     </View>
-    {periodPicker && <View style={styles.monthBar}>
-      <IconButton icon="back" label={t('Mese precedente')} onPress={() => setMonth(shiftMonth(month, -1))} />
-      <Text style={type.bodyStrong}>{monthLabel(month, language)}</Text>
-      <IconButton icon="forward" label={t('Mese successivo')} onPress={() => setMonth(shiftMonth(month, 1))} />
-    </View>}
+    <Picker visible={periodOpen} onClose={closePeriod} anchor={periodAnchor} title={t('Periodo')} value={month} onChange={setMonth}
+      searchable={false} options={monthOptions(firstMonth, today().slice(0, 7), today().slice(0, 7), language)}
+      onReset={month !== today().slice(0, 7) ? () => setMonth(today().slice(0, 7)) : undefined} resetLabel={t('Questo mese')} />
     {!desktop && pending > 0 && <Link href="/drafts" asChild><Pressable accessibilityRole="link" accessibilityLabel={t('Da confermare') + ' · ' + pending} style={styles.banner}>
       <IconBadge icon="inbox" tint={color.accentFrom} size={36} />
       <View style={{ flex: 1 }}><Text style={type.bodyStrong}>{pending === 1 ? t('1 pagamento da confermare') : t('{0} pagamenti da confermare', String(pending))}</Text>
         <Text style={type.caption}>{pendingDrafts[0].details.merchant || pendingDrafts[0].details.note || t('Spesa')}</Text></View>
       <Icon name="forward" size={16} tint={color.textSecondary} /></Pressable></Link>}
-    <Sheet visible={picker} onClose={() => setPicker(false)} title={t('Conto')}>
-      {['', ...snapshot.accounts.map(a => a.id)].map(id => <ChoiceRow key={id} selected={id === account} icon={id ? 'bank' : 'wallet'}
-        title={snapshot.accounts.find(a => a.id === id)?.name ?? t('Tutti i conti')}
-        onPress={() => { setAccount(id); setPicker(false); }} />)}
-    </Sheet>
-    <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center' }}>
+    <View style={styles.filters}>
+      <FilterChip placeholder={t('Tutti i conti')} title={t('Conto')} icon="wallet" value={account} onChange={setAccount}
+        options={accountOptions(snapshot.accounts, { balances: snapshot.balances, all: t('Tutti i conti'), keep: account })} />
       <Link href="/accounts" asChild><Pressable style={styles.chip}><Text style={type.label}>{t('Saldo')}</Text><Amount value={totalsByCurrency(snapshot.accounts.filter(a => !account || a.id === account), snapshot.balances).find(a => a.currency === code) ?? { currency: code, minorUnits: 0n }} />
-      </Pressable></Link><Link href="/commitments" asChild><Pressable accessibilityRole="link" accessibilityLabel={t('Ti devono')} accessibilityHint={t('Apre Impegni')} style={styles.chip}><Text style={type.label}>{t('Ti devono')}</Text><Amount value={{ currency: code, minorUnits: owed }} style={{ color: color.warning }} /><Icon name="forward" size={11} tint={color.textMuted} /></Pressable></Link>
+      </Pressable></Link><Link href="/commitments" asChild><Pressable accessibilityRole="link" accessibilityLabel={t('Ti devono')} accessibilityHint={t('Apre Impegni')} style={styles.chip}><Text style={type.label}>{t('Ti devono')}</Text><Amount value={{ currency: code, minorUnits: owed }} style={owed > 0n ? { color: color.warning } : undefined} /><Icon name="forward" size={11} tint={color.textMuted} /></Pressable></Link>
     </View>
     <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ height: Math.max(3, Math.ceil(slot / cols)) * cell }}>
       {width > 0 && <>{tiles}{refundStyle && <Pressable accessibilityRole="button" accessibilityLabel={t('Rimborso')} style={refundStyle} onPress={() => setReceive(true)}><View style={[styles.circle, styles.dashed]}><Icon name="arrowDown" size={26} tint={color.positive} /></View><Text numberOfLines={1} style={styles.tileLabel}>{t('Rimborso')}</Text></Pressable>}<Pressable accessibilityRole="link" style={addStyle} onPress={() => router.push({ pathname: '/categories', params: { kind } })}><View style={[styles.circle, styles.dashed]}><Icon name="plus" size={26} /></View><Text style={styles.tileLabel}>{t('Nuova')}</Text></Pressable>
@@ -245,10 +240,11 @@ const styles = StyleSheet.create({
   delta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   circle: { width: 52, height: 52, borderRadius: radius.round, justifyContent: 'center', alignItems: 'center' },
   tileLabel: { ...type.bodyStrong, fontSize: 12, lineHeight: 16, textAlign: 'center', alignSelf: 'stretch', paddingHorizontal: 2 },
-  titleButton: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' },
-  subtitleButton: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 28 },
-  monthBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  titleButton: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'flex-start', minHeight: 44, maxWidth: '100%' },
+  titleCaret: { width: 26, height: 26, borderRadius: radius.round, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, alignItems: 'center' },
   dashed: { borderWidth: 1, borderStyle: 'dashed', borderColor: color.textMuted },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingVertical: space.xs, paddingHorizontal: space.sm, backgroundColor: color.surface, borderRadius: radius.chip },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, backgroundColor: color.surface, borderRadius: radius.pill,
+    borderWidth: 1, borderColor: color.border },
 });

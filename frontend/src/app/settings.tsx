@@ -5,14 +5,15 @@ import { Text, View } from 'react-native';
 import { DemoControls } from '@/features/demo/controls';
 import { useProfile } from '@/features/demo/profile';
 import type { PreferenceKey, ReimbursementShareChoice } from '@/domain/ledger/preferences';
-import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { setValuationCurrency } from '@/features/local-ledger/use-valuation-currency';
+import { accountOptions, currencyOptions } from '@/features/pickers/options';
 import { personColor } from '@/features/preferences/person-appearance';
 import { changeLanguage, useLanguage } from '@/i18n/use-language';
 import {
   Button, Card, ChoiceRow, Chip, Columns, EmptyState, PageHeader, PersonAvatar, Screen, Segmented, SettingRow, SettingsGroup, Sheet,
 } from '@/ui/components';
+import { Picker } from '@/ui/picker';
 import { color, space, themePreference, type } from '@/ui/theme';
 import type { ThemePreference } from '@/ui/theme';
 import { saveThemePreference } from '@/ui/theme-preference';
@@ -103,16 +104,10 @@ export default function SettingsScreen() {
         {[<View key="a" style={{ gap: space.lg }}>{quick}{organize}</View>, <View key="b" style={{ gap: space.lg }}>{data}{app}</View>]}
       </Columns>
 
-      <Sheet visible={editing === 'account'} onClose={() => setEditing(undefined)} title={t('Conto predefinito')}>
-        <View style={{ gap: space.sm }}>
-          <ChoiceRow icon="close" title={t('Scelgo ogni volta')} subtitle={t('Quadra propone l’ultimo conto usato')}
-            selected={!account} onPress={() => { void save('default_account', null); setEditing(undefined); }} />
-          {accounts.map(item => (
-            <ChoiceRow key={item.id} icon="balance" tint={color.blue} title={item.name} subtitle={item.currency}
-              selected={account?.id === item.id} onPress={() => { void save('default_account', item.id); setEditing(undefined); }} />
-          ))}
-        </View>
-      </Sheet>
+      <Picker visible={editing === 'account'} onClose={() => setEditing(undefined)} title={t('Conto predefinito')} value={account?.id ?? ''}
+        onChange={id => void save('default_account', id || null)}
+        options={[{ value: '', label: t('Scelgo ogni volta'), subtitle: t('Quadra propone l’ultimo conto usato'), icon: 'close' },
+          ...accountOptions(accounts, { balances: snapshot?.balances })]} />
 
       <Sheet visible={editing === 'person'} onClose={() => setEditing(undefined)} title={t('Chi ti rimborsa di solito')}>
         {people.length === 0 ? (
@@ -136,11 +131,9 @@ export default function SettingsScreen() {
         )}
       </Sheet>
 
-      <Sheet visible={editing === 'currency'} onClose={() => setEditing(undefined)} title={t('Valuta principale')}>
-        <Text style={type.caption}>{t('Il saldo totale e i grafici sono espressi in questa valuta.')}</Text>
-        <CurrencyPicker value={(preferences.primary_currency ?? 'EUR') as Parameters<typeof CurrencyPicker>[0]['value']}
-          onChange={code => { void save('primary_currency', code); setEditing(undefined); }} />
-      </Sheet>
+      <Picker visible={editing === 'currency'} onClose={() => setEditing(undefined)} title={t('Valuta principale')}
+        value={preferences.primary_currency ?? 'EUR'} onChange={code => void save('primary_currency', code)} searchPlaceholder={t('Cerca valuta')}
+        options={currencyOptions(language, { sections: { common: t('Più usate'), all: t('Tutte') } })} />
 
       <Sheet visible={editing === 'day'} onClose={() => setEditing(undefined)} title={t('Il mese inizia il')}>
         <Text style={type.caption}>{t('Utile se lo stipendio arriva a fine mese. Puoi scegliere un giorno da 1 a 28.')}</Text>

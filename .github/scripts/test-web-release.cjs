@@ -47,6 +47,13 @@ async function verifyRelease(browser, url) {
   const field = (label, target = page) => target.getByLabel(label, { exact: true }).filter({ visible: true });
   const text = (label, target = page) => target.getByText(label, { exact: true }).filter({ visible: true });
   const tab = (label, target = page) => target.getByRole('tab', { name: label, exact: true });
+  // Label of last month in the Home period picker (Italian; the year only when it differs from this year).
+  const previousMonthLabel = () => {
+    const names = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+    const now = new Date();
+    const last = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    return names[last.getMonth()] + (last.getFullYear() === now.getFullYear() ? '' : ` ${last.getFullYear()}`);
+  };
   const money = value => new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s'));
   // The quick entry screen uses an on-screen keypad on phones and a text field on desktop.
   const amountField = target => target.getByLabel('Importo', { exact: true }).filter({ visible: true });
@@ -261,10 +268,12 @@ async function verifyRelease(browser, url) {
   await button('Entrate', clean).filter({ hasText: money('3,50 €') }).waitFor();
   assert.equal(await original.count(), 0);
   await cleanContext.setOffline(false);
+  // The period is chosen in the shared picker: the previous month, then back with "Questo mese".
   await button('Periodo', clean).click();
-  await button('Mese precedente', clean).click();
+  await button(previousMonthLabel(), clean).click();
   await button('Entrate', clean).filter({ hasText: money('0,00 €') }).waitFor();
-  await button('Mese successivo', clean).click();
+  await button('Periodo', clean).click();
+  await button('Questo mese', clean).click();
   await button('Entrate', clean).filter({ hasText: money('3,50 €') }).waitFor();
   await clean.goto(url + '/analysis');
   await tab('Budget', clean).click();
@@ -356,12 +365,15 @@ async function verifyRelease(browser, url) {
   await button('Nuovo debito', clean).click();
   await field('Nome debito', clean).fill('Prestito di prova');
   await field('Creditore', clean).fill('Persona di prova');
+  await button(/^Valuta: /, clean).click();
   await button('JPY', clean).click();
   await field('Importo · JPY', clean).fill('1000');
+  await button(/^Conto di accredito del prestito: /, clean).click();
   await button('Conto yen', clean).click();
   await button('Salva', clean).click();
   await text(money('1.000 ¥'), clean).first().waitFor();
   await button('Registra pagamento', clean).click();
+  await button(/^Conto di addebito: /, clean).click();
   await button('Conto yen', clean).click();
   await field('Importo · JPY', clean).fill('300');
   await button('Salva', clean).click();
@@ -387,7 +399,8 @@ async function verifyRelease(browser, url) {
   await link(/BCE.*JPY/, clean).waitFor();
   await link(/Frankfurter.*KWD/, clean).waitFor();
   await text(/^Totale indicativo in euro/, clean).waitFor();
-  await button('JPY', clean).first().click();
+  await button(/^Mostra il totale in: /, clean).click();
+  await button('JPY', clean).click();
   await text(/^Totale indicativo in JPY/, clean).waitFor();
   assert.deepEqual(cleanErrors, []);
   await cleanContext.close();

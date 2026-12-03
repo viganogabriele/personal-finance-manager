@@ -72,7 +72,7 @@ Dettaglio, accettazione e regole di ogni voce in [PIANO_RIDISEGNO_V2.md](./ridis
 | # | Consegna | Stato |
 | --- | --- | --- |
 | V2-01 | Sistema di design v2, temi scuro/chiaro, tab bar con il `+` e registro delle sezioni | Fatta · #53 |
-| V2-02 | Selettore unico e componenti di base | Aperta |
+| V2-02 | Selettore unico e componenti di base | Fatta · #PR |
 | V2-03 | Home Categorie | Aperta |
 | V2-04 | Aggiunta spesa | Aperta |
 | V2-05 | Movimenti | Aperta |

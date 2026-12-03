@@ -8,11 +8,12 @@ import type { CurrencyCode } from '@/domain/ledger/money';
 import { accountAppearance } from '@/features/insights/rows';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { today } from '@/features/local-ledger/presentation';
+import { accountOptions } from '@/features/pickers/options';
 import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { personColor } from '@/features/preferences/person-appearance';
 import { useLanguage } from '@/i18n/use-language';
 import { minorUnitsToDecimal } from '@/features/quick-add/calculator';
-import { Amount, Button, Chip, IconBadge, PersonAvatar, Sheet } from '@/ui/components';
+import { Amount, Button, ChoiceRow, IconBadge, PersonAvatar, Segmented, Sheet } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
 import { dayLabel, formatAmount, normalizeAmountInput, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
@@ -131,9 +132,10 @@ export function ReceiveSheet({ visible, onClose, snapshot, archive, personId: fi
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space.md }} showsVerticalScrollIndicator={false}>
         {!person ? (
           owing.length === 0 ? <Text style={type.caption}>{t('Nessuno ti deve dei soldi per ora.')}</Text> : (
-            <View style={styles.chips}>
+            <View style={styles.list}>
               {owing.map(item => (
-                <Chip key={item.id} label={item.name} onPress={() => setChosen(item.id)} />
+                <ChoiceRow key={item.id} title={item.name} selected={false} onPress={() => setChosen(item.id)}
+                  leading={<PersonAvatar name={item.name} tint={personColor(item)} size={36} />} />
               ))}
             </View>
           )
@@ -153,10 +155,8 @@ export function ReceiveSheet({ visible, onClose, snapshot, archive, personId: fi
               <Text style={styles.currency}>{currency}</Text>
             </View>
             {currencies.length > 1 && (
-              <View style={[styles.chips, { justifyContent: 'center' }]}>
-                {currencies.map(code => <Chip key={code} label={code} selected={code === currency}
-                  onPress={() => { setCurrencyChoice(code); setAccountChoice(undefined); setSelected(null); setEdits({}); }} />)}
-              </View>
+              <Segmented value={currency} options={currencies.map(code => ({ value: code, label: code }))}
+                onChange={code => { setCurrencyChoice(code as CurrencyCode); setAccountChoice(undefined); setSelected(null); setEdits({}); }} />
             )}
             {invalid && <Text accessibilityRole="alert" style={[type.caption, { color: color.negative, textAlign: 'center' }]}>
               {t('Scrivi un importo valido, per esempio {0}.', `500${language === 'it' ? ',00' : '.00'}`)}</Text>}
@@ -180,12 +180,11 @@ export function ReceiveSheet({ visible, onClose, snapshot, archive, personId: fi
               </Pressable>
             </View>
             {panel === 'account' && (
-              <View style={styles.chips}>
-                {accounts.map(item => {
-                  const itemLook = accountAppearance(item);
-                  return <Chip key={item.id} label={item.name} icon={itemLook.icon} tint={itemLook.color} selected={item.id === account?.id}
-                    onPress={() => { setAccountChoice(item.id); setPanel(undefined); }} />;
-                })}
+              <View style={styles.list}>
+                {accountOptions(accounts, { balances: snapshot.balances }).map(option => (
+                  <ChoiceRow key={option.value} title={option.label} subtitle={option.subtitle} icon={option.icon} tint={option.tint}
+                    selected={option.value === account?.id} onPress={() => { setAccountChoice(option.value); setPanel(undefined); }} />
+                ))}
                 {accounts.length === 0 && <Text style={type.caption}>{t('Nessun conto attivo in {0}.', currency)}</Text>}
               </View>
             )}
@@ -250,7 +249,6 @@ const styles = StyleSheet.create({
   entry: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: space.sm },
   input: { fontFamily: font.semibold, fontSize: 44, letterSpacing: -1, color: color.text, textAlign: 'center', width: 200, paddingVertical: 4, borderWidth: 0, outlineStyle: 'none' as never },
   currency: { fontFamily: font.semibold, fontSize: 22, color: color.textSecondary },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   tiles: { flexDirection: 'row', gap: space.sm },
   tile: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.inset,
     backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.border },

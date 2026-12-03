@@ -13,9 +13,10 @@ import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { ecbSource, fetchReferenceQuotes, frankfurterSource } from '@/features/local-ledger/ecb-rate';
 import { categoryAppearance } from '@/features/categories/appearance';
-import { accountAppearance } from '@/features/insights/rows';
+import { accountOptions, currencyOptions } from '@/features/pickers/options';
+import { SelectField } from '@/ui/picker';
 import { Ring } from '@/ui/charts';
-import { Amount, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, Inset, PageHeader, Screen } from '@/ui/components';
+import { Amount, Button, Card, CardHeader, Columns, EmptyState, Field, Inset, PageHeader, Screen } from '@/ui/components';
 import { normalizeAmountInput } from '@/ui/format';
 import { color, font, type as typography } from '@/ui/theme';
 
@@ -150,14 +151,8 @@ export default function PlanScreen() {
         <Field label={t('Nome obiettivo')} value={goalName} onChangeText={setGoalName} placeholder={t('Es. Vacanza, Fondo emergenze')} />
         <Field label={goalAccount ? t('Traguardo · {0}', goalAccount.currency) : t('Traguardo')} value={goalAmount}
           onChangeText={setGoalAmount} inputMode="decimal" placeholder="0" />
-        <Text style={typography.label}>{t('Conto di destinazione')}</Text>
-        <View style={styles.chips}>
-          {accounts.map(account => {
-            const look = accountAppearance(account);
-            return <Chip key={account.id} selected={goalAccountId === account.id} icon={look.icon} tint={look.color}
-              label={`${account.name} · ${account.currency}`} onPress={() => setGoalAccountId(account.id)} />;
-          })}
-        </View>
+        <SelectField label={t('Conto di destinazione')} value={goalAccountId} placeholder={t('Scegli un conto')} onChange={setGoalAccountId}
+          options={accountOptions(accounts)} />
         <Button label={t('Crea obiettivo')} variant="light" compact disabled={busy || !goalAccount || !goalName.trim() || !goalAmount.trim()}
           onPress={() => void run(async store => {
             if (!goalAccount) return;
@@ -181,12 +176,8 @@ export default function PlanScreen() {
       </Inset>
       {totals.length > 1 && (
         <>
-          <Text style={typography.label}>{t('Mostra il totale in')}</Text>
-          <View style={styles.chips}>
-            {[...new Set(['EUR', ...totals.map(total => total.currency)])].map(code => (
-              <Chip key={code} label={code} selected={valuationCurrency === code} onPress={() => setValuationCurrency(code as CurrencyCode)} />
-            ))}
-          </View>
+          <SelectField label={t('Mostra il totale in')} value={valuationCurrency} onChange={code => setValuationCurrency(code as CurrencyCode)}
+            options={currencyOptions(language, { only: [...new Set(['EUR', ...totals.map(total => total.currency)])] })} />
         </>
       )}
       {converted && (valuationCurrency !== 'EUR' || totals.some(total => total.currency !== 'EUR' && total.minorUnits !== 0n)) && (
@@ -227,6 +218,5 @@ const styles = StyleSheet.create({
   ringText: { fontFamily: font.semibold, fontSize: 11, color: color.text },
   inner: { gap: 10, padding: 12, borderRadius: 16, backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.border },
   allocation: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   quote: { fontFamily: font.medium, fontSize: 13, color: color.textSecondary },
 });

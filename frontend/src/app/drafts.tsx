@@ -17,8 +17,8 @@ import type { DraftDetails, PaymentDraft } from '@/domain/ledger/payment-draft';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
-import { accountAppearance } from '@/features/insights/rows';
-import { categoryLook } from '@/features/categories/appearance';
+import { accountOptions, categoryOptions } from '@/features/pickers/options';
+import { SelectField } from '@/ui/picker';
 import { notifyDraftsChanged } from '@/features/local-ledger/use-pending-drafts';
 import { DraftCard } from '@/features/local-ledger/draft-card';
 import type { DraftConfirmation } from '@/features/local-ledger/draft-card';
@@ -225,34 +225,21 @@ export default function DraftsScreen() {
                 <CurrencyPicker value={currency} disabled={busy} onChange={code => { setCurrency(code); setAccountId(''); }} />
                 <Text style={typography.label}>{t('Data contabile')}</Text>
                 <DatePicker label={t('Data contabile')} value={date} onChange={setDate} />
-                <Text style={typography.caption}>{t('Conto di addebito')}</Text>
-                <View style={styles.chips}>
-                  {eligibleAccounts.map(account => {
-                    const look = accountAppearance(account);
-                    return (
-                      <Chip key={account.id} label={account.name} icon={look.icon} tint={look.color} selected={accountId === account.id}
-                        onPress={() => { if (!busy) { setAccountId(account.id); setMatchId(''); } }} />
-                    );
-                  })}
-                </View>
+                {eligibleAccounts.length > 0 && (
+                  <SelectField label={t('Conto di addebito')} value={accountId} placeholder={t('Scegli un conto')} disabled={busy}
+                    onChange={id => { setAccountId(id); setMatchId(''); }} options={accountOptions(eligibleAccounts)} />
+                )}
                 {eligibleAccounts.length === 0 && <Button href="/movement" variant="secondary" compact label={t('Apri Nuovo movimento per creare un conto')} />}
-                <Field label={t('Categoria')} value={effectiveCategory} onChangeText={value => {
-                  setCategory(value); setSkipRule(true);
-                }} editable={!busy} />
+                <SelectField label={t('Categoria')} value={selectedCategory?.id} placeholder={effectiveCategory || t('Scegli una categoria')} disabled={busy}
+                  options={categoryOptions(expenseCategories)} onChange={id => {
+                    const item = expenseCategories.find(candidate => candidate.id === id);
+                    if (item) { setCategory(item.name); setSkipRule(true); }
+                  }} />
                 {suggested && (
                   <Inset>
                     <Text style={typography.caption}>{t('Regola locale ·')} {suggested.label} → {suggested.categoryName}</Text>
                     <Button variant="secondary" compact label={t('Ignora suggerimento')} disabled={busy} onPress={() => setSkipRule(true)} />
                   </Inset>
-                )}
-                {expenseCategories.length > 0 && (
-                  <View style={styles.chips}>
-                    {expenseCategories.map(item => {
-                      const look = categoryLook(item, 'expense');
-                      return <Chip key={item.id} label={item.name} icon={look.icon} tint={look.color} selected={item.id === selectedCategory?.id}
-                        onPress={() => { if (!busy) { setCategory(item.name); setSkipRule(true); } }} />;
-                    })}
-                  </View>
                 )}
                 {selectedCategory && !!merchantKey(merchant) && localRule?.category_id !== selectedCategory.id && (
                   <Button variant="secondary" compact label={t('Ricorda per questo esercente o alias')} disabled={busy} onPress={() => void run(async store => {
@@ -303,7 +290,6 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   full: { width: '100%' },
   cell: { flexGrow: 1, flexBasis: 360, minWidth: 0 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   selected: { borderColor: color.textSecondary },
   warning: { ...typography.caption, color: color.warning },
 });
