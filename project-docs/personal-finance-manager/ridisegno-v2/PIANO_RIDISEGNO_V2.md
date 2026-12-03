@@ -92,12 +92,12 @@ Scritto per la direzione raccomandata (**A · Notte** con le aggiunte di B e C, 
 - **Nessun modello dati**: la migrazione `holdings` / `holding_lots` / `prices` ([ARCHITETTURA.md](./ARCHITETTURA.md#investimenti)) richiede l'approvazione del proprietario.
 - **Accettazione:** schermata 9 del prototipo nella versione vuota.
 
-### V2-11 · Scontrino — **bloccata, serve l'approvazione del proprietario**
+### V2-11 · Scontrino — **fatta (parti 1 e 2)**
 
-- Prima parte possibile senza build native: foto con `expo-image-picker` / `expo-camera`, foto accanto alla card di conferma, campi compilati a mano; bozza in "Da rivedere".
-- Seconda parte: parser del testo (TypeScript puro, test con testi sintetici) e OCR Tesseract.js sul Web.
+- Prima parte: fotocamera e Galleria in Expo Go, anteprima, foto nella card di Nuova spesa e salvataggio in "Da rivedere".
+- Seconda parte: parser TypeScript con test sintetici, OCR Tesseract.js sul Web, suggerimenti locali e campi da controllare evidenziati.
 - Terza parte (dopo P1, con dev build): Apple Vision / ML Kit.
-- **Accettazione:** schermate 10 e 11.
+- **Accettazione:** schermate 10 e 11. [Screenshot Web](screenshots-v2-11/).
 
 ## Fuori da questa coda
 

@@ -25,6 +25,7 @@ export const backupColumns = {
   personal_loans: ['account_id', 'person_id'],
   reimbursement_shares: ['id', 'expense_id', 'person_id', 'minor_units', 'treatment'],
   reimbursement_receipts: ['payment_id', 'share_id', 'minor_units'],
+  // Receipt drafts use the same columns as earlier drafts. Photos live in a local-only table.
   payment_drafts: ['id', 'source', 'external_id', 'original', 'details', 'created_at', 'status', 'movement_id'],
   merchant_rules: ['merchant_key', 'label', 'category_id'],
   recurrences: ['id', 'account_id', 'name', 'kind', 'frequency', 'starts_on', 'amount_minor', 'estimated', 'subscription_months', 'ends_before', 'recurrence_ends_before', 'cadence'],
@@ -44,6 +45,10 @@ const accountDefaults: Record<string, BackupValue> = {
 };
 
 export function serializeBackup(tables: BackupTables) {
+  if (tables.payment_drafts.some(row => row.source === 'receipt') ||
+      tables.movements.some(row => typeof row.payload === 'string' && JSON.parse(row.payload).merchant !== undefined)) {
+    return JSON.stringify({ format: 'quadra-local-archive', version: 19, tables }, null, 2);
+  }
   if (tables.recurrences.some(row => row.cadence != null)) {
     return JSON.stringify({ format: 'quadra-local-archive', version: 18, tables }, null, 2);
   }
@@ -128,6 +133,7 @@ function readBackupTables(value: unknown, version: number) {
     if (!Array.isArray(rows)) fail();
     tables[table] = rows.map(row => {
       const parsed = object(row);
+      if (version < 19 && table === 'payment_drafts' && parsed.source === 'receipt') fail();
       return Object.fromEntries(backupColumns[table].map(column => {
         if (version < 5 && (column === 'preferred_treatment' || column === 'treatment')) return [column, 'shared'];
         if (version < 8 && (column === 'subscription_months' || column === 'ends_before')) return [column, null];
@@ -197,6 +203,7 @@ function validateRows(tables: BackupTables) {
   const movements = new Map<string, Movement>();
   for (const row of tables.movements) {
     const data = object(JSON.parse(text(row.payload)));
+    if (data.merchant !== undefined) text(data.merchant);
     const movement = data as unknown as Movement;
     const id = identifier(row.id);
     if (movements.has(id) || movement.id !== id || integer(row.revision) < 0) fail();
@@ -336,7 +343,7 @@ function validateRows(tables: BackupTables) {
   const draftMovements = new Set<string>();
   for (const row of tables.payment_drafts) {
     assertUnique(drafts, identifier(row.id));
-    if (row.source !== 'manual' && row.source !== 'wallet') fail();
+    if (row.source !== 'manual' && row.source !== 'wallet' && row.source !== 'receipt') fail();
     assertUnique(draftKeys, JSON.stringify([row.source, identifier(row.external_id)]));
     if (!Number.isFinite(Date.parse(text(row.created_at)))) fail();
     for (const raw of [row.original, row.details]) {
@@ -400,7 +407,7 @@ function validateRows(tables: BackupTables) {
 export function parseBackup(textValue: string): BackupTables {
   const value = object(JSON.parse(textValue.replace(/^\uFEFF/, '')));
   if (value.format !== 'quadra-local-archive' || typeof value.version !== 'number' ||
-      !Number.isInteger(value.version) || value.version < 1 || value.version > 18) {
+      !Number.isInteger(value.version) || value.version < 1 || value.version > 19) {
     throw new Error('Unsupported backup version');
   }
   const tables = readBackupTables(value.tables, value.version);

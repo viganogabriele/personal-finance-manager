@@ -3,6 +3,7 @@
 //   QUADRA_PLAYWRIGHT_PATH=<dir>/node_modules/playwright node scripts/screenshots.cjs <out-dir> [routes]
 // routes: comma separated, e.g. "/,/movements,/analysis". "@/accounts>Conto Corrente" opens /accounts and clicks
 // the link "Conto Corrente"; prefix a step with # to click a button, ~ to click a tab, instead of a link.
+// "!/tmp/scontrino.png" selects a local synthetic file. "?Controlla lo scontrino" waits for a heading.
 // "*Negozio=23.40" saves a payment draft (note + amount) through the new-expense form.
 // Env: THEME=light shoots the light theme (system appearance, preference "Automatico"); EMPTY=1 skips the CSV import (brand-new empty archive, no demo profile); ONLY=mobile|desktop, MH / DH = viewport heights (taller shows more of the page).
 const { execFileSync } = require('node:child_process');
@@ -19,7 +20,7 @@ const routes = (process.argv[3] ?? '/,/movements,/analysis,/accounts,/settings,/
 const csv = join(tmpdir(), 'quadra-demo.csv');
 writeFileSync(csv, execFileSync(process.execPath, [join(__dirname, 'demo-data.mjs')]));
 mkdirSync(out, { recursive: true });
-const mime = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.wasm': 'application/wasm',
+const mime = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.png': 'image/png', '.wasm': 'application/wasm',
   '.ttf': 'font/ttf', '.webmanifest': 'application/manifest+json' };
 const server = createServer(async (request, response) => {
   try {
@@ -59,6 +60,14 @@ const server = createServer(async (request, response) => {
         await page.goto(url + path);
         await page.waitForTimeout(1200);
         for (const step of steps) {
+          if (step.startsWith('?')) {
+            await page.getByRole('heading', { name: step.slice(1), exact: true }).waitFor({ timeout: 65000 });
+            continue;
+          }
+          if (step.startsWith('!')) {
+            await page.locator('input[type=file]').first().setInputFiles(step.slice(1));
+            continue;
+          }
           if (step.startsWith('+')) { // "+Categoria=100" adds a monthly budget (empty category = all expenses)
             const [category, limit] = step.slice(1).split('=');
             const open = page.getByRole('button', { name: /^(Crea budget|Nuovo budget)$/ }).filter({ visible: true }).first();

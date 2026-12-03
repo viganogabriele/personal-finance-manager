@@ -1,11 +1,19 @@
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import type { MerchantRule } from '@/domain/ledger/merchant-rule';
+import { merchantKey } from '@/domain/ledger/merchant-rule';
+import { matchesExpense } from '@/domain/ledger/payment-draft';
+import type { DraftDetails } from '@/domain/ledger/payment-draft';
+import type { ParsedReceipt } from '@/features/receipts/parser';
+import { availablePhoto, releasePhoto, retainPhoto } from '@/features/receipts/photo';
+import type { ReceiptPhoto } from '@/features/receipts/photo';
+import { ReceiptCheck, ReceiptImage } from '@/features/receipts/review';
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import { currencyDecimals, moneyFromMinorUnits, parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
@@ -25,13 +33,13 @@ import { joinNoteAndTags, splitNoteAndTags } from '@/features/quick-add/note-tag
 import { defaultRefundEntry, refundSummary, resolveRefundShares } from '@/features/quick-add/refund-split';
 import type { RefundEntry, RefundMode } from '@/features/quick-add/refund-split';
 import { accountOptions, categoryOptions } from '@/features/pickers/options';
-import { Button, Chip, ConfirmDialog, ErrorState, IconBadge, IconButton, PersonAvatar, Segmented, Skeleton, useLayout } from '@/ui/components';
+import { Button, Chip, ConfirmDialog, ErrorState, Field, IconBadge, IconButton, PersonAvatar, Segmented, Skeleton, useLayout } from '@/ui/components';
 import { CalendarGrid } from '@/ui/date-picker';
 import { currencySymbol, dayLabel, normalizeAmountInput, shiftDay, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import type { IconName } from '@/ui/icon';
 import { Picker } from '@/ui/picker';
-import { color, font, radius, scheme, type as typography, withAlpha } from '@/ui/theme';
+import { color, font, radius, scheme, space, type as typography, withAlpha } from '@/ui/theme';
 import { showToast } from '@/ui/toast';
 
 const movementTypes = { expense: 'Spesa', income: 'Entrata', transfer: 'Trasferimento' } as const;
@@ -80,7 +88,26 @@ function chipDate(date: string, language: 'it' | 'en') {
   return `${dayLabel(date, language).split(/[ ,]+/)[0].slice(0, 3).toLowerCase()} ${shortDate(date, language)}`;
 }
 
-export default function MovementScreen() {
+function receiptSuggestions(snapshot: ArchiveSnapshot, rules: MerchantRule[], merchant: string, currency?: CurrencyCode) {
+  const key = merchantKey(merchant);
+  if (!key) return {};
+  const rule = rules.find(item => item.merchant_key === key);
+  const category = snapshot.categories.find(item => item.id === rule?.category_id && !item.archived)?.name;
+  const accountIds = new Set(snapshot.accounts.filter(item => !item.archived && (!currency || item.currency === currency)).map(item => item.id));
+  const recent = snapshot.entries.map(entry => entry.movement)
+    .filter(movement => movement.type === 'expense' && accountIds.has(movement.accountId) && merchantKey(movement.merchant ?? movement.note ?? '') === key)
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  return { category, accountId: recent?.type === 'expense' ? recent.accountId : undefined };
+}
+
+type ReceiptReview = { photo: ReceiptPhoto; parsed?: ParsedReceipt; readingFailed?: boolean };
+type ReceiptField = 'total' | 'merchant' | 'date' | 'account' | 'category';
+
+export default function MovementRoute() {
+  return <MovementScreen />;
+}
+
+export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   const { t, amountInput, decimalSeparator, language } = useLedgerPresentation();
   const router = useRouter();
   const { desktop, ready } = useLayout();
@@ -100,6 +127,18 @@ export default function MovementScreen() {
   const [accountId, setAccountId] = useState('');
   const [destinationId, setDestinationId] = useState('');
   const [amount, setAmount] = useState('');
+  const [merchant, setMerchant] = useState('');
+  const [attach, setAttach] = useState(false);
+  const [savedPhoto, setSavedPhoto] = useState<string>();
+  const [verified, setVerified] = useState<Partial<Record<ReceiptField, boolean>>>({});
+  const [merchantRules, setMerchantRules] = useState<MerchantRule[]>([]);
+  const [linked, setLinked] = useState<Set<string>>();
+  const parsed = receipt?.parsed;
+
+  function verify(field: ReceiptField) {
+    if (receipt) setVerified(previous => previous[field] ? previous : { ...previous, [field]: true });
+  }
+  const warn = (field: ReceiptField) => Boolean((parsed || receipt?.readingFailed) && !verified[field]);
   const [destinationAmount, setDestinationAmount] = useState('');
   const [category, setCategory] = useState('');
   const [noteText, setNoteText] = useState('');
@@ -126,12 +165,17 @@ export default function MovementScreen() {
     void (async () => {
       try {
         const store = await getLocalArchive();
-        const snapshot = await store?.snapshot();
-        const saved = (await store?.loadPreferences()) ?? {};
+        const [snapshot, saved = {}, rules = [], reviewed, attached] = await Promise.all([
+          store?.snapshot(), store?.loadPreferences(), receipt && store ? store.listMerchantRules() : undefined,
+          receipt && store ? store.listDrafts() : undefined, id && !duplicateMode ? store?.receiptPhoto('movement', id) : undefined,
+        ]);
         if (!active) return;
         setArchive(store);
+        setSavedPhoto(attached && availablePhoto(attached) || undefined);
+        if (reviewed) setLinked(new Set(reviewed.flatMap(draft => draft.movementId ? [draft.movementId] : [])));
         if (!snapshot) return;
         setPreferences(saved);
+        if (receipt) setMerchantRules(rules);
         const entry = id ? snapshot.entries.find(row => row.movement.id === id) : undefined;
         if (id && (!entry || entry.movement.type === 'opening' || entry.movement.type === 'adjustment')) {
           setError('Il movimento è stato rimosso oppure appartiene alla riconciliazione.');
@@ -151,6 +195,7 @@ export default function MovementScreen() {
             setDestinationAmount(amountInput(movement.toAmount));
           } else if (movement.type === 'expense' || movement.type === 'income') {
             setType(movement.type);
+            setMerchant(movement.merchant ?? '');
             setAccountId(movement.accountId);
             setAmount(amountInput(movement.amount));
             setCategory(snapshot.categories.find(item => item.id === movement.categoryId && (!duplicateMode || !item.archived))?.name ?? '');
@@ -164,6 +209,23 @@ export default function MovementScreen() {
           ).reduce<ArchiveSnapshot['entries'][number] | undefined>((newest, row) => !newest || row.movement.date > newest.movement.date ? row : newest, undefined)?.movement;
           const suggestedAccount = active(account) ?? active(saved.default_account)
             ?? (recent?.type === 'expense' ? recent.accountId : snapshot.accounts.find(item => !item.archived)?.id ?? '');
+          if (receipt) {
+            const name = parsed?.merchant.value ?? '';
+            const choices = receiptSuggestions(snapshot, rules, name, parsed?.total.value ? 'EUR' : undefined);
+            const euroAccount = snapshot.accounts.find(item => !item.archived && item.currency === 'EUR');
+            const receiptAccount = choices.accountId
+              ?? (parsed?.total.value && snapshot.accounts.find(item => item.id === suggestedAccount)?.currency !== 'EUR' ? euroAccount?.id ?? '' : suggestedAccount);
+            setMerchant(name);
+            setAccountId(receiptAccount);
+            setCategory(choices.category ?? '');
+            setDate(parsed?.date.value ?? today());
+            if (parsed?.total.value) setAmount(amountInput({ currency: 'EUR', minorUnits: parsed.total.value }));
+            setVerified({
+              account: Boolean(choices.accountId), category: Boolean(choices.category), merchant: parsed?.merchant.confidence === 'high',
+              date: parsed?.date.confidence === 'high', total: parsed?.total.confidence === 'high',
+            });
+            return;
+          }
           if (startKind === 'transfer') {
             // Opened from an account's Ricarica / Preleva / Trasferisci: the two accounts come with the link.
             setType('transfer');
@@ -184,7 +246,7 @@ export default function MovementScreen() {
     return () => { active = false; };
     // amountInput follows the language: changing it must not reload the form and drop what the person typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [account, categoryId, duplicateMode, id, startKind, from, to, attempt]);
+  }, [account, categoryId, duplicateMode, id, startKind, from, to, attempt, receipt?.photo, parsed]);
 
   async function run(work: (store: LedgerArchive) => Promise<void>, message: string) {
     if (!archive || operation.current) return;
@@ -217,10 +279,20 @@ export default function MovementScreen() {
   const currency: CurrencyCode = source?.currency ?? 'EUR';
   const decimals = currencyDecimals[currency];
 
-  const press = useCallback((key: string) => {
+  const press = (key: string) => {
+    verify('total');
     setAmount(current => pressCalculatorKey(current, key, decimalSeparator, decimals));
-  }, [decimalSeparator, decimals]);
-  const clearAmount = useCallback(() => setAmount(''), []);
+  };
+
+  function suggestFromMerchant() {
+    if (!data) return;
+    const choices = receiptSuggestions(data, merchantRules, merchant, amount ? currency : undefined);
+    if (!verified.account && choices.accountId) { setAccountId(choices.accountId); verify('account'); }
+    if (!verified.category && choices.category) { setCategory(choices.category); verify('category'); }
+  }
+
+  function changeDate(value: string) { verify('date'); setDate(value); }
+  function changeAmount(value: string) { verify('total'); setAmount(value); }
 
 
   function close() {
@@ -244,7 +316,7 @@ export default function MovementScreen() {
   const refundTotal = refundSummary(total ?? 0, shares);
   const loanOpening = data?.personalLoans.some(loan => loan.account_id === id);
   const invalidRefund = refundOn && shares.some(share => share <= 0);
-  const canSave = Boolean(!invalidRefund && source && total !== undefined && total > 0 && (!editing || version) && (type !== 'transfer' || (
+  const canSave = Boolean(!invalidRefund && source && (!receipt || !parsed?.total.value || currency === 'EUR' || verified.total) && total !== undefined && total > 0 && (!editing || version) && (type !== 'transfer' || (
     destination && source.id !== destination.id && (source.currency === destination.currency || destinationAmount.trim())
   )));
 
@@ -257,10 +329,11 @@ export default function MovementScreen() {
       }
       newMovementId.current ??= randomUUID();
       const { note, tag } = splitNoteAndTags(noteText);
+      const receiptMerchant = merchant.trim();
       const details = {
         id: editing && id ? id : newMovementId.current,
         date: parseAccountingDate(date.trim()),
-        note,
+        note: note || (receipt ? receiptMerchant : ''),
       };
       let money;
       let received;
@@ -282,11 +355,18 @@ export default function MovementScreen() {
           toAmount: received ?? money,
         };
       } else if (type === 'expense' || type === 'income') {
-        movement = { ...details, type, accountId: source.id, amount: money };
+        movement = { ...details, type, accountId: source.id, amount: money, ...(receiptMerchant ? { merchant: receiptMerchant } : {}) };
       } else {
         return;
       }
-      await store.saveMovement(movement, tag, category, editing ? version?.revision : undefined, version?.generation);
+      const photo = receipt && attach ? await retainPhoto(receipt.photo) : undefined;
+      try {
+        await store.saveMovement(movement, tag, category, editing ? version?.revision : undefined, version?.generation,
+          receipt && { photo, rememberMerchant: true });
+      } catch (error) {
+        if (photo) releasePhoto(photo);
+        throw error;
+      }
       let refundFailed = false;
       if (!editing && type === 'expense') {
         try {
@@ -298,13 +378,13 @@ export default function MovementScreen() {
         }
       }
       if (refundFailed) showToast(t('Spesa salvata, ma il rimborso no. Aggiungilo dal movimento.'));
-      else if (!editing) await announceSaved(store, movement.id);
+      else if (!editing) await announceSaved(store, movement.id, photo);
       close();
     }, t('Salvataggio non riuscito. Controlla data, importi positivi e conti. Se il movimento è cambiato, riaprilo e riprova.'));
   }
 
   /** Remembers the category for the next entry and offers to take the new movement back. */
-  async function announceSaved(store: LedgerArchive, movementId: string) {
+  async function announceSaved(store: LedgerArchive, movementId: string, photo?: string) {
     try {
       const snapshot = await store.snapshot();
       if (type !== 'transfer') {
@@ -316,6 +396,7 @@ export default function MovementScreen() {
         label: t('Annulla'),
         onPress: () => {
           store.deleteMovement(movementId, entry.revision, snapshot.generation)
+            .then(() => { if (photo) releasePhoto(photo); })
             .catch(() => showToast(t('Impossibile annullare. Eliminalo dai movimenti.')));
         },
       });
@@ -327,16 +408,24 @@ export default function MovementScreen() {
   function saveAsDraft() {
     void run(async store => {
       newMovementId.current ??= randomUUID();
-      if (!source) throw new Error('Choose a currency account');
+      if (!source && !receipt) throw new Error('Choose a currency account');
       const { note, tag } = splitNoteAndTags(noteText);
-      const draftId = await store.captureDraft({
-        externalId: newMovementId.current, source: 'manual',
-        details: {
-          date: date.trim() ? parseAccountingDate(date.trim()) : null,
-          amount: total !== undefined && total > 0 ? parseMoney(minorUnitsToDecimal(total, source.currency), source.currency) : null,
-          accountId: source.id, merchant: '', category, note, ...(tag ? { tag } : {}),
-        },
-      });
+      const photo = receipt && attach ? await retainPhoto(receipt.photo) : undefined;
+      let draftId: string;
+      try {
+        draftId = await store.captureDraft({
+          externalId: newMovementId.current, source: receipt ? 'receipt' : 'manual',
+          details: {
+            date: date.trim() && (!receipt || parsed?.date.value || verified.date) ? parseAccountingDate(date.trim()) : null,
+            amount: total !== undefined && total > 0 && (currency === 'EUR' || !parsed?.total.value || verified.total)
+              ? parseMoney(minorUnitsToDecimal(total, currency), currency) : null,
+            accountId: source?.id ?? null, merchant: merchant.trim(), category, note, ...(tag ? { tag } : {}),
+          },
+        }, photo);
+      } catch (error) {
+        if (photo) releasePhoto(photo);
+        throw error;
+      }
       router.dismissTo({ pathname: '/drafts', params: { id: draftId } });
     }, t('Impossibile salvare la bozza. Controlla conto, importo e data.'));
   }
@@ -361,12 +450,13 @@ export default function MovementScreen() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const title = ready && editing ? t('Modifica movimento') : ready && duplicateMode ? t('Duplica movimento') : t(titles[type]);
+  const title = receipt ? t('Controlla lo scontrino') : ready && editing ? t('Modifica movimento') : ready && duplicateMode ? t('Duplica movimento') : t(titles[type]);
   const symbol = currencySymbol(currency);
   const expression = hasOperator(amount.replace(/^[+−×÷]/, ''));
   const placeholder = `0${decimals ? decimalSeparator + '0'.repeat(decimals) : ''}`;
   const [whole, fraction] = (amount || '0').split(decimalSeparator);
-  const amountSize = amount.length <= 8 ? 54 : amount.length <= 11 ? 44 : amount.length <= 15 ? 36 : 30;
+  const standardAmountSize = amount.length <= 8 ? 54 : amount.length <= 11 ? 44 : amount.length <= 15 ? 36 : 30;
+  const amountSize = receipt ? Math.round(standardAmountSize * 0.74) : standardAmountSize;
   const sourceLook = source ? accountAppearance(source) : undefined;
   const destinationLook = destination ? accountAppearance(destination) : undefined;
   const selectedCategory = categories.find(item => item.name === category);
@@ -408,7 +498,7 @@ export default function MovementScreen() {
   const header = (
     <View style={styles.header}>
       <Text accessibilityRole="header" numberOfLines={1} style={[typography.heading, { flex: 1 }]}>{title}</Text>
-      {!editing && !duplicateMode && type === 'expense' && (
+      {!receipt && !editing && !duplicateMode && type === 'expense' && (
         <Pressable accessibilityRole="button" accessibilityLabel={t('Salva come bozza')} disabled={busy} onPress={saveAsDraft} hitSlop={6}>
           <Text style={styles.headerLink}>{t('Bozza')}</Text>
         </Pressable>
@@ -426,17 +516,17 @@ export default function MovementScreen() {
 
   const tiles = (
     <View style={styles.tiles}>
-      <PickTile label={type === 'transfer' ? t('Da') : t('Dal conto')} value={source?.name ?? t('Scegli')}
+      <ReceiptCheck warn={warn('account')} flex><PickTile label={type === 'transfer' ? t('Da') : t('Dal conto')} value={source?.name ?? t('Scegli')}
         accessibilityLabel={`${t('Conto')}: ${source?.name ?? t('Scegli conto')}`}
-        icon={sourceLook?.icon ?? 'bank'} tint={sourceLook?.color ?? color.textSecondary} onPress={() => setPicking('account')} />
+        icon={sourceLook?.icon ?? 'bank'} tint={sourceLook?.color ?? color.textSecondary} onPress={() => setPicking('account')} /></ReceiptCheck>
       {type === 'transfer' ? (
         <PickTile label={t('A')} value={destination?.name ?? t('Scegli')}
           accessibilityLabel={`${t('A')}: ${destination?.name ?? t('Scegli destinazione')}`}
           icon={destinationLook?.icon ?? 'bank'} tint={destinationLook?.color ?? color.textSecondary} onPress={() => setPicking('destination')} />
       ) : (
-        <PickTile label={t('Categoria')} value={category || t('Scegli')}
+        <ReceiptCheck warn={warn('category')} flex><PickTile label={t('Categoria')} value={category || t('Scegli')}
           accessibilityLabel={`${t('Categoria')}: ${category || t('Scegli categoria')}`}
-          icon={categoryAppearance.icon} tint={categoryAppearance.color} onPress={() => setPicking('category')} />
+          icon={categoryAppearance.icon} tint={categoryAppearance.color} onPress={() => setPicking('category')} /></ReceiptCheck>
       )}
     </View>
   );
@@ -444,11 +534,12 @@ export default function MovementScreen() {
   const amountBlock = (
     <View style={styles.amountBlock}>
       <View style={styles.amountRow} accessibilityLabel={desktop ? undefined : `${t('Importo')} ${amount || '0'} ${currency}`}>
-        {desktop ? (
-          <TextInput value={amount} onChangeText={text => setAmount(normalizeTypedExpression(text).slice(0, 24))} inputMode="decimal" autoFocus
+        {receipt && !!amount && <Text style={[styles.amountText, styles.currency, styles.receiptUnit]}>−</Text>}
+        {desktop || receipt ? (
+          <TextInput value={amount} onChangeText={text => changeAmount(normalizeTypedExpression(text).slice(0, 24))} inputMode="decimal" autoFocus={!receipt}
             placeholder={placeholder} placeholderTextColor={color.textMuted} accessibilityLabel={t('Importo')}
             onSubmitEditing={save}
-            style={[styles.amountText, styles.amountInput, { fontSize: amountSize, width: amountFieldWidth(amount || placeholder, amountSize) }]} />
+            style={[styles.amountText, styles.amountInput, { fontSize: amountSize, width: amountFieldWidth(amount || placeholder, amountSize), maxWidth: receipt && !desktop ? '66%' : '84%' }]} />
         ) : expression ? (
           <Text style={[styles.amountText, { fontSize: amountSize }]} numberOfLines={1}>{amount}</Text>
         ) : (
@@ -457,7 +548,7 @@ export default function MovementScreen() {
             {decimals > 0 && <Text style={{ color: color.textSecondary }}>{decimalSeparator}{(fraction ?? '').padEnd(decimals, '0')}</Text>}
           </Text>
         )}
-        <Text style={[styles.amountText, styles.currency]}>{symbol}</Text>
+        <Text style={[styles.amountText, styles.currency, receipt && styles.receiptUnit]}>{symbol}</Text>
       </View>
       <Text style={styles.preview} numberOfLines={1}>
         {expression && total !== undefined ? `= ${amountInput({ currency, minorUnits: total })} ${symbol}` : ' '}
@@ -495,12 +586,14 @@ export default function MovementScreen() {
 
   const chips = (
     <View style={styles.chips}>
-      <Chip label={t('Oggi')} selected={date === todayDate} onPress={() => setDate(todayDate)} />
-      <Chip label={t('Ieri')} selected={date === shiftDay(todayDate, -1)} onPress={() => setDate(shiftDay(todayDate, -1))} />
+      {!receipt && <>
+        <Chip label={t('Oggi')} selected={date === todayDate} onPress={() => changeDate(todayDate)} />
+        <Chip label={t('Ieri')} selected={date === shiftDay(todayDate, -1)} onPress={() => changeDate(shiftDay(todayDate, -1))} />
+      </>}
       <Pressable accessibilityRole="button" accessibilityLabel={t('Data')} accessibilityHint={dateLabel} onPress={() => setPanel('date')}
-        style={[styles.chip, otherDay && styles.chipSelected, !otherDay && styles.chipIcon]}>
+        style={[styles.chip, otherDay && styles.chipSelected, !receipt && !otherDay && styles.chipIcon]}>
         <Icon name="calendar" size={16} tint={otherDay ? color.onSelected : color.textSecondary} />
-        {otherDay && <Text style={[styles.chipText, { color: color.onSelected }]} numberOfLines={1}>{dateLabel}</Text>}
+        {(receipt || otherDay) && <Text style={[styles.chipText, otherDay && { color: color.onSelected }]} numberOfLines={1}>{dateLabel}</Text>}
       </Pressable>
       {refundAllowed && (
         <Pressable accessibilityRole="button" accessibilityLabel={t('Dividi con…')} accessibilityState={{ selected: refundOn }}
@@ -524,7 +617,9 @@ export default function MovementScreen() {
     if (!version || !id) return;
     setPendingDelete(false);
     void run(async store => {
+      const photo = await store.receiptPhoto('movement', id);
       await store.deleteMovement(id, version.revision, version.generation);
+      if (photo) releasePhoto(photo);
       close();
     }, t('Impossibile eliminare il movimento. Potrebbe essere stato modificato o collegato.'));
   };
@@ -537,7 +632,7 @@ export default function MovementScreen() {
     <View style={{ gap: 6 }}>
       {invalidRefund && <Text accessibilityRole="alert" style={styles.error}>{t('Inserisci una quota positiva per ogni persona o rimuovila dal rimborso.')}</Text>}
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
-      <Button label={editing ? t('Salva modifiche') : t(saveLabels[type])} icon="check" disabled={busy || !canSave} onPress={save} />
+      <Button label={editing ? t('Salva modifiche') : t(saveLabels[type])} icon="check" variant={receipt ? 'light' : undefined} disabled={busy || !canSave} onPress={save} />
     </View>
   );
 
@@ -547,38 +642,94 @@ export default function MovementScreen() {
       <Picker visible={picking === 'account' || picking === 'destination'} onClose={() => setPicking(undefined)}
         title={pickingDestination ? t('A') : type === 'transfer' ? t('Da') : t('Dal conto')}
         value={pickingDestination ? destinationId : accountId}
-        onChange={value => { if (pickingDestination) setDestinationId(value); else setAccountId(value); }}
+        onChange={value => {
+          if (pickingDestination) setDestinationId(value);
+          else {
+            if (receipt && available.find(item => item.id === value)?.currency !== currency) {
+              setAmount('');
+              setVerified(previous => ({ ...previous, total: false }));
+            }
+            setAccountId(value);
+            verify('account');
+          }
+        }}
         options={accountOptions(available.filter(item => item.id !== (pickingDestination ? accountId : type === 'transfer' ? destinationId : null)),
           { balances: data.balances, keep: pickingDestination ? destinationId : accountId })}
         footer={<Button label={t('Nuovo conto')} icon="plus" variant="secondary" compact href="/accounts?create=1" />} />
       <Picker visible={picking === 'category'} onClose={() => setPicking(undefined)} title={t('Categoria')}
         value={selectedCategory?.id ?? ''} searchPlaceholder={t('Cerca categoria')}
-        onChange={value => { setCategory(categories.find(item => item.id === value)?.name ?? ''); }}
+        onChange={value => { verify('category'); setCategory(categories.find(item => item.id === value)?.name ?? ''); }}
         options={categoryOptions(categories, { kind: type === 'transfer' ? '' : type })}
         footer={<Button label={t('Nuova categoria')} icon="plus" variant="secondary" compact
-          onPress={() => { setPicking(undefined); setCategory(''); setPanel('newCategory'); }} />} />
+          onPress={() => { setPicking(undefined); setCategory(''); verify('category'); setPanel('newCategory'); }} />} />
     </>
   );
 
-  const main = data && (
-    <View style={{ gap: 10 }} onLayout={event => setMainHeight(event.nativeEvent.layout.height)}>
-      {header}
-      <Segmented value={type} onChange={selectType}
-        options={(Object.keys(movementTypes) as Kind[]).map(value => ({ value, label: t(movementTypes[value]) }))} />
+  const receiptImage = receipt?.photo.uri ?? savedPhoto;
+  const receiptAmount = receipt && <ReceiptCheck warn={warn('total')}>{amountBlock}</ReceiptCheck>;
+  const receiptDetails: DraftDetails | undefined = receipt && source && total && total > 0 && (!parsed?.total.value || currency === 'EUR' || verified.total)
+    && (parsed?.date.value || verified.date) ? {
+      date: parseAccountingDate(date), amount: moneyFromMinorUnits(total, currency),
+      accountId: source.id, merchant, note: '', category,
+    } : undefined;
+  const duplicateCandidate = receiptDetails && linked && data?.entries.find(({ movement }) =>
+    !linked.has(movement.id) && matchesExpense(receiptDetails, movement, 2),
+  );
+  const form = data && (
+    <View style={[{ gap: 10 }, desktop && receiptImage && { flex: 2, minWidth: 0 }]}>
+      {receipt && <Text style={typography.caption}>{t('Da scontrino · {0}', shortDate(date, language))}</Text>}
+      {!desktop && receiptImage && (receipt ? (
+        <View style={styles.receiptSummary}>
+          <ReceiptImage uri={receiptImage} height={132} style={{ width: 92 }} />
+          <View style={{ flex: 1 }}>{receiptAmount}</View>
+        </View>
+      ) : <ReceiptImage uri={receiptImage} height={180} />)}
+      {!receipt && <Segmented value={type} onChange={selectType}
+        options={(Object.keys(movementTypes) as Kind[]).map(value => ({ value, label: t(movementTypes[value]) }))} />}
+      {desktop && receiptAmount}
+      {receipt && <ReceiptCheck warn={warn('merchant')}>
+        <Field label={t('Esercente')} value={merchant} onChangeText={value => { verify('merchant'); setMerchant(value); }} onBlur={suggestFromMerchant} editable={!busy} />
+      </ReceiptCheck>}
       {tiles}
-      {amountBlock}
+      {!receipt && amountBlock}
       {received}
       {noteField}
-      {noteSuggestions}
-      {chips}
+      {!receipt && noteSuggestions}
+      <ReceiptCheck warn={warn('date')}>{chips}</ReceiptCheck>
       {refundRow}
-      {!keyboardOpen && <Keypad onKey={press} onClear={clearAmount} separator={decimalSeparator} backLabel={t('Cancella')}
+      {receipt && (
+        <>
+          {receipt.readingFailed && <Text style={styles.error}>{t('Lettura non riuscita. Compila i campi con la foto accanto.')}</Text>}
+          {!!parsed?.lines.length && <Text style={typography.caption}>{t('Righe lette · {0}', String(parsed.lines.length))}</Text>}
+          <View style={styles.attachRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={typography.bodyStrong}>{t('Allega la foto')}</Text>
+              <Text style={typography.caption}>{t('La foto resta su questo dispositivo.')}</Text>
+            </View>
+            <Switch value={attach} onValueChange={setAttach} disabled={busy} accessibilityLabel={t('Allega la foto')} />
+          </View>
+          {duplicateCandidate && <Button label={t('È già questo?')} variant="secondary" disabled={busy} onPress={saveAsDraft} />}
+          <Button label={t('Salva per dopo')} variant="secondary" disabled={busy} onPress={saveAsDraft} />
+        </>
+      )}
+      {!receipt && !keyboardOpen && <Keypad onKey={press} onClear={() => changeAmount('')} separator={decimalSeparator} backLabel={t('Cancella')}
         separatorLabel={t('Virgola')} keyHeight={(height < 720 ? 42 : 48) - (refundOn ? 6 : 0)} />}
       {footer}
-      {desktop && (
+      {desktop && !receipt && (
         <Text style={styles.hint}>{t('Scrivi l’importo con la tastiera · Invio salva · Esc chiude')}</Text>
       )}
       {pickers}
+    </View>
+  );
+  const main = data && (
+    <View style={{ gap: 10 }} onLayout={event => setMainHeight(event.nativeEvent.layout.height)}>
+      {header}
+      {desktop && receiptImage ? (
+        <View style={styles.receiptColumns}>
+          <ReceiptImage uri={receiptImage} />
+          {form}
+        </View>
+      ) : form}
     </View>
   );
 
@@ -607,7 +758,7 @@ export default function MovementScreen() {
 
   const calendar = (
     <View style={{ gap: 12, flex: 1, justifyContent: 'space-between' }}>
-      <CalendarGrid value={date} onChange={setDate} />
+      <CalendarGrid value={date} onChange={changeDate} />
       <View style={{ flex: 1 }} />
       <Button label={t('Fatto')} icon="check" variant="light" onPress={() => setPanel('main')} />
     </View>
@@ -728,11 +879,11 @@ export default function MovementScreen() {
       <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
       {web && <Pressable focusable={false} accessible={false} onPress={close} style={StyleSheet.absoluteFill} />}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[web ? undefined : { flex: 1 }, web && desktop && styles.cardDesktopWrap]}>
-        <SafeAreaView edges={desktop ? [] : ['bottom', ...(web ? [] : ['left', 'right'] as const)]}
+        style={[web ? undefined : { flex: 1 }, web && desktop && styles.cardDesktopWrap, web && desktop && receiptImage && styles.receiptWide]}>
+        <SafeAreaView edges={desktop ? [] : ['bottom', ...(web ? [] : ['left', 'right'] as const), ...(!web && receipt ? ['top'] as const : [])]}
           style={[styles.card, web && !desktop && styles.cardSheet, web && desktop && styles.cardDialog, !web && { flex: 1 }]}>
           {web && !desktop && <View style={styles.grabber} />}
-          {body}
+          {receiptImage ? <ScrollView keyboardShouldPersistTaps="handled" style={web && { maxHeight: height - space.xxxl * 2 }}>{body}</ScrollView> : body}
         </SafeAreaView>
       </KeyboardAvoidingView>
       {deleteDialog}
@@ -767,6 +918,11 @@ function amountFieldWidth(text: string, fontSize: number) {
 }
 
 const styles = StyleSheet.create({
+  receiptSummary: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  receiptColumns: { flexDirection: 'row', gap: space.xl },
+  receiptWide: { width: 760 },
+  attachRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 },
+
   screen: { flex: 1, backgroundColor: color.sheet },
   scrim: { backgroundColor: color.veil },
   scrimBottom: { justifyContent: 'flex-end' },
@@ -786,6 +942,7 @@ const styles = StyleSheet.create({
   amountText: { fontFamily: font.semibold, fontSize: 54, color: color.text, letterSpacing: -2, fontVariant: ['tabular-nums'] },
   amountInput: { textAlign: 'right', padding: 0, borderWidth: 0, outlineStyle: 'none' } as object,
   currency: { color: color.textSecondary, fontSize: 34 },
+  receiptUnit: { fontSize: 23 },
   preview: { fontFamily: font.medium, fontSize: 13, color: color.textSecondary, minHeight: 16 },
   noteField: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, borderRadius: radius.inset,
     borderWidth: 1, borderColor: color.border, backgroundColor: color.surfaceInset },

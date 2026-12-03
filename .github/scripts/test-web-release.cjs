@@ -282,7 +282,7 @@ async function verifyRelease(browser, url) {
   await button('Salva limite', clean).click();
   await clean.getByText(money('16,50 € rimasti')).first().waitFor();
   await clean.goto(url);
-  await link('Impegni', clean).click();
+  await clean.getByLabel('Impegni', { exact: true }).click();
   await link('Nuovo abbonamento', clean).click();
   await field('Nome abbonamento', clean).fill('Abbonamento sintetico');
   await field('Importo del rinnovo', clean).fill('4,90');

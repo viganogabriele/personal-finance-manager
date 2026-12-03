@@ -59,7 +59,7 @@ Le etichette dei pulsanti cercati da `.github/scripts/test-web-release.cjs` e `t
 
 ## Registro delle fonti di inserimento
 
-Un movimento può arrivare da posti diversi. Oggi l'aggiunta manuale (`features/quick-add`), l'import di 1Money (`features/import-one-money`) e le bozze (`payment_drafts`, con `source IN ('manual','wallet')`) sono strade separate. Nel v2 sono **fonti** di un registro, e il menu del `+` è costruito da lì.
+Un movimento può arrivare da posti diversi. Oggi l'aggiunta manuale (`features/quick-add`), l'import di 1Money (`features/import-one-money`) e le bozze (`payment_drafts`, con `source IN ('manual','wallet','receipt')`) sono strade separate. Nel v2 sono **fonti** di un registro, e il menu del `+` è costruito da lì.
 
 File proposto: `src/features/sources/registry.ts`.
 
@@ -84,14 +84,14 @@ type Source = {
 | Spesa | manuale | tocco sul `+`, prima riga del menu | c'è (quick-add) |
 | Entrata | manuale | menu del `+` | c'è |
 | Trasferimento | manuale | menu del `+` | c'è |
-| Scontrino | automatica | menu del `+` | nuova, vedi [Scontrino](#scontrino) |
+| Scontrino | automatica | menu del `+` | attiva, vedi [Scontrino](#scontrino) |
 | Ricorrente | automatica | menu del `+` (crea la regola), poi bozze alla scadenza | c'è (`recurrences`) |
 | Import CSV / 1Money | automatica | menu del `+` (ultima riga) e Impostazioni | c'è |
 | Apple Pay / Wallet | automatica | menu del `+` come "In arrivo" | **congelata** fino alla fine di P1 |
 
 Regole comuni:
 
-1. **Le fonti automatiche non scrivono mai direttamente nel registro.** Producono una bozza in `payment_drafts` (che oggi accetta `manual` e `wallet`: per scontrino e import servirà allargare il `CHECK` con una migrazione in coda, quando la voce sarà sbloccata).
+1. **Le fonti automatiche non scrivono mai direttamente nel registro.** Il salvataggio in archivio richiede una conferma esplicita. Per lo scontrino, «Salva per dopo» scrive una bozza `receipt` in `payment_drafts`.
 2. **Una sola card di conferma** per tutte le bozze: la stessa dell'aggiunta manuale, con in cima la fonte ("Da scontrino · 30 nov") e i campi incerti evidenziati. Conferma → movimento; Scarta → bozza `discarded`; Collega → `matched` a un movimento esistente (oggi c'è già).
 3. **Doppioni**: prima di proporre una bozza si cerca un movimento con lo stesso importo, conto e data ±2 giorni; se c'è, la card propone "È già questo?".
 4. **Categoria proposta** dalle `merchant_rules` (tabella già esistente); la scelta dell'utente aggiorna la regola.
@@ -101,21 +101,21 @@ Regole comuni:
 
 ### Flusso (disegnato nel prototipo, schermate 10 e 11)
 
-1. **Scegli la foto.** Dal menu del `+` → "Scontrino". Su iPhone si apre la fotocamera a tutto schermo con la cornice e il pulsante di scatto; in basso "Galleria". Su desktop: trascina un file o scegli da disco (PNG, JPG, HEIC, PDF).
-2. **Anteprima.** Ritaglio automatico ai bordi, "Rifai" / "Usa". Nessun caricamento altrove.
-3. **Lettura.** Uno scheletro della card mentre l'OCR lavora (≤ 2 s sul dispositivo).
+1. **Scegli la foto.** Dal menu del `+` → "Scontrino". Su iPhone si apre la fotocamera a tutto schermo con la cornice e il pulsante di scatto; in basso "Galleria". Sul Web si può trascinare, incollare o scegliere un file da disco (PNG, JPG, HEIC, WebP o la prima pagina di un PDF).
+2. **Anteprima.** La cornice aiuta a inquadrare lo scontrino. «Rifai» e «Usa» consentono di verificare la foto intera prima di proseguire.
+3. **Lettura.** Sul Web uno scheletro occupa la card mentre il browser legge lo scontrino. La prima lettura scarica worker e modello italiano dallo stesso sito di Quadra. Le letture successive possono funzionare offline.
 4. **Campi proposti.** Esercente, data, totale, conto (l'ultimo usato con quell'esercente), categoria (da `merchant_rules`), eventuali righe. Ogni campo ha un livello di confidenza: alto = testo normale; basso = bordo `warn` e "Controlla". Il totale si legge dalla riga "TOTALE"/"TOTAL" e si verifica con la somma delle righe; se non torna, il campo è segnato.
-5. **Conferma.** Stessa card dell'aggiunta manuale con "Salva spesa". Opzioni: "Dividi con…" (rimborsi), "Allega la foto" (spento di default). "Salva per dopo" manda la bozza in Da rivedere.
+5. **Conferma.** Stessa card dell'aggiunta manuale con "Salva spesa". Opzioni «Dividi con…» per i rimborsi e «Allega la foto», spenta di default. «Salva per dopo» manda la bozza in Da rivedere. Le foto allegate restano nell’archivio locale Web o nella cache di Expo Go, che iOS può svuotare. Backup e sincronizzazione includono i dati contabili, senza le foto.
 6. **Esito.** Toast "Spesa salvata · Annulla".
 
 Le cifre lette si convertono con `normalizeAmountInput` (`src/ui/format.ts`), mai con `replace(',', '.')`; le date con le funzioni di `format.ts` (niente `Intl` diretto per Hermes).
 
-### Opzioni per l'OCR (nessuna implementata)
+### Opzioni per l’OCR
 
 | Opzione | Dove gira | Privacy | Costo | Qualità su scontrini italiani | Vincoli |
 | --- | --- | --- | --- | --- | --- |
 | **A. OCR del sistema** — Apple Vision (`VNRecognizeTextRequest`) su iPhone, ML Kit Text Recognition su Android | sul telefono | ottima: la foto non esce | zero | buona, veloce | Richiede un modulo nativo → **dev build**, non funziona in Expo Go. Le build native sono congelate in P1. |
-| **B. Tesseract.js** (WebAssembly) | nel browser (Web) | ottima | zero | discreta; peggiore su carta termica sbiadita | ~10 MB di modello da scaricare una volta; lento su telefono. Utile per il Web desktop. |
+| **B. Tesseract.js** (WebAssembly) | nel browser (Web) | ottima | zero | discreta; peggiore su carta termica sbiadita | Modello italiano e motore caricati alla prima lettura Web. Tempo variabile in base al dispositivo. |
 | **C. Servizio esterno** (Google Vision, Azure, AWS Textract, un modello multimodale) | server di terzi | **la foto esce dal dispositivo**: contiene esercente, luogo, ultime cifre della carta | a consumo | ottima, estrae anche le righe | Chiavi da custodire, backend da esporre, consenso esplicito. Contrario allo spirito "locale prima di tutto". |
 | **D. OCR sul server di casa** (homelab) | server proprio | buona | zero a consumo | come B o meglio | Homelab congelato in P1. |
 
