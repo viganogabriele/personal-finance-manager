@@ -181,3 +181,18 @@ test('a version 16 backup of single-month budgets becomes a chain that lasts unt
   const budgets = (await archive.planning()).budgets;
   assert.deepEqual(budgets.map(item => [item.month, item.limit_minor, item.ends_month]), [['2024-03', 9000, null], ['2024-01', 8000, '2024-03']]);
 });
+
+for (let version = 1; version <= migrations.length; version++) {
+  test(`upgrades database schema ${version} in sequence without losing its account`, async t => {
+    const { db, archive } = await openLedger(t, version);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, migrations.length);
+    assert.equal((await archive.snapshot()).balances.get('legacy').minorUnits, 0);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  });
+}
+
+test('rejects backup versions outside the supported range', () => {
+  for (const version of [0, 19, 1.5]) {
+    assert.throws(() => parseBackup(JSON.stringify({ format: 'quadra-local-archive', version, tables: {} })), /Unsupported backup version/);
+  }
+});
