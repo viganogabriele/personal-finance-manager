@@ -6,6 +6,7 @@ import { DemoControls } from '@/features/demo/controls';
 import { useProfile } from '@/features/demo/profile';
 import type { PreferenceKey, ReimbursementShareChoice } from '@/domain/ledger/preferences';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
+import { setInvestmentsEnabled } from '@/features/preferences/use-investments';
 import { setValuationCurrency } from '@/features/local-ledger/use-valuation-currency';
 import { accountOptions, currencyOptions } from '@/features/pickers/options';
 import { personColor } from '@/features/preferences/person-appearance';
@@ -46,6 +47,7 @@ export default function SettingsScreen() {
     try {
       await state.archive.savePreference(key, value);
       if (key === 'primary_currency' && value) setValuationCurrency(value as Parameters<typeof setValuationCurrency>[0]);
+      if (key === 'investments_enabled') setInvestmentsEnabled(value === '1');
       setState({ status: 'ready', archive: state.archive, snapshot: await state.archive.snapshot() });
     } catch {
       setFailed(true);
@@ -66,7 +68,9 @@ export default function SettingsScreen() {
   const organize = (
     <SettingsGroup title={t('Organizza')}>
       <SettingRow icon="grid" title={t('Categorie')} value={snapshot ? t('{0} spese · {1} entrate', expenseCategories, incomeCategories) : undefined} href="/categories" />
-      <SettingRow icon="people" title={t('Persone')} value={snapshot ? String(people.length) : undefined} href="/people" last />
+      <SettingRow icon="people" title={t('Persone')} value={snapshot ? String(people.length) : undefined} href="/people" />
+      <SettingRow icon="chartUp" title={t('Investimenti')} value={preferences.investments_enabled === '1' ? t('Visibili') : t('Nascosti')}
+        onPress={() => void save('investments_enabled', preferences.investments_enabled === '1' ? '0' : '1')} last />
     </SettingsGroup>
   );
   const data = (

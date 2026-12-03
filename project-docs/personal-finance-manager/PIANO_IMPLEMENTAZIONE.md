@@ -80,7 +80,7 @@ Dettaglio, accettazione e regole di ogni voce in [PIANO_RIDISEGNO_V2.md](./ridis
 | V2-07 | Impegni | Fatta · #60 |
 | V2-08 | Conti e dettaglio conto | Fatta · #59 |
 | V2-09 | Stati, vuoti e rifiniture trasversali | Fatta · #61 |
-| V2-10 | Investimenti (segnaposto, nessun modello dati) | Aperta |
+| V2-10 | Investimenti (segnaposto, nessun modello dati) | Fatta · #62 |
 | V2-11 | Scontrino | Bloccata: serve l'approvazione del proprietario |
 
 **Prima versione del ridisegno (2 dicembre 2026, quasi tutta fatta)**
