@@ -1,3 +1,4 @@
+import { isInvestmentAccount } from '@/domain/ledger/investments';
 import { useProfile } from '@/features/demo/profile';
 import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
 import { CalendarGrid, DatePicker } from '@/ui/date-picker';
@@ -94,7 +95,7 @@ export default function ForecastScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]));
 
-  const accounts = data?.accounts.filter(account => !account.archived) ?? [];
+  const accounts = data?.accounts.filter(account => !account.archived && !isInvestmentAccount(account)) ?? [];
   const account = accounts.find(item => item.id === accountId) ?? accounts[0];
   const from = parseAccountingDate(today());
   const through = dayOffset(from, 29);

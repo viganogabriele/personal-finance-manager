@@ -1,3 +1,4 @@
+import { investmentValueSeries, isInvestmentAccount, paidOn } from '@/domain/ledger/investments';
 import type { LedgerAccount } from '@/domain/ledger/ledger';
 import type { CurrencyCode, Money } from '@/domain/ledger/money';
 import { parseReferenceQuote, referenceTotal } from '@/domain/ledger/planning';
@@ -6,6 +7,8 @@ import { accountAppearance } from '@/features/insights/rows';
 import { accountBalanceHistory } from '@/features/local-ledger/account-balance-history';
 import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { shiftDay } from '@/ui/format';
+
+import { portfolioFigures } from './portfolio';
 
 export type AccountKind = 'bank' | 'card' | 'cash' | 'savings' | 'investment';
 
@@ -57,7 +60,14 @@ export function netWorth(snapshot: LedgerSnapshot, currency: CurrencyCode, end: 
   const monthEnd = shiftDay(end, -dayOfMonth);
   const previousMonthEnd = shiftDay(monthEnd, -Number(monthEnd.slice(8, 10)));
   const span = Math.max(days, dayOfMonth + Number(monthEnd.slice(8, 10)) + 1);
-  const history = accountBalanceHistory(snapshot, snapshot.entries, convertible.map(account => account.id), end, span);
+  const balanceHistory = accountBalanceHistory(snapshot, snapshot.entries, convertible.map(account => account.id), end, span);
+  // Investment accounts count at their value (valuations plus later deposits), the others at their balance.
+  const movements = snapshot.entries.map(entry => entry.movement);
+  const accountRefs = new Map(snapshot.accounts.map(account => [account.id, account]));
+  const history = new Map(convertible.map(account => [account.id, isInvestmentAccount(account)
+    ? investmentValueSeries(snapshot.valuations.filter(valuation => valuation.account_id === account.id), balanceHistory.get(account.id) ?? [],
+      date => paidOn(account.id, movements, accountRefs, date))
+    : balanceHistory.get(account.id) ?? []]));
   const totalAt = (index: number) => convertible.reduce((sum, account) => {
     const value = history.get(account.id)?.[index]?.value ?? 0;
     return sum + Number(convert(account, value) ?? 0n);
@@ -68,14 +78,26 @@ export function netWorth(snapshot: LedgerSnapshot, currency: CurrencyCode, end: 
   const monthStart = indexOf(monthEnd) >= 0 ? totalAt(indexOf(monthEnd)) : total;
   const previousMonthStart = indexOf(previousMonthEnd) >= 0 ? totalAt(indexOf(previousMonthEnd)) : monthStart;
 
+  const todayValue = (account: LedgerAccount) => history.get(account.id)?.at(-1)?.value ?? 0;
   const byKind = new Map<AccountKind, number>();
   for (const account of convertible) {
     const kind = accountKind(account);
-    byKind.set(kind, (byKind.get(kind) ?? 0) + Number(convert(account, snapshot.balances.get(account.id)?.minorUnits ?? 0) ?? 0n));
+    byKind.set(kind, (byKind.get(kind) ?? 0) + Number(convert(account, todayValue(account)) ?? 0n));
   }
+  const investments = portfolioFigures({
+    accounts: convertible.filter(isInvestmentAccount), valuations: snapshot.valuations, movements, accountRefs, asOf: end,
+    convert: (account, minorUnits) => { const value = convert(account, minorUnits); return value === null ? null : Number(value); },
+  });
 
   return {
     total: { currency, minorUnits: total } as Money,
+    /** Everything that is not an investment account, and the investment accounts (value, paid in and gross gain) in `currency`. */
+    liquidity: { currency, minorUnits: total - investments.value } as Money,
+    investments: {
+      value: { currency, minorUnits: investments.value } as Money, paid: { currency, minorUnits: investments.paid } as Money,
+      gain: { currency, minorUnits: investments.gain } as Money, basisPoints: investments.basisPoints, summaries: investments.perAccount,
+      count: convertible.filter(isInvestmentAccount).length,
+    },
     trend,
     monthStart,
     previousMonthStart,
