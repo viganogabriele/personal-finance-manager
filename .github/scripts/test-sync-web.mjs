@@ -150,7 +150,7 @@ try {
   const selectedAccount = a.getByRole('button', { name: /^Conto: / }).filter({ visible: true }).first();
   if (await selectedAccount.getAttribute('aria-label') !== 'Conto: Conto Corrente') {
     await selectedAccount.click();
-    await button(a, 'Conto Corrente · EUR').click();
+    await button(a, 'Conto Corrente').click();
   }
   // Phones enter the amount on the on-screen keypad.
   for (const key of '8,40') await button(a, key === ',' ? 'Virgola' : key).click();

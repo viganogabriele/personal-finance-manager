@@ -2,7 +2,7 @@ import { memo, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/ui/icon';
-import { color, font } from '@/ui/theme';
+import { color, font, withAlpha } from '@/ui/theme';
 
 import { calculatorOperators } from './calculator';
 
@@ -42,7 +42,7 @@ export const Keypad = memo(function Keypad({ onKey, onClear, separator, backLabe
                 onPress={() => { if (!typedOnPressIn.current) onKey(key); typedOnPressIn.current = false; }} onLongPress={key === 'back' ? onClear : undefined}
                 style={({ pressed }) => [styles.key, { height: keyHeight }, operator && styles.operatorKey, pressed && { backgroundColor: color.surfacePressed }]}>
                 {key === 'back' ? <Icon name="backspace" size={22} tint={color.text} />
-                  : <Text style={[styles.keyText, operator && { color: color.textSecondary }]}>{key === 'sep' ? separator : key}</Text>}
+                  : <Text style={[styles.keyText, operator && { color: color.accent, fontFamily: font.semibold }]}>{key === 'sep' ? separator : key}</Text>}
               </Pressable>
             );
           })}
@@ -56,6 +56,6 @@ const styles = StyleSheet.create({
   pad: { gap: 6 },
   row: { flexDirection: 'row', gap: 6 },
   key: { flex: 1, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: color.surfaceRaised },
-  operatorKey: { backgroundColor: color.surface },
+  operatorKey: { backgroundColor: withAlpha(color.accent, 0.14) },
   keyText: { fontFamily: font.medium, fontSize: 24, color: color.text },
 });

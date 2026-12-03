@@ -656,7 +656,7 @@ const styles = StyleSheet.create({
   chipSelected: { backgroundColor: color.selected, borderColor: color.selected },
   chipText: { fontFamily: font.semibold, fontSize: 14, color: color.text },
   segmented: { flexDirection: 'row', backgroundColor: color.surfaceRaised, borderRadius: radius.pill, padding: 3, gap: 2 },
-  segment: { flex: 1, minHeight: 38, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+  segment: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minHeight: 38, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   segmentSelected: { backgroundColor: scheme === 'light' ? color.surface : color.surfacePressed, boxShadow: elevation.card },
   segmentText: { fontFamily: font.semibold, fontSize: 14, color: color.textSecondary, textAlign: 'center' },
   badge: { alignItems: 'center', justifyContent: 'center' },
