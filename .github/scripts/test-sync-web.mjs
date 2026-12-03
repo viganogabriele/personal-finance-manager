@@ -181,13 +181,32 @@ try {
     await button(target, 'Conferma').click();
     await text(target, 'Spesa registrata.').waitFor();
   }));
+  // Each replica creates a different draft while disconnected, in addition to
+  // confirming the same existing draft. Neither edit can be supplied by the other.
+  for (const [target, note] of [[a, 'Draft indipendente A'], [b, 'Draft indipendente B']]) {
+    await target.goto(origin + '/movement');
+    await button(target, 'Salva come bozza').waitFor();
+    for (const key of '1,20') await button(target, key === ',' ? 'Virgola' : key).click();
+    await field(target, 'Nota').fill(note);
+    await button(target, 'Salva come bozza').click();
+    await target.waitForURL(url => url.pathname === '/drafts');
+    await text(target, note).waitFor();
+  }
   await Promise.all([a, b].map(target => target.context().setOffline(false)));
   await Promise.all([resume(a), resume(b)]);
   await Promise.all([pending(a), pending(b)]);
   await button(a, 'Sincronizza ora').click();
   await text(a, 'Revisione verificata 3').waitFor();
   await button(b, 'Sincronizza ora').click();
-  await text(b, 'Revisione verificata 3').waitFor();
+  await text(b, 'Revisione verificata 4').waitFor();
+  await button(a, 'Sincronizza ora').click();
+  await text(a, 'Revisione verificata 4').waitFor();
+  for (const target of [a, b]) {
+    await target.goto(origin + '/drafts');
+    await text(target, 'Draft indipendente A').waitFor();
+    await text(target, 'Draft indipendente B').waitFor();
+    await resume(target);
+  }
   await link(b, 'Conti e storico').click();
   const matchingExpense = b.getByRole('button', { name: /Bozza offline sintetica/ }).filter({ visible: true });
   await matchingExpense.waitFor();
@@ -217,7 +236,7 @@ try {
   assert.notEqual(nextRecovery, recovery);
   await button(a, 'Conferma rotazione e revoca').click();
   await text(a, 'Chiave aggiornata. Abbina di nuovo gli altri dispositivi.').waitFor();
-  await text(a, 'Revisione verificata 4').waitFor();
+  await text(a, 'Revisione verificata 5').waitFor();
   await button(c, 'Sincronizza ora').click();
   await text(c, 'Credenziale o codice non valido, scaduto o revocato.').waitFor();
   await a.reload();
@@ -259,7 +278,7 @@ try {
   await edit(d, '92,50');
   await Promise.all([reconnect(a, token), reconnect(d, secondToken)]);
   await button(a, 'Sincronizza ora').click();
-  await text(a, 'Revisione verificata 5').waitFor();
+  await text(a, 'Revisione verificata 6').waitFor();
   await button(d, 'Sincronizza ora').click();
   await button(d, 'Confronta con la copia del server').click();
   await text(d, 'Copia del server · 7 conti · 13 movimenti').waitFor();
