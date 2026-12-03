@@ -23,6 +23,8 @@ import { color, elevation, font, radius, space, type, withAlpha } from '@/ui/the
 
 import { AccountPanel } from './account-detail';
 import { AssetsSwitch } from './assets-switch';
+import { useInvestmentsEnabled } from '@/features/preferences/use-investments';
+import { isInvestmentAccount } from '@/domain/ledger/investments';
 import { BalanceArea, Sparkline } from './balance-chart';
 import { GradientKpi, kpiText } from './gradient-kpi';
 import { accountKind, convertedBalance, kindGroups, kindLabels, netWorth, type AccountKind } from './totals';
@@ -69,6 +71,7 @@ export function AccountsScreen({ panelId, closePanel, openBalance }: { panelId?:
   const { create, edit, kind: presetKind } = useLocalSearchParams<{ create?: string; edit?: string; kind?: string }>();
   const { state, setState, retry } = useLocalSnapshot();
   const [preferredCurrency] = useValuationCurrency();
+  const investmentsOn = useInvestmentsEnabled();
   const [draftOrder, setDraftOrder] = useState<string[]>();
   const [savingOrder, setSavingOrder] = useState(false);
   const [orderFailed, setOrderFailed] = useState(false);
@@ -170,7 +173,7 @@ export function AccountsScreen({ panelId, closePanel, openBalance }: { panelId?:
   const refresh = async () => setState({ status: 'ready', archive, snapshot: await archive.snapshot() });
   const closeEditor = () => router.setParams({ create: undefined, edit: undefined, kind: undefined });
   const form = formOpen && <AccountEditor key={edit ?? 'new'} account={snapshot.accounts.find(a => a.id === edit)}
-    archive={archive} snapshot={snapshot} desktop={desktop} close={closeEditor} preset={starters.find(item => item.kind === presetKind)} saved={async () => {
+    archive={archive} snapshot={snapshot} desktop={desktop} close={closeEditor} preset={[...starters, { kind: 'investment' as Kind, name: 'Investimenti', icon: 'chartUp' as IconName, tint: color.accent }].find(item => item.kind === presetKind)} saved={async () => {
       await refresh();
       closeEditor();
     }} />;
@@ -197,8 +200,10 @@ export function AccountsScreen({ panelId, closePanel, openBalance }: { panelId?:
       values={history?.get(account.id)?.map(point => point.value)} />
   );
 
-  const favorites = active.filter(account => account.favorite);
-  const others = active.filter(account => !account.favorite);
+  // With the Investimenti section on, investment accounts live there; with it off they stay in Conti so nothing is hidden.
+  const listed = investmentsOn ? active.filter(account => !isInvestmentAccount(account)) : active;
+  const favorites = listed.filter(account => account.favorite);
+  const others = listed.filter(account => !account.favorite);
   // Groups by type, in the order of their first account in the user's order.
   const groups = kindGroups
     .map(group => ({ ...group, accounts: others.filter(account => accountKind(account) === group.kind) }))
@@ -359,12 +364,11 @@ function NetWorthHero({ totals, snapshot, currency, desktop }: { totals: Totals;
   const manual = totals.included.filter(account => account.currency !== currency && totals.manualQuotes.has(account.id));
   const figure = (
     <View style={{ gap: 6, flexShrink: 0 }}>
-      <Text style={type.label}>{t('Saldo totale')}</Text>
+      <Text style={type.label}>{totals.investments.count > 0 ? t('Patrimonio totale') : t('Saldo totale')}</Text>
       <Amount value={totals.total} size={46} tone={totals.total.minorUnits < 0 ? 'negative' : undefined} />
-      {/* Investments arrive later (V2-10): the split stays visible but quiet. */}
       <View style={styles.split}>
-        <Text style={type.caption}>{t('Liquidità')} <Text style={styles.splitValue}>{formatAmount(totals.total, language)}</Text></Text>
-        <Text style={[type.caption, { color: color.textMuted }]}>{t('Investimenti')} {formatAmount({ currency, minorUnits: 0 }, language)}</Text>
+        <Text style={type.caption}>{t('Liquidità')} <Text style={styles.splitValue}>{formatAmount(totals.liquidity, language)}</Text></Text>
+        <Text style={[type.caption, totals.investments.count === 0 && { color: color.textMuted }]}>{t('Investimenti')} <Text style={styles.splitValue}>{formatAmount(totals.investments.value, language)}</Text></Text>
       </View>
       <View style={styles.heroNotes}>
         {change !== 0 && (

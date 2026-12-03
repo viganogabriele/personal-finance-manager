@@ -5,6 +5,7 @@ import type { LedgerAccount } from '@/domain/ledger/ledger';
 import { parseMoney, type CurrencyCode } from '@/domain/ledger/money';
 import { currencyOptions } from '@/features/pickers/options';
 import { Button, Card, Chip, Field, IconBadge, IconButton, PageHeader, Screen, SettingRow, Sheet } from '@/ui/components';
+import { setInvestmentsEnabled } from '@/features/preferences/use-investments';
 import { Picker } from '@/ui/picker';
 import { normalizeAmountInput } from '@/ui/format';
 import { color, space, type } from '@/ui/theme';
@@ -70,6 +71,12 @@ export function AccountEditor({ account, snapshot, archive, desktop, close, save
         expectedBalance: account ? initialBalance : undefined, date: today(),
         manualRate: manual.trim() ? normalizeAmountInput(manual,language,'EUR',10) : '',
       });
+      // The first investment account turns the Investimenti section on (it is off by default, see Impostazioni).
+      if (kind === 'investment') {
+        const preferences = await archive.loadPreferences();
+        if (preferences.investments_enabled !== '1') await archive.savePreference('investments_enabled', '1');
+        setInvestmentsEnabled(true);
+      }
       await saved();
     } catch { setFailed(true); } finally { setSaving(false); }
   }
