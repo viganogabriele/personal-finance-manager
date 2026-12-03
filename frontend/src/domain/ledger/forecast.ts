@@ -48,7 +48,12 @@ export function isScheduledDate(rule: Recurrence, date: AccountingDate) {
 export function monthlyCostMinor(rule: Recurrence) {
   if (rule.frequency === 'once') return 0;
   if (rule.subscription_months) return Math.round(rule.amount_minor / rule.subscription_months);
-  if (rule.cadence === 'weekly') return Math.round(rule.amount_minor * 52 / 12);
+  if (rule.cadence === 'weekly') {
+    const rounded = (BigInt(rule.amount_minor) * 52n + 6n) / 12n;
+    const result = Number(rounded);
+    if (!Number.isSafeInteger(result)) throw new RangeError('Monthly cost exceeds safe integer range');
+    return result;
+  }
   return Math.round(rule.amount_minor / monthStep(rule));
 }
 
