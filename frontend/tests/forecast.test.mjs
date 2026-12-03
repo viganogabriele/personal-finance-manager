@@ -92,3 +92,13 @@ test('monthly cost spreads each frequency over a month', () => {
   assert.equal(monthlyCostMinor({ ...rule, amount_minor: 4000 }), 4000);
   assert.equal(monthlyCostMinor({ ...rule, frequency: 'once' }), 0);
 });
+
+test('weekly monthly cost rounds exactly in minor units for large valid amounts', () => {
+  assert.equal(monthlyCostMinor({ ...rule, cadence: 'weekly', amount_minor: 1_000_000_000_000_000 }), 4_333_333_333_333_333);
+});
+
+test('weekly monthly cost stays numeric for large valid amounts', () => {
+  const result = monthlyCostMinor({ ...rule, cadence: 'weekly', amount_minor: Number.MAX_SAFE_INTEGER });
+  assert.equal(typeof result, 'number');
+  assert.equal(result, Number(39031196770544294n));
+});
