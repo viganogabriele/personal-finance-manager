@@ -30,7 +30,7 @@ Segui [DESIGN.md](project-docs/personal-finance-manager/DESIGN.md): tema scuro (
 
 ## Cosa fare adesso
 
-Prendi la **prima voce aperta della "Coda per gli agenti"** nel [piano](project-docs/personal-finance-manager/PIANO_IMPLEMENTAZIONE.md#coda-per-gli-agenti). Una voce per PR. Non inventare voci nuove e non saltare avanti: se la coda è vuota, fermati e chiedi al proprietario.
+Prendi la **prima voce aperta della "Coda per gli agenti"** nel [piano](project-docs/personal-finance-manager/PIANO_IMPLEMENTAZIONE.md#coda-per-gli-agenti). Una voce per PR. Il 3 dicembre 2026 il proprietario ha autorizzato anche l'**Area I · Investimenti** (voci I0–I7, in ordine, una per PR): vale come una voce della coda; i prezzi da internet e i broker restano congelati. Non inventare voci nuove e non saltare avanti: se la coda è vuota, fermati e chiedi al proprietario.
 
 ## Definizione di "fatto"
 

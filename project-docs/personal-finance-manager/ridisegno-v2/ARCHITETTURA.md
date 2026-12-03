@@ -125,59 +125,61 @@ In Expo Go si può scattare o scegliere una foto e compilare i campi con la foto
 
 ## Investimenti
 
+**Approvato dal proprietario il 3 dicembre 2026** (Area I del [piano](../PIANO_IMPLEMENTAZIONE.md#coda-per-gli-agenti)). Questa sezione **sostituisce** la bozza con `holdings`, `holding_lots` e `prices`: dopo la ricerca sulle fonti di prezzi (nessuna fonte gratuita, ufficiale e stabile per azioni ed ETF europei) e le scelte del proprietario, la prima versione tiene **solo ciò che si può sapere senza servizi esterni**. Mockup: [investimenti/index.html](./investimenti/index.html) (6 schermate, scuro e chiaro, mobile e desktop).
+
 ### Dove sta nella navigazione
 
-Decisione del proprietario (P7): **dentro Conti** su iPhone, con il segmento Liquidità · Investimenti in cima; **voce propria** nella barra laterale su desktop. Il saldo totale in Conti mostra le due parti ("Liquidità 12.480 € · Investimenti 14.366 €").
+Decisione P7: **dentro Conti** su iPhone, con il segmento Liquidità · Investimenti; **voce propria** nella barra laterale su desktop. Il patrimonio in Conti mostra le due parti ("Liquidità 7.545,46 € · Investimenti 9.752,00 €").
 
-### Modello dati ipotetico (nessuna migrazione in questa PR)
+### Idea
 
-Stesse regole del registro: importi interi in unità minori, valuta esplicita, quantità come interi scalati per non usare decimali in virgola mobile.
+Per ogni conto di investimento Quadra mostra tre numeri, che non si mescolano:
+
+| Numero | Cos'è | Da dove viene |
+| --- | --- | --- |
+| **Versato** | Quanto hai messo | Automatico: il saldo contabile del conto, fatto di trasferimenti dagli altri conti (anche tra valute) |
+| **Valore oggi** | Quanto vale ora, lordo e prima delle tasse | A mano, **un numero per conto** e una data (si copia dall'app del broker o dal simulatore). Facoltativo: senza, il conto conta al versato |
+| **A scadenza** | "Nel 2029 avrò circa X" | A mano, una volta: data e cifra. Solo promemoria, **mai nel totale** |
+
+Guadagno = valore − versato, sempre scritto "lordo, non realizzato": può scendere fino a zero e, se vendi, si pagano le imposte sul guadagno. **Quadra non calcola tasse né interessi** e non simula buoni o depositi: la cifra la scrive chi la conosce.
+
+### Quando un conto è un investimento
+
+Regola per l'utente: *puoi riavere tutti i soldi domani senza perdere niente?* Sì → liquidità (Conto, Risparmi; gli interessi sono entrate in una categoria "Interessi", per un conto con rendimento giornaliero basta il Bilancio mensile). No, o il valore dipende dal giorno → tipo di conto **Investimenti** (conto titoli, buono postale, deposito vincolato).
+
+### Modello dati (v1, una migrazione)
+
+Nessuna tabella di strumenti, operazioni o prezzi. Il tipo di conto è `accounts.kind = 'investment'` (la colonna esiste già e non ha vincoli). Si aggiunge in coda a `schema.ts`:
 
 ```sql
--- Un titolo posseduto (ETF, azione, fondo, obbligazione, cripto) in un conto di tipo 'investment'
-CREATE TABLE holdings (
-  id TEXT PRIMARY KEY,
+ALTER TABLE accounts ADD COLUMN matures_on TEXT;          -- data di scadenza, AAAA-MM-GG (promemoria)
+ALTER TABLE accounts ADD COLUMN maturity_minor INTEGER    -- cifra attesa a scadenza, unità minori della valuta del conto
+  CHECK (maturity_minor IS NULL OR maturity_minor >= 0);
+CREATE TABLE account_valuations (
   account_id TEXT NOT NULL REFERENCES accounts(id),
-  symbol TEXT NOT NULL,            -- ISIN o ticker
-  name TEXT NOT NULL,
-  asset_class TEXT NOT NULL CHECK (asset_class IN ('etf','stock','fund','bond','crypto','other')),
-  currency TEXT NOT NULL,          -- valuta di quotazione
-  quantity_scale INTEGER NOT NULL DEFAULT 6,
-  archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0,1)),
-  UNIQUE (account_id, symbol)
-);
-
--- Ogni acquisto o vendita (lotto). Legato al movimento di denaro che l'ha pagato.
-CREATE TABLE holding_lots (
-  id TEXT PRIMARY KEY,
-  holding_id TEXT NOT NULL REFERENCES holdings(id),
-  movement_id TEXT REFERENCES movements(id),     -- il trasferimento dal conto corrente
-  traded_on TEXT NOT NULL,                       -- AAAA-MM-GG
-  quantity INTEGER NOT NULL,                     -- scalata; negativa = vendita
-  price_minor INTEGER NOT NULL CHECK (price_minor >= 0),
-  fees_minor INTEGER NOT NULL DEFAULT 0 CHECK (fees_minor >= 0),
-  currency TEXT NOT NULL
-);
-
--- Prezzi: inseriti a mano oggi, eventualmente da una fonte in futuro.
-CREATE TABLE prices (
-  symbol TEXT NOT NULL,
-  day TEXT NOT NULL,
-  price_minor INTEGER NOT NULL CHECK (price_minor >= 0),
-  currency TEXT NOT NULL,
-  source TEXT NOT NULL CHECK (source IN ('manual','import','feed')),
-  PRIMARY KEY (symbol, day)
+  date TEXT NOT NULL,                                     -- AAAA-MM-GG
+  value_minor INTEGER NOT NULL CHECK (value_minor >= 0),  -- valore del conto in quel giorno
+  PRIMARY KEY (account_id, date)
 );
 ```
 
-Cosa si calcola (in `src/domain`, funzioni pure con test):
+Backup: versione **20** solo quando serve (c'è una valutazione o una scadenza), altrimenti si scrive la versione precedente. `readBackupTables` accetta le versioni 1–19 (colonne a `null`, tabella vuota). Chiave di fusione per il sync: `account_valuations` → `account_id`, `date`.
 
-- **Valore** = quantità × ultimo prezzo, convertito con `reference_rates` (già esistenti) nella valuta del conto.
-- **Investito** = somma dei lotti (prezzo × quantità + commissioni). **Guadagno** = valore − investito, in valore e percentuale.
-- **Rendimento nel tempo** per il grafico: valore giorno per giorno dai prezzi disponibili (gradini, nessuna interpolazione inventata).
-- **Ripartizione** per `asset_class` (ciambella del prototipo, schermata 9).
+### Cosa si calcola (`src/domain/ledger/investments.ts`, funzioni pure con test)
 
-Quando verrà sbloccata: migrazione in coda a `schema.ts`, `holdings`/`holding_lots`/`prices` aggiunte a `backupColumns`, versione del backup alzata, `readBackupTables` che accetta la precedente, test di ripristino della versione precedente (regola di AGENTS.md). Il collegamento a un broker o a un feed di prezzi resta fuori: è infrastruttura congelata.
+- **Valore in una data** = ultima valutazione fino a quel giorno **più** i versamenti netti fatti dopo (saldo di oggi − saldo alla data della valutazione). Senza valutazioni = versato. Così un nuovo versamento non fa sembrare una perdita.
+- **Guadagno lordo** = valore − versato (con percentuale in punti base, mai in virgola mobile sulle somme).
+- **Tempo alla scadenza** in anni e mesi, e **cifra attesa − versato** come guadagno a scadenza.
+- **Patrimonio** = liquidità + valore degli investimenti, con i cambi di riferimento già usati dai conti. I conti di investimento restano **fuori** dal chip Saldo della Home e dalla previsione a 30 giorni (non sono liquidità).
+- **Andamento**: la linea dei versamenti (vera, dai trasferimenti) e i punti dei valori inseriti, senza interpolazioni.
+
+### Interessi (Area I, ultima voce)
+
+Una categoria di entrata può "contare come rendimento" (preferenza `interest_categories`, elenco di id). Investimenti mostra "Interessi ricevuti quest'anno" (entrate di quelle categorie, da qualunque conto) accanto al guadagno lordo dei conti, senza sommarli.
+
+### Fuori dalla v1
+
+Strumenti con quantità e prezzo, prezzi da internet, dividendi, FIFO, rendimento per periodo e annualizzato, tasse. Per i prezzi non esiste una fonte gratuita e stabile (Yahoo è ufficiosa e senza CORS dal browser, Stooq ha limiti non dichiarati, Twelve Data copre gratis soprattutto gli USA, Alpha Vantage 25 richieste al giorno, EODHD 20). Se un giorno se ne aggiunge una, resterà a richiesta, gratuita, con il prezzo a mano sempre possibile. Il collegamento a un broker resta congelato.
 
 ## Temi e token
 

@@ -1,6 +1,6 @@
 # Piano di implementazione di Quadra
 
-Aggiornato il 3 dicembre 2026. Sostituisce la versione per fasi 0 → 1.0 del 30 novembre, che si trova nella cronologia Git.
+Aggiornato il 3 dicembre 2026 (Area I · Investimenti). Sostituisce la versione per fasi 0 → 1.0 del 30 novembre, che si trova nella cronologia Git.
 
 ## Perché questo piano è cambiato
 
@@ -84,6 +84,23 @@ Dettaglio, accettazione e regole di ogni voce in [PIANO_RIDISEGNO_V2.md](./ridis
 | V2-11 | Scontrino | Parti 1 e 2 fatte · #63. Parte 3 iPhone implementata con Apple Vision, da verificare su iPhone reale con dev build. ML Kit per Android dopo P1. |
 | V2-12 | Rifinitura difetti residui (AGG-10, MOV-08, PRV-05, IMPO-03, BAK-04, SYN-03 e nuovi difetti dall'audit di tutte le schermate, vedi [AUDIT.md](./ridisegno-v2/AUDIT.md)) | Fatta · #65 |
 | V2-13 | Caccia ai bug di funzionamento ([elenco](./controlli/06-bug-funzionali.md)) | Fatta · #64 |
+
+**Area I · Investimenti (autorizzata dal proprietario il 3 dicembre 2026, una voce per PR, in ordine)**
+
+Il proprietario ha chiesto di registrare e consultare i propri investimenti (conto titoli, buono postale, deposito vincolato) e ha approvato modello e mockup il 3 dicembre 2026: [ARCHITETTURA.md](./ridisegno-v2/ARCHITETTURA.md#investimenti) e [mockup](./ridisegno-v2/investimenti/index.html). Questa autorizzazione **sblocca la migrazione** che V2-10 aveva lasciato in attesa. Restano congelati i prezzi da internet e il collegamento a un broker. Regole: **gratis** (nessun servizio a pagamento), importi interi in unità minori, nessun calcolo di tasse o interessi, valori sempre scritti "lordi", solo dati sintetici.
+
+| # | Consegna | Accettazione | Stato |
+| --- | --- | --- | --- |
+| I0 | Documenti: Area I, modello degli Investimenti in `ARCHITETTURA.md`, mockup, decisioni. | Approvata dal proprietario. | Fatta |
+| I1 | **Tipo di conto Investimenti** (`kind = 'investment'`): scelta in Nuovo conto, gruppo in Conti. | Un conto di investimento si crea, sopravvive a backup e ripristino e si distingue dagli altri. | Aperta |
+| I2 | ⛁ **Valori e scadenze**: migrazione (`accounts.matures_on`, `accounts.maturity_minor`, `account_valuations`), backup versione 20, chiave di sync, funzioni di dominio (valore, guadagno lordo, tempo alla scadenza) e livello dati. | Test di dominio con numeri; ripristino di un backup versione 19; migrazione da database vecchio. | Aperta |
+| I3 | **Patrimonio**: `netWorth` con Liquidità e Investimenti; i conti di investimento fuori dal chip Saldo e dalla previsione; cambi mancanti segnalati. | Test: totale = somma delle parti, con valuta estera e senza valutazioni. | Aperta |
+| I4 | **Schermata Investimenti e Conti**: sostituisce il segnaposto (V2-10); Conti con le due parti, segmento e liste; Scadenze; desktop con colonna destra. | Screenshot come il mockup, a 390 e 1280 px, scuro e chiaro. | Aperta |
+| I5 | **Aggiorna valore e Nuovo conto**: scheda con tastierino e guadagno lordo in anteprima; campi valore di oggi, data e cifra a scadenza. | Screenshot; importi letti con `normalizeAmountInput`. | Aperta |
+| I6 | **Dettaglio del conto di investimento**: versato, "A scadenza", valori inseriti, versamenti, grafico; demo sintetica e script end-to-end. | Screenshot; `test-web-release.cjs` verde. | Aperta |
+| I7 | **Interessi**: una categoria di entrata può contare come rendimento; "Interessi ricevuti quest'anno" in Investimenti. | Test di dominio; screenshot. | Aperta |
+
+Collaudo su iPhone (Expo Go) e prova personale: li fa il proprietario in E2.
 
 **Prima versione del ridisegno (2 dicembre 2026, quasi tutta fatta)**
 
@@ -202,7 +219,7 @@ P2 è in pausa durante il ridisegno. Le fasi successive restano in attesa della 
 4. **P5 — Android** con la stessa suite e gli stessi dati sintetici.
 5. **P6 — Rilascio alla famiglia** (onboarding, accessibilità, guida backup) secondo [RILASCIO.md](./RILASCIO.md).
 
-Le idee di backlog (investimenti, OCR, banche italiane, condivisione) restano nella [roadmap](./PRODUCT_ROADMAP.md#idee-da-conservare-nel-backlog).
+Le idee di backlog (OCR, banche italiane, condivisione, e degli investimenti: titoli con quantità, prezzi da internet, dividendi) restano nella [roadmap](./PRODUCT_ROADMAP.md#idee-da-conservare-nel-backlog).
 
 ## Come chiudere una consegna
 

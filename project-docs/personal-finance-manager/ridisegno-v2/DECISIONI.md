@@ -44,3 +44,19 @@ Notte tra il 2 e il 3 dicembre 2026. Prima di cominciare ho fatto quattro domand
 | D22 | Raccomandazione | A · Notte come base, con le card a gradiente di B solo in Analisi e Conti e la densità di C sul desktop. | Spiegata in [DIREZIONI.md](./DIREZIONI.md#raccomandazione). |
 | D23 | Temi nel codice (V2-01) | Tavolozza scelta all'avvio e ricarica al cambio, invece di `useTokens()` in ogni schermata. | Stesso risultato per chi usa l'app, nessuna riscrittura di 38 file e nessun rischio sugli stili di React Native Web. Dettagli in [ARCHITETTURA.md](./ARCHITETTURA.md#temi-e-token). |
 | D24 | Barra delle tab su iPhone (V2-01) | La stessa barra flottante del Web e di Android, al posto della barra di sistema: il `+` sta al centro come nel prototipo. Sfondo Liquid Glass su iOS 26, sfocatura di sistema prima. | La barra di sistema non permette il `+` in mezzo alle tab. |
+
+## Investimenti (3 dicembre 2026)
+
+Decisioni del proprietario durante la proposta, con le scelte fatte dopo la ricerca sulle fonti. Il modello è in [ARCHITETTURA.md](./ARCHITETTURA.md#investimenti), le schermate in [investimenti/index.html](./investimenti/index.html).
+
+| # | Tema | Decisione | Perché |
+| --- | --- | --- | --- |
+| I-1 | Gratis | Nessun servizio a pagamento, nessuna chiave obbligatoria. | App per il proprietario e la famiglia. |
+| I-2 | Cosa si traccia | **Versato** (automatico dai trasferimenti) e **valore oggi** a mano, un numero per conto. Niente strumenti, quantità né prezzi. | Il proprietario non vuole scrivere il prezzo di ogni azione; non esiste una fonte gratuita e stabile per i prezzi europei. |
+| I-3 | Rischio e tasse | Valori sempre "lordi, non realizzati"; Quadra non calcola tasse né interessi. | Possono scendere a zero e le imposte dipendono dalla vendita; sbagliarle è peggio che non mostrarle. |
+| I-4 | Scadenze | Data e cifra attesa a scadenza, scritte dall'utente; non entrano nel totale. | Un buono postale o un deposito vincolato hanno un valore di oggi che cambia e una cifra a scadenza che si conosce. |
+| I-5 | Liquidità o investimento | Se si possono riavere tutti i soldi domani senza perdere niente è liquidità (anche con interessi, registrati come entrate o con il Bilancio); altrimenti Investimenti. | Evita una classificazione per prodotto. |
+| I-6 | Totale | Il patrimonio somma il valore lordo degli investimenti; un conto senza valore inserito conta al versato. I conti di investimento restano fuori dal chip Saldo e dalla previsione. | Il numero prudente è sempre disponibile; la liquidità resta liquidità. |
+| I-7 | Colore del guadagno | Verde con `+` per il guadagno; la perdita resta neutra con `−`, mai rossa. | D5 e AUDIT T-06: il rosso vuol dire errore. |
+| I-8 | Prezzi da internet | Fuori dalla v1 (congelato). Se un giorno: a richiesta, gratuito, con il prezzo a mano sempre possibile. | Yahoo è ufficiosa e senza CORS dal browser; Stooq ha limiti non dichiarati; Twelve Data gratis copre soprattutto gli USA; Alpha Vantage 25 richieste al giorno; EODHD 20. |
+| I-9 | Interruttore | La sezione resta spenta di default in Impostazioni fino al collaudo (E2). | Come in V2-10. |

@@ -89,7 +89,7 @@ Scritto per la direzione raccomandata (**A · Notte** con le aggiunte di B e C, 
 ### V2-10 · Investimenti (segnaposto)
 
 - Segmento Liquidità · Investimenti in Conti e voce in barra laterale, spenti da Impostazioni di default; schermata vuota con spiegazione "In arrivo".
-- **Nessun modello dati**: la migrazione `holdings` / `holding_lots` / `prices` ([ARCHITETTURA.md](./ARCHITETTURA.md#investimenti)) richiede l'approvazione del proprietario.
+- **Nessun modello dati** in questa voce. Il modello (valori a mano e scadenze, senza strumenti né prezzi) è stato approvato il 3 dicembre 2026 ed è nell'**Area I** del piano ([ARCHITETTURA.md](./ARCHITETTURA.md#investimenti)).
 - **Accettazione:** schermata 9 del prototipo nella versione vuota.
 
 ### V2-11 · Scontrino — **parti 1 e 2 fatte, parte 3 iPhone da verificare**
