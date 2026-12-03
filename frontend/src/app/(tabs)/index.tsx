@@ -19,7 +19,7 @@ import { commitmentsSummary } from '@/features/commitments/summary';
 import type { PersonOwing, RecurringItem } from '@/features/commitments/summary';
 import { DemoControls } from '@/features/demo/controls';
 import { accountAppearance, lookups, MovementRow } from '@/features/insights/rows';
-import { flowTotals, monthPeriod, primaryCurrency, totalsByCategory } from '@/features/insights/summary';
+import { comparisonPeriod, flowTotals, monthPeriod, primaryCurrency, totalsByCategory } from '@/features/insights/summary';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { today as todayText } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
@@ -59,7 +59,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
   const { t, language } = useLanguage();
   const { desktop } = useLayout();
   const lookup = useMemo(() => lookups(snapshot), [snapshot]);
-  const currency = primaryCurrency(snapshot.accounts);
+  const currency = primaryCurrency(snapshot.accounts, snapshot.preferences.primary_currency);
   const router = useRouter();
   const thisMonth = today().slice(0, 7);
   const [month, setMonth] = useState(thisMonth);
@@ -101,7 +101,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
   const period = monthPeriod(month);
   const totals = totalsByCategory(shown, period, code, kind);
   const total = flowTotals(shown, period, code)[kind];
-  const previous = flowTotals(shown, monthPeriod(shiftMonth(month, -1)), code)[kind];
+  const previous = flowTotals(shown, comparisonPeriod(month, today()), code)[kind];
   const own = { currency: code, minorUnits: refundTotals(entries, snapshot.reimbursements, period, code).own };
   const categories = snapshot.categories.filter(c => c.type === kind && !c.archived);
   const lower = (text: string) => language === 'it' ? text.toLowerCase() : text;
@@ -390,7 +390,8 @@ function Tile({ label, look, amount, dashed, link, onPress, style, ordering }: O
 
 function BalanceCard({ snapshot, currency }: { snapshot: LedgerSnapshot; currency: CurrencyCode }) {
   const { t } = useLanguage();
-  const totals = useMemo(() => totalsByCurrency(snapshot.accounts, snapshot.balances), [snapshot]);
+  // Like Conti, the total leaves out the accounts marked "fuori dal totale" (V2-13 B10).
+  const totals = useMemo(() => totalsByCurrency(snapshot.accounts.filter(account => account.includeInTotal !== 0), snapshot.balances), [snapshot]);
   const main = totals.find(total => total.currency === currency) ?? { currency, minorUnits: 0n };
   const others = totals.filter(total => total.currency !== currency && total.minorUnits !== 0n);
   const series = useMemo(() => {
@@ -400,7 +401,8 @@ function BalanceCard({ snapshot, currency }: { snapshot: LedgerSnapshot; currenc
     for (const { movement } of snapshot.entries) {
       if (movement.date < dayOffset(from, -6)) continue;
       for (const posting of getMovementPostings(movement, accounts)) {
-        if (posting.amount.currency !== currency || accounts.get(posting.accountId)?.archived) continue;
+        const account = accounts.get(posting.accountId);
+        if (posting.amount.currency !== currency || account?.archived || account?.includeInTotal === 0) continue;
         daily.set(movement.date, (daily.get(movement.date) ?? 0n) + BigInt(posting.amount.minorUnits));
       }
     }

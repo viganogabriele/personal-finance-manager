@@ -468,11 +468,22 @@ export class LedgerArchive {
     return this.atomic(async () => {
       const trimmed = name.trim();
       if (!trimmed) throw new Error('Category name is required');
-      const [current] = await this.db.getAllAsync<{ type: string }>('SELECT type FROM categories WHERE id = ?', id);
+      const [current] = await this.db.getAllAsync<{ type: string; name: string }>('SELECT type, name FROM categories WHERE id = ?', id);
       if (!current) throw new Error('Category is no longer available');
       const [clash] = await this.db.getAllAsync('SELECT 1 FROM categories WHERE type = ? AND name = ? AND id <> ?', current.type, trimmed, id);
       if (clash) throw new Error('Category name already used');
       await this.db.runAsync('UPDATE categories SET name = ? WHERE id = ?', trimmed, id);
+      // Pending payments name their category: follow the rename, or confirming one would recreate the old name (V2-13 B07).
+      if (current.type === 'expense' && current.name !== trimmed) {
+        const drafts = await this.db.getAllAsync<Pick<DraftRow, 'id' | 'details'>>(
+          "SELECT id, details FROM payment_drafts WHERE status = 'pending'",
+        );
+        for (const draft of drafts) {
+          const details = JSON.parse(draft.details) as DraftDetails;
+          if (details.category !== current.name) continue;
+          await this.db.runAsync('UPDATE payment_drafts SET details = ? WHERE id = ?', JSON.stringify({ ...details, category: trimmed }), draft.id);
+        }
+      }
     });
   }
 
@@ -680,6 +691,13 @@ export class LedgerArchive {
       const [loan] = await this.db.getAllAsync('SELECT account_id FROM personal_loans WHERE account_id = ?', id);
       if (loan) throw new Error('The transfer opens a personal loan');
       const previousLoanBalances = await this.loanBalancesForChange([movement]);
+      // A refund still awaited belongs to the expense and goes with it; a share with money already received keeps the
+      // expense (the foreign key refuses the delete). A payment confirmed from "Da rivedere" is closed as discarded, so it
+      // neither comes back for review nor points at a missing movement (V2-13 B05, B06).
+      await this.db.runAsync(
+        'DELETE FROM reimbursement_shares WHERE expense_id = ? AND id NOT IN (SELECT share_id FROM reimbursement_receipts)', id,
+      );
+      await this.db.runAsync("UPDATE payment_drafts SET status = 'discarded', movement_id = NULL WHERE movement_id = ?", id);
       await this.db.runAsync('DELETE FROM movements WHERE id = ?', id);
       await this.db.runAsync("DELETE FROM local_receipt_photos WHERE owner_type = 'movement' AND owner_id = ?", id);
       const balances = await this.assertBalances();
@@ -1301,7 +1319,9 @@ export class LedgerArchive {
       const account = (await this.accounts()).find(entry => entry.id === input.accountId);
       if (!account || account.currency !== input.reported.currency) throw new Error('Unknown account or incompatible currency');
       const reported = moneyFromMinorUnits(input.reported.minorUnits, account.currency);
-      const current = (await this.assertBalances()).get(account.id)!.minorUnits;
+      // The real balance is the one of that day: movements already written for later dates stay out (V2-13 B08).
+      const movements = (await this.movements()).map(entry => entry.movement);
+      const current = calculateBalances(await this.accounts(), movements.filter(movement => movement.date <= date)).get(account.id)!.minorUnits;
       if (current !== input.expectedBalance) throw new Error('Account changed since the balance check');
       const difference = reported.minorUnits - current;
       if (difference === 0) return;

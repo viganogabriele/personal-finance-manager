@@ -107,27 +107,30 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  // Links from Home, Analysis and Accounts set filters through the route: apply them whenever they change.
-  const paramsKey = JSON.stringify([params.kind, params.period, params.category, params.account, params.currency, params.basis]);
+  // Links from Home, Analysis and Accounts set filters through the route: apply them whenever they change. A link
+  // describes the whole list, so a filter it does not name goes back to "all" instead of staying from the previous link
+  // (V2-13 B01: "Saldo del mese" after a category row kept Spese + that category). The basis alone is read straight
+  // from the route, so removing "Quota personale" does not undo the filters chosen afterwards.
+  const paramsKey = JSON.stringify([params.kind, params.period, params.category, params.account, params.currency]);
   const [appliedParams, setAppliedParams] = useState<string>();
   if (appliedParams !== paramsKey) {
     setAppliedParams(paramsKey);
-    if (params.kind !== undefined) setKind((['expense', 'income', 'transfer'].includes(params.kind) ? params.kind : '') as Kind);
-    if (params.period !== undefined) {
-      try {
-        setAnchor(parseAccountingDate(`${params.period}-01`));
-        setPeriodMode('month');
-        setDay('');
-      } catch {
-        setPeriodMode('all');
+    if ([params.kind, params.period, params.category, params.account, params.currency].some(value => value !== undefined)) {
+      setKind((['expense', 'income', 'transfer'].includes(params.kind ?? '') ? params.kind : '') as Kind);
+      if (params.period !== undefined) {
+        try {
+          setAnchor(parseAccountingDate(`${params.period}-01`));
+          setPeriodMode('month');
+        } catch {
+          setPeriodMode('all');
+        }
       }
-    }
-    if (params.category !== undefined) setCategoryId(params.category);
-    if (params.account !== undefined) setAccountId(params.account);
-    if (params.currency !== undefined) setCurrency(Object.hasOwn(currencyDecimals, params.currency) ? params.currency as CurrencyCode : '');
-    if (params.basis === 'gross' || params.basis === 'personal') {
+      setCategoryId(params.category ?? '');
       setAccountId(params.account ?? '');
+      setCurrency(params.currency !== undefined && Object.hasOwn(currencyDecimals, params.currency) ? params.currency as CurrencyCode : '');
+      setPersonId('');
       setQuery('');
+      setDay('');
     }
   }
 
@@ -195,16 +198,19 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
     if (selectedAccount) return [selectedAccount.currency];
     const used = new Set<CurrencyCode>();
     for (const movement of movements) if (movement.type === 'expense' || movement.type === 'income') used.add(movement.amount.currency);
-    return used.size ? [...used].sort() : [primaryCurrency(snapshot.accounts)];
-  }, [movements, currency, selectedAccount, snapshot.accounts]);
-  const totals = useMemo(() => summaryCurrencies.map(code => movementTotals(movements, snapshot.reimbursements, code)), [summaryCurrencies, movements, snapshot.reimbursements]);
+    return used.size ? [...used].sort() : [primaryCurrency(snapshot.accounts, snapshot.preferences.primary_currency)];
+  }, [movements, currency, selectedAccount, snapshot.accounts, snapshot.preferences.primary_currency]);
+  const totals = useMemo(() => summaryCurrencies.map(code => movementTotals(movements, snapshot.reimbursements, code, personal)), [summaryCurrencies, movements, snapshot.reimbursements, personal]);
   const bars = useMemo(() => dayBars(movements, period, summaryCurrencies[0]), [movements, period, summaryCurrencies]);
 
   const filtersActive = Boolean(kind || accountId || categoryId || personId || currency || term || personal || day);
 
   function reset() {
     setKind(''); setAccountId(''); setCategoryId(''); setPersonId(''); setCurrency(''); setQuery(''); setDay(''); setPanel('');
-    if (personal) router.setParams({ basis: undefined });
+    // Drop the link that opened the list too, so the same link applies again next time.
+    if ([params.kind, params.period, params.category, params.account, params.currency, params.basis].some(value => value !== undefined)) {
+      router.setParams({ kind: undefined, period: undefined, category: undefined, account: undefined, currency: undefined, basis: undefined });
+    }
   }
 
   function movePeriod(delta: number) {
