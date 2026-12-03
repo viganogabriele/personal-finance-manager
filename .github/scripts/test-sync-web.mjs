@@ -190,6 +190,7 @@ try {
     await field(target, 'Nota').fill(note);
     await button(target, 'Salva come bozza').click();
     await target.waitForURL(url => url.pathname === '/drafts');
+    await target.goto(origin + '/drafts');
     await text(target, note).waitFor();
   }
   await Promise.all([a, b].map(target => target.context().setOffline(false)));
