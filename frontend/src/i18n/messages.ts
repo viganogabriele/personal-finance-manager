@@ -111,6 +111,7 @@ const english: Readonly<Record<string, string>> = {
   "Descrizione": "Description",
   "Hai pagato": "You paid",
   "Riordina categorie": "Reorder categories",
+  "Movimento eliminato": "Movement deleted",
   "Dividi con…": "Split with…",
   "Usa la nota «{0}»": "Use the note “{0}”",
   "Cerca categoria": "Search category",

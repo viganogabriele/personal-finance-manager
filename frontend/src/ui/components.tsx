@@ -390,7 +390,7 @@ export function IconBadge({ icon, tint = color.text, size = 38, background }: {
   );
 }
 
-export function ListRow({ icon, tint, title, subtitle, subtitleExtra, right, rightSub, href, onPress, selected, flat }: {
+export function ListRow({ icon, tint, title, subtitle, subtitleExtra, right, rightSub, href, onPress, onLongPress, selected, flat }: {
   icon?: IconName;
   tint?: string;
   title: string;
@@ -401,6 +401,8 @@ export function ListRow({ icon, tint, title, subtitle, subtitleExtra, right, rig
   rightSub?: string;
   href?: Href;
   onPress?: () => void;
+  /** Long press (touch and hold): e.g. the quick actions of a movement. */
+  onLongPress?: () => void;
   selected?: boolean;
   /** No own background: the row sits directly on its card and is separated from the next by a line. */
   flat?: boolean;
@@ -425,10 +427,10 @@ export function ListRow({ icon, tint, title, subtitle, subtitleExtra, right, rig
     </View>
   );
   if (href) {
-    return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={title}>{({ pressed }) => body(pressed)}</Pressable></Link>;
+    return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={title} onLongPress={onLongPress} delayLongPress={420}>{({ pressed }) => body(pressed)}</Pressable></Link>;
   }
   if (onPress) {
-    return <Pressable accessibilityRole="button" accessibilityLabel={title} aria-pressed={selected} onPress={onPress}>{({ pressed }) => body(pressed)}</Pressable>;
+    return <Pressable accessibilityRole="button" accessibilityLabel={title} aria-pressed={selected} onPress={onPress} onLongPress={onLongPress} delayLongPress={420}>{({ pressed }) => body(pressed)}</Pressable>;
   }
   return body(false);
 }
@@ -660,7 +662,7 @@ const styles = StyleSheet.create({
   segmentSelected: { backgroundColor: scheme === 'light' ? color.surface : color.surfacePressed, boxShadow: elevation.card },
   segmentText: { fontFamily: font.semibold, fontSize: 14, color: color.textSecondary, textAlign: 'center' },
   badge: { alignItems: 'center', justifyContent: 'center' },
-  listRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, paddingVertical: 9,
+  listRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, paddingVertical: 7,
     borderRadius: radius.row, backgroundColor: color.surfaceRaised },
   listRowSelected: { borderWidth: 1, borderColor: color.textSecondary },
   listRowCopy: { flex: 1, gap: 2, minWidth: 0 },
