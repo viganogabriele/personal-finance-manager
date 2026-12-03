@@ -11,7 +11,7 @@ import { joinNoteAndTags, noteAndTagsToSave, splitNoteAndTags } from '../src/fea
 import { openLedger } from './audit-ledger-helpers.mjs';
 import { incomeWithoutRefunds, ownShareMovements } from '../src/domain/ledger/reimbursements.ts';
 import { movementTotals } from '../src/features/insights/movement-list.ts';
-import { primaryCurrency } from '../src/features/insights/summary.ts';
+import { comparisonPeriod, flowTotals, primaryCurrency } from '../src/features/insights/summary.ts';
 
 const people = [{ id: 'a', name: 'Persona A', preferred_treatment: 'shared' }];
 const expense = (id, units, date) => ({ id, type: 'expense', accountId: 'card', date, amount: moneyFromMinorUnits(units, 'EUR') });
@@ -133,6 +133,21 @@ test('B09: editing a movement keeps a note with "#" as written, unless the note 
   // Typing in the field still reads the hashtags.
   assert.deepEqual(noteAndTagsToSave(`${shown} #cena`, loaded), { note: 'Fattura ristorante', tag: '12 lavoro cena' });
   assert.deepEqual(noteAndTagsToSave('Pranzo #amici'), { note: 'Pranzo', tag: 'amici' });
+});
+
+test('B11: "vs mese scorso" compares the month in progress with the same days of the previous month', () => {
+  assert.deepEqual(comparisonPeriod('2026-12', '2026-12-03'), { from: '2026-11-01', to: '2026-11-03' });
+  assert.deepEqual(comparisonPeriod('2026-03', '2026-03-31'), { from: '2026-02-01', to: '2026-02-28' });
+  assert.deepEqual(comparisonPeriod('2028-03', '2028-03-30'), { from: '2028-02-01', to: '2028-02-29' });
+  assert.deepEqual(comparisonPeriod('2027-01', '2027-01-15'), { from: '2026-12-01', to: '2026-12-15' });
+  // A finished month is compared with the whole previous month.
+  assert.deepEqual(comparisonPeriod('2026-11', '2026-12-03'), { from: '2026-10-01', to: '2026-10-31' });
+  // 3 days of December against 30 days of November read as −87 %; against 1–3 November they compare like with like.
+  const movements = [
+    expense('nov-early', 9000, '2026-11-02'), expense('nov-late', 200000, '2026-11-20'), expense('dec', 10000, '2026-12-02'),
+  ];
+  const previous = flowTotals(movements, comparisonPeriod('2026-12', '2026-12-03'), 'EUR').expense.minorUnits;
+  assert.equal(previous, 9000n);
 });
 
 test('B04: editing a budget shows the limit in the local format and saves it back unchanged', () => {

@@ -31,7 +31,7 @@ import { CumulativeChart, NotchBar } from '@/ui/trend-charts';
 
 import { analysisNotes, change, cumulative, monthCurve, monthDays } from './notes';
 import type { Note } from './notes';
-import { dailyFlow, flowTotals, monthPeriod, primaryCurrency, totalsByCategory } from './summary';
+import { comparisonPeriod, dailyFlow, flowTotals, monthPeriod, primaryCurrency, totalsByCategory } from './summary';
 import type { Flow } from './summary';
 
 export default function AnalysisScreen() {
@@ -151,7 +151,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   const previousName = lower(monthLabel(previousMonth, language, false));
   const period = monthPeriod(month);
   const refunds = refundTotals(movements, snapshot.reimbursements, period, currency);
-  const previousOwn = refundTotals(movements, snapshot.reimbursements, monthPeriod(previousMonth), currency).own;
+  const previousOwn = refundTotals(movements, snapshot.reimbursements, comparisonPeriod(month, todayText), currency).own;
   const earned = flowTotals(income, period, currency).income.minorUnits;
   const { days, elapsed } = monthDays(month, todayText);
   const current = month === thisMonth;
@@ -188,7 +188,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
     return shown.map(row => ({ categoryId: row.categoryId, amount: row.own, count: row.count, share: sum ? Number(row.own) / Number(sum) : 0,
       paid: row.paid, returned: row.returned, pending: row.pending }));
   })();
-  const previousRows = new Map(totalsByCategory(flow === 'income' ? income : personal, monthPeriod(previousMonth), currency, flow)
+  const previousRows = new Map(totalsByCategory(flow === 'income' ? income : personal, comparisonPeriod(month, todayText), currency, flow)
     .map(row => [row.categoryId, row.amount.minorUnits]));
 
   function selectMonth(next: string) {

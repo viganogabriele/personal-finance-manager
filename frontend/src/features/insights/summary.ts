@@ -10,6 +10,20 @@ export function monthPeriod(month: string): Period {
   return { from: `${month}-01`, to: end.toISOString().slice(0, 10) };
 }
 
+/**
+ * The part of the previous month to compare `month` with: all of it for a finished month, the same days for the month
+ * in progress (on 3 December, 1–3 November), so "vs novembre" does not compare three days with a whole month.
+ * The day is clamped to the end of the shorter month (31 March → 28/29 February).
+ */
+export function comparisonPeriod(month: string, today: string): Period {
+  const previous = new Date(`${month}-01T00:00:00Z`);
+  previous.setUTCMonth(previous.getUTCMonth() - 1);
+  const full = monthPeriod(previous.toISOString().slice(0, 7));
+  if (month !== today.slice(0, 7)) return full;
+  const day = Math.min(Number(today.slice(8, 10)), Number(full.to.slice(8, 10)));
+  return { from: full.from, to: `${full.from.slice(0, 8)}${String(day).padStart(2, '0')}` };
+}
+
 export function inPeriod(date: string, period: Period) {
   return date >= period.from && date <= period.to;
 }
