@@ -36,7 +36,7 @@ function add(totals: CurrencyTotals, currency: CurrencyCode, units: number) {
 }
 
 /** Amount lent or borrowed at the start: the opening balance or the transfer that created the loan account. */
-function originalAmount(account: LedgerAccount, entries: CommitmentsInput['entries']) {
+export function originalAmount(account: LedgerAccount, entries: CommitmentsInput['entries']) {
   const movement = entries.find(entry => entry.movement.id === account.id)?.movement;
   if (movement?.type === 'opening') return Math.abs(movement.amount.minorUnits);
   if (movement?.type === 'transfer') return Math.abs((account.type === 'liability' ? movement.fromAmount : movement.toAmount).minorUnits);
