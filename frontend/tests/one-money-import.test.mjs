@@ -203,3 +203,22 @@ test('reports an out-of-range total without rounding valid source amounts', () =
   assert.equal(preview.counts.expense, 2);
   assert.deepEqual(preview.totals, { status: 'out_of_range' });
 });
+
+
+test('audits mapped columns, dates, duplicates, currencies and quoted metadata together', () => {
+  const mapping = { positions: [3, 2, 0, 4, 1, 5, 6, 7, 8, 9] };
+  const row = 'Banca,12.50,Spesa,29.02.2024,Cibo,EUR,,,"tag, prova","nota, prova"';
+  const data = ['Conto,Importo,Tipo,Data,Categoria,Valuta,Importo 2,Valuta 2,TAG,NOTE,Extra',
+    `${row},ignorata`, '', `${row},ignorata`,
+    'Banca,"1,250",Spesa,01.03.2024,Cibo,KWD,,,tag,nota,ignorata',
+    'Banca,"1,20",Spesa,2024-03-01,Cibo,EUR,,,tag,nota,ignorata',
+    'Banca,1.00,Spesa,31.04.2024,Cibo,ZZZ,,,tag,nota,ignorata'].join('\n');
+  const preview = previewOneMoneyImport(data, [], mapping);
+  assert.equal(preview.status, 'preview');
+  assert.deepEqual(preview.rows.map(row => row.issue?.code ?? row.status), ['ready', 'ready', 'ready', 'invalid_date', 'invalid_date']);
+  assert.deepEqual(preview.rows.map(row => row.source.line), [2, 4, 5, 6, 7]);
+  assert.equal(preview.rows[0].source.tag, 'tag, prova');
+  assert.equal(preview.rows[0].movement.note, 'nota, prova');
+  assert.notEqual(preview.rows[0].movement.id, preview.rows[1].movement.id);
+  assert.deepEqual(deltasByAccount(preview), { 'Banca EUR': -2500, 'Banca KWD': -1250 });
+});
