@@ -7,7 +7,7 @@ import { accountBalanceHistory } from '@/features/local-ledger/account-balance-h
 import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { shiftDay } from '@/ui/format';
 
-export type AccountKind = 'bank' | 'card' | 'cash' | 'savings';
+export type AccountKind = 'bank' | 'card' | 'cash' | 'savings' | 'investment';
 
 /** Order and names of the account groups on Conti. */
 export const kindGroups: { kind: AccountKind; title: string }[] = [
@@ -15,8 +15,11 @@ export const kindGroups: { kind: AccountKind; title: string }[] = [
   { kind: 'card', title: 'Carte' },
   { kind: 'cash', title: 'Contanti' },
   { kind: 'savings', title: 'Risparmi' },
+  { kind: 'investment', title: 'Investimenti' },
 ];
-export const kindLabels: Record<AccountKind, string> = { bank: 'Conto', card: 'Carta', cash: 'Contanti', savings: 'Risparmi' };
+export const kindLabels: Record<AccountKind, string> = {
+  bank: 'Conto', card: 'Carta', cash: 'Contanti', savings: 'Risparmi', investment: 'Investimenti',
+};
 
 /** The account's type: the one saved in the account or, for accounts imported from 1Money, the one its icon suggests. */
 export function accountKind(account: LedgerAccount): AccountKind {

@@ -4,7 +4,7 @@ import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import type { LedgerAccount } from '@/domain/ledger/ledger';
 import { parseMoney, type CurrencyCode } from '@/domain/ledger/money';
 import { currencyOptions } from '@/features/pickers/options';
-import { Button, Card, Field, IconBadge, IconButton, PageHeader, Screen, Segmented, SettingRow, Sheet } from '@/ui/components';
+import { Button, Card, Chip, Field, IconBadge, IconButton, PageHeader, Screen, SettingRow, Sheet } from '@/ui/components';
 import { Picker } from '@/ui/picker';
 import { normalizeAmountInput } from '@/ui/format';
 import { color, space, type } from '@/ui/theme';
@@ -18,6 +18,7 @@ const kinds = {
   bank: { label: 'Conto', icon: 'bank', color: color.blue },
   card: { label: 'Carta', icon: 'balance', color: color.orange },
   savings: { label: 'Risparmi', icon: 'savings', color: color.purple },
+  investment: { label: 'Investimenti', icon: 'chartUp', color: color.accent },
 } as const;
 export type Kind = keyof typeof kinds;
 
@@ -79,8 +80,10 @@ export function AccountEditor({ account, snapshot, archive, desktop, close, save
         {iconsOpen && <View style={{ flexDirection:'row', gap:space.sm }}>{(Object.keys(kinds) as Kind[]).map(k =>
           <IconButton key={k} icon={kinds[k].icon} label={t(kinds[k].label)} onPress={() => {setIcon(k);setIconsOpen(false);}} />)}</View>}
         <Field label={t('Nome conto')} placeholder={t('Es. Conto corrente, Contanti')} value={name} onChangeText={setName} />
-        <Segmented value={kind} options={(Object.keys(kinds) as Kind[]).map(value => ({value,label:t(kinds[value].label)}))}
-          onChange={value => {setKind(value);setIcon(value);}} />
+        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+          {(Object.keys(kinds) as Kind[]).map(value => <Chip key={value} label={t(kinds[value].label)} icon={kinds[value].icon}
+            selected={kind === value} onPress={() => {setKind(value);setIcon(value);}} />)}
+        </View>
       </Card>
       <Card><SettingRow icon="wallet" title={t('Saldo attuale')} value={balance + ' ' + currency} onPress={() => { if (!balanceOpen && /^0([.,]0*)?$/.test(balance)) setBalance('0'); setBalanceOpen(!balanceOpen); }} />
         {balanceOpen && <>

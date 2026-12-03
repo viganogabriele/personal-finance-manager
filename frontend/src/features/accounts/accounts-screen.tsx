@@ -35,7 +35,9 @@ const starters: { kind: Kind; name: string; icon: IconName; tint: string }[] = [
 ];
 
 /** Colour of each account type in "Dove sono i soldi" (the same as the type's starter icon). */
-const kindTints: Record<AccountKind, string> = { bank: color.blue, card: color.orange, cash: color.positive, savings: color.purple };
+const kindTints: Record<AccountKind, string> = {
+  bank: color.blue, card: color.orange, cash: color.positive, savings: color.purple, investment: color.accent,
+};
 
 function orderedAccounts(accounts: LedgerAccount[], order: string[]) {
   const remaining = new Map(accounts.map(account => [account.id, account]));
