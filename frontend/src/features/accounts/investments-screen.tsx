@@ -22,7 +22,6 @@ import { GradientKpi, kpiText } from './gradient-kpi';
 import { axisLabels } from './accounts-screen';
 import { percentLabel, remainingLabel } from './investment-format';
 import { netWorth } from './totals';
-import { ValuationSheet } from './valuation-sheet';
 
 const DAYS = 180;
 
@@ -44,8 +43,7 @@ export function InvestmentsScreen() {
   const { t, language } = useLanguage();
   const router = useRouter();
   const { desktop } = useLayout();
-  const { state, setState, retry } = useLocalSnapshot();
-  const [valuing, setValuing] = useState<string>();
+  const { state, retry } = useLocalSnapshot();
   const [currency] = useValuationCurrency();
   const snapshot = state.status === 'ready' ? state.snapshot : undefined;
   const end = today();
@@ -124,7 +122,7 @@ export function InvestmentsScreen() {
           return (
             <ListRow key={account.id} flat icon={look.icon} tint={look.color} title={account.name}
               subtitle={`${t('Versato')} ${formatAmount(paid, language)}`}
-              onPress={() => setValuing(account.id)}
+              href={{ pathname: '/account', params: { id: account.id } }}
               right={(
                 <View style={{ alignItems: 'flex-end' }}>
                   <Amount value={value} />
@@ -189,15 +187,6 @@ export function InvestmentsScreen() {
     </Card>
   );
 
-  const valuingAccount = accounts.find(account => account.id === valuing);
-  const sheet = valuingAccount && state.status === 'ready' ? (
-    <ValuationSheet key={valuingAccount.id} account={valuingAccount} snapshot={snapshot} archive={state.archive} onClose={() => setValuing(undefined)}
-      onSaved={async () => {
-        setState({ status: 'ready', archive: state.archive, snapshot: await state.archive.snapshot() });
-        setValuing(undefined);
-      }} />
-  ) : null;
-
   const kpi = (
     <GradientKpi kind="invest" icon="chartUp" label={t('Guadagno lordo')} compact
       value={<Amount value={money(investments.gain.minorUnits)} size={30} signed dim={false} style={kpiText.value} />}
@@ -218,7 +207,6 @@ export function InvestmentsScreen() {
         {deadlines}
         {where}
         {note}
-        {sheet}
       </Screen>
     );
   }
@@ -234,7 +222,6 @@ export function InvestmentsScreen() {
         </View>
         <View style={styles.side}><View style={{ flexDirection: 'row' }}>{kpi}</View>{where}{note}</View>
       </View>
-      {sheet}
     </Screen>
   );
 }
