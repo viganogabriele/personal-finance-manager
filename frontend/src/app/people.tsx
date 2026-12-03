@@ -83,7 +83,7 @@ export default function PeopleScreen() {
                 <Pressable key={swatch} accessibilityRole="radio" accessibilityLabel={swatch} accessibilityState={{ selected: swatch === draft.color }}
                   onPress={() => setDraft({ ...draft, color: swatch })}
                   style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: swatch, alignItems: 'center', justifyContent: 'center' }}>
-                  {swatch === draft.color && <Icon name="check" size={18} tint={color.black} />}
+                  {swatch === draft.color && <Icon name="check" size={18} tint={color.onSelected} />}
                 </Pressable>
               ))}
             </View>

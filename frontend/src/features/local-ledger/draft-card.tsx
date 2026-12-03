@@ -109,8 +109,8 @@ export function DraftCard({ draft, position, total, snapshot, rules, preferences
         <Pressable accessibilityRole="button" accessibilityLabel={t('Qualcuno ti rimborsa?')}
           accessibilityState={{ selected: !!refund || pickPerson }} onPress={toggleRefund}
           style={[styles.pill, !!refund && { backgroundColor: color.positive, borderColor: color.positive }]}>
-          <Icon name="people" size={15} tint={refund ? color.black : color.textSecondary} />
-          <Text style={[typography.bodyStrong, !!refund && { color: color.black }]} numberOfLines={1}>
+          <Icon name="people" size={15} tint={refund ? color.onSelected : color.textSecondary} />
+          <Text style={[typography.bodyStrong, !!refund && { color: color.onSelected }]} numberOfLines={1}>
             {t('Qualcuno ti rimborsa?')}
           </Text>
         </Pressable>

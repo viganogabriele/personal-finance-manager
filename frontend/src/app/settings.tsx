@@ -13,7 +13,9 @@ import { changeLanguage, useLanguage } from '@/i18n/use-language';
 import {
   Button, Card, ChoiceRow, Chip, Columns, EmptyState, PageHeader, PersonAvatar, Screen, Segmented, SettingRow, SettingsGroup, Sheet,
 } from '@/ui/components';
-import { color, space, type } from '@/ui/theme';
+import { color, space, themePreference, type } from '@/ui/theme';
+import type { ThemePreference } from '@/ui/theme';
+import { saveThemePreference } from '@/ui/theme-preference';
 
 type Editing = 'account' | 'person' | 'currency' | 'day';
 
@@ -79,6 +81,12 @@ export default function SettingsScreen() {
         <Text style={type.label}>{t('Lingua')}</Text>
         <Segmented value={language} onChange={changeLanguage}
           options={[{ value: 'it', label: 'Italiano' }, { value: 'en', label: 'English' }]} />
+      </View>
+      <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 10 }}>
+        <Text style={type.label}>{t('Aspetto')}</Text>
+        <Segmented<ThemePreference> value={themePreference} onChange={saveThemePreference}
+          options={[{ value: 'auto', label: t('Automatico') }, { value: 'dark', label: t('Scuro') }, { value: 'light', label: t('Chiaro') }]} />
+        <Text style={type.caption}>{t('Automatico segue il tema del telefono. Vale solo su questo dispositivo.')}</Text>
       </View>
       {profile === 'personal' && <SettingRow icon="sync" title={t('Sincronizzazione cifrata')} href="/sync" last />}
     </SettingsGroup>

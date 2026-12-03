@@ -4,7 +4,7 @@ Quadra è l'app personale che sostituisce **1Money** dopo il passaggio da Androi
 
 ## Regola numero uno: prima la parità con 1Money, con un'interfaccia bella
 
-Lavora **solo** sulla fase attiva del [piano](project-docs/personal-finance-manager/PIANO_IMPLEMENTAZIONE.md). Oggi la fase attiva è **P1 — Parità 1Money su iPhone e desktop**, riaperta il 2 dicembre 2026 con il [ridisegno](project-docs/personal-finance-manager/RIDISEGNO.md) dell'interfaccia. Dal 3 dicembre 2026 la coda attiva è l'**Area V · Ridisegno v2** (direzione A, vedi [ridisegno-v2](project-docs/personal-finance-manager/ridisegno-v2/README.md)): dove [DESIGN-v2.md](project-docs/personal-finance-manager/ridisegno-v2/DESIGN-v2.md) e DESIGN.md non coincidono, vale DESIGN-v2 finché la voce V2-01 non aggiorna DESIGN.md. Ogni consegna deve rendere l'app più utile o più piacevole da usare per una persona reale, in modo visibile su una schermata.
+Lavora **solo** sulla fase attiva del [piano](project-docs/personal-finance-manager/PIANO_IMPLEMENTAZIONE.md). Oggi la fase attiva è **P1 — Parità 1Money su iPhone e desktop**, riaperta il 2 dicembre 2026 con il [ridisegno](project-docs/personal-finance-manager/RIDISEGNO.md) dell'interfaccia. Dal 3 dicembre 2026 la coda attiva è l'**Area V · Ridisegno v2** (direzione A, vedi [ridisegno-v2](project-docs/personal-finance-manager/ridisegno-v2/README.md)): [DESIGN.md](project-docs/personal-finance-manager/DESIGN.md) descrive la direzione A, in tema scuro e chiaro. Ogni consegna deve rendere l'app più utile o più piacevole da usare per una persona reale, in modo visibile su una schermata.
 
 Il proprietario ha sbloccato il 2 dicembre 2026, **solo per le voci F e S della coda**, audit, sincronizzazione e logica di previsione, da fare senza toccare le schermate in `src/ui/` e `src/app/` (ci lavora il redesign). Sono **congelati** fino alla fine di P1 (solo correzioni di bug che rompono la build o i dati):
 
@@ -26,7 +26,7 @@ Ogni schermata nuova o modificata deve funzionare **sia su iPhone (Expo Go) sia 
 
 ## Design
 
-Segui [DESIGN.md](project-docs/personal-finance-manager/DESIGN.md): tema scuro, card arrotondate, cifre grandi con decimali attenuati, icone e colori per categoria, grafici veri. Usa sempre i token e i componenti di `frontend/src/ui/`. Non inventare colori, raggi o spaziature nelle schermate. Niente schermate fatte di soli link testuali, campi data da scrivere a mano (`AAAA-MM-GG`) o pulsanti senza gerarchia.
+Segui [DESIGN.md](project-docs/personal-finance-manager/DESIGN.md): tema scuro (principale) e chiaro, card arrotondate, cifre grandi con decimali attenuati, icone e colori per categoria, grafici veri. Usa sempre i token e i componenti di `frontend/src/ui/`. Non inventare colori, raggi o spaziature nelle schermate. Niente schermate fatte di soli link testuali, campi data da scrivere a mano (`AAAA-MM-GG`) o pulsanti senza gerarchia.
 
 ## Cosa fare adesso
 
@@ -37,7 +37,7 @@ Prendi la **prima voce aperta della "Coda per gli agenti"** nel [piano](project-
 Tutti i controlli sotto girano **in locale** (nessuna build EAS, nessun costo): `tsc` e test richiedono secondi, l'export Web circa un minuto.
 
 1. Sempre: `pnpm exec tsc --noEmit` e `pnpm test` in `frontend/`.
-2. Se hai toccato schermate: `pnpm build:web`, poi **guarda** le schermate toccate a 390 px e 1280 px con dati sintetici e confrontale con DESIGN.md. Usa lo script della repo (dentro `frontend/`):
+2. Se hai toccato schermate: `pnpm build:web`, poi **guarda** le schermate toccate a 390 px e 1280 px, in tema scuro e chiaro (`THEME=light`), con dati sintetici e confrontale con DESIGN.md. Usa lo script della repo (dentro `frontend/`):
    ```bash
    QUADRA_PLAYWRIGHT_PATH=<cartella>/node_modules/playwright node scripts/screenshots.cjs /tmp/quadra-shots "/,/movements,/analysis"
    ```

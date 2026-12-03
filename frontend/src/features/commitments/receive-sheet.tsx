@@ -16,7 +16,7 @@ import { Amount, Button, Chip, IconBadge, PersonAvatar, Sheet } from '@/ui/compo
 import { DatePicker } from '@/ui/date-picker';
 import { dayLabel, formatAmount, normalizeAmountInput, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
-import { color, font, radius, space, type } from '@/ui/theme';
+import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
 
 import { allocateReceipt, personPage } from './person';
 
@@ -203,7 +203,7 @@ export function ReceiveSheet({ visible, onClose, snapshot, archive, personId: fi
                     <Pressable accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked: on }}
                       onPress={() => toggle(share.id)} style={styles.shareMain}>
                       <View style={[styles.box, on && styles.boxOn, partial && styles.boxPartial]}>
-                        {on && (partial ? <View style={styles.dash} /> : <Icon name="check" size={14} tint={color.black} />)}
+                        {on && (partial ? <View style={styles.dash} /> : <Icon name="check" size={14} tint={color.onSelected} />)}
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text numberOfLines={1} style={type.bodyStrong}>{label}</Text>
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', gap: space.sm },
   tile: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.inset,
     backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.border },
-  tileAccount: { backgroundColor: 'rgba(77, 124, 254, 0.14)' },
+  tileAccount: { backgroundColor: withAlpha(color.blue, 0.14) },
   tileOpen: { borderColor: color.textSecondary },
   list: { backgroundColor: color.surfaceInset, borderRadius: radius.inset, borderWidth: 1, borderColor: color.border, overflow: 'hidden' },
   separator: { borderTopWidth: 1, borderTopColor: color.border },

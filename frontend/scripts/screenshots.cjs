@@ -4,7 +4,7 @@
 // routes: comma separated, e.g. "/,/movements,/analysis". "@/accounts>Conto Corrente" opens /accounts and clicks
 // the link "Conto Corrente"; prefix a step with # to click a button, ~ to click a tab, instead of a link.
 // "*Negozio=23.40" saves a payment draft (note + amount) through the new-expense form.
-// Env: EMPTY=1 skips the CSV import (brand-new empty archive, no demo profile); ONLY=mobile|desktop, MH / DH = viewport heights (taller shows more of the page).
+// Env: THEME=light shoots the light theme (system appearance, preference "Automatico"); EMPTY=1 skips the CSV import (brand-new empty archive, no demo profile); ONLY=mobile|desktop, MH / DH = viewport heights (taller shows more of the page).
 const { execFileSync } = require('node:child_process');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { readFile } = require('node:fs/promises');
@@ -41,7 +41,7 @@ const server = createServer(async (request, response) => {
   const sizes = [['mobile', { width: 390, height: Number(process.env.MH || 844) }], ['desktop', { width: 1280, height: Number(process.env.DH || 860) }]];
   for (const [name, viewport] of sizes) {
     if (process.env.ONLY && process.env.ONLY !== name) continue;
-    const context = await browser.newContext({ viewport, colorScheme: 'dark', locale: 'it-IT', deviceScaleFactor: name === 'mobile' ? 2 : 1 });
+    const context = await browser.newContext({ viewport, colorScheme: process.env.THEME === 'light' ? 'light' : 'dark', locale: 'it-IT', deviceScaleFactor: name === 'mobile' ? 2 : 1 });
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -87,7 +87,7 @@ const server = createServer(async (request, response) => {
         await page.goto(url + route);
         await page.waitForTimeout(1800);
       }
-      const file = join(out, `${name}${route.replace(/[/?=&@>#: ]/g, '_') || '_home'}.png`);
+      const file = join(out, `${name}${process.env.THEME === 'light' ? '-light' : ''}${route.replace(/[/?=&@>#: ]/g, '_') || '_home'}.png`);
       await page.screenshot({ path: file });
       console.log(file);
     }

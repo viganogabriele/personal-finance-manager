@@ -11,7 +11,7 @@ import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot'
 import { useLanguage } from '@/i18n/use-language';
 import { Amount, Button, Chip, ChoiceRow, IconBadge, Sheet } from '@/ui/components';
 import { formatAmount, normalizeAmountInput } from '@/ui/format';
-import { color, font, radius, space, type } from '@/ui/theme';
+import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
 
 export type BalanceMode = 'expense' | 'income' | 'adjustment';
 
@@ -112,7 +112,7 @@ export function BalanceSheet({ visible, onClose, account, snapshot, archive, onD
           {t('Scrivi un importo valido, per esempio {0}.', `1${language === 'it' ? '.234,50' : ',234.50'}`)}</Text>}
         {reported && difference === 0 && <Text style={[type.caption, { textAlign: 'center' }]}>{t('Il saldo è già giusto: niente da registrare.')}</Text>}
         {reported && difference !== 0 && (
-          <View style={[styles.pill, { backgroundColor: difference < 0 ? 'rgba(240, 96, 93, 0.16)' : 'rgba(61, 214, 140, 0.16)' }]}>
+          <View style={[styles.pill, { backgroundColor: withAlpha(difference < 0 ? color.negative : color.positive, 0.16) }]}>
             <Text style={[type.bodyStrong, { color: difference < 0 ? color.negative : color.positive }]}>{t('Differenza')} </Text>
             <Amount value={moneyFromMinorUnits(difference, account.currency)} signed size={15} dim={false}
               tone={difference < 0 ? 'negative' : 'positive'} />

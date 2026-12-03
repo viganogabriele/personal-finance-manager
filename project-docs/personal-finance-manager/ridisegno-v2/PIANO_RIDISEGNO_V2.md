@@ -21,7 +21,7 @@ Scritto per la direzione raccomandata (**A · Notte** con le aggiunte di B e C, 
 ### V2-01 · Sistema di design v2, temi e tab bar con il `+`
 
 - Aggiorna `DESIGN.md` e `RIDISEGNO.md` con i contenuti di [DESIGN-v2.md](./DESIGN-v2.md) per la direzione scelta (questa PR di proposta non li tocca).
-- `src/ui/tokens.ts` con i token scuri e chiari; `ThemeProvider`, `useTokens()`, `makeStyles()`; preferenza Automatico / Scuro / Chiaro in Impostazioni (`preferences`, nessuna migrazione: la tabella esiste); `userInterfaceStyle: automatic`.
+- Token scuri e chiari in `src/ui/theme.ts` (vedi [ARCHITETTURA.md](./ARCHITETTURA.md#temi-e-token)); preferenza Automatico / Scuro / Chiaro in Impostazioni (`preferences`, nessuna migrazione: la tabella esiste); `userInterfaceStyle: automatic`.
 - `color` di `theme.ts` resta come alias del tema scuro per i file non ancora migrati.
 - Font Inter con `@expo-google-fonts/inter`; `expo-blur` ed `expo-haptics` aggiunti con `npx expo install`.
 - Registro delle sezioni (`src/ui/navigation/sections.ts`, [ARCHITETTURA.md](./ARCHITETTURA.md#registro-delle-sezioni)) con il suo test.

@@ -15,7 +15,7 @@ import { useLanguage } from '@/i18n/use-language';
 import { amountParts } from './format';
 import { Icon } from './icon';
 import type { IconName } from './icon';
-import { color, desktopBreakpoint, font, radius, size, space, type, withAlpha } from './theme';
+import { color, desktopBreakpoint, elevation, font, radius, scheme, size, space, type, withAlpha } from './theme';
 
 const isWeb = Platform.OS === 'web';
 
@@ -48,6 +48,9 @@ export function Tap({ children, style, scale = 0.96, onPressIn, onPressOut, ...p
   );
 }
 
+/** The one accent glow at the top right of a page: softer on the light background. */
+const glowOpacity = scheme === 'light' ? 0.1 : 0.2;
+
 /** Room below the content for the floating tab bar (Web/Android) or the system tab bar and the + above it (iPhone). */
 const tabBarClearance = Platform.OS === 'ios' ? 150 : 120;
 
@@ -70,9 +73,9 @@ export function Screen({ children, scroll = true, maxWidth = 1180, tabBar = true
         <Svg width="100%" height="100%">
           <Defs>
             <RadialGradient id="glow" cx="88%" cy="0%" rx="70%" ry="80%" fx="88%" fy="0%">
-              <Stop offset="0" stopColor="#F26A2E" stopOpacity="0.28" />
-              <Stop offset="0.45" stopColor="#C2410C" stopOpacity="0.10" />
-              <Stop offset="1" stopColor="#0A0A0A" stopOpacity="0" />
+              <Stop offset="0" stopColor={color.accent} stopOpacity={glowOpacity} />
+              <Stop offset="0.5" stopColor={color.accent} stopOpacity={glowOpacity / 3} />
+              <Stop offset="1" stopColor={color.bg} stopOpacity="0" />
             </RadialGradient>
           </Defs>
           <Rect x="0" y="0" width="100%" height="100%" fill="url(#glow)" />
@@ -165,9 +168,12 @@ export function Amount({ value, size = 15, signed = false, tone, style, dim = tr
   const { sign, main, fraction } = amountParts(value, language, signed);
   const toneColor = tone === 'positive' || (tone === 'auto' && value.minorUnits > 0) ? color.positive
     : tone === 'negative' || (tone === 'auto' && value.minorUnits < 0) ? color.negative : color.text;
+  // Large figures are thin (Inter Light), small ones stay semibold to remain readable in lists.
+  const large = size >= 26;
   return (
     <Text accessibilityLabel={`${sign}${main}${fraction}`} numberOfLines={1}
-      style={[{ fontFamily: font.semibold, fontSize: size, color: toneColor, letterSpacing: size >= 26 ? -1 : -0.2, fontVariant: ['tabular-nums'] }, style]}>
+      style={[{ fontFamily: large ? font.light : font.semibold, fontSize: size, color: toneColor, letterSpacing: large ? -0.03 * size : -0.2,
+        fontVariant: ['tabular-nums'] }, style]}>
       {sign}{main}{(dimDecimals ?? (dim && size >= 20)) ? <Text style={{ color: color.textSecondary }}>{fraction}</Text> : fraction}
     </Text>
   );
@@ -183,7 +189,7 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, hr
   style?: StyleProp<ViewStyle>;
   compact?: boolean;
 }) {
-  const textColor = variant === 'light' ? color.black : variant === 'danger' ? color.negative : variant === 'ghost' ? color.textSecondary : color.text;
+  const textColor = variant === 'primary' ? color.onAccent : variant === 'light' ? color.onSelected : variant === 'danger' ? color.negative : variant === 'ghost' ? color.textSecondary : color.text;
   const inner = (pressed: boolean) => (
     <View style={[styles.button, compact && styles.buttonCompact, variant === 'light' && styles.buttonLight,
       variant === 'secondary' && styles.buttonSecondary, variant === 'danger' && styles.buttonSecondary,
@@ -219,8 +225,8 @@ export function IconButton({ icon, label, onPress, href, filled, disabled, badge
   badge?: number;
 }) {
   const body = (
-    <View style={[styles.iconButton, filled && { backgroundColor: color.white }, disabled && { opacity: 0.4 }]}>
-      <Icon name={icon} size={18} tint={filled ? color.black : color.text} />
+    <View style={[styles.iconButton, filled && { backgroundColor: color.selected }, disabled && { opacity: 0.4 }]}>
+      <Icon name={icon} size={18} tint={filled ? color.onSelected : color.text} />
       {!!badge && (
         <View style={styles.iconBadge}><Text style={styles.iconBadgeText}>{badge > 99 ? '99+' : badge}</Text></View>
       )}
@@ -246,8 +252,8 @@ export function ActionButton({ icon, label, onPress, href, active, disabled }: {
 }) {
   const body = (
     <View style={[styles.action, disabled && { opacity: 0.4 }]}>
-      <View style={[styles.actionCircle, active && { backgroundColor: color.white }]}>
-        <Icon name={icon} size={22} tint={active ? color.black : color.text} />
+      <View style={[styles.actionCircle, active && { backgroundColor: color.selected }]}>
+        <Icon name={icon} size={22} tint={active ? color.onSelected : color.text} />
       </View>
       <Text numberOfLines={1} style={styles.actionLabel}>{label}</Text>
     </View>
@@ -287,7 +293,7 @@ export function PersonAvatar({ name, tint = color.warning, size: diameter = 40 }
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={{ width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ fontFamily: font.bold, fontSize: diameter * 0.4, color: color.black }}>{initial}</Text>
+      <Text style={{ fontFamily: font.bold, fontSize: diameter * 0.4, color: color.onSelected }}>{initial}</Text>
     </View>
   );
 }
@@ -337,8 +343,8 @@ export function Chip({ label, selected, onPress, icon, tint }: {
   return (
     <Tap accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} hitSlop={4}>
       <View style={[styles.chip, selected && styles.chipSelected]}>
-        {icon && <Icon name={icon} size={15} tint={selected ? color.black : tint ?? color.textSecondary} />}
-        <Text numberOfLines={1} style={[styles.chipText, selected && { color: color.black }]}>{label}</Text>
+        {icon && <Icon name={icon} size={15} tint={selected ? color.onSelected : tint ?? color.textSecondary} />}
+        <Text numberOfLines={1} style={[styles.chipText, selected && { color: color.onSelected }]}>{label}</Text>
       </View>
     </Tap>
   );
@@ -356,7 +362,7 @@ export function Segmented<T extends string>({ options, value, onChange }: {
         return (
           <Pressable key={option.value} accessibilityRole="tab" accessibilityState={{ selected }} onPress={() => onChange(option.value)}
             style={[styles.segment, selected && styles.segmentSelected]}>
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.segmentText, selected && { color: color.black }]}>{option.label}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.segmentText, selected && { color: color.onSelected }]}>{option.label}</Text>
           </Pressable>
         );
       })}
@@ -537,8 +543,8 @@ const styles = StyleSheet.create({
   pageHeaderCopy: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexShrink: 1, flexGrow: 1, flexBasis: 160 },
   subtitle: { marginTop: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  card: { backgroundColor: color.surface, borderRadius: radius.card, borderWidth: 1, borderColor: color.border, gap: space.md },
-  cardPadded: { padding: 14 },
+  card: { backgroundColor: color.surface, borderRadius: radius.card, borderWidth: 1, borderColor: color.border, gap: space.md, boxShadow: elevation.card },
+  cardPadded: { padding: 16 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, minHeight: 32 },
   cardHeaderTitle: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
   cardIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
@@ -547,38 +553,38 @@ const styles = StyleSheet.create({
   button: { minHeight: 52, borderRadius: radius.button, paddingHorizontal: 18, paddingVertical: 8, flexDirection: 'row', alignItems: 'center',
     justifyContent: 'center', gap: 8, overflow: 'hidden' },
   buttonCompact: { minHeight: 44, borderRadius: 12, paddingHorizontal: 12 },
-  buttonLight: { backgroundColor: color.white },
+  buttonLight: { backgroundColor: color.selected },
   buttonSecondary: { backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
   buttonText: { fontFamily: font.semibold, fontSize: 15, flexShrink: 1, textAlign: 'center' },
   iconButton: { width: size.iconButton, height: size.iconButton, borderRadius: radius.round, backgroundColor: color.surfaceRaised,
     alignItems: 'center', justifyContent: 'center' },
-  iconBadge: { position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: color.accentTo,
+  iconBadge: { position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: color.accent,
     alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.bg },
-  iconBadgeText: { fontFamily: font.bold, fontSize: 10, color: color.white },
+  iconBadgeText: { fontFamily: font.bold, fontSize: 10, color: color.onAccent },
   action: { alignItems: 'center', gap: 6, minWidth: 56 },
   actionCircle: { width: size.actionButton, height: size.actionButton, borderRadius: radius.round, backgroundColor: color.surfaceRaised,
     alignItems: 'center', justifyContent: 'center' },
   actionLabel: { fontFamily: font.medium, fontSize: 11, color: color.text },
   kpiWrap: { flexGrow: 1, flexBasis: 150, minWidth: 0 },
-  kpi: { height: size.kpiHeight, borderRadius: 20, borderWidth: 1, borderColor: color.border, backgroundColor: color.surface, padding: 12,
+  kpi: { height: size.kpiHeight, borderRadius: 20, borderWidth: 1, borderColor: color.border, backgroundColor: color.surface, padding: 12, boxShadow: elevation.card,
     justifyContent: 'space-between' },
   kpiTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.62)' },
+  scrim: { flex: 1, backgroundColor: color.veil },
   scrimBottom: { justifyContent: 'flex-end' },
   scrimCentered: { alignItems: 'center', justifyContent: 'center' },
   sheet: { backgroundColor: color.sheet, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, borderTopWidth: 1, borderColor: color.border,
     paddingHorizontal: space.lg, paddingTop: 8, paddingBottom: 28, gap: space.md, maxHeight: '94%' },
   dialog: { maxWidth: '92%', maxHeight: '92%', backgroundColor: color.sheet, borderRadius: radius.dialog, borderWidth: 1, borderColor: color.border,
-    padding: 18, gap: space.md },
+    padding: 18, gap: space.md, boxShadow: elevation.float },
   grab: { width: 38, height: 5, borderRadius: 3, backgroundColor: color.surfacePressed, alignSelf: 'center', marginBottom: 4 },
   sheetHeader: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   chip: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, backgroundColor: color.surfaceRaised, flexDirection: 'row',
     alignItems: 'center', gap: 6, borderWidth: 1, borderColor: color.border },
-  chipSelected: { backgroundColor: color.white, borderColor: color.white },
+  chipSelected: { backgroundColor: color.selected, borderColor: color.selected },
   chipText: { fontFamily: font.medium, fontSize: 13, color: color.text },
   segmented: { flexDirection: 'row', backgroundColor: color.surfaceInset, borderRadius: 14, padding: 3, gap: 2, borderWidth: 1, borderColor: color.border },
   segment: { flex: 1, minHeight: 44, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
-  segmentSelected: { backgroundColor: color.white },
+  segmentSelected: { backgroundColor: color.selected },
   segmentText: { fontFamily: font.medium, fontSize: 14, color: color.textSecondary, textAlign: 'center' },
   badge: { alignItems: 'center', justifyContent: 'center' },
   listRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, paddingVertical: 9,
@@ -587,7 +593,7 @@ const styles = StyleSheet.create({
   listRowCopy: { flex: 1, gap: 2, minWidth: 0 },
   listRowRight: { alignItems: 'flex-end', gap: 2, maxWidth: '50%' },
   groupTitle: { fontFamily: font.semibold, fontSize: 12, color: color.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginLeft: 4 },
-  group: { backgroundColor: color.surface, borderRadius: 18, borderWidth: 1, borderColor: color.border, overflow: 'hidden' },
+  group: { backgroundColor: color.surface, borderRadius: 18, borderWidth: 1, borderColor: color.border, overflow: 'hidden', boxShadow: elevation.card },
   settingRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 },
   settingRowDivider: { borderBottomWidth: 1, borderBottomColor: color.border },
   choiceRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, paddingVertical: 8, borderRadius: radius.row,

@@ -78,7 +78,7 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
               aria-selected={selected}
               disabled={disabled} onPress={() => onChange(date)} style={styles.cell}>
               <View style={[styles.day, date === today && styles.today, selected && styles.selected]}>
-                <Text style={[styles.dayText, disabled && { color: color.textMuted }, selected && { color: color.white, fontFamily: font.semibold }]}>{Number(date.slice(8))}</Text>
+                <Text style={[styles.dayText, disabled && { color: color.textMuted }, selected && { color: color.onAccent, fontFamily: font.semibold }]}>{Number(date.slice(8))}</Text>
                 {count > 0 && <View style={[styles.marker, selected && styles.selectedMarker]} />}
               </View>
             </Pressable>
@@ -136,5 +136,5 @@ const styles = StyleSheet.create({
   selected: { backgroundColor: color.accent, borderColor: color.accent },
   dayText: { fontFamily: font.medium, fontSize: 16, lineHeight: 20, color: color.text, fontVariant: ['tabular-nums'] },
   marker: { position: 'absolute', bottom: 4, width: 4, height: 4, borderRadius: 2, backgroundColor: color.orange },
-  selectedMarker: { backgroundColor: color.white },
+  selectedMarker: { backgroundColor: color.onAccent },
 });
