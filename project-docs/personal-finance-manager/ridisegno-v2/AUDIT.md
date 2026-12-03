@@ -263,10 +263,10 @@ Controllati sul codice e sugli screenshot dopo le voci V2-01…V2-08 e la passat
 | CAT-10 | Risolto | Zeri in `textMuted` in Home e Movimenti; il chip "Ti devono" compare solo se qualcuno deve qualcosa (V2-03). |
 | CAT-11 | Risolto | Mini barre leggibili; "465,00 $" ora ha l'etichetta "Altre valute" (V2-03). |
 | AGG-09 | Risolto | Maniglia 38 × 5 nella card di aggiunta sul Web a 390; su iPhone la card è un modale nativo. |
-| AGG-10 | Aperto | Su desktop l'importo è un campo di testo: i decimali non si possono attenuare dentro il campo. Su iPhone sono attenuati. |
+| AGG-10 | Risolto (V2-12) | Su desktop il campo resta un campo di testo (cursore, selezione, Invio salva) ma il suo testo è trasparente: sopra si vedono le cifre con i decimali in `text2`, come su iPhone. |
 | AGG-11 | Risolto | Il selettore del conto mostra il saldo (V2-02); "Bozza" esiste solo per le spese, per scelta. |
 | MOV-07 | Risolto | Zeri attenuati, nessun verde a zero; il conteggio è il titolo della card riassunto (V2-05). |
-| MOV-08 | Aperto | Intestazioni dei giorni ora uguali ovunque (maiuscola iniziale); le righe restano alte circa 70 pt invece di 58. |
+| MOV-08 | Risolto (V2-12) | Le righe erano alte 58 pt ma la card del giorno aggiungeva 12 pt di spazio tra una riga e l'altra: ora il passo è 58–59 pt. |
 | CON-04 | Non più applicabile | Conti rifatto per tipo di conto, senza mini barre (V2-08). |
 | NC-03 | Risolto | Il nome del conto ha un segnaposto (V2-09); card, divisore e icone in testa rifatti in V2-08. |
 | DET-03 | Risolto | "Archivia conto" è un pulsante rosso con `ConfirmDialog`; "Tutti" è diventato "Vedi tutti" nella card (V2-08). |
@@ -278,20 +278,59 @@ Controllati sul codice e sugli screenshot dopo le voci V2-01…V2-08 e la passat
 | RIM-03 | Risolto | Stato disabilitato con superficie e testo dedicati (`disabledBg` / `disabledText`, T-04). |
 | DEB-04 | Risolto | Stato vuoto con "Nuovo debito" (V2-07). Su desktop la card vuota occupa la colonna destra, come il dettaglio. |
 | ABB-04 | Risolto | "Costo medio al mese" mostra sempre la cifra, 0,00 € se vuoto. |
-| PRV-05 | Aperto | A 390 "Abbonamenti" è ora un'icona e il titolo non va più a capo (V2-09), ma è ancora troncato ("Calendario e pre…"); l'intervallo resta numerico. |
+| PRV-05 | Risolto (V2-12) | Titolo intero a 390 (intestazione a due livelli delle sotto-pagine, V12-01); intervallo "3 dic – 1 gen 2027" tra ‹ ›, con "Da oggi, 30 giorni" o "Torna a oggi"; date delle scadenze "Gio 3 dic" invece di "03/12/26". |
 | OBV-03 | Risolto | Sottotitolo descrittivo, "Budget" come icona su iPhone, niente chip dei conti (selettore). Il titolo a 390 resta un po' troncato (T-01). |
 | DRV-02 | Risolto | Stato vuoto con "Nuova spesa" quando esiste un conto (V2-09). |
 | DRV-03 | Risolto | Su desktop la card della bozza è larga al massimo 560 px (V2-09). |
-| IMPO-03 | Aperto | Le etichette dei passi hanno la stessa misura e il colore d'accento (V2-09); su desktop il pulsante è ancora largo quanto la colonna. |
-| BAK-04 | Aperto | Pulsanti ancora a tutta larghezza; "Esporta backup cifrato" resta l'unico primario. Ora il ripristino e l'annullamento chiedono conferma con `ConfirmDialog`. |
+| IMPO-03 | Risolto (V2-12) | Nuova proprietà `fit` di `Button`: larghezza naturale su desktop, piena su iPhone. Il primo passo è una card con `EmptyState` e il pulsante "Scegli il CSV di 1Money". |
+| BAK-04 | Risolto (V2-12) | Su desktop tutti i pulsanti hanno larghezza naturale; "Esporta backup cifrato" è l'unico primario (è l'azione che protegge i dati), le altre secondarie, le distruttive rosse. "＋ Nuovo movimento" ha l'icona `+`; la data dell'importazione è "3 dic". |
 | GCA-02 | Risolto | Ogni riga è toccabile e finisce con una freccia, niente "Modifica" grigio (V2-09). |
 | GCA-03 | Non più applicabile | La prima tab ora ha come titolo il mese ("Dicembre"), non "Categorie". |
 | SET-03 | Risolto | "11 spese · 4 entrate" al posto di "11 + 4"; icone delle righe in un quadrato come nelle card (V2-09). |
-| SYN-03 | Aperto | Sincronizzazione non toccata: la schermata è nell'area S e nei test di sync. |
+| SYN-03 | Risolto (V2-12) | Solo presentazione in `src/app/sync.tsx` (logica di `src/features/sync` invariata): campi con segnaposto, "Collega archivio" con il token disabilitato, "Conti e storico" è una riga con freccia. Risolti anche SYN-01 (`PageHeader` con ‹) e SYN-02 (segmento Token · Abbinamento). |
 
-Totale bassa gravità (28): **18 risolti**, **4 non più applicabili**, **6 aperti** (AGG-10, MOV-08, PRV-05, IMPO-03, BAK-04, SYN-03).
+Totale bassa gravità (28): **24 risolti** (gli ultimi sei in V2-12), **4 non più applicabili**, **0 aperti**.
 
 Trasversali toccati da V2-09: **T-13** risolto (stati vuoti con icona, frase e azione; caricamenti con `Skeleton`; errori con "Riprova" in una card rossa); **T-04** chiuso anche per i controlli di `ledger-controls` (niente più opacità); **T-01** migliorato (su iPhone una sotto-pagina con un'azione propria nasconde le scorciatoie Da rivedere / Impostazioni).
+
+## Stato dopo V2-12 · rifinitura dei difetti residui (3 dicembre 2026)
+
+Audit di tutte le schermate a 390 e 1280 px, tema scuro e chiaro, con dati sintetici e con archivio vuoto (`EMPTY=1`). Screenshot prima/dopo in [screenshots-v2-12/](./screenshots-v2-12/).
+
+Difetti di gravità media già elencati sopra e chiusi insieme ai sei di bassa gravità:
+
+| Codice | Stato | Nota |
+| --- | --- | --- |
+| PRV-01 | Risolto (V2-12) | I tre pulsanti di testo sono diventati ‹ periodo ›. |
+| PRV-03 | Risolto (V2-12) | "Calendario · Previsione" è un segmento (largo 360 su desktop). |
+| PRV-04 | Risolto in parte (V2-12) | "Aggiungi scadenza" è bianco con `+` e larghezza naturale su desktop, non più un secondo pulsante arancio. Restano "Prova uno scenario" e i segni sui giorni del calendario. |
+| IMPO-01 | Risolto (V2-12) | Titolo e sottotitolo interi a 390 (V12-01). |
+| BAK-01 | Risolto (V2-12) | Titolo intero a 390 (V12-01). |
+| OBV-01 | Risolto (V2-12) | Il modulo "Nuovo obiettivo" è una sezione sotto un divisore, non una card nella card. |
+| PEO-01 | Risolto (V2-12) | Con l'elenco vuoto c'è solo "Aggiungi persona"; "Nuova persona" compare quando esiste almeno una persona (icona `+` su iPhone). |
+| SYN-01 | Risolto (V2-12) | Vedi SYN-03. |
+| SYN-02 | Risolto (V2-12) | Vedi SYN-03. |
+| T-08 | Risolto (V2-12) | Su desktop il contenuto parte sempre a 32 px dalla barra laterale (prima 264–412 px a seconda della pagina). |
+| BAK-02 | Aperto | La lista conti di Backup resta "+708,88 EUR": i test end-to-end (`test-web-release.cjs` e `test-sync-web.mjs`) cercano proprio quel testo e il test del sync gira solo in CI con Docker. Da fare insieme all'aggiornamento dei due test. |
+
+Difetti nuovi trovati in V2-12:
+
+| Codice | Gravità | Stato | Difetto e correzione |
+| --- | --- | --- | --- |
+| V12-01 | Media | Risolto | A 390 i titoli delle sotto-pagine erano tagliati ("Calendario e pre…", "Importa da 1…", "Conto Corre…") e i sottotitoli pure ("Gestisci le categorie di spesa …"). Su iPhone `PageHeader` con ‹ mette indietro e azioni in una barra e il titolo intero su una riga propria; il sottotitolo può andare su due righe. |
+| V12-02 | Media | Risolto | Tema chiaro: i pulsanti tondi (frecce del periodo in Analisi, Da rivedere, Impostazioni, ‹) avevano lo stesso colore del fondo; la freccia attiva sembrava più spenta di quella disabilitata. Ora sono bianchi con bordo 1 px; anche il contenitore di `Segmented` ha il bordo. |
+| V12-03 | Media | Risolto | Impostazioni a 390: "Conto predefini…" tagliato a favore del valore, e frecce non allineate tra le righe. Ora il titolo non si accorcia, il valore sì, e le frecce sono in colonna. |
+| V12-04 | Bassa | Risolto | Impegni vuoto: le spiegazioni delle cinque scelte erano tagliate a una riga ("Hai pagato anche per altri? Nella sp…"). Ora vanno su due righe. |
+| V12-05 | Bassa | Risolto | Obiettivi e valute: "Totale indicativo in euro ·" con un punto sospeso e date numeriche ("03/12/26"). Ora "Totale indicativo in euro" e "3 dic". "Crea obiettivo" e "Aggiorna cambi" con larghezza naturale su desktop. |
+| V12-06 | Bassa | Risolto | Dettaglio conto: "nel totale" ripetuto nel sottotitolo e sopra il saldo ("Saldo · conta nel totale"). Il sottotitolo ora dice solo tipo e valuta (e "Archiviato" se serve). |
+| V12-07 | Bassa | Risolto | Debiti: il titolo cambiava con il segmento ed era uguale al segmento ("Da pagare" sopra "Da pagare"). Ora il titolo è "Debiti e prestiti". |
+| V12-08 | Media | Risolto | Primo avvio (archivio vuoto): tre pulsanti di larghezze diverse con "Prova con dati demo" allineato a sinistra. Ora import (primario), crea conto (secondario), demo come pulsante leggero centrato. In Conti vuoto su desktop "Importa da 1Money" era largo 975 px: ora larghezza naturale. |
+| V12-09 | Bassa | Aperto | Movimenti a 1280: la riga dei filtri va a capo e "Valuta" finisce da solo su una seconda riga. |
+| V12-10 | Bassa | Aperto | Previsione: due navigazioni impilate (finestra di 30 giorni e mese del calendario). Serve una scelta di prodotto: tenerne una sola. |
+| V12-11 | Bassa | Aperto | Home a 390: i nomi lunghi nella griglia si rimpiccioliscono ("Abbigliamento") o vanno su due righe ("Spesa alimentare"), e le righe della griglia hanno altezze diverse. |
+| V12-12 | Media | Aperto | SET-01 resta: "Prova con dati demo" è ancora nella card Dati delle Impostazioni, accanto a import e backup. |
+
+Da verificare su iPhone reale (Expo Go): la nuova intestazione a due livelli delle sotto-pagine con la safe area; il segmento Token · Abbinamento e lo stato "collegato" della sincronizzazione (non fotografabile senza server); su iPhone l'importo dell'aggiunta resta il tastierino (AGG-10 tocca solo il campo desktop).
 
 ## Tabella riassuntiva
 

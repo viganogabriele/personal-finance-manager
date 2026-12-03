@@ -412,7 +412,7 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
               ))}
             </View>
           </View>
-          <Card padded={false} style={{ paddingVertical: 2, paddingHorizontal: 4 }}>
+          <Card padded={false} style={{ paddingVertical: 2, paddingHorizontal: 4, gap: 0 }}>
             {group.entries.map(({ movement }, index) => {
               const badge = badges.get(movement.id);
               const deposit = deposits.get(movement.id);

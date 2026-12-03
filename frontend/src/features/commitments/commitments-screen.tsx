@@ -252,7 +252,7 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
   const starterRows = (rows: typeof starters) => (
     <View>
       {rows.map((item, index) => (
-        <CommitRow key={item.key} first={index === 0} href={item.href} title={item.title} subtitle={item.body}
+        <CommitRow key={item.key} first={index === 0} href={item.href} title={item.title} subtitle={item.body} subtitleLines={2}
           leading={<IconBadge icon={item.icon} tint={item.tint} />} />
       ))}
     </View>

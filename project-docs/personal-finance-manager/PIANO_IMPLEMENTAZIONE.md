@@ -82,6 +82,7 @@ Dettaglio, accettazione e regole di ogni voce in [PIANO_RIDISEGNO_V2.md](./ridis
 | V2-09 | Stati, vuoti e rifiniture trasversali | Fatta · #61 |
 | V2-10 | Investimenti (segnaposto, nessun modello dati) | Fatta · #62 |
 | V2-11 | Scontrino | Fatta (parti 1 e 2) · #63; parte 3 dopo P1 con dev build |
+| V2-12 | Rifinitura difetti residui (AGG-10, MOV-08, PRV-05, IMPO-03, BAK-04, SYN-03 e nuovi difetti dall'audit di tutte le schermate, vedi [AUDIT.md](./ridisegno-v2/AUDIT.md)) | Fatta · #65 |
 | V2-13 | Caccia ai bug di funzionamento ([elenco](./controlli/06-bug-funzionali.md)) | Fatta · #64 |
 
 **Prima versione del ridisegno (2 dicembre 2026, quasi tutta fatta)**

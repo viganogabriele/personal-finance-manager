@@ -538,10 +538,20 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
       <View style={styles.amountRow} accessibilityLabel={desktop ? undefined : `${t('Importo')} ${amount || '0'} ${currency}`}>
         {receipt && !!amount && <Text style={[styles.amountText, styles.currency, styles.receiptUnit]}>−</Text>}
         {desktop || receipt ? (
-          <TextInput value={amount} onChangeText={text => changeAmount(normalizeTypedExpression(text).slice(0, 24))} inputMode="decimal" autoFocus={!receipt}
-            placeholder={placeholder} placeholderTextColor={color.textMuted} accessibilityLabel={t('Importo')}
-            onSubmitEditing={save}
-            style={[styles.amountText, styles.amountInput, { fontSize: amountSize, width: amountFieldWidth(amount || placeholder, amountSize), maxWidth: receipt && !desktop ? '66%' : '84%' }]} />
+          <View style={[styles.amountField, { maxWidth: receipt && !desktop ? '66%' : '84%' }]}>
+            {/* The typed text is drawn again on top with the decimals in text2 (AGG-10): the field keeps the caret, the selection and the keyboard. */}
+            <TextInput value={amount} onChangeText={text => changeAmount(normalizeTypedExpression(text).slice(0, 24))} inputMode="decimal" autoFocus={!receipt}
+              placeholder={placeholder} placeholderTextColor={color.textMuted} accessibilityLabel={t('Importo')}
+              onSubmitEditing={save}
+              style={[styles.amountText, styles.amountInput, !!amount && styles.amountInputGhost,
+                { fontSize: amountSize, width: amountFieldWidth(amount || placeholder, amountSize), maxWidth: '100%' }]} />
+            {!!amount && (
+              <Text pointerEvents="none" aria-hidden style={[styles.amountText, styles.amountOverlay, { fontSize: amountSize }]}>
+                {expression || fraction === undefined ? amount : whole}
+                {!expression && fraction !== undefined && <Text style={{ color: color.textSecondary }}>{decimalSeparator}{fraction}</Text>}
+              </Text>
+            )}
+          </View>
         ) : expression ? (
           <Text style={[styles.amountText, { fontSize: amountSize }]} numberOfLines={1}>{amount}</Text>
         ) : (
@@ -943,6 +953,10 @@ const styles = StyleSheet.create({
   amountRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, justifyContent: 'center', maxWidth: '100%', minHeight: 66 },
   amountText: { fontFamily: font.semibold, fontSize: 54, color: color.text, letterSpacing: -2, fontVariant: ['tabular-nums'] },
   amountInput: { textAlign: 'right', padding: 0, borderWidth: 0, outlineStyle: 'none' } as object,
+  amountField: { position: 'relative' },
+  // Web only: the text of the field is invisible but the caret stays visible, the overlay shows the digits.
+  amountInputGhost: { color: 'transparent', caretColor: color.text } as object,
+  amountOverlay: { position: 'absolute', right: 0, top: 0, bottom: 0, textAlign: 'right', ...(Platform.OS === 'web' ? { whiteSpace: 'nowrap' } : {}) } as object,
   currency: { color: color.textSecondary, fontSize: 34 },
   receiptUnit: { fontSize: 23 },
   preview: { fontFamily: font.medium, fontSize: 13, color: color.textSecondary, minHeight: 16 },

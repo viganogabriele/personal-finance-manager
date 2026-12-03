@@ -69,10 +69,12 @@ export function StatusPill({ label, tint }: { label: string; tint: string }) {
  * One row of an Impegni list: a 38 px leading icon or avatar (the same indent for people and expenses, AUDIT IMP-05),
  * title, subtitle, an optional progress bar and the amount. Separator lines start after the icon.
  */
-export function CommitRow({ leading, title, subtitle, progress, progressTint, right, rightSub, href, onPress, selected, first, children }: {
+export function CommitRow({ leading, title, subtitle, subtitleLines = 1, progress, progressTint, right, rightSub, href, onPress, selected, first, children }: {
   leading: ReactNode;
   title: string;
   subtitle?: string;
+  /** Explanations (the starter rows) wrap on two lines instead of being cut. */
+  subtitleLines?: number;
   progress?: number;
   progressTint?: string;
   right?: ReactNode;
@@ -90,7 +92,7 @@ export function CommitRow({ leading, title, subtitle, progress, progressTint, ri
       <View style={[styles.rowMain, !first && styles.divider]}>
         <View style={styles.copy}>
           <Text numberOfLines={1} style={type.bodyStrong}>{title}</Text>
-          {!!subtitle && <Text numberOfLines={1} style={type.caption}>{subtitle}</Text>}
+          {!!subtitle && <Text numberOfLines={subtitleLines} style={type.caption}>{subtitle}</Text>}
           {progress !== undefined && <View style={styles.progress}><ProgressBar value={progress} tint={progressTint ?? color.positive} /></View>}
         </View>
         <View style={styles.right}>

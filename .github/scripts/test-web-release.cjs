@@ -158,7 +158,7 @@ async function verifyRelease(browser, url) {
   await button('Conferma importazione', freshTab).click();
   await text('0 salvati', freshTab).waitFor();
   await freshTab.goto(url + '/forecast?entry=offline');
-  await button('Previsione a 30 giorni', freshTab).click();
+  await tab('Previsione', freshTab).click();
   await text('Saldo minimo previsto', freshTab).waitFor();
   assert.deepEqual(externalRequests, []);
   assert.deepEqual(errors, []);
@@ -296,7 +296,7 @@ async function verifyRelease(browser, url) {
   await button('Abbonamento sintetico', clean).filter({ hasText: money('−5,90 €') }).click();
   await button('Abbonamento sintetico', clean).filter({ hasText: money('−5,90 €') }).waitFor();
   await field('Importo di questa scadenza', clean).waitFor();
-  await button('Previsione a 30 giorni', clean).click();
+  await tab('Previsione', clean).click();
   await text('Saldo minimo previsto', clean).waitFor();
   await clean.getByRole('img', { name: 'Grafico del saldo previsto su 30 giorni' }).waitFor();
   await clean.getByLabel('+16,00 €', { exact: true }).last().waitFor();
