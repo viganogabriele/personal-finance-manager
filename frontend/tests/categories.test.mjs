@@ -7,6 +7,9 @@ import { parseAccountingDate } from '../src/domain/ledger/accounting-date.ts';
 import { parseMoney } from '../src/domain/ledger/money.ts';
 import { LedgerArchive } from '../src/features/local-ledger/archive.ts';
 import { categoryAppearance } from '../src/features/categories/appearance.ts';
+import { categoryColors, nextCategoryColor } from '../src/features/categories/palette.ts';
+import { fillCategoryColors } from '../src/features/local-ledger/schema.ts';
+import { categoryPalettes } from '../src/ui/theme.ts';
 import { dailyFlow, flowTotals, monthPeriod, totalsByCategory } from '../src/features/insights/summary.ts';
 
 function open() {
@@ -193,4 +196,36 @@ test('keeps the exact net when gross amounts exceed safe integer precision', () 
   assert.equal(flowTotals(movements, period, 'EUR').net.minorUnits, -2n);
   assert.equal(flowTotals(movements, period, 'EUR').expense.minorUnits, 9007199254740993n);
   assert.equal(totalsByCategory(movements, period, 'EUR', 'expense')[0].amount.minorUnits, 9007199254740993n);
+});
+
+test('new categories take a different palette tint each, stored once and shown in the current theme (D7)', async () => {
+  const archive = open();
+  await archive.initialize();
+  const names = ['Abbonamenti', 'Salute', 'Svago', 'Trasporti', 'Casa'];
+  for (const name of names) await archive.createCategory(name, 'expense');
+  await archive.createCategory('Stipendio', 'income');
+  let { categories } = await archive.snapshot();
+  const expenses = names.map(name => categories.find(item => item.name === name));
+  assert.deepEqual(expenses.map(item => item.color), categoryColors.slice(0, 5), 'no repeated tint among the first ten');
+  assert.equal(categories.find(item => item.name === 'Stipendio').color, categoryColors[0], 'income cycles on its own');
+  assert.equal(categoryAppearance(expenses[1].name, 'expense', expenses[1]).color, categoryColors[1]);
+
+  // A tint picked in the light theme is stored as its dark twin; "automatic" gets a free tint back.
+  await archive.setCategoryStyle(expenses[0].id, null, categoryPalettes.light[7]);
+  ({ categories } = await archive.snapshot());
+  assert.equal(categories.find(item => item.id === expenses[0].id).color, categoryColors[7]);
+  await archive.setCategoryStyle(expenses[0].id, null, null);
+  ({ categories } = await archive.snapshot());
+  assert.equal(categories.find(item => item.id === expenses[0].id).color, categoryColors[0], 'its own old tint is free again');
+  assert.equal(nextCategoryColor([...categoryColors, categoryColors[0]]), categoryColors[1]);
+});
+
+test('the v2 migration colours older categories in their order, per kind', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE categories (id TEXT, name TEXT, type TEXT, color TEXT, archived INTEGER DEFAULT 0, sort_order INTEGER DEFAULT 0);
+    INSERT INTO categories (id, name, type, color) VALUES ('a', 'Bollette', 'expense', NULL), ('b', 'Affitto', 'expense', NULL),
+      ('c', 'Casa', 'expense', '#E46BB0'), ('d', 'Stipendio', 'income', NULL);`);
+  db.exec(fillCategoryColors);
+  const colors = Object.fromEntries(db.prepare('SELECT id, color FROM categories').all().map(row => [row.id, row.color]));
+  assert.deepEqual(colors, { a: categoryColors[1], b: categoryColors[0], c: '#E46BB0', d: categoryColors[0] });
 });

@@ -1,3 +1,16 @@
+/**
+ * Ridisegno v2 (D7): every category without a colour gets a fixed palette tint, cycling in the order shown, per kind.
+ * A restored backup keeps its rows exactly as saved: categories without a colour there fall back to the name hash.
+ */
+export const fillCategoryColors = `
+  UPDATE categories SET color = (
+    SELECT CASE (ranked.position - 1) % 10 WHEN 0 THEN '#5B7CFA' WHEN 1 THEN '#9B7BFF' WHEN 2 THEN '#E46BB0' WHEN 3 THEN '#F2B33D' WHEN 4 THEN '#2BB3C0' WHEN 5 THEN '#56A8F5' WHEN 6 THEN '#C08CF0' WHEN 7 THEN '#C9A27A' WHEN 8 THEN '#8E9AAF' WHEN 9 THEN '#C7C35A' END
+      FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY type ORDER BY archived, sort_order, name, id) AS position
+              FROM categories WHERE color IS NULL) AS ranked
+     WHERE ranked.id = categories.id
+  ) WHERE color IS NULL;
+`;
+
 export const migrations = [
   `
   CREATE TABLE accounts (
@@ -247,4 +260,5 @@ export const migrations = [
   ALTER TABLE recurrences ADD COLUMN cadence TEXT
     CHECK (cadence IS NULL OR (cadence IN ('weekly', 'quarterly', 'yearly') AND frequency = 'monthly' AND subscription_months IS NULL));
   `,
+  fillCategoryColors,
 ];

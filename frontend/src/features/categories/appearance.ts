@@ -1,5 +1,6 @@
 import type { IconName } from '@/ui/icon';
 import { categoryPalette } from '../../ui/theme.ts';
+import { displayCategoryColor } from './palette.ts';
 
 export type CategoryAppearance = { icon: IconName; color: string };
 
@@ -47,15 +48,17 @@ function hash(value: string) {
 }
 
 /**
- * Icon and colour for a category. Derived from the name so imported 1Money categories
- * look right immediately; user overrides arrive with P1.3 persistence.
+ * Icon and colour for a category. The icon is derived from the name so imported 1Money categories look right
+ * immediately; the colour is the palette tint stored on the category, shown in the current theme.
  */
 export function categoryAppearance(name: string | undefined, kind: 'expense' | 'income' = 'expense',
   chosen?: { icon?: string | null; color?: string | null }): CategoryAppearance {
   const key = (name ?? '').trim().toLocaleLowerCase('it');
   const icon = rules.find(([pattern]) => pattern.test(key))?.[1] ?? (kind === 'income' ? 'money' : 'other');
-  const color = key ? categoryPalette[hash(key) % categoryPalette.length] : '#8E8E93';
-  return { icon: (chosen?.icon as IconName | null | undefined) ?? icon, color: chosen?.color ?? color };
+  // Categories get a palette tint when they are created (archive.ensureCategory); the name hash is only a fallback
+  // for rows that still have none, e.g. arriving from an older device.
+  const color = key ? categoryPalette[hash(key) % categoryPalette.length] : categoryPalette[8];
+  return { icon: (chosen?.icon as IconName | null | undefined) ?? icon, color: chosen?.color ? displayCategoryColor(chosen.color) : color };
 }
 
 /** Icon and colour of a stored category, honouring the person's choice. */
