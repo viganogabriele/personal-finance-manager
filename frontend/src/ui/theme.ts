@@ -89,7 +89,7 @@ const light: { [K in keyof typeof dark]: string } = {
 };
 
 /** Ten category tints that are neither the green nor the red of the status colours (DESIGN.md → Palette categorie). */
-const categoryPalettes: Record<Scheme, readonly string[]> = {
+export const categoryPalettes: Record<Scheme, readonly string[]> = {
   dark: ['#5B7CFA', '#9B7BFF', '#E46BB0', '#F2B33D', '#2BB3C0', '#56A8F5', '#C08CF0', '#C9A27A', '#8E9AAF', '#C7C35A'],
   light: ['#3F5FE0', '#7A55F0', '#C4458E', '#C98A12', '#138C99', '#2F7FCC', '#9A5FD0', '#9C7650', '#66718A', '#8F8B23'],
 };

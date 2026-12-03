@@ -24,6 +24,7 @@ import type { OccurrenceException, Recurrence } from '../../domain/ledger/foreca
 import type { BackupRow, BackupTables } from './backup.ts';
 import type { SyncCheckpoint, SyncLocalSnapshot } from '../sync/checkpoint.ts';
 import { migrations } from './schema.ts';
+import { canonicalCategoryColor, nextCategoryColor } from '../categories/palette.ts';
 
 type SqlValue = string | number | null;
 export interface LedgerDatabase {
@@ -362,10 +363,20 @@ export class LedgerArchive {
     );
   }
 
+  /** The palette tint a new category of this kind gets: the least used among its active siblings. */
+  private async freeCategoryColor(type: 'expense' | 'income', except?: string) {
+    const rows = await this.db.getAllAsync<{ color: string | null }>(
+      'SELECT color FROM categories WHERE type = ? AND archived = 0 AND id IS NOT ?', type, except ?? null,
+    );
+    return nextCategoryColor(rows.map(row => row.color));
+  }
+
   private async ensureCategory(name: string, type: 'expense' | 'income') {
+    const [existing] = await this.db.getAllAsync<{ id: string }>('SELECT id FROM categories WHERE type = ? AND name = ?', type, name);
+    if (existing) return existing.id;
     await this.db.runAsync(
-      'INSERT INTO categories (id, name, type) VALUES (?, ?, ?) ON CONFLICT(type, name) DO NOTHING',
-      this.createId(), name, type,
+      'INSERT INTO categories (id, name, type, color) VALUES (?, ?, ?, ?) ON CONFLICT(type, name) DO NOTHING',
+      this.createId(), name, type, await this.freeCategoryColor(type),
     );
     const [stored] = await this.db.getAllAsync<{ id: string }>(
       'SELECT id FROM categories WHERE type = ? AND name = ?', type, name,
@@ -465,14 +476,16 @@ export class LedgerArchive {
     });
   }
 
-  /** Stores the icon and colour chosen for a category; null falls back to the ones derived from the name. */
+  /** Stores the icon and colour chosen for a category. A null icon falls back to the one derived from the name; a null colour gets a free palette tint. */
   setCategoryStyle(id: string, icon: string | null, color: string | null) {
     return this.atomic(async () => {
       if (icon !== null && !/^[A-Za-z_]{1,40}$/.test(icon)) throw new Error('Invalid icon');
       if (color !== null && !/^#[0-9A-Fa-f]{6}$/.test(color)) throw new Error('Invalid colour');
       const [current] = await this.db.getAllAsync('SELECT 1 FROM categories WHERE id = ?', id);
       if (!current) throw new Error('Category is no longer available');
-      await this.db.runAsync('UPDATE categories SET icon = ?, color = ? WHERE id = ?', icon, color, id);
+      const [{ type }] = await this.db.getAllAsync<{ type: 'expense' | 'income' }>('SELECT type FROM categories WHERE id = ?', id);
+      const stored = color === null ? await this.freeCategoryColor(type, id) : canonicalCategoryColor(color);
+      await this.db.runAsync('UPDATE categories SET icon = ?, color = ? WHERE id = ?', icon, stored, id);
     });
   }
 

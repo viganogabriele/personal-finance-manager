@@ -174,7 +174,8 @@ export function Amount({ value, size = 15, signed = false, tone, style, dim = tr
   return (
     <Text accessibilityLabel={`${sign}${main}${fraction}`} numberOfLines={1}
       style={[{ fontFamily: large ? font.light : font.semibold, fontSize: size, color: toneColor, letterSpacing: large ? -0.03 * size : -0.2,
-        fontVariant: ['tabular-nums'] }, style]}>
+        // An explicit line height keeps the comma's tail inside the clipped single line on the Web.
+        lineHeight: Math.ceil(size * 1.3), fontVariant: ['tabular-nums'] }, style]}>
       {sign}{main}{(dimDecimals ?? (dim && size >= 20)) && !zero ? <Text style={{ color: color.textSecondary }}>{fraction}</Text> : fraction}
     </Text>
   );
