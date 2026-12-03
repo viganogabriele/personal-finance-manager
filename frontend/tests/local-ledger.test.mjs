@@ -831,6 +831,14 @@ test('encrypted sync merges two offline draft confirmations into one debit and p
     assert.equal(same.entries[0].movement.id, aExpense);
     assert.equal(same.balances.get('cash').minorUnits, -1000);
     assert.equal(receipts.size, 1);
+    await first.archive.saveMovement(sampleExpense('offline-first'), '', '');
+    await second.archive.saveMovement(sampleExpense('offline-second'), '', '');
+    await syncArchive(first.archive, remote, a.key, a.archiveId, random);
+    await syncArchive(second.archive, remote, b.key, b.archiveId, random);
+    await syncArchive(first.archive, remote, a.key, a.archiveId, random);
+    const { backupsEqual } = await import('../src/features/sync/merge.ts');
+    assert.equal(backupsEqual(await first.archive.exportBackup(), await second.archive.exportBackup()), true);
+    assert.equal((await first.archive.snapshot()).entries.length, 3);
     const candidate = await second.archive.syncSnapshot();
     await second.archive.saveMovement(sampleExpense('intervening'), '', '');
     assert.equal(await second.archive.applySyncCheckpoint(candidate, null), false);
