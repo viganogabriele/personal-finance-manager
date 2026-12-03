@@ -163,6 +163,8 @@ Ridisegno approvato il 2 dicembre 2026. Ogni voce è **una PR**, segue [RIDISEGN
 | S1 | **Sync tra Web e iPhone (P4), logica e backend.** Completa il sync cifrato sul backend esistente: stato (sincronizzato, in corso, errore), recupero dopo errore o dispositivo nuovo, conflitti. Solo livello dati e test (il test del sync usa Docker); l'interfaccia di stato la fa il redesign. Dettaglio: lavora su `backend/` e `frontend/src/features/sync`, riusa ciò che esiste. Esponi un hook o un'API di stato documentata per il redesign. Il test del sync richiede Docker: se non c'è in locale, lancia la CI **una volta sola** con `gh workflow run quadra-ci.yml --ref <ramo>` e leggi l'esito con `gh run list --branch <ramo>`. Se la CI è rossa per le patch Expo troppo recenti, segnalalo e non correggere Expo in questa PR. Ramo `feat/s1-sync`. | Due archivi sintetici convergono dopo modifiche concorrenti. Test del sync verdi. | Fatta · #51 |
 | S2 | **Logica di previsione (P2).** Saldo previsto a 30 giorni dalle ricorrenze (D3) e confronto con uno scenario, nel dominio con test. Nessuna schermata. Dettaglio: funzioni pure nel dominio con test, riusando le ricorrenze della D3 e le conversioni di valuta esistenti; saldo per conto e totale a 30 giorni; scenario come spesa o entrata ipotetica in più. Importi interi in unità minori con valuta esplicita. Ramo `feat/s2-previsione`. | Test di dominio con ricorrenze di ogni frequenza e conti in più valute. | Fatta · #49 |
 
+I risultati del [collaudo sintetico di importazione, backup, previsione e sincronizzazione](./controlli/05-collaudo-dati.md) integrano le voci F2, S1 e S2.
+
 **Area E · Rifinitura e collaudo**
 
 | # | Consegna | Accettazione | Dipende da | Stato |
