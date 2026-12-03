@@ -1,0 +1,27 @@
+/* Guscio della pagina di confronto (non fa parte del design di Quadra). */
+:root { --pg-bg: #151517; --pg-fg: #ECECEE; --pg-2: #9A9AA2; --pg-card: #1E1E21; --pg-line: #2A2A2E; --pg-on: #ECECEE; --pg-on-fg: #111; }
+:root[data-page="light"] { --pg-bg: #E4E4E9; --pg-fg: #18181B; --pg-2: #5F5F68; --pg-card: #F4F4F7; --pg-line: #D2D2D8; --pg-on: #18181B; --pg-on-fg: #fff; }
+html, body { margin: 0; background: var(--pg-bg); color: var(--pg-fg); font-family: "Inter", system-ui, -apple-system, sans-serif; }
+.top { position: sticky; top: 0; z-index: 100; background: color-mix(in srgb, var(--pg-bg) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--pg-line); padding: 14px 24px 12px; }
+.top-r { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.top h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
+.grp { display: inline-flex; background: var(--pg-card); border: 1px solid var(--pg-line); border-radius: 999px; padding: 3px; gap: 2px; }
+.grp button { font: inherit; font-size: 13.5px; font-weight: 600; border: 0; background: none; color: var(--pg-2); height: 34px; padding: 0 14px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.grp button.on { background: var(--pg-on); color: var(--pg-on-fg); }
+.grp button:focus-visible { outline: 2px solid #7aa2ff; outline-offset: 2px; }
+.sp { flex: 1; }
+#dir-line { color: var(--pg-2); font-size: 13.5px; margin-top: 10px; }
+.hint { color: var(--pg-2); font-size: 12px; }
+.hint kbd { font-family: ui-monospace, monospace; border: 1px solid var(--pg-line); border-radius: 4px; padding: 0 4px; }
+.stage-m { display: flex; flex-wrap: wrap; gap: 36px 28px; padding: 28px 24px 60px; justify-content: center; }
+.mf { margin: 0; display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.mf .pz { zoom: .78; padding: 12px; }
+.stage-d { padding: 24px 24px 60px; display: flex; flex-direction: column; gap: 34px; max-width: 1400px; margin: 0 auto; }
+.df { margin: 0; }
+.df .dz { width: 100%; overflow: hidden; border-radius: 14px; box-shadow: 0 0 0 1px var(--pg-line), 0 24px 50px rgba(0,0,0,.25); }
+.df .dzi { width: 1280px; transform-origin: 0 0; }
+.cap { font-size: 13.5px; font-weight: 600; color: var(--pg-fg); display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.cap .n { font-family: ui-monospace, monospace; color: var(--pg-2); font-weight: 500; }
+.q.cam { background: #0c0d0f; color: #fff; }
+.q.cam .home-ind { background: #fff; }
+@media (max-width: 700px) { .top { padding: 10px 16px; } .hint { display: none; } .stage-m, .stage-d { padding-left: 16px; padding-right: 16px; } }
