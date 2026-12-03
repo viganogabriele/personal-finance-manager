@@ -51,8 +51,7 @@ export function monthlyCostMinor(rule: Recurrence) {
   if (rule.cadence === 'weekly') {
     const rounded = (BigInt(rule.amount_minor) * 52n + 6n) / 12n;
     const result = Number(rounded);
-    if (!Number.isSafeInteger(result)) throw new RangeError('Monthly cost exceeds safe integer range');
-    return result;
+    return Number.isSafeInteger(result) ? result : rounded;
   }
   return Math.round(rule.amount_minor / monthStep(rule));
 }

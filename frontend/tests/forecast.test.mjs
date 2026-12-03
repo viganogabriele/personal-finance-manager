@@ -97,6 +97,6 @@ test('weekly monthly cost rounds exactly in minor units for large valid amounts'
   assert.equal(monthlyCostMinor({ ...rule, cadence: 'weekly', amount_minor: 1_000_000_000_000_000 }), 4_333_333_333_333_333);
 });
 
-test('weekly monthly cost rejects results outside the safe integer range', () => {
-  assert.throws(() => monthlyCostMinor({ ...rule, cadence: 'weekly', amount_minor: Number.MAX_SAFE_INTEGER }), RangeError);
+test('weekly monthly cost preserves valid results beyond the safe integer range', () => {
+  assert.equal(monthlyCostMinor({ ...rule, cadence: 'weekly', amount_minor: Number.MAX_SAFE_INTEGER }), 39031196770544294n);
 });

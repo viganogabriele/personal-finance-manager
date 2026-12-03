@@ -78,3 +78,18 @@ test('an archive with nothing open is empty', () => {
   const summary = commitmentsSummary({ ...data, reimbursements: { people: [], shares: [], receipts: [] }, personalLoans: [], recurrences: [] }, date('2026-12-02'));
   assert.equal(summary.empty, true);
 });
+
+
+test('monthly recurring costs remain exact for large valid rules and their sum', () => {
+  const base = { account_id: 'bank', kind: 'expense', frequency: 'monthly', starts_on: date('2026-12-02'), estimated: 0 };
+  const recurrences = [
+    { ...base, id: 'large', name: 'Large', cadence: 'weekly', amount_minor: Number.MAX_SAFE_INTEGER },
+    { ...base, id: 'safe', name: 'Safe', amount_minor: Number.MAX_SAFE_INTEGER },
+    { ...base, id: 'small', name: 'Small', amount_minor: 1 },
+  ];
+  const summary = commitmentsSummary({ ...data, recurrences }, date('2026-12-02'));
+  assert.equal(summary.recurring.find(item => item.rule.id === 'large').monthly, 39031196770544294n);
+  assert.equal(summary.monthlyTotals.get('EUR'), 48038396025285286n);
+  const safeOnly = commitmentsSummary({ ...data, recurrences: recurrences.slice(1) }, date('2026-12-02'));
+  assert.equal(safeOnly.monthlyTotals.get('EUR'), 9007199254740992n);
+});

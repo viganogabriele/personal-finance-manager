@@ -17,7 +17,7 @@ export type CommitmentsInput = {
   occurrenceExceptions: readonly OccurrenceException[];
 };
 
-export type CurrencyTotals = Map<CurrencyCode, number>;
+export type CurrencyTotals = Map<CurrencyCode, number | bigint>;
 
 export type OpenShare = {
   id: string; person: Person; expense: Extract<Movement, { type: 'expense' | 'income' }>;
@@ -27,12 +27,14 @@ export type Loan = {
   account: LedgerAccount; person: Person | undefined; currency: CurrencyCode; original: number; remaining: number;
 };
 export type RecurringItem = {
-  rule: Recurrence; account: LedgerAccount; currency: CurrencyCode; monthly: number; next?: { date: AccountingDate; amountMinor: number };
+  rule: Recurrence; account: LedgerAccount; currency: CurrencyCode; monthly: number | bigint; next?: { date: AccountingDate; amountMinor: number };
 };
 export type PersonOwing = { person: Person; totals: CurrencyTotals };
 
-function add(totals: CurrencyTotals, currency: CurrencyCode, units: number) {
-  totals.set(currency, (totals.get(currency) ?? 0) + units);
+function add(totals: CurrencyTotals, currency: CurrencyCode, units: number | bigint) {
+  const sum = BigInt(totals.get(currency) ?? 0) + BigInt(units);
+  const numeric = Number(sum);
+  totals.set(currency, Number.isSafeInteger(numeric) ? numeric : sum);
 }
 
 /** Amount lent or borrowed at the start: the opening balance or the transfer that created the loan account. */
