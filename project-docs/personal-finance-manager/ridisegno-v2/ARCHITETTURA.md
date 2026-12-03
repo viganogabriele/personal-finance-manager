@@ -119,9 +119,9 @@ Le cifre lette si convertono con `normalizeAmountInput` (`src/ui/format.ts`), ma
 | **C. Servizio esterno** (Google Vision, Azure, AWS Textract, un modello multimodale) | server di terzi | **la foto esce dal dispositivo**: contiene esercente, luogo, ultime cifre della carta | a consumo | ottima, estrae anche le righe | Chiavi da custodire, backend da esporre, consenso esplicito. Contrario allo spirito "locale prima di tutto". |
 | **D. OCR sul server di casa** (homelab) | server proprio | buona | zero a consumo | come B o meglio | Homelab congelato in P1. |
 
-**Raccomandazione:** A come strada principale quando le build native verranno sbloccate, B per il Web desktop già ora (stesso flusso, stesso parser), C escluso. Il parser (riconoscere totale, data, esercente dal testo) è puro TypeScript, testabile con testi sintetici, e si scrive una volta per tutte le opzioni.
+Quadra usa il parser TypeScript condiviso per Tesseract.js sul Web e Apple Vision su iPhone. Il modulo Vision accetta un file locale e restituisce testo, confidenza e posizione. La foto e il testo grezzo OCR vengono elaborati sul dispositivo. Vision è implementato e attende la prova con una dev build, come indicato nel [piano V2-11](./PIANO_RIDISEGNO_V2.md#v2-11--scontrino--parti-1-e-2-fatte-parte-3-iphone-da-verificare).
 
-Finché le build native restano congelate, su iPhone in Expo Go il flusso può partire comunque: la foto si scatta (`expo-image-picker` / `expo-camera`, presenti in Expo Go) e i campi si compilano a mano con la foto accanto. È già un vantaggio rispetto a oggi (ricordare l'importo a memoria).
+In Expo Go si può scattare o scegliere una foto e compilare i campi con la foto accanto. L’anteprima segnala che la lettura automatica è assente.
 
 ## Investimenti
 
@@ -195,5 +195,5 @@ Realizzato nella voce V2-01, in modo più semplice della bozza (niente `useToken
 
 - Hermes: niente `Intl.*` diretto, importi e date solo da `src/ui/format.ts`; `<TabList>` figlio diretto di `<Tabs>`.
 - Importi letti con `normalizeAmountInput`.
-- Nessuna build nativa o EAS: tutto ciò che sopra richiede un modulo nativo (OCR di sistema, Wallet) aspetta lo sblocco del proprietario.
+- Le build native ed EAS richiedono l’autorizzazione del proprietario. Il codice di Apple Vision per V2-11 è stato anticipato su iPhone.
 - Solo dati sintetici in test, screenshot e PR.

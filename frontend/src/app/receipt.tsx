@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReceiptCapture } from '@/features/receipts/capture';
 import type { ParsedReceipt } from '@/features/receipts/parser';
 import type { ReceiptPhoto } from '@/features/receipts/photo';
-import { readReceipt } from '@/features/receipts/read';
+import { isReceiptReadingAvailable, readReceipt } from '@/features/receipts/read';
 import { ReceiptImage } from '@/features/receipts/review';
 import { useLanguage } from '@/i18n/use-language';
 import { Button, Card, IconButton, Skeleton, useLayout } from '@/ui/components';
@@ -27,13 +27,14 @@ export default function ReceiptScreen() {
   useEffect(() => () => controller.current?.abort(), []);
 
   function close() {
+    controller.current?.abort();
     if (router.canGoBack()) router.back();
     else router.dismissTo('/');
   }
 
   function usePhoto() {
     if (!photo || controller.current) return;
-    if (!web) {
+    if (!isReceiptReadingAvailable) {
       setReview({});
       return;
     }
@@ -87,7 +88,9 @@ export default function ReceiptScreen() {
                   ) : (
                     <>
                       <Text style={typography.cardTitle}>{t('Anteprima')}</Text>
-                      <Text style={typography.caption}>{t('Verifica che il totale e la data siano leggibili.')}</Text>
+                      <Text style={typography.caption}>{Platform.OS === 'ios' && !isReceiptReadingAvailable
+                        ? t('Lettura automatica non disponibile in questa versione. Tocca «Usa» per compilare i campi con la foto accanto.')
+                        : t('Verifica che il totale e la data siano leggibili.')}</Text>
                       <View style={styles.actions}>
                         <Button label={t('Rifai')} variant="secondary" onPress={reset} style={{ flex: 1 }} />
                         <Button label={t('Usa')} variant="light" onPress={usePhoto} style={{ flex: 1 }} />

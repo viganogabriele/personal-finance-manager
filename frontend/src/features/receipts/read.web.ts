@@ -2,6 +2,8 @@ import { parseReceipt } from './parser';
 import type { ParsedReceipt } from './parser';
 import type { ReceiptPhoto } from './photo';
 
+export const isReceiptReadingAvailable = true;
+
 export async function readReceipt(photo: ReceiptPhoto, signal: AbortSignal): Promise<ParsedReceipt> {
   const { createWorker, OEM, PSM } = await import('tesseract.js');
   signal.throwIfAborted();
