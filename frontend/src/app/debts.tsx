@@ -16,7 +16,7 @@ import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presen
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { personColor } from '@/features/preferences/person-appearance';
 import {
-  Amount, Button, Card, CardHeader, Columns, EmptyState, Field, IconBadge, PageHeader, PersonAvatar, ProgressBar, Screen, Segmented, useLayout,
+  ArchiveStatus, Amount, Button, Card, CardHeader, Columns, EmptyState, Field, IconBadge, PageHeader, PersonAvatar, ProgressBar, Screen, Segmented, useLayout,
 } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
 import { SelectField } from '@/ui/picker';
@@ -262,9 +262,7 @@ export default function DebtsScreen() {
           router.setParams({ direction: value === 'payable' ? undefined : 'receivable', id: undefined });
         }} options={[{ value: 'payable', label: t('Da pagare') }, { value: 'receivable', label: t('Prestiti fatti') }]} />
       </View>
-      {state.status === 'loading' && <Card><EmptyState icon="people" title={t('Apertura archivio…')} /></Card>}
-      {state.status === 'error' && <Card><EmptyState icon="close" title={t('Impossibile aprire l’archivio locale.')}
-        action={<Button label={t('Riprova')} variant="secondary" onPress={retry} />} /></Card>}
+      {state.status !== 'ready' && <ArchiveStatus status={state.status} onRetry={retry} />}
       {snapshot && (desktop ? (
         <Columns ratios={[1.35, 1]}>{[
           <View key="list" style={styles.column}>{summary}{list}</View>,

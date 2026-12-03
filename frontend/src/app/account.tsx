@@ -5,7 +5,7 @@ import { AccountDetail } from '@/features/accounts/account-detail';
 import { AccountsScreen } from '@/features/accounts/accounts-screen';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
-import { Button, Card, EmptyState, PageHeader, Screen, Skeleton, useLayout } from '@/ui/components';
+import { ArchiveStatus, Button, Card, EmptyState, PageHeader, Screen, Skeleton, useLayout } from '@/ui/components';
 import { radius } from '@/ui/theme';
 
 /** Account detail: a page on iPhone, a panel over the veiled list of Conti on desktop. */
@@ -24,10 +24,12 @@ export default function AccountScreen() {
     return (
       <Screen tabBar={false}>
         <PageHeader title={t('Conto')} back={back} />
-        {state.status === 'loading' ? <Skeleton height={220} round={radius.card} /> : (
+        {state.status === 'loading' ? <Skeleton height={220} round={radius.card} /> : state.status === 'error' ? (
+          <ArchiveStatus status="error" onRetry={retry} />
+        ) : (
           <Card>
-            <EmptyState icon="wallet" title={t(state.status === 'error' ? 'Impossibile aprire l’archivio locale.' : 'Conto non trovato')}
-              action={state.status === 'error' ? <Button label={t('Riprova')} variant="secondary" onPress={retry} /> : undefined} />
+            <EmptyState icon="wallet" title={t('Conto non trovato')}
+              action={<Button label={t('Tutti i conti')} variant="secondary" onPress={() => router.replace('/accounts')} />} />
           </Card>
         )}
       </Screen>

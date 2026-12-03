@@ -16,7 +16,7 @@ import { categoryAppearance } from '@/features/categories/appearance';
 import { accountOptions, currencyOptions } from '@/features/pickers/options';
 import { SelectField } from '@/ui/picker';
 import { Ring } from '@/ui/charts';
-import { Amount, Button, Card, CardHeader, Columns, EmptyState, Field, Inset, PageHeader, Screen } from '@/ui/components';
+import { Amount, ArchiveStatus, Button, Card, CardHeader, Columns, EmptyState, Field, IconButton, Inset, LoadingState, PageHeader, Screen, useLayout } from '@/ui/components';
 import { normalizeAmountInput } from '@/ui/format';
 import { color, font, type as typography } from '@/ui/theme';
 
@@ -35,6 +35,7 @@ async function load(store: LedgerArchive): Promise<State> {
 export default function PlanScreen() {
   const { t, dateFormat, decimalSeparator, language } = useLedgerPresentation();
   const router = useRouter();
+  const { desktop } = useLayout();
   const [state, setState] = useState<State | null>();
   const [valuationCurrency, setValuationCurrency] = useValuationCurrency();
   const [goalName, setGoalName] = useState('');
@@ -43,6 +44,9 @@ export default function PlanScreen() {
   const [expanded, setExpanded] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [openFailed, setOpenFailed] = useState(false);
+  /** Bumped by "Riprova" when the archive could not be opened. */
+  const [attempt, setAttempt] = useState(0);
   const operating = useRef(false);
   const goalId = useRef<string | undefined>(undefined);
 
@@ -54,14 +58,17 @@ export default function PlanScreen() {
         const data = store ? await load(store) : null;
         if (!active) return;
         setState(data);
+        setOpenFailed(false);
       } catch {
-        if (active) setError('Impossibile aprire l’archivio locale.');
+        if (active) setOpenFailed(true);
       }
     }
     void read();
     const stop = subscribeToArchiveChanges(() => void read());
     return () => { active = false; stop(); };
-  }, []));
+    // "Riprova" bumps attempt to open the archive again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt]));
 
   async function run(work: (store: LedgerArchive) => Promise<void>, failure: string) {
     if (!state || operating.current) return;
@@ -170,10 +177,12 @@ export default function PlanScreen() {
   const ratesCard = planning && (
     <Card>
       <CardHeader icon="money" title={t('Valute e cambi')} />
-      <Inset style={{ gap: 6 }}>
-        {totals.map(total => <Amount key={total.currency} value={total} size={total.currency === valuationCurrency ? 24 : 15}
-          style={total.currency === valuationCurrency ? undefined : { color: color.textSecondary }} />)}
-      </Inset>
+      {totals.length > 0 ? (
+        <Inset style={{ gap: 6 }}>
+          {totals.map(total => <Amount key={total.currency} value={total} size={total.currency === valuationCurrency ? 24 : 15}
+            style={total.currency === valuationCurrency ? undefined : { color: color.textSecondary }} />)}
+        </Inset>
+      ) : <Text style={typography.caption}>{t('I saldi compaiono qui quando aggiungi un conto.')}</Text>}
       {totals.length > 1 && (
         <>
           <SelectField label={t('Mostra il totale in')} value={valuationCurrency} onChange={code => setValuationCurrency(code as CurrencyCode)}
@@ -203,9 +212,13 @@ export default function PlanScreen() {
 
   return (
     <Screen tabBar={false} maxWidth={1000}>
-      <PageHeader title={t('Obiettivi e valute')} subtitle={t('I budget mensili sono in Analisi')}
+      <PageHeader title={t('Obiettivi e valute')} subtitle={t('Traguardi di risparmio e saldi per valuta')}
         back={() => (router.canGoBack() ? router.back() : router.replace('/settings'))}
-        actions={<Button label={t('Budget')} icon="chart" variant="secondary" compact href="/analysis" />} />
+        actions={desktop ? <Button label={t('Budget')} icon="chart" variant="secondary" compact href="/analysis" />
+          : <IconButton icon="chart" label={t('Budget')} href="/analysis" />} />
+      {state === undefined && (openFailed
+        ? <ArchiveStatus status="error" onRetry={() => { setOpenFailed(false); setAttempt(value => value + 1); }} />
+        : <LoadingState />)}
       {state === null && <Card><EmptyState icon="target" title={t('L’analisi del registro è disponibile nell’app mobile.')} /></Card>}
       {!!error && <Text accessibilityRole="alert" style={{ color: color.negative }}>{t(error)}</Text>}
       {planning && <Columns ratios={[1.2, 1]}>{[<View key="l">{goalsCard}</View>, <View key="r">{ratesCard}</View>]}</Columns>}

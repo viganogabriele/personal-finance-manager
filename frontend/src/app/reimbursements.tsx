@@ -18,7 +18,7 @@ import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presen
 import { AwaitingAmount, CommitRow, DetailGroup, StatusPill, SummaryCard, sortedTotals } from '@/features/commitments/parts';
 import { personColor } from '@/features/preferences/person-appearance';
 import {
-  Amount, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, IconBadge, IconButton, ListRow, PageHeader, PersonAvatar, Screen, useLayout,
+  Amount, ArchiveStatus, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, IconBadge, IconButton, ListRow, PageHeader, LoadingState, PersonAvatar, Screen, useLayout,
 } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
 import { SelectField } from '@/ui/picker';
@@ -51,6 +51,9 @@ export default function ReimbursementsScreen() {
   const [showDeposits, setShowDeposits] = useState(false);
   const [openShare, setOpenShare] = useState('');
   const [error, setError] = useState<string>();
+  const [openFailed, setOpenFailed] = useState(false);
+  /** Bumped by "Riprova" when the archive could not be opened. */
+  const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
@@ -63,15 +66,20 @@ export default function ReimbursementsScreen() {
       try {
         const archive = await getLocalArchive();
         const data = archive ? await archive.snapshot() : undefined;
-        if (active) setContext(archive && data ? { archive, data } : null);
+        if (active) {
+          setContext(archive && data ? { archive, data } : null);
+          setOpenFailed(false);
+        }
       } catch {
-        if (active) setError('Impossibile aprire l’archivio locale.');
+        if (active) setOpenFailed(true);
       }
     }
     void read();
     const stop = subscribeToArchiveChanges(() => void read());
     return () => { active = false; stop(); };
-  }, []));
+    // "Riprova" bumps attempt to open the archive again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt]));
 
   async function perform(work: (archive: LedgerArchive) => Promise<void>, failure: string) {
     if (!context || running.current) return;
@@ -447,6 +455,9 @@ export default function ReimbursementsScreen() {
         subtitle={desktop ? (expense ? t('Chi ti deve restituire una parte di questa spesa') : t('Soldi che altre persone ti devono restituire')) : undefined}
         back={() => (router.canGoBack() ? router.back() : expense ? router.dismissTo({ pathname: '/movement', params: { id: expense } }) : router.dismissTo('/'))} />
       {context === null && <Text style={typography.caption}>{t('Impossibile aprire l’archivio locale.')}</Text>}
+      {context === undefined && (openFailed
+        ? <ArchiveStatus status="error" onRetry={() => { setOpenFailed(false); setAttempt(value => value + 1); }} />
+        : <LoadingState />)}
       {!!error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
       {!!message && <Text accessibilityLiveRegion="polite" style={styles.success}>{message}</Text>}
       {data && lookup && (

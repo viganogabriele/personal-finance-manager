@@ -25,7 +25,7 @@ import type { DraftConfirmation } from '@/features/local-ledger/draft-card';
 import type { Preferences } from '@/domain/ledger/preferences';
 import { today as todayText } from '@/features/local-ledger/presentation';
 import { walletDraftsUpdated } from '@/features/local-ledger/wallet-intake';
-import { Amount, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, Inset, ListRow, PageHeader, Screen } from '@/ui/components';
+import { Amount, Button, Card, CardHeader, Chip, Columns, EmptyState, ErrorState, Field, Inset, ListRow, LoadingState, PageHeader, Screen } from '@/ui/components';
 
 const states = { pending: 'Da rivedere', confirmed: 'Registrata', matched: 'Abbinata', discarded: 'Scartata' };
 type Data = Awaited<ReturnType<LedgerArchive['snapshot']>>;
@@ -52,6 +52,9 @@ export default function DraftsScreen() {
   const [status, setStatus] = useState<string>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [openFailed, setOpenFailed] = useState(false);
+  /** Bumped by "Riprova" when the queue could not be opened. */
+  const [attempt, setAttempt] = useState(0);
   const working = useRef(false);
 
   function open(draft: PaymentDraft) {
@@ -86,10 +89,11 @@ export default function DraftsScreen() {
         setDrafts(records);
         setData(snapshot);
         setRules(localRules);
+        setOpenFailed(false);
         const initial = records.find(draft => draft.id === id && draft.status === 'pending');
         if (initialLoad && initial) open(initial);
       } catch {
-        if (active) setError('Impossibile aprire la coda locale.');
+        if (active) setOpenFailed(true);
       }
     }
     void read(true);
@@ -102,7 +106,7 @@ export default function DraftsScreen() {
     return () => { active = false; stop(); subscription.remove(); };
     // Only the route id reloads the queue: `open` is recreated on every render and would resubscribe each time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]));
+  }, [id, attempt]));
 
   async function run(action: (store: LedgerArchive) => Promise<void>, failure: string) {
     if (!archive || working.current) return;
@@ -180,9 +184,17 @@ export default function DraftsScreen() {
 
   const list = (
 <View key="drafts" style={[styles.stack, !selection && styles.grid]}>
-            {pendingDrafts.length === 0 && (
+            {openFailed ? (
+              <View style={!selection && styles.full}>
+                <ErrorState title={t('Impossibile aprire la coda locale.')} onRetry={() => { setOpenFailed(false); setAttempt(value => value + 1); }} />
+              </View>
+            ) : !data && archive !== null ? (
+              <View style={!selection && styles.full}><LoadingState summary={false} rows={2} /></View>
+            ) : pendingDrafts.length === 0 && (
               <Card style={!selection && styles.full}><EmptyState icon="inbox" title={t('Niente da confermare')}
-                body={t('I pagamenti da rivedere compaiono qui. Puoi salvarne una bozza da Nuovo movimento.')} /></Card>
+                body={t('I pagamenti da rivedere compaiono qui. Puoi salvarne una bozza da Nuovo movimento.')}
+                action={data?.accounts.some(account => !account.archived)
+                  ? <Button label={t('Nuova spesa')} icon="plus" variant="secondary" compact href="/movement" /> : undefined} /></Card>
             )}
             {data && pendingDrafts.map((draft, index) => (
               <View key={draft.id} style={!selection && styles.cell}><DraftCard draft={draft} position={index + 1} total={pendingDrafts.length} snapshot={data}
@@ -289,7 +301,7 @@ const styles = StyleSheet.create({
   stack: { gap: space.lg },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   full: { width: '100%' },
-  cell: { flexGrow: 1, flexBasis: 360, minWidth: 0 },
+  cell: { flexGrow: 1, flexBasis: 360, minWidth: 0, maxWidth: 560 },
   selected: { borderColor: color.textSecondary },
   warning: { ...typography.caption, color: color.warning },
 });

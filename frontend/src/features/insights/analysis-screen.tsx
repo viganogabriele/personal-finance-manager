@@ -17,7 +17,7 @@ import { currencyOptions, monthOptions } from '@/features/pickers/options';
 import { useLanguage } from '@/i18n/use-language';
 import { Bars } from '@/ui/charts';
 import {
-  Amount, Button, Card, CardHeader, Chip, EmptyState, Field, HeaderIcons, IconBadge, IconButton, PageHeader, ProgressBar, Screen,
+  ArchiveStatus, Amount, Button, Card, CardHeader, Chip, EmptyState, Field, HeaderIcons, IconBadge, IconButton, PageHeader, ProgressBar, Screen,
   Segmented, Skeleton, useLayout,
 } from '@/ui/components';
 import { formatAmount, formatCompact, monthLabel, normalizeAmountInput, shiftMonth, shortDate } from '@/ui/format';
@@ -60,10 +60,7 @@ export default function AnalysisScreen() {
             <Skeleton height={260} round={radius.card} />
           </View>
         ) : (
-          <Card>
-            <EmptyState icon="close" title={t('Impossibile aprire l’archivio locale.')}
-              action={<Button label={t('Riprova')} variant="secondary" onPress={retry} />} />
-          </Card>
+          <ArchiveStatus status="error" onRetry={retry} />
         )}
       </Screen>
     );

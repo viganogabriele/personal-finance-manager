@@ -1,10 +1,10 @@
 import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
 import { DatePicker } from '@/ui/date-picker';
-import { scheme, space } from '@/ui/theme';
+import { color, radius, scheme, space, type } from '@/ui/theme';
 import { normalizeAmountInput } from '@/ui/format';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { getRandomBytesAsync } from 'expo-crypto';
-import { Button, Card, CardHeader, Columns, Field, Inset, PageHeader, useLayout } from '@/ui/components';
+import { ArchiveStatus, Button, Card, CardHeader, Columns, ConfirmDialog, Field, Inset, LoadingState, PageHeader, useLayout } from '@/ui/components';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useRef, useState } from 'react';
@@ -24,7 +24,6 @@ import { exportLedgerCsv } from '@/features/local-ledger/export-csv';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { pickLocalTextFile } from '@/features/local-ledger/pick-file';
 import { controls, LedgerAction, LedgerField } from '@/features/local-ledger/ledger-controls';
-import { palette } from '@/features/local-ledger/presentation';
 import { shareArchiveFile } from '@/features/local-ledger/share-backup';
 
 type ArchiveSnapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
@@ -93,6 +92,9 @@ export default function ArchiveScreen() {
   const [error, setError] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [openFailed, setOpenFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [confirming, setConfirming] = useState<'restore' | 'undo'>();
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -103,15 +105,18 @@ export default function ArchiveScreen() {
         if (active) {
           setArchive(store);
           setData(snapshot);
+          setOpenFailed(false);
         }
       } catch {
-        if (active) setError('Impossibile aprire l’archivio. Riprova dalla Home.');
+        if (active) setOpenFailed(true);
       }
     }
     void read();
     const stop = subscribeToArchiveChanges(() => void read());
     return () => { active = false; stop(); };
-  }, []));
+    // "Riprova" bumps attempt to open the archive again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt]));
 
   // The report filters come from the route (links from Movements and Analysis): apply them whenever they change.
   const reportKey = JSON.stringify([report.kind, report.category, report.period, report.currency, report.entry, report.basis]);
@@ -244,7 +249,9 @@ export default function ArchiveScreen() {
             {Platform.OS === 'web' && data && (
               <Text style={styles.secondary}>{t('Archivio locale del browser. Conserva un backup prima di cancellare i dati del sito.')}</Text>
             )}
-            {archive === undefined && !error && <Text style={styles.secondary}>{t('Apertura archivio…')}</Text>}
+            {archive === undefined && (openFailed
+              ? <ArchiveStatus status="error" onRetry={() => { setOpenFailed(false); setAttempt(value => value + 1); }} />
+              : <LoadingState summary={false} rows={3} />)}
             {data && (account ? (
               <>
                 <View style={styles.card}>
@@ -282,7 +289,7 @@ export default function ArchiveScreen() {
                     <Text style={styles.secondary}>{t('Data contabile')}</Text>
                     <DatePicker label={t('Data contabile')} value={date} onChange={value => { setDate(value); setCheck(undefined); }} />
                     <Text style={styles.secondary}>{t('Saldo dichiarato ·')} {account.currency}</Text>
-                    <TextInput accessibilityLabel={t('Saldo dichiarato')} placeholder={currencyDecimals[account.currency] ? `0${decimalSeparator}${'0'.repeat(currencyDecimals[account.currency])}` : '0'} placeholderTextColor={palette.secondary}
+                    <TextInput accessibilityLabel={t('Saldo dichiarato')} placeholder={currencyDecimals[account.currency] ? `0${decimalSeparator}${'0'.repeat(currencyDecimals[account.currency])}` : '0'} placeholderTextColor={color.textMuted}
                       inputMode="decimal" value={amount} onChangeText={value => { setAmount(value); setCheck(undefined); }}
                       style={styles.input} editable={!busy} />
                     <Action label={t('Calcola variazione')} disabled={busy} onPress={() => void perform(async store => {
@@ -382,14 +389,17 @@ export default function ArchiveScreen() {
                         )}
                         {backup.recurrences > 0 && <Text style={styles.body}>{t('Scadenze programmate')} {backup.recurrences}</Text>}
                         <Text style={styles.warning}>{t('Il ripristino sostituirà l’archivio corrente e ne conserverà una copia locale.')}</Text>
-                        <Button variant="danger" label={t('Sostituisci archivio')} disabled={busy} onPress={() => void perform(async store => {
+                        <Button variant="danger" label={t('Sostituisci archivio')} disabled={busy} onPress={() => setConfirming('restore')} />
+                        <ConfirmDialog visible={confirming === 'restore'} busy={busy} onClose={() => setConfirming(undefined)} icon="upload"
+                          title={t('Sostituire l’archivio?')} body={t('Il ripristino sostituirà l’archivio corrente e ne conserverà una copia locale.')}
+                          confirmLabel={t('Sostituisci')} onConfirm={() => { setConfirming(undefined); void perform(async store => {
                           await store.restoreBackup(backup.text);
                           setBackup(undefined);
                           setUndo(undefined);
                           setData(await store.snapshot());
                           setMessage(t('Archivio ripristinato.'));
                           void refreshReminders().catch(() => setError(t('Archivio ripristinato. Impossibile aggiornare i promemoria.')));
-                        }, t('Il ripristino non è riuscito. L’archivio corrente è rimasto intatto.'))} />
+                        }, t('Il ripristino non è riuscito. L’archivio corrente è rimasto intatto.')); }} />
                         <Button variant="secondary" compact label={t('Chiudi backup')} disabled={busy} onPress={() => setBackup(undefined)} />
                       </Inset>
                     )}
@@ -415,12 +425,16 @@ export default function ArchiveScreen() {
                           <Text key={change.account.id} style={styles.secondary}>{change.account.name} · {formatDelta(change.amount)}</Text>
                         ))}
                         <Button variant="danger" label={t('Conferma annullamento')} disabled={busy || undo.removable === 0}
-                          onPress={() => void perform(async store => {
+                          onPress={() => setConfirming('undo')} />
+                        <ConfirmDialog visible={confirming === 'undo'} busy={busy} onClose={() => setConfirming(undefined)}
+                          title={t('Annullare l’importazione?')}
+                          body={t('{0} movimenti importati spariscono dai saldi. Quelli modificati o collegati restano.', undo.removable)}
+                          confirmLabel={t('Rimuovi movimenti')} onConfirm={() => { setConfirming(undefined); void perform(async store => {
                             const removed = await store.undo(undo);
                             setUndo(undefined);
                             setData(await store.snapshot());
                             setMessage(t('{0} movimenti rimossi.', removed));
-                          }, t('L’annullamento non è riuscito. Rivedi gli effetti prima di riprovare.'))} />
+                          }, t('L’annullamento non è riuscito. Rivedi gli effetti prima di riprovare.')); }} />
                         <Button variant="secondary" compact label={t('Chiudi riepilogo')} disabled={busy} onPress={() => setUndo(undefined)} />
                       </Inset>
                     )}
@@ -600,20 +614,20 @@ export default function ArchiveScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: palette.background },
+  screen: { flex: 1, backgroundColor: color.bg },
   content: { alignSelf: 'center', width: '100%', maxWidth: 1180, paddingVertical: space.md, gap: space.sm },
   header: { gap: space.lg, marginBottom: space.sm },
-  title: { color: palette.text, fontSize: 30, fontWeight: '700' },
-  heading: { color: palette.text, fontSize: 18, fontWeight: '700' },
-  body: { color: palette.text, fontSize: 15 },
-  secondary: { color: palette.secondary, fontSize: 14 },
-  warning: { color: palette.warning, fontSize: 14 },
+  heading: type.heading,
+  body: type.body,
+  secondary: type.caption,
+  warning: { ...type.caption, color: color.negative },
   action: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  link: { color: palette.lavender, fontSize: 15, fontWeight: '600' },
+  link: { ...type.bodyStrong, color: color.accent },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6, paddingVertical: 6 },
   wrap: { flexShrink: 1 },
-  card: { backgroundColor: palette.panel, borderRadius: 12, padding: 12, gap: 6 },
-  input: { minHeight: 44, color: palette.text, borderWidth: 1, borderColor: palette.secondary, padding: 8, borderRadius: 8 },
-  day: { color: palette.secondary, fontSize: 13, fontWeight: '700', paddingTop: 6, paddingBottom: 8 },
-  entry: { minHeight: 52, borderRadius: 12, backgroundColor: palette.panel, paddingHorizontal: 12, paddingVertical: 7, gap: 3 },
+  card: { backgroundColor: color.surface, borderRadius: radius.inset, borderWidth: 1, borderColor: color.border, padding: space.md, gap: 6 },
+  input: { ...type.body, minHeight: 44, borderWidth: 1, borderColor: color.borderStrong, backgroundColor: color.surfaceInset, padding: space.sm,
+    borderRadius: radius.button },
+  day: { ...type.label, paddingTop: 6, paddingBottom: 8 },
+  entry: { minHeight: 52, borderRadius: radius.row, backgroundColor: color.surface, paddingHorizontal: space.md, paddingVertical: 7, gap: 3 },
 });

@@ -25,7 +25,7 @@ import { joinNoteAndTags, splitNoteAndTags } from '@/features/quick-add/note-tag
 import { defaultRefundEntry, refundSummary, resolveRefundShares } from '@/features/quick-add/refund-split';
 import type { RefundEntry, RefundMode } from '@/features/quick-add/refund-split';
 import { accountOptions, categoryOptions } from '@/features/pickers/options';
-import { Button, Chip, IconBadge, IconButton, PersonAvatar, Segmented, useLayout } from '@/ui/components';
+import { Button, Chip, ConfirmDialog, ErrorState, IconBadge, IconButton, PersonAvatar, Segmented, Skeleton, useLayout } from '@/ui/components';
 import { CalendarGrid } from '@/ui/date-picker';
 import { currencySymbol, dayLabel, normalizeAmountInput, shiftDay, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
@@ -43,6 +43,8 @@ type ArchiveSnapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
 const titles = { expense: 'Nuova spesa', income: 'Nuova entrata', transfer: 'Nuovo trasferimento' } as const;
 const saveLabels = { expense: 'Salva spesa', income: 'Salva entrata', transfer: 'Salva trasferimento' } as const;
 const savedMessages = { expense: 'Spesa salvata', income: 'Entrata salvata', transfer: 'Trasferimento salvato' } as const;
+const deleteTitles = { expense: 'Eliminare questa spesa?', income: 'Eliminare questa entrata?', transfer: 'Eliminare questo trasferimento?' } as const;
+const openFailed = 'Impossibile aprire l’archivio locale.';
 
 function recentCategory(snapshot: ArchiveSnapshot | undefined, type: 'expense' | 'income', accountId: string) {
   const match = snapshot?.entries.find(({ movement }) =>
@@ -107,6 +109,8 @@ export default function MovementScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [pendingDelete, setPendingDelete] = useState(false);
+  /** Bumped by "Riprova" when the archive could not be opened. */
+  const [attempt, setAttempt] = useState(0);
   const operation = useRef(false);
   const newMovementId = useRef<string | undefined>(undefined);
 
@@ -174,13 +178,13 @@ export default function MovementScreen() {
           setCategory(tile?.name ?? suggestedCategory(snapshot, saved, kind, suggestedAccount));
         }
       } catch {
-        if (active) setError('Impossibile aprire l’archivio locale.');
+        if (active) setError(openFailed);
       }
     })();
     return () => { active = false; };
     // amountInput follows the language: changing it must not reload the form and drop what the person typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [account, categoryId, duplicateMode, id, startKind, from, to]);
+  }, [account, categoryId, duplicateMode, id, startKind, from, to, attempt]);
 
   async function run(work: (store: LedgerArchive) => Promise<void>, message: string) {
     if (!archive || operation.current) return;
@@ -516,15 +520,20 @@ export default function MovementScreen() {
     </View>
   );
 
-  const footer = pendingDelete && version && id ? (
-    <View style={styles.confirmRow}>
-      <Button label={t('Annulla')} variant="secondary" style={{ flex: 1 }} onPress={() => setPendingDelete(false)} />
-      <Button label={t('Conferma eliminazione')} icon="trash" variant="danger" style={{ flex: 2 }} disabled={busy} onPress={() => void run(async store => {
-        await store.deleteMovement(id, version.revision, version.generation);
-        close();
-      }, t('Impossibile eliminare il movimento. Potrebbe essere stato modificato o collegato.'))} />
-    </View>
-  ) : (
+  const remove = () => {
+    if (!version || !id) return;
+    setPendingDelete(false);
+    void run(async store => {
+      await store.deleteMovement(id, version.revision, version.generation);
+      close();
+    }, t('Impossibile eliminare il movimento. Potrebbe essere stato modificato o collegato.'));
+  };
+  const deleteDialog = (
+    <ConfirmDialog visible={pendingDelete && !!version && !!id} busy={busy} onClose={() => setPendingDelete(false)} onConfirm={remove}
+      title={t(deleteTitles[type])} body={t('Il movimento sparisce dai saldi e dai grafici.')} confirmLabel={t('Elimina')} />
+  );
+
+  const footer = (
     <View style={{ gap: 6 }}>
       {invalidRefund && <Text accessibilityRole="alert" style={styles.error}>{t('Inserisci una quota positiva per ogni persona o rimuovila dal rimborso.')}</Text>}
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
@@ -697,9 +706,16 @@ export default function MovementScreen() {
         <Text accessibilityRole="header" style={[typography.heading, { flex: 1 }]}>{title}</Text>
         <IconButton icon="close" label={t('Chiudi')} onPress={close} />
       </View>
-      <Text style={typography.caption}>
-        {archive === null ? t('L’inserimento è disponibile nell’app mobile.') : error ? t(error) : t('Apertura archivio…')}
-      </Text>
+      {archive === null ? <Text style={typography.caption}>{t('L’inserimento è disponibile nell’app mobile.')}</Text>
+        : error ? (
+          <ErrorState title={t(error)} onRetry={error === openFailed ? () => { setError(undefined); setAttempt(value => value + 1); } : undefined} />
+        ) : (
+          <View accessible accessibilityRole="progressbar" accessibilityLabel={t('Apertura archivio…')} style={{ gap: 12 }}>
+            <Skeleton width="55%" height={44} round={radius.row} style={{ alignSelf: 'center' }} />
+            <Skeleton height={44} round={radius.row} />
+            <Skeleton height={44} round={radius.row} />
+          </View>
+        )}
     </>
   ) : panel === 'newCategory' ? subPage(t('Nuova categoria'), newCategoryPage)
     : panel === 'date' ? subPage(t('Data'), calendar)
@@ -719,6 +735,7 @@ export default function MovementScreen() {
           {body}
         </SafeAreaView>
       </KeyboardAvoidingView>
+      {deleteDialog}
     </View>
   );
 }

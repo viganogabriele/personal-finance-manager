@@ -78,7 +78,7 @@ export function AccountEditor({ account, snapshot, archive, desktop, close, save
         <IconBadge icon={kinds[icon].icon} tint={kinds[icon].color} size={56} /></Pressable>
         {iconsOpen && <View style={{ flexDirection:'row', gap:space.sm }}>{(Object.keys(kinds) as Kind[]).map(k =>
           <IconButton key={k} icon={kinds[k].icon} label={t(kinds[k].label)} onPress={() => {setIcon(k);setIconsOpen(false);}} />)}</View>}
-        <Field label={t('Nome conto')} value={name} onChangeText={setName} />
+        <Field label={t('Nome conto')} placeholder={t('Es. Conto corrente, Contanti')} value={name} onChangeText={setName} />
         <Segmented value={kind} options={(Object.keys(kinds) as Kind[]).map(value => ({value,label:t(kinds[value].label)}))}
           onChange={value => {setKind(value);setIcon(value);}} />
       </Card>

@@ -6,7 +6,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { nextPersonColor, personColor } from '@/features/preferences/person-appearance';
 import { useLanguage } from '@/i18n/use-language';
-import { Button, Card, EmptyState, Field, ListRow, PageHeader, PersonAvatar, Screen, Sheet } from '@/ui/components';
+import { ArchiveStatus, Button, Card, EmptyState, Field, ListRow, PageHeader, PersonAvatar, Screen, Sheet } from '@/ui/components';
 import { Icon } from '@/ui/icon';
 import { categoryPalette, color, space, type } from '@/ui/theme';
 
@@ -51,8 +51,7 @@ export default function PeopleScreen() {
       <PageHeader title={t('Persone')} subtitle={t('Chi ti rimborsa o a chi presti dei soldi')} back={back}
         actions={<Button label={t('Nuova persona')} icon="plus" variant="light" compact onPress={add} />} />
       {state.status !== 'ready' ? (
-        <Card><EmptyState icon="people" title={t(state.status === 'loading' ? 'Apertura archivio…' : 'Impossibile aprire l’archivio locale.')}
-          action={state.status === 'error' ? <Button label={t('Riprova')} variant="secondary" onPress={retry} /> : undefined} /></Card>
+        <ArchiveStatus status={state.status} onRetry={retry} summary={false} />
       ) : people.length === 0 ? (
         <Card>
           <EmptyState icon="people" title={t('Non hai ancora aggiunto nessuna persona.')}

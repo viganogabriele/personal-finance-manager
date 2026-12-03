@@ -29,7 +29,7 @@ import { personColor } from '@/features/preferences/person-appearance';
 import { useLanguage } from '@/i18n/use-language';
 import { Donut, MiniBars } from '@/ui/charts';
 import {
-  Amount, Button, Card, CardHeader, EmptyState, HeaderIcons, IconBadge, ListRow, PageHeader, PersonAvatar, Screen, useLayout,
+  ArchiveStatus, Amount, Button, Card, CardHeader, EmptyState, HeaderIcons, IconBadge, ListRow, PageHeader, PersonAvatar, Screen, useLayout,
 } from '@/ui/components';
 import { dayLabel, monthLabel, shiftMonth, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
@@ -49,11 +49,7 @@ export default function HomeScreen() {
     <Screen>
       {(state.status !== 'ready' || !state.snapshot.accounts.length) && <PageHeader title={t('Categorie')} />}
       {state.status === 'ready' ? <Overview snapshot={state.snapshot} archive={state.archive} refresh={async () => setState({ ...state, snapshot: await state.archive.snapshot() })} /> : (
-        <Card>
-          <EmptyState icon={state.status === 'error' ? 'close' : 'inbox'}
-            title={t(state.status === 'loading' ? 'Apertura archivio…' : 'Impossibile aprire l’archivio locale.')}
-            action={state.status === 'error' ? <Button label={t('Riprova')} variant="secondary" onPress={retry} /> : undefined} />
-        </Card>
+        <ArchiveStatus status={state.status} onRetry={retry} />
       )}
     </Screen>
   );

@@ -16,7 +16,7 @@ import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { personColor } from '@/features/preferences/person-appearance';
 import { useLanguage } from '@/i18n/use-language';
 import {
-  Amount, Button, Card, CardHeader, Columns, EmptyState, IconBadge, IconButton, KpiTile, PageHeader, PersonAvatar, Screen, useLayout,
+  ArchiveStatus, Amount, Button, Card, CardHeader, Columns, EmptyState, IconBadge, IconButton, KpiTile, PageHeader, PersonAvatar, Screen, useLayout,
 } from '@/ui/components';
 import { CalendarGrid } from '@/ui/date-picker';
 import { formatAmount, shortDate } from '@/ui/format';
@@ -44,11 +44,7 @@ export default function CommitmentsScreen() {
     return (
       <Screen>
         <PageHeader title={t('Impegni')} />
-        <Card>
-          <EmptyState icon={state.status === 'error' ? 'close' : 'inbox'}
-            title={t(state.status === 'loading' ? 'Apertura archivio…' : 'Impossibile aprire l’archivio locale.')}
-            action={state.status === 'error' ? <Button label={t('Riprova')} variant="secondary" onPress={retry} /> : undefined} />
-        </Card>
+        <ArchiveStatus status={state.status} onRetry={retry} />
       </Screen>
     );
   }
