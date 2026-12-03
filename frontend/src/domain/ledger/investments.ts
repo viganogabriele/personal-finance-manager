@@ -131,3 +131,16 @@ export function investmentValueSeries(
     return { date: point.date, value: latest ? Math.max(0, latest.value_minor + point.value - anchor(latest.date)) : point.value };
   });
 }
+
+/**
+ * Income received in a calendar year in the categories the person marked as returns (interest), as minor units per currency.
+ * Only income counts: nothing is calculated, the person records the interest they actually receive.
+ */
+export function interestReceived(movements: readonly Movement[], categoryIds: ReadonlySet<string>, year: string) {
+  const totals = new Map<string, number>();
+  for (const movement of movements) {
+    if (movement.type !== 'income' || !movement.categoryId || !categoryIds.has(movement.categoryId) || !movement.date.startsWith(`${year}-`)) continue;
+    totals.set(movement.amount.currency, (totals.get(movement.amount.currency) ?? 0) + movement.amount.minorUnits);
+  }
+  return totals;
+}

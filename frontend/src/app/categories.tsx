@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { parseInterestCategories } from '@/domain/ledger/preferences';
 import { categoryAppearance, categoryIcons, categoryLook } from '@/features/categories/appearance';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
@@ -77,6 +78,7 @@ export default function CategoriesScreen() {
   const targets = active.filter(category => category.id !== editing);
   const look = item && categoryAppearance(name || item.name, item.type, style);
   const count = item ? usage.get(item.id) ?? 0 : 0;
+  const interestIds = parseInterestCategories(snapshot.preferences.interest_categories);
   const mergeTarget = targets.find(target => target.id === targetId)?.name ?? '';
   const editor = item && look && (merging ? (
       <Card>
@@ -131,6 +133,14 @@ export default function CategoriesScreen() {
       {!!(style.icon || style.color) && (
         <Button label={t('Torna a icona e colore automatici')} variant="ghost" compact onPress={() => setStyle({ icon: null, color: null })} />
       )}
+      {item.type === 'income' && (
+        <Button label={interestIds.has(item.id) ? t('Conta come rendimento: sì') : t('Conta come rendimento: no')} icon="chartUp" variant="secondary" compact disabled={busy}
+          onPress={() => void perform(() => {
+            const next = new Set(interestIds);
+            if (!next.delete(item.id)) next.add(item.id);
+            return archive.savePreference('interest_categories', next.size ? [...next].join(',') : null);
+          }, t('Impossibile aggiornare la categoria.'))} />
+      )}
       <View style={styles.actions}>
         {targets.length > 0 && <Button label={t('Unisci con un’altra categoria')} icon="transfer" variant="secondary" compact disabled={busy}
           onPress={() => { setMerging(true); setError(undefined); }} />}
@@ -158,7 +168,8 @@ export default function CategoriesScreen() {
     return (
       <View key={category.id} style={styles.stack}>
         <ListRow icon={look.icon} tint={look.color} title={category.name} selected={editing === category.id}
-          subtitle={count ? `${count} ${t(count === 1 ? 'movimento' : 'movimenti')}` : t('Non usata')}
+          subtitle={[count ? `${count} ${t(count === 1 ? 'movimento' : 'movimenti')}` : t('Non usata'),
+            parseInterestCategories(snapshot.preferences.interest_categories).has(category.id) ? t('Rendimento') : ''].filter(Boolean).join(' · ')}
           onPress={() => {
             if (busy) return;
             setEditing(category.id);

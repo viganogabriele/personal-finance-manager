@@ -91,14 +91,14 @@ Il proprietario ha chiesto di registrare e consultare i propri investimenti (con
 
 | # | Consegna | Accettazione | Stato |
 | --- | --- | --- | --- |
-| I0 | Documenti: Area I, modello degli Investimenti in `ARCHITETTURA.md`, mockup, decisioni. | Approvata dal proprietario. | Fatta |
-| I1 | **Tipo di conto Investimenti** (`kind = 'investment'`): scelta in Nuovo conto, gruppo in Conti. | Un conto di investimento si crea, sopravvive a backup e ripristino e si distingue dagli altri. | Aperta |
-| I2 | ⛁ **Valori e scadenze**: migrazione (`accounts.matures_on`, `accounts.maturity_minor`, `account_valuations`), backup versione 20, chiave di sync, funzioni di dominio (valore, guadagno lordo, tempo alla scadenza) e livello dati. | Test di dominio con numeri; ripristino di un backup versione 19; migrazione da database vecchio. | Aperta |
-| I3 | **Patrimonio**: `netWorth` con Liquidità e Investimenti; i conti di investimento fuori dal chip Saldo e dalla previsione; cambi mancanti segnalati. | Test: totale = somma delle parti, con valuta estera e senza valutazioni. | Aperta |
-| I4 | **Schermata Investimenti e Conti**: sostituisce il segnaposto (V2-10); Conti con le due parti, segmento e liste; Scadenze; desktop con colonna destra. | Screenshot come il mockup, a 390 e 1280 px, scuro e chiaro. | Aperta |
-| I5 | **Aggiorna valore e Nuovo conto**: scheda con tastierino e guadagno lordo in anteprima; campi valore di oggi, data e cifra a scadenza. | Screenshot; importi letti con `normalizeAmountInput`. | Aperta |
-| I6 | **Dettaglio del conto di investimento**: versato, "A scadenza", valori inseriti, versamenti, grafico; demo sintetica e script end-to-end. | Screenshot; `test-web-release.cjs` verde. | Aperta |
-| I7 | **Interessi**: una categoria di entrata può contare come rendimento; "Interessi ricevuti quest'anno" in Investimenti. | Test di dominio; screenshot. | Aperta |
+| I0 | Documenti: Area I, modello degli Investimenti in `ARCHITETTURA.md`, mockup, decisioni. | Approvata dal proprietario. | Fatta · #67 |
+| I1 | **Tipo di conto Investimenti** (`kind = 'investment'`): scelta in Nuovo conto, gruppo in Conti. | Un conto di investimento si crea, sopravvive a backup e ripristino e si distingue dagli altri. | Fatta · #68 |
+| I2 | ⛁ **Valori e scadenze**: migrazione (`accounts.matures_on`, `accounts.maturity_minor`, `account_valuations`), backup versione 20, chiave di sync, funzioni di dominio (valore, guadagno lordo, tempo alla scadenza) e livello dati. | Test di dominio con numeri; ripristino di un backup versione 19; migrazione da database vecchio. | Fatta · #69 |
+| I3 | **Patrimonio**: `netWorth` con Liquidità e Investimenti; i conti di investimento fuori dal chip Saldo e dalla previsione; cambi mancanti segnalati. | Test: totale = somma delle parti, con valuta estera e senza valutazioni. | Fatta · #70 |
+| I4 | **Schermata Investimenti e Conti**: sostituisce il segnaposto (V2-10); Conti con le due parti, segmento e liste; Scadenze; desktop con colonna destra. | Screenshot come il mockup, a 390 e 1280 px, scuro e chiaro. | Fatta · #71 |
+| I5 | **Aggiorna valore e Nuovo conto**: scheda con tastierino e guadagno lordo in anteprima; campi valore di oggi, data e cifra a scadenza. | Screenshot; importi letti con `normalizeAmountInput`. | Fatta · #72 |
+| I6 | **Dettaglio del conto di investimento**: versato, "A scadenza", valori inseriti, versamenti, grafico; demo sintetica e script end-to-end. | Screenshot; `test-web-release.cjs` verde. | Fatta · #73 |
+| I7 | **Interessi**: una categoria di entrata può contare come rendimento; "Interessi ricevuti quest'anno" in Investimenti. | Test di dominio; screenshot. | Fatta · #74 |
 
 Collaudo su iPhone (Expo Go) e prova personale: li fa il proprietario in E2.
 

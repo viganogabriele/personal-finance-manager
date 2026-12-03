@@ -14,6 +14,8 @@ export const preferenceKeys = [
   'last_category_income',
   /** '1' shows the Investimenti placeholder (sidebar item and the Liquidità · Investimenti switch in Conti). */
   'investments_enabled',
+  /** Ids of the income categories that count as investment returns (interest), separated by commas. */
+  'interest_categories',
 ] as const;
 
 export type PreferenceKey = (typeof preferenceKeys)[number];
@@ -39,6 +41,9 @@ export function parsePreference(key: unknown, value: unknown): string {
     case 'investments_enabled':
       if (value !== '1' && value !== '0') throw new Error('Invalid preference');
       return value;
+    case 'interest_categories':
+      if (value.length > 2000 || !/^[^,\s]+(,[^,\s]+)*$/.test(value)) throw new Error('Invalid preference');
+      return value;
     case 'month_start_day': {
       if (!/^\d{1,2}$/.test(value) || Number(value) < 1 || Number(value) > 28) throw new Error('Invalid preference');
       return String(Number(value));
@@ -54,4 +59,9 @@ export function defaultReimbursementMinor(expenseMinor: number, choice: Reimburs
   if (choice === 'all') return expenseMinor;
   if (choice === 'half') return Math.floor(expenseMinor / 2);
   return 0;
+}
+
+/** The category ids saved in the `interest_categories` preference. */
+export function parseInterestCategories(value: string | undefined) {
+  return new Set((value ?? '').split(',').filter(Boolean));
 }
