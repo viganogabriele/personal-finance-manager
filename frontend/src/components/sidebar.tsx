@@ -8,6 +8,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SourceMenu } from '@/components/source-menu';
 import type { MenuAnchor } from '@/components/source-menu';
 import { usePendingDraftCount } from '@/features/local-ledger/use-pending-drafts';
+import { useInvestmentsEnabled } from '@/features/preferences/use-investments';
 import { defaultSource } from '@/features/sources/registry';
 import { useLanguage } from '@/i18n/use-language';
 import { Icon } from '@/ui/icon';
@@ -26,6 +27,8 @@ export function Sidebar() {
   const active = sectionForPath(path)?.id;
   const split = useRef<ComponentRef<typeof View>>(null);
   const [menu, setMenu] = useState<MenuAnchor>();
+  const investments = useInvestmentsEnabled();
+  const visible = (section: Section) => section.optional !== 'investments' || investments;
 
   // "N" opens a new expense from anywhere, unless the user is typing.
   useEffect(() => {
@@ -71,7 +74,7 @@ export function Sidebar() {
           <Icon name="chevronDown" size={15} tint={color.onAccent} />
         </Pressable>
       </View>
-      {sidebarSections('main').map(link)}
+      {sidebarSections('main').filter(visible).map(link)}
       <Text style={styles.group}>{t('Strumenti')}</Text>
       {sidebarSections('tools').map(link)}
       <View style={{ flex: 1 }} />

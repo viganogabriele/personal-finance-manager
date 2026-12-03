@@ -5,7 +5,7 @@ import type { IconName } from '../icon.tsx';
  * new section is added here once (see ridisegno-v2/ARCHITETTURA.md → Registro delle sezioni).
  * Labels are Italian keys of t('…'). Pure data: also imported by the Node tests.
  */
-export type SectionId = 'categories' | 'accounts' | 'movements' | 'analysis' | 'commitments' | 'review' | 'settings';
+export type SectionId = 'categories' | 'accounts' | 'investments' | 'movements' | 'analysis' | 'commitments' | 'review' | 'settings';
 
 export type Section = {
   id: SectionId;
@@ -18,10 +18,12 @@ export type Section = {
   /** Other paths that belong to the section (to highlight it). */
   paths: string[];
   /** Where it appears on the phone: one of the four tabs, a link from the Categorie page, or a header icon. */
-  mobile: { kind: 'tab'; order: 1 | 2 | 4 | 5 } | { kind: 'home-link' } | { kind: 'header' };
+  mobile: { kind: 'tab'; order: 1 | 2 | 4 | 5 } | { kind: 'home-link' } | { kind: 'header' } | { kind: 'accounts-switch' };
   desktop: { group: 'main' | 'tools' | 'footer'; order: number };
   /** Number shown next to it. */
   badge?: 'pendingDrafts';
+  /** Shown only when the matching setting is on (V2-10: Investimenti, off by default). */
+  optional?: 'investments';
 };
 
 export const sections: readonly Section[] = [
@@ -29,6 +31,8 @@ export const sections: readonly Section[] = [
     mobile: { kind: 'tab', order: 1 }, desktop: { group: 'main', order: 1 } },
   { id: 'accounts', label: 'Conti', icon: 'wallet', href: '/accounts', tab: 'accounts', paths: ['/accounts', '/account'],
     mobile: { kind: 'tab', order: 2 }, desktop: { group: 'main', order: 2 } },
+  { id: 'investments', label: 'Investimenti', icon: 'chartUp', href: '/investments', paths: ['/investments'],
+    mobile: { kind: 'accounts-switch' }, desktop: { group: 'main', order: 2.5 }, optional: 'investments' },
   { id: 'movements', label: 'Movimenti', icon: 'list', href: '/movements', tab: 'movements', paths: ['/movements'],
     mobile: { kind: 'tab', order: 4 }, desktop: { group: 'main', order: 3 } },
   { id: 'analysis', label: 'Analisi', icon: 'chart', href: '/analysis', tab: 'analysis', paths: ['/analysis', '/plan', '/forecast'],

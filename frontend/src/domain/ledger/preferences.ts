@@ -12,6 +12,8 @@ export const preferenceKeys = [
   'month_start_day',
   'last_category_expense',
   'last_category_income',
+  /** '1' shows the Investimenti placeholder (sidebar item and the Liquidità · Investimenti switch in Conti). */
+  'investments_enabled',
 ] as const;
 
 export type PreferenceKey = (typeof preferenceKeys)[number];
@@ -33,6 +35,9 @@ export function parsePreference(key: unknown, value: unknown): string {
       return parseCurrencyCode(value.toUpperCase());
     case 'reimbursement_share':
       if (!(reimbursementShareChoices as readonly string[]).includes(value)) throw new Error('Invalid preference');
+      return value;
+    case 'investments_enabled':
+      if (value !== '1' && value !== '0') throw new Error('Invalid preference');
       return value;
     case 'month_start_day': {
       if (!/^\d{1,2}$/.test(value) || Number(value) < 1 || Number(value) > 28) throw new Error('Invalid preference');

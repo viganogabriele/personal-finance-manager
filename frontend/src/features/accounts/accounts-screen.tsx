@@ -22,6 +22,7 @@ import { Icon, type IconName } from '@/ui/icon';
 import { color, elevation, font, radius, space, type, withAlpha } from '@/ui/theme';
 
 import { AccountPanel } from './account-detail';
+import { AssetsSwitch } from './assets-switch';
 import { BalanceArea, Sparkline } from './balance-chart';
 import { GradientKpi, kpiText } from './gradient-kpi';
 import { accountKind, convertedBalance, kindGroups, kindLabels, netWorth, type AccountKind } from './totals';
@@ -290,6 +291,7 @@ export function AccountsScreen({ panelId, closePanel, openBalance }: { panelId?:
     return (
       <Screen>
         {header}
+        {!editingOrder && !formOpen && <AssetsSwitch value="liquidity" />}
         {form}
         {!editingOrder && hero}
         {!editingOrder && kpis}
@@ -301,6 +303,7 @@ export function AccountsScreen({ panelId, closePanel, openBalance }: { panelId?:
     <View style={{ flex: 1 }}>
       <Screen>
         {header}
+        {!editingOrder && !formOpen && <AssetsSwitch value="liquidity" />}
         {form}
         <View style={styles.desktopColumns}>
           <View style={{ flex: 1, minWidth: 0, gap: space.lg }}>
