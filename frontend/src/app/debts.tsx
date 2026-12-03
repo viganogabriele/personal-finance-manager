@@ -8,12 +8,13 @@ import { parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { CurrencyPicker } from '@/features/local-ledger/currency-picker';
-import { accountAppearance } from '@/features/insights/rows';
 import { today } from '@/features/local-ledger/presentation';
+import { accountOptions } from '@/features/pickers/options';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
-import { Amount, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, IconBadge, PageHeader, Screen, Segmented, useLayout } from '@/ui/components';
+import { Amount, Button, Card, CardHeader, Columns, EmptyState, Field, IconBadge, PageHeader, Screen, Segmented, useLayout } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
+import { SelectField } from '@/ui/picker';
 import { normalizeAmountInput } from '@/ui/format';
 import { color, type as typography } from '@/ui/theme';
 
@@ -106,16 +107,14 @@ export default function DebtsScreen() {
       <Field label={t('Importo · {0}', currency ?? '')} value={form.amount} inputMode="decimal" editable={!busy}
         onChangeText={amount => setForm({ ...form, amount })} />
       <DatePicker value={form.date} max={today()} onChange={date => setForm({ ...form, date })} />
-      <Text style={typography.label}>{t((form.kind === 'new') === payable ? 'Conto di accredito del prestito' : 'Conto di addebito')}</Text>
-      <View style={styles.chips}>
-        {form.kind === 'new' && <Chip label={t(payable ? 'Debito già esistente' : 'Credito già esistente')} selected={!form.cashAccountId}
-          onPress={() => setForm({ ...form, cashAccountId: undefined, cashAmount: undefined })} />}
-        {eligible.map(account => {
-          const look = accountAppearance(account);
-          return <Chip key={account.id} label={account.name} icon={look.icon} tint={look.color} selected={account.id === form.cashAccountId}
-            onPress={() => setForm({ ...form, cashAccountId: account.id, cashAmount: undefined })} />;
-        })}
-      </View>
+      <SelectField label={t((form.kind === 'new') === payable ? 'Conto di accredito del prestito' : 'Conto di addebito')} disabled={busy}
+        value={form.cashAccountId ?? ''} placeholder={t('Scegli un conto')}
+        onChange={id => setForm(form.kind === 'new' ? { ...form, cashAccountId: id || undefined, cashAmount: undefined } : { ...form, cashAccountId: id, cashAmount: undefined })}
+        options={[
+          ...(form.kind === 'new' ? [{ value: '', label: t(payable ? 'Debito già esistente' : 'Credito già esistente'), icon: 'close' as const,
+            subtitle: t('Nessun movimento sui conti') }] : []),
+          ...accountOptions(eligible, { balances: snapshot?.balances }),
+        ]} />
       {needsCashAmount && (
         <Field label={t('Importo sul conto · {0}', cashCurrency)} value={form.cashAmount ?? ''} inputMode="decimal" editable={!busy}
           onChangeText={cashAmount => setForm({ ...form, cashAmount })} />
@@ -187,7 +186,6 @@ export default function DebtsScreen() {
 }
 
 const styles = StyleSheet.create({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' },
   debtHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
 });

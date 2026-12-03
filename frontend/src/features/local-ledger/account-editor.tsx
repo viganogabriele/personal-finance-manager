@@ -2,12 +2,13 @@ import { randomUUID } from 'expo-crypto';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import type { LedgerAccount } from '@/domain/ledger/ledger';
-import { currencyCodes, parseMoney, type CurrencyCode } from '@/domain/ledger/money';
-import { Button, Card, Field, IconBadge, IconButton, PageHeader, Screen, SearchField, Segmented, SettingRow, Sheet } from '@/ui/components';
+import { parseMoney, type CurrencyCode } from '@/domain/ledger/money';
+import { currencyOptions } from '@/features/pickers/options';
+import { Button, Card, Field, IconBadge, IconButton, PageHeader, Screen, Segmented, SettingRow, Sheet } from '@/ui/components';
+import { Picker } from '@/ui/picker';
 import { normalizeAmountInput } from '@/ui/format';
 import { color, space, type } from '@/ui/theme';
 import type { LedgerArchive } from './archive';
-import { currencyNames } from './currency-names';
 import { today } from './presentation';
 import type { LedgerSnapshot } from './use-local-snapshot';
 import { useLedgerPresentation } from './use-ledger-presentation';
@@ -39,24 +40,17 @@ export function AccountEditor({ account, snapshot, archive, desktop, close, save
   const [description, setDescription] = useState(account?.description ?? '');
   const [manual, setManual] = useState((snapshot.manualRates.find(rate => rate.account_id === id)?.units_per_eur ?? '').replace('.', language === 'it' ? ',' : '.'));
   const [selecting, setSelecting] = useState(false);
-  const [query, setQuery] = useState('');
   const [balanceOpen, setBalanceOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  const title = t(selecting ? 'Valuta del conto' : account ? 'Modifica conto' : 'Nuovo conto');
+  const title = t(account ? 'Modifica conto' : 'Nuovo conto');
   const recent = [...new Set(snapshot.accounts.map(a => a.currency))].filter(code => code !== primary);
   const choose = (code: CurrencyCode) => {
     setCurrency(code);
     if (/^[-+]?0*([.,]0*)?$/.test(balance)) setBalance('0');
     setManual('');
-    setSelecting(false);
-    setQuery('');
   };
-  const cancel = () => selecting ? setSelecting(false) : close();
-  const row = (code: CurrencyCode) => {
-    return <SettingRow key={code} icon="wallet" title={code} value={currencyNames[code][language]} onPress={() => choose(code)} />;
-
-  };
+  const cancel = close;
   function pressAmount(key: string) {
     const decimal = language === 'it' ? ',' : '.';
     setBalance(previous => {
@@ -79,17 +73,7 @@ export function AccountEditor({ account, snapshot, archive, desktop, close, save
     } catch { setFailed(true); } finally { setSaving(false); }
   }
   const body = <View style={{ gap: space.md }}>
-    {selecting ? <>
-      <SearchField accessibilityLabel={t('Cerca valuta')} placeholder={t('Cerca valuta')} value={query} onChangeText={setQuery} />
-      {!query && <><Text style={type.label}>{t('Valuta predefinita')}</Text>{row(primary)}
-        {!!recent.length && <Text style={type.label}>{t('Valute recenti')}</Text>}
-        {recent.map(code => {
-          const quote = snapshot.quotes.find(q => q.currency === code);
-          return <View key={code}>{row(code)}{quote && <Text style={type.caption}>1 EUR = {quote.unitsPerEuro} {code} · {quote.date}</Text>}</View>;
-        })}</>}
-      <Text style={type.label}>{t('Tutte le valute')}</Text>
-      <Card>{currencyCodes.filter(code => (code + ' ' + currencyNames[code][language]).toLowerCase().includes(query.trim().toLowerCase())).map(row)}</Card>
-    </> : <>
+    <>
       <Card><Pressable accessibilityRole="button" accessibilityLabel={t('Icona')} style={{alignSelf:'center'}} onPress={() => setIconsOpen(!iconsOpen)}>
         <IconBadge icon={kinds[icon].icon} tint={kinds[icon].color} size={56} /></Pressable>
         {iconsOpen && <View style={{ flexDirection:'row', gap:space.sm }}>{(Object.keys(kinds) as Kind[]).map(k =>
@@ -115,8 +99,12 @@ export function AccountEditor({ account, snapshot, archive, desktop, close, save
       </Card>
       {failed && <Text accessibilityRole="alert" style={type.caption}>{t('Controlla i dati del conto e riprova.')}</Text>}
       <Button label={t(account ? 'Salva modifiche' : 'Crea conto')} disabled={saving || !name.trim()} onPress={save} />
-    </>}
-    <Button label={t(selecting ? 'Indietro' : 'Annulla')} variant="ghost" onPress={cancel} />
+    </>
+    <Button label={t('Annulla')} variant="ghost" onPress={cancel} />
+    <Picker visible={selecting} onClose={() => setSelecting(false)} title={t('Valuta del conto')} value={currency}
+      onChange={code => choose(code as CurrencyCode)} searchPlaceholder={t('Cerca valuta')}
+      options={currencyOptions(language, { first: [{ codes: [primary], section: t('Valuta predefinita') }, { codes: recent, section: t('Valute recenti') }],
+        sections: { common: '', all: t('Tutte le valute') } })} />
   </View>;
   return desktop ? <Sheet visible onClose={cancel} title={title}><ScrollView keyboardShouldPersistTaps="handled">{body}</ScrollView></Sheet>
     : <Modal visible onRequestClose={cancel}><Screen tabBar={false}><PageHeader title={title} back={cancel} />{body}</Screen></Modal>;

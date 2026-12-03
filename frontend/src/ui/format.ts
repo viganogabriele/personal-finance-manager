@@ -95,6 +95,15 @@ export function dayLabel(date: string, language: Language = 'it') {
   return language === 'it' ? names : `${capitalize(weekdays.en[weekday])}, ${day} ${months.en[month - 1]}`;
 }
 
+/** "Gio 3 dic" / "Thu 3 Dec", with the year when it is not `currentYear`: fits a 390 px row without truncation (AUDIT T-10). */
+export function shortDayLabel(date: string, language: Language = 'it', currentYear?: string) {
+  const { year, month, day, weekday } = parseDay(date);
+  const short = (text: string) => capitalize(text.slice(0, 3));
+  const monthText = months[language][month - 1].slice(0, 3);
+  const label = `${short(weekdays[language][weekday])} ${day} ${language === 'it' ? monthText : capitalize(monthText)}`;
+  return currentYear && String(year) !== currentYear ? `${label} ${year}` : label;
+}
+
 export function shortDate(date: string, language: Language = 'it') {
   const { month, day } = parseDay(date);
   return `${day} ${months[language][month - 1].slice(0, 3)}`;

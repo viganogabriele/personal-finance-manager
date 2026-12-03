@@ -4,9 +4,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLanguage } from '@/i18n/use-language';
 
 import { Chip } from './components';
-import { dayLabel, monthLabel, shiftDay, shiftMonth } from './format';
+import { dayLabel, monthLabel, shiftDay, shiftMonth, shortDayLabel } from './format';
 import { Icon } from './icon';
-import { color, font } from './theme';
+import { color, font, radius } from './theme';
 
 function localToday() {
   const now = new Date();
@@ -97,7 +97,7 @@ export function DatePicker({ value, onChange, min, max, label: fieldLabel }: { v
   const yesterday = shiftDay(today, -1);
   let label = value || fieldLabel || t('Scegli data');
   try {
-    if (value) label = dayLabel(value, language);
+    if (value) label = shortDayLabel(value, language, today.slice(0, 4));
   } catch {
     // Keep the raw value while it is incomplete.
   }
@@ -106,11 +106,11 @@ export function DatePicker({ value, onChange, min, max, label: fieldLabel }: { v
       <View style={styles.row}>
         {(!min || today >= min) && (!max || today <= max) && <Chip label={t('Oggi')} selected={value === today} onPress={() => { onChange(today); setOpen(false); }} />}
         {(!min || yesterday >= min) && (!max || yesterday <= max) && <Chip label={t('Ieri')} selected={value === yesterday} onPress={() => { onChange(yesterday); setOpen(false); }} />}
-        <Pressable accessibilityRole="button" accessibilityLabel={fieldLabel ?? t('Scegli data')} accessibilityHint={label} aria-expanded={open}
+        <Pressable accessibilityRole="button" accessibilityLabel={fieldLabel ?? t('Scegli data')} accessibilityHint={value ? dayLabel(value, language) : label} aria-expanded={open}
           onPress={() => setOpen(!open)} style={[styles.dateButton, open && { borderColor: color.textSecondary }]}>
           <Icon name="calendar" size={15} tint={color.textSecondary} />
           <Text style={styles.dateText} numberOfLines={1}>{label}</Text>
-          <Icon name={open ? 'close' : 'forward'} size={14} tint={color.textSecondary} />
+          <Icon name={open ? 'close' : 'chevronDown'} size={14} tint={color.textSecondary} />
         </Pressable>
       </View>
       {open && <CalendarGrid value={value || today} min={min} max={max} onChange={date => { onChange(date); setOpen(false); }} />}
@@ -120,9 +120,9 @@ export function DatePicker({ value, onChange, min, max, label: fieldLabel }: { v
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  dateButton: { flex: 1, minWidth: 170, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12,
-    borderRadius: 22, backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
-  dateText: { flex: 1, fontFamily: font.medium, fontSize: 14, color: color.text },
+  dateButton: { flex: 1, minWidth: 140, minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14,
+    borderRadius: radius.pill, backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
+  dateText: { flex: 1, fontFamily: font.semibold, fontSize: 14, color: color.text },
   calendar: { paddingVertical: 14, paddingHorizontal: 10, borderRadius: 22, backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.border, gap: 6 },
   calendarHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2, paddingBottom: 6 },
   calendarTitle: { fontFamily: font.semibold, fontSize: 17, lineHeight: 22, color: color.text },

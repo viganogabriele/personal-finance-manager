@@ -13,9 +13,11 @@ import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { today } from '@/features/local-ledger/presentation';
+import { accountOptions, currencyOptions, personOptions } from '@/features/pickers/options';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { Amount, Button, Card, CardHeader, Chip, Columns, Field, Inset, ListRow, PageHeader, Screen, useLayout } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
+import { SelectField } from '@/ui/picker';
 import { normalizeAmountInput, shortDate } from '@/ui/format';
 import { color, space, type as typography } from '@/ui/theme';
 
@@ -197,18 +199,15 @@ export default function ReimbursementsScreen() {
     <Card>
       <CardHeader icon="arrowDown" title={t('Registra rimborso · {0}', selectedPerson.name)} />
       {paymentCurrencies.length > 1 && (
-        <View style={styles.chips}>
-          {paymentCurrencies.map(code => (
-            <Chip key={code} label={code} selected={currency === code} onPress={() => {
-              if (busy || currency === code) return;
-              setCurrency(code);
-              setAmounts({});
-              setAccountId('');
-              setPaymentId('');
-              nextPayment.current = undefined;
-            }} />
-          ))}
-        </View>
+        <SelectField label={t('Valuta')} value={currency} disabled={busy} options={currencyOptions(language, { only: paymentCurrencies })}
+          onChange={code => {
+            if (currency === code) return;
+            setCurrency(code as typeof currency);
+            setAmounts({});
+            setAccountId('');
+            setPaymentId('');
+            nextPayment.current = undefined;
+          }} />
       )}
       {openShares.length === 0 ? (
         <Text style={typography.caption}>{t('Nessuna quota aperta in')} {currency}.</Text>
@@ -236,14 +235,8 @@ export default function ReimbursementsScreen() {
                 <DatePicker label={t('Data accredito')} value={date} onChange={setDate} />
               </View>
               <View style={styles.stack}>
-                <Text style={typography.label}>{t('Conto che ha ricevuto i soldi')}</Text>
-                <View style={styles.chips}>
-                  {accounts.map(account => {
-                    const look = accountAppearance(account);
-                    return <Chip key={account.id} label={account.name} icon={look.icon} tint={look.color} selected={accountId === account.id}
-                      onPress={() => { if (!busy) setAccountId(account.id); }} />;
-                  })}
-                </View>
+                <SelectField label={t('Conto che ha ricevuto i soldi')} value={accountId} placeholder={t('Scegli un conto')} disabled={busy}
+                  onChange={setAccountId} options={accountOptions(accounts)} />
                 {accounts.length === 0 && <Text style={typography.caption}>{t('Nessun conto attivo in {0}.', currency)}</Text>}
               </View>
             </>
@@ -287,18 +280,16 @@ export default function ReimbursementsScreen() {
               <Card>
                 <CardHeader icon="people" title={t('Persone')} />
                 {people.length > 0 && (
-                  <View style={styles.chips}>
-                    {people.map(person => (
-                      <Chip key={person.id} label={person.name} selected={personId === person.id} onPress={() => {
-                        if (busy) return;
-                        const old = relevantShares.find(share => share.person_id === person.id);
-                        selectPerson(person.id, old?.treatment ?? person.preferred_treatment);
-                        if (old && selectedExpense) setShareAmount(amountInput({
-                          currency: selectedExpense.amount.currency, minorUnits: old.minor_units,
-                        }));
-                      }} />
-                    ))}
-                  </View>
+                  <SelectField label={t('Chi ti rimborsa')} value={personId} placeholder={t('Scegli una persona')} disabled={busy}
+                    options={personOptions(people)} onChange={id => {
+                      const person = people.find(item => item.id === id);
+                      if (!person) return;
+                      const old = relevantShares.find(share => share.person_id === person.id);
+                      selectPerson(person.id, old?.treatment ?? person.preferred_treatment);
+                      if (old && selectedExpense) setShareAmount(amountInput({
+                        currency: selectedExpense.amount.currency, minorUnits: old.minor_units,
+                      }));
+                    }} />
                 )}
                 {personForm}
                 {people.length > 0 && !addingPerson && (

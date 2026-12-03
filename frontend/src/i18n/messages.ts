@@ -1063,6 +1063,18 @@ const english: Readonly<Record<string, string>> = {
   "restano {0}": "{0} left",
   "Importo per {0}": "Amount for {0}",
   "Restano {0} senza una spesa da chiudere: scrivi un importo più basso o spunta un’altra spesa.": "{0} left with no expense to close: type a lower amount or tick another expense.",
+  "Scegli un conto": "Choose an account",
+  "Scegli una categoria": "Choose a category",
+  "Scegli una persona": "Choose a person",
+  "Nessun movimento sui conti": "No movement on the accounts",
+  "Chi ti rimborsa": "Who pays you back",
+  "Più usate": "Most used",
+  "Azzera": "Reset",
+  "Cancella ricerca": "Clear search",
+  "Nessun risultato": "No results",
+  "Eliminare «{0}»?": "Delete “{0}”?",
+  "Il movimento sparisce dai saldi e dai grafici.": "The movement disappears from balances and charts.",
+  "Anche le quote da rimborsare di questa spesa verranno tolte.": "The shares to be paid back on this expense will be removed too.",
 };
 
 export function translate(language: Language, message: string, ...values: (string | number)[]) {

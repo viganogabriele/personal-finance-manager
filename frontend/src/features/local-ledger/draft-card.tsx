@@ -6,14 +6,15 @@ import type { MerchantRule } from '@/domain/ledger/merchant-rule';
 import type { PaymentDraft } from '@/domain/ledger/payment-draft';
 import type { Preferences, ReimbursementShareChoice } from '@/domain/ledger/preferences';
 import { categoryLook } from '@/features/categories/appearance';
-import { accountAppearance } from '@/features/insights/rows';
+import { accountOptions, categoryOptions } from '@/features/pickers/options';
 import { defaultRefundEntry, resolveRefundShares } from '@/features/quick-add/refund-split';
 import type { RefundEntry, RefundMode } from '@/features/quick-add/refund-split';
 import { personColor } from '@/features/preferences/person-appearance';
 import { useLanguage } from '@/i18n/use-language';
-import { Amount, Button, Card, Chip, IconBadge, PersonAvatar, Segmented } from '@/ui/components';
+import { Amount, Button, Card, IconBadge, PersonAvatar, Segmented } from '@/ui/components';
 import { formatAmount, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
+import { Picker, SelectField, usePickerAnchor } from '@/ui/picker';
 import { color, radius, space, type as typography } from '@/ui/theme';
 import type { LedgerArchive } from './archive';
 
@@ -57,7 +58,7 @@ export function DraftCard({ draft, position, total, snapshot, rules, preferences
   const [chosenAccount, setChosenAccount] = useState<string>();
   const accountId = chosenAccount ?? details.accountId ?? (eligible.length === 1 ? eligible[0].id : '');
   const account = snapshot.accounts.find(item => item.id === accountId);
-  const [pickCategory, setPickCategory] = useState(false);
+  const { ref: categoryRef, anchor: categoryAnchor, open: openCategory, close: closeCategory, visible: categoryOpen } = usePickerAnchor();
   const [refund, setRefund] = useState<RefundEntry>();
   const [pickPerson, setPickPerson] = useState(false);
   const people = snapshot.reimbursements.people;
@@ -92,19 +93,15 @@ export function DraftCard({ draft, position, total, snapshot, rules, preferences
       </View>
 
       {!details.accountId && eligible.length > 1 && (
-        <View style={styles.chips}>
-          {eligible.map(item => {
-            const appearance = accountAppearance(item);
-            return <Chip key={item.id} label={item.name} icon={appearance.icon} tint={appearance.color}
-              selected={accountId === item.id} onPress={() => setChosenAccount(item.id)} />;
-          })}
-        </View>
+        <SelectField label={t('Conto')} value={accountId} placeholder={t('Scegli un conto')} onChange={setChosenAccount}
+          options={accountOptions(eligible, { balances: snapshot.balances })} />
       )}
 
       <View style={styles.chips}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Categoria')} onPress={() => setPickCategory(open => !open)} style={styles.pill}>
+        <Pressable ref={categoryRef} accessibilityRole="button" accessibilityLabel={t('Categoria')} aria-haspopup="listbox" onPress={openCategory} style={styles.pill}>
           <Icon name={look.icon} size={15} tint={look.color} />
           <Text style={typography.bodyStrong} numberOfLines={1}>{categoryName || t('Categoria')}</Text>
+          <Icon name="chevronDown" size={12} tint={color.textSecondary} />
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={t('Qualcuno ti rimborsa?')}
           accessibilityState={{ selected: !!refund || pickPerson }} onPress={toggleRefund}
@@ -116,15 +113,9 @@ export function DraftCard({ draft, position, total, snapshot, rules, preferences
         </Pressable>
       </View>
 
-      {pickCategory && (
-        <View style={styles.chips}>
-          {expenseCategories.map(item => {
-            const itemLook = categoryLook(item, 'expense');
-            return <Chip key={item.id} label={item.name} icon={itemLook.icon} tint={itemLook.color} selected={item.name === categoryName}
-              onPress={() => { setChosenCategory(item.name); setPickCategory(false); }} />;
-          })}
-        </View>
-      )}
+      <Picker visible={categoryOpen} onClose={closeCategory} anchor={categoryAnchor} title={t('Categoria')}
+        value={expenseCategories.find(item => item.name === categoryName)?.id} options={categoryOptions(expenseCategories)}
+        onChange={id => setChosenCategory(expenseCategories.find(item => item.id === id)?.name)} />
 
       {(pickPerson || refund) && (
         <View style={styles.refundBox}>

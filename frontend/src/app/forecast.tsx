@@ -18,7 +18,8 @@ import { ForecastBalanceChart } from '@/features/insights/forecast-balance-chart
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { refreshReminders, remindersAvailable, remindersEnabled, setRemindersEnabled } from '@/features/local-ledger/calendar-reminders';
 import { getLocalArchive } from '@/features/local-ledger/database';
-import { accountAppearance } from '@/features/insights/rows';
+import { accountOptions } from '@/features/pickers/options';
+import { SelectField } from '@/ui/picker';
 import { today } from '@/features/local-ledger/presentation';
 import { Amount, Button, Card, CardHeader, Chip, Columns, Field, Inset, ListRow, PageHeader, Screen, useLayout } from '@/ui/components';
 
@@ -344,17 +345,8 @@ export default function ForecastScreen() {
               <Chip label={t('Previsione a 30 giorni')} selected={tab === 'forecast'} onPress={() => setTab('forecast')} />
             </View>
             <Card>
-              <CardHeader icon="wallet" title={t('Conto')} />
-              <View style={styles.chips}>
-                {accounts.map(item => {
-                  const look = accountAppearance(item);
-                  return <Chip key={item.id} label={item.name} icon={look.icon} tint={look.color} selected={account.id === item.id}
-                    onPress={() => {
-                      if (busy) return;
-                      setAccountId(item.id); setRule(undefined); setSelectedId(''); closeScenario();
-                    }} />;
-                })}
-              </View>
+              <SelectField label={t('Conto')} value={account.id} disabled={busy} options={accountOptions(accounts, { balances: data?.balances })}
+                onChange={id => { setAccountId(id); setRule(undefined); setSelectedId(''); closeScenario(); }} />
             </Card>
             {tab === 'calendar' ? (
               <Columns ratios={[1, 1.6]}>{!desktop && route.occurrence ? [...calendarColumns].reverse() : calendarColumns}</Columns>

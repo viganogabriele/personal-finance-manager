@@ -10,12 +10,13 @@ import { parseMoney } from '@/domain/ledger/money';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { refreshReminders } from '@/features/local-ledger/calendar-reminders';
 import { categoryAppearance } from '@/features/categories/appearance';
-import { accountAppearance } from '@/features/insights/rows';
 import { today } from '@/features/local-ledger/presentation';
+import { accountOptions } from '@/features/pickers/options';
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
-import { Amount, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, IconBadge, ListRow, PageHeader, Screen, Segmented } from '@/ui/components';
+import { Amount, Button, Card, CardHeader, Columns, EmptyState, Field, IconBadge, ListRow, PageHeader, Screen, Segmented } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
+import { SelectField } from '@/ui/picker';
 import { normalizeAmountInput } from '@/ui/format';
 import { color, type as typography } from '@/ui/theme';
 
@@ -198,14 +199,8 @@ function SubscriptionManager({ snapshot, save }: {
             options={[{ value: 'month', label: t('Mensile') }, { value: 'year', label: t('Annuale') }]} />
           <Text style={typography.label}>{t('Primo addebito')}</Text>
           <DatePicker value={form.firstDate} onChange={firstDate => setForm({ ...form, firstDate })} />
-          <Text style={typography.label}>{t('Conto di addebito')}</Text>
-          <View style={styles.chips}>
-            {accounts.map(account => {
-              const look = accountAppearance(account);
-              return <Chip key={account.id} label={`${account.name} · ${account.currency}`} icon={look.icon} tint={look.color}
-                selected={form.accountId === account.id} onPress={() => setForm({ ...form, accountId: account.id })} />;
-            })}
-          </View>
+          <SelectField label={t('Conto di addebito')} value={form.accountId} placeholder={t('Scegli un conto')} disabled={busy}
+            onChange={accountId => setForm({ ...form, accountId })} options={accountOptions(accounts, { balances: snapshot.balances })} />
         </>
       )}
       <View style={styles.actions}>
@@ -252,5 +247,4 @@ function SubscriptionManager({ snapshot, save }: {
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
 });

@@ -8,27 +8,28 @@ import type { Movement } from '@/domain/ledger/ledger';
 import { currencyDecimals } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
 import { ownShareMovements } from '@/domain/ledger/reimbursements';
-import { categoryLook } from '@/features/categories/appearance';
 import { today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { personColor } from '@/features/preferences/person-appearance';
+import { accountOptions, categoryOptions, currencyOptions, personOptions } from '@/features/pickers/options';
 import { useLanguage } from '@/i18n/use-language';
 import {
-  Amount, Button, Card, CardHeader, Chip, EmptyState, IconBadge, IconButton, PageHeader, PersonAvatar, Screen, SearchField, useLayout,
+  Amount, Button, Card, CardHeader, Chip, ConfirmDialog, EmptyState, IconBadge, IconButton, PageHeader, PersonAvatar, Screen, SearchField, useLayout,
 } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
+import { FilterChip } from '@/ui/picker';
 import { amountParts, dayLabel, formatAmount, monthLabel, numericDate, shiftDay, shiftMonth } from '@/ui/format';
 import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
 
 import { dayBars, dayNet, expenseShares, groupByDay, movementPeople, movementTotals, refundBadges, refundDeposits } from './movement-list';
 import type { RefundBadge } from './movement-list';
-import { accountAppearance, lookups, MovementRow, movementVisual } from './rows';
+import { lookups, MovementRow, movementVisual } from './rows';
 import type { Lookups } from './rows';
 import { inPeriod, monthPeriod, primaryCurrency } from './summary';
 import type { Period } from './summary';
 
 type Kind = '' | 'expense' | 'income' | 'transfer';
-type Panel = '' | 'period' | 'kind' | 'account' | 'category' | 'person' | 'currency';
+type Panel = '' | 'period';
 const periodModes = [
   ['day', 'Giorno'], ['week', 'Settimana'], ['month', 'Mese'], ['year', 'Anno'],
   ['range', 'Intervallo'], ['all', 'Tutti i periodi'],
@@ -41,6 +42,7 @@ const periodNavigation = {
   year: ['Anno precedente', 'Anno successivo'],
 } as const;
 const kindLabels = [['', 'Tutti'], ['expense', 'Spese'], ['income', 'Entrate'], ['transfer', 'Trasferimenti']] as const;
+const kindIcons = { '': 'list', expense: 'expense', income: 'income', transfer: 'transfer' } as const;
 
 function visiblePeriod(mode: PeriodMode, date: string, range: Period): Period | null {
   switch (mode) {
@@ -223,6 +225,18 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
     if (mode !== 'range' && mode !== 'day') setPanel('');
   }
 
+  function chooseKind(value: Kind) {
+    setKind(value);
+    const type = lookup.categories.get(categoryId)?.type;
+    if (value === 'transfer' || (value && type && type !== value)) setCategoryId('');
+  }
+
+  function chooseAccount(id: string) {
+    setAccountId(id);
+    const account = lookup.accounts.get(id);
+    if (account && currency && currency !== account.currency) setCurrency('');
+  }
+
   function toggle(next: Panel) {
     setPanel(panel === next ? '' : next);
   }
@@ -232,7 +246,6 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
     : periodMode === 'year' ? anchor.slice(0, 4) : period.from === period.to ? dateLabel(period.from)
       : `${dateLabel(period.from)} – ${dateLabel(period.to)}`;
   const navigation = periodMode === 'range' || periodMode === 'all' ? undefined : periodNavigation[periodMode];
-  const categoryName = categoryId === 'none' ? t('Senza categoria') : lookup.categories.get(categoryId)?.name;
   const dayText = (date: string) => {
     const base = dayLabel(date, language).toLocaleUpperCase(language === 'it' ? 'it-IT' : 'en-GB');
     return date === today() ? `${t('OGGI')} · ${base}` : date === shiftDay(today(), -1) ? `${t('IERI')} · ${base}` : base;
@@ -243,18 +256,23 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
       {navigation && <IconButton icon="back" label={t(navigation[0])} onPress={() => movePeriod(-1)} />}
       <Chip label={periodLabel} icon="calendar" selected={periodMode !== 'all'} onPress={() => toggle('period')} />
       {navigation && <IconButton icon="forward" label={t(navigation[1])} onPress={() => movePeriod(1)} />}
-      <Chip label={kind ? t(kindLabels.find(([value]) => value === kind)?.[1] ?? 'Tipo') : t('Tipo')} selected={!!kind} onPress={() => toggle('kind')} />
-      <Chip label={selectedAccount?.name ?? t('Conto')} selected={!!accountId} onPress={() => toggle('account')} />
-      {kind !== 'transfer' && <Chip label={categoryName ?? t('Categoria')} selected={!!categoryId} onPress={() => toggle('category')} />}
-      {people.length > 0 && <Chip label={peopleById.get(personId)?.name ?? t('Persona')} selected={!!personId} onPress={() => toggle('person')} />}
-      {currencies.length > 1 && <Chip label={currency || t('Valuta')} selected={!!currency} onPress={() => toggle('currency')} />}
+      <FilterChip placeholder={t('Tipo')} value={kind} onChange={chooseKind}
+        options={kindLabels.map(([value, label]) => ({ value, label: t(label), icon: kindIcons[value] }))} />
+      <FilterChip placeholder={t('Conto')} value={accountId} onChange={chooseAccount} resetLabel={t('Tutti')}
+        options={accountOptions(snapshot.accounts, { balances: snapshot.balances, keep: accountId })} />
+      {kind !== 'transfer' && <FilterChip placeholder={t('Categoria')} value={categoryId} onChange={setCategoryId} resetLabel={t('Tutte')}
+        options={categoryOptions(snapshot.categories, { kind, none: t('Senza categoria'), keep: categoryId,
+          sections: { expense: t('Spese'), income: t('Entrate') } })} />}
+      {people.length > 0 && <FilterChip placeholder={t('Persona')} value={personId} onChange={setPersonId} resetLabel={t('Tutte')}
+        options={personOptions(people)} />}
+      {currencies.length > 1 && <FilterChip placeholder={t('Valuta')} value={currency} onChange={code => setCurrency(code as CurrencyCode | '')} resetLabel={t('Tutte')}
+        options={currencyOptions(language, { only: currencies.filter(code => !selectedAccount || selectedAccount.currency === code || currency === code) })} />}
       {!!day && <Chip label={dateLabel(day)} icon="close" selected onPress={() => setDay('')} />}
       {personal && <Chip label={t('Quota personale')} icon="close" selected onPress={() => router.setParams({ basis: undefined })} />}
       {filtersActive && <Chip label={t('Azzera filtri')} icon="close" onPress={reset} />}
     </View>
   );
 
-  const pick = (next: Panel, apply: () => void) => () => { apply(); if (next) setPanel(''); };
   const panelBody = panel === 'period' ? (
     <>
       <View style={styles.wrap}>
@@ -281,53 +299,10 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
       {(periodMode === 'day' || periodMode === 'range') &&
         <Button label={t('Chiudi selettore periodo')} variant="secondary" compact onPress={() => setPanel('')} />}
     </>
-  ) : panel === 'kind' ? (
-    <View style={styles.wrap}>
-      {kindLabels.map(([value, label]) => (
-        <Chip key={value || 'all'} label={t(label)} selected={kind === value} onPress={pick('kind', () => {
-          setKind(value);
-          if (value === 'transfer' || (value && lookup.categories.get(categoryId)?.type && lookup.categories.get(categoryId)?.type !== value)) setCategoryId('');
-        })} />
-      ))}
-    </View>
-  ) : panel === 'account' ? (
-    <View style={styles.wrap}>
-      <Chip label={t('Tutti')} selected={!accountId} onPress={pick('account', () => setAccountId(''))} />
-      {snapshot.accounts.filter(account => !account.archived || account.id === accountId).map(account => {
-        const look = accountAppearance(account);
-        return <Chip key={account.id} label={account.name} icon={look.icon} tint={look.color} selected={accountId === account.id}
-          onPress={pick('account', () => { setAccountId(account.id); if (currency && currency !== account.currency) setCurrency(''); })} />;
-      })}
-    </View>
-  ) : panel === 'category' ? (
-    <View style={styles.wrap}>
-      <Chip label={t('Tutte')} selected={!categoryId} onPress={pick('category', () => setCategoryId(''))} />
-      <Chip label={t('Senza categoria')} selected={categoryId === 'none'} onPress={pick('category', () => setCategoryId('none'))} />
-      {snapshot.categories.filter(item => !kind || kind === item.type).map(item => {
-        const look = categoryLook(item);
-        return <Chip key={item.id} label={item.name} icon={look.icon} tint={look.color} selected={categoryId === item.id}
-          onPress={pick('category', () => setCategoryId(item.id))} />;
-      })}
-    </View>
-  ) : panel === 'person' ? (
-    <View style={styles.wrap}>
-      <Chip label={t('Tutte')} selected={!personId} onPress={pick('person', () => setPersonId(''))} />
-      {people.map(person => (
-        <Chip key={person.id} label={person.name} icon="people" tint={personColor(person)} selected={personId === person.id}
-          onPress={pick('person', () => setPersonId(person.id))} />
-      ))}
-    </View>
-  ) : panel === 'currency' ? (
-    <View style={styles.wrap}>
-      <Chip label={t('Tutte')} selected={!currency} onPress={pick('currency', () => setCurrency(''))} />
-      {currencies.filter(code => !selectedAccount || selectedAccount.currency === code || currency === code).map(code =>
-        <Chip key={code} label={code} selected={currency === code} onPress={pick('currency', () => setCurrency(code))} />)}
-    </View>
   ) : null;
   const panelCard = panel && (
     <Card>
-      <CardHeader icon={panel === 'period' ? 'calendar' : 'filter'} title={t(
-        { period: 'Periodo', kind: 'Tipo', account: 'Conto', category: 'Categoria', person: 'Persona', currency: 'Valuta' }[panel])}
+      <CardHeader icon="calendar" title={t('Periodo')}
       right={<IconButton icon="close" label={t('Chiudi filtro')} onPress={() => setPanel('')} />} />
       {panelBody}
     </Card>
@@ -517,6 +492,7 @@ function MovementDetail({ entry, lookup, snapshot, archive, peopleById, deposit,
     } catch {
       setError(t('Impossibile eliminare il movimento. Potrebbe essere stato modificato o collegato.'));
       setBusy(false);
+      setConfirming(false);
     }
   }
 
@@ -615,28 +591,22 @@ function MovementDetail({ entry, lookup, snapshot, archive, peopleById, deposit,
           </View>
         </View>
       )}
-      {confirming ? (
-        <View style={{ gap: space.sm }}>
-          {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-          <View style={{ flexDirection: 'row', gap: space.sm }}>
-            <Button label={t('Annulla')} variant="secondary" style={{ flex: 1 }} onPress={() => { setConfirming(false); setError(''); }} />
-            <Button label={t('Conferma eliminazione')} icon="trash" variant="danger" style={{ flex: 2 }} disabled={busy} onPress={() => void remove()} />
-          </View>
-        </View>
-      ) : (
-        <View style={{ gap: space.sm }}>
-          {balanceEntry ? (
-            <Button label={t('Apri conto')} variant="secondary" href={{ pathname: '/account', params: { id: movement.accountId } }} />
-          ) : (
-            <Button label={t('Modifica movimento')} icon="edit" variant="light"
-              href={{ pathname: '/movement', params: { id: movement.id, origin: 'movements' } }} />
-          )}
-          {movement.type === 'expense' && (
-            <Button label={t('Stato del rimborso')} icon="people" variant="secondary"
-              href={{ pathname: '/reimbursements', params: { expense: movement.id } }} />
-          )}
-        </View>
-      )}
+      <ConfirmDialog visible={confirming} busy={busy} onClose={() => setConfirming(false)} onConfirm={() => void remove()}
+        title={t('Eliminare «{0}»?', visual.title)} confirmLabel={t('Elimina')}
+        body={shares.length ? t('Anche le quote da rimborsare di questa spesa verranno tolte.') : t('Il movimento sparisce dai saldi e dai grafici.')} />
+      {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+      <View style={{ gap: space.sm }}>
+        {balanceEntry ? (
+          <Button label={t('Apri conto')} variant="secondary" href={{ pathname: '/account', params: { id: movement.accountId } }} />
+        ) : (
+          <Button label={t('Modifica movimento')} icon="edit" variant="light"
+            href={{ pathname: '/movement', params: { id: movement.id, origin: 'movements' } }} />
+        )}
+        {movement.type === 'expense' && (
+          <Button label={t('Stato del rimborso')} icon="people" variant="secondary"
+            href={{ pathname: '/reimbursements', params: { expense: movement.id } }} />
+        )}
+      </View>
     </Card>
   );
 }

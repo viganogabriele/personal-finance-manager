@@ -37,6 +37,9 @@ const dark = {
   negative: '#FF5A52',
   warning: '#F5A524',
   dangerSurface: '#2E2224',
+  /** Disabled buttons and fields: a flat surface with readable but quiet text, never a faded gradient (AUDIT T-04). */
+  disabledBg: '#1F1F22',
+  disabledText: '#75757D',
   blue: '#5B7CFA',
   purple: '#9B7BFF',
   orange: '#F2B33D',
@@ -72,6 +75,8 @@ const light: { [K in keyof typeof dark]: string } = {
   negative: '#BF2B26',
   warning: '#8A5606',
   dangerSurface: '#FCEDEC',
+  disabledBg: '#E9E9EE',
+  disabledText: '#80808A',
   blue: '#3F5FE0',
   purple: '#7A55F0',
   orange: '#C98A12',

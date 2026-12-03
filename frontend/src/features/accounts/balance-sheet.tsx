@@ -3,14 +3,15 @@ import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { LedgerAccount } from '@/domain/ledger/ledger';
 import { currencyDecimals, moneyFromMinorUnits, parseMoney } from '@/domain/ledger/money';
-import { categoryLook } from '@/features/categories/appearance';
 import { accountAppearance } from '@/features/insights/rows';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { today } from '@/features/local-ledger/presentation';
+import { categoryOptions } from '@/features/pickers/options';
 import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
 import { Amount, Button, Chip, ChoiceRow, IconBadge, Sheet } from '@/ui/components';
 import { formatAmount, normalizeAmountInput } from '@/ui/format';
+import { SelectField } from '@/ui/picker';
 import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
 
 export type BalanceMode = 'expense' | 'income' | 'adjustment';
@@ -132,13 +133,7 @@ export function BalanceSheet({ visible, onClose, account, snapshot, archive, onD
               })}
             </View>
             {choice === 'expense' && categories.length > 0 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}
-                accessibilityLabel={t('Categoria')}>
-                {categories.map(item => (
-                  <Chip key={item.id} label={item.name} icon={categoryLook(item).icon} tint={categoryLook(item).color}
-                    selected={item.id === category?.id} onPress={() => setCategoryId(item.id)} />
-                ))}
-              </ScrollView>
+              <SelectField label={t('Categoria')} value={category?.id} onChange={setCategoryId} options={categoryOptions(categories)} />
             )}
           </>
         )}

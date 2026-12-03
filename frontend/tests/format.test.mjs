@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { parseMoney } from '../src/domain/ledger/money.ts';
-import { amountParts, dayLabel, formatAmount, formatCompact, monthLabel, normalizeAmountInput, shortDate } from '../src/ui/format.ts';
+import { amountParts, dayLabel, formatAmount, formatCompact, monthLabel, normalizeAmountInput, shortDate, shortDayLabel } from '../src/ui/format.ts';
 
 const eur = minorUnits => ({ currency: 'EUR', minorUnits });
 
@@ -34,6 +34,9 @@ test('formats amounts the same way with or without a full Intl (Hermes on iPhone
     assert.equal(monthLabel('2026-12'), 'Dicembre 2026');
     assert.equal(monthLabel('2026-03', 'en', false), 'March');
     assert.equal(shortDate('2026-11-30'), '30 nov');
+    assert.equal(shortDayLabel('2026-12-03', 'it', '2026'), 'Gio 3 dic');
+    assert.equal(shortDayLabel('2026-12-03', 'en', '2026'), 'Thu 3 Dec');
+    assert.equal(shortDayLabel('2025-12-31', 'it', '2026'), 'Mer 31 dic 2025');
   } finally {
     Intl.NumberFormat.prototype.formatToParts = originalParts;
     Intl.DateTimeFormat = originalDates;
