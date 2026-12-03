@@ -59,7 +59,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
   const { t, language } = useLanguage();
   const { desktop } = useLayout();
   const lookup = useMemo(() => lookups(snapshot), [snapshot]);
-  const currency = primaryCurrency(snapshot.accounts);
+  const currency = primaryCurrency(snapshot.accounts, snapshot.preferences.primary_currency);
   const router = useRouter();
   const thisMonth = today().slice(0, 7);
   const [month, setMonth] = useState(thisMonth);

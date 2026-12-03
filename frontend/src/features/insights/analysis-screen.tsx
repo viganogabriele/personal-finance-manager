@@ -11,7 +11,7 @@ import type { Budget } from '@/domain/ledger/planning';
 import { incomeWithoutRefunds, ownShareMovements, refundHistory, refundTotals, refundTotalsByCategory } from '@/domain/ledger/reimbursements';
 import { categoryLook } from '@/features/categories/appearance';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
-import { today } from '@/features/local-ledger/presentation';
+import { amountInput, today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { currencyOptions, monthOptions } from '@/features/pickers/options';
 import { useLanguage } from '@/i18n/use-language';
@@ -130,7 +130,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
 
   const currencies = [...new Set(snapshot.accounts.map(account => account.currency))].sort();
   const [currencyChoice, setCurrency] = useState<CurrencyCode>();
-  const primary = primaryCurrency(snapshot.accounts);
+  const primary = primaryCurrency(snapshot.accounts, snapshot.preferences.primary_currency);
   const mainCurrency = currencies.includes(primary) ? primary : currencies[0] ?? 'EUR';
   const currency = currencyChoice && currencies.includes(currencyChoice) ? currencyChoice : mainCurrency;
   const movements = snapshot.entries.map(entry => entry.movement);
@@ -534,7 +534,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
         return (
           <Pressable key={budget.id} accessibilityRole="button" accessibilityLabel={t('Modifica budget {0}', name ?? t('Tutte le spese'))}
             style={({ pressed }) => [styles.categoryRow, pressed && { backgroundColor: color.surfaceRaised }]}
-            onPress={() => setBudgetForm({ category: budget.category_id, amount: String(budget.limit_minor / 10 ** currencyDecimals[budget.currency]) })}>
+            onPress={() => setBudgetForm({ category: budget.category_id, amount: amountInput(moneyFromMinorUnits(budget.limit_minor, budget.currency), language) })}>
             <IconBadge icon={budget.category_id ? appearance.icon : 'target'} tint={budget.category_id ? appearance.color : color.text} size={38} />
             <View style={styles.categoryBody}>
               <View style={styles.categoryLine}>

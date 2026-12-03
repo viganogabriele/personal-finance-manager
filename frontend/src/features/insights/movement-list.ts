@@ -83,10 +83,12 @@ export type FlowTotals = { currency: CurrencyCode; expense: bigint; income: bigi
 /**
  * Uscite = expenses as recorded; Rimborsi = the part of income deposits that repays expenses; Entrate = the rest of the income.
  * Entrate + Rimborsi therefore equals the sum of the income rows, and Uscite the sum of the expense rows.
+ * `projected` says the rows are already reduced to the personal share (`ownShareMovements`): their income no longer
+ * contains the repayments, so nothing is taken out a second time.
  */
-export function movementTotals(movements: readonly Movement[], data: Reimbursements, currency: CurrencyCode): FlowTotals {
+export function movementTotals(movements: readonly Movement[], data: Reimbursements, currency: CurrencyCode, projected = false): FlowTotals {
   const repaid = new Map<string, bigint>();
-  for (const receipt of data.receipts) repaid.set(receipt.payment_id, (repaid.get(receipt.payment_id) ?? 0n) + BigInt(receipt.minor_units));
+  for (const receipt of projected ? [] : data.receipts) repaid.set(receipt.payment_id, (repaid.get(receipt.payment_id) ?? 0n) + BigInt(receipt.minor_units));
   const totals: FlowTotals = { currency, expense: 0n, income: 0n, refunds: 0n, count: 0 };
   for (const movement of movements) {
     if ((movement.type !== 'expense' && movement.type !== 'income') || movement.amount.currency !== currency) continue;

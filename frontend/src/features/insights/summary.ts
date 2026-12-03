@@ -14,8 +14,12 @@ export function inPeriod(date: string, period: Period) {
   return date >= period.from && date <= period.to;
 }
 
-/** Currency used for headline totals: the one with most active accounts, EUR on ties. */
-export function primaryCurrency(accounts: readonly LedgerAccount[]): CurrencyCode {
+/**
+ * Currency used for headline totals: the "Valuta principale" chosen in Impostazioni when an active account uses it,
+ * otherwise the one with most active accounts, EUR on ties.
+ */
+export function primaryCurrency(accounts: readonly LedgerAccount[], preferred?: string): CurrencyCode {
+  if (preferred && accounts.some(account => !account.archived && account.currency === preferred)) return preferred as CurrencyCode;
   const counts = new Map<CurrencyCode, number>();
   for (const account of accounts) if (!account.archived) counts.set(account.currency, (counts.get(account.currency) ?? 0) + 1);
   let best: CurrencyCode = 'EUR';

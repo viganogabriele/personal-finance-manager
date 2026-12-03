@@ -21,7 +21,7 @@ import {
   evaluateAmountExpression, hasOperator, minorUnitsToDecimal, normalizeTypedExpression, pressCalculatorKey,
 } from '@/features/quick-add/calculator';
 import { Keypad } from '@/features/quick-add/keypad';
-import { joinNoteAndTags, splitNoteAndTags } from '@/features/quick-add/note-tags';
+import { joinNoteAndTags, noteAndTagsToSave, splitNoteAndTags } from '@/features/quick-add/note-tags';
 import { defaultRefundEntry, refundSummary, resolveRefundShares } from '@/features/quick-add/refund-split';
 import type { RefundEntry, RefundMode } from '@/features/quick-add/refund-split';
 import { accountOptions, categoryOptions } from '@/features/pickers/options';
@@ -103,6 +103,7 @@ export default function MovementScreen() {
   const [destinationAmount, setDestinationAmount] = useState('');
   const [category, setCategory] = useState('');
   const [noteText, setNoteText] = useState('');
+  const [loadedNote, setLoadedNote] = useState<{ note: string; tag: string }>();
   const [refund, setRefund] = useState<RefundEntry[]>([]);
   const [newPerson, setNewPerson] = useState<string>();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -143,6 +144,7 @@ export default function MovementScreen() {
           setVersion({ revision: entry.revision, generation: snapshot.generation });
           setDate(duplicateMode ? today() : movement.date);
           setNoteText(joinNoteAndTags(movement.note ?? '', entry.tag));
+          setLoadedNote({ note: movement.note ?? '', tag: entry.tag });
           if (movement.type === 'transfer') {
             setType(movement.type);
             setAccountId(movement.fromAccountId);
@@ -256,7 +258,7 @@ export default function MovementScreen() {
         return;
       }
       newMovementId.current ??= randomUUID();
-      const { note, tag } = splitNoteAndTags(noteText);
+      const { note, tag } = noteAndTagsToSave(noteText, loadedNote);
       const details = {
         id: editing && id ? id : newMovementId.current,
         date: parseAccountingDate(date.trim()),

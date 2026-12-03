@@ -1,6 +1,6 @@
-import { decimalParts } from '@/domain/ledger/money';
-import type { Money } from '@/domain/ledger/money';
-import { groupDigits, numericDate } from '@/ui/format';
+import { decimalParts } from '../../domain/ledger/money.ts';
+import type { Money } from '../../domain/ledger/money.ts';
+import { groupDigits, numericDate } from '../../ui/format.ts';
 
 export const ledgerFormats = {
   it: { date: { format: (value: Date) => numericDate(value, 'it') }, integer: { format: (value: number) => groupDigits(value, 'it') }, decimal: ',' },
