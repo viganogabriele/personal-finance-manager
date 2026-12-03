@@ -261,4 +261,30 @@ export const migrations = [
     CHECK (cadence IS NULL OR (cadence IN ('weekly', 'quarterly', 'yearly') AND frequency = 'monthly' AND subscription_months IS NULL));
   `,
   fillCategoryColors,
+  `
+  ALTER TABLE payment_drafts RENAME TO old_payment_drafts;
+  CREATE TABLE payment_drafts (
+    id TEXT PRIMARY KEY,
+    source TEXT NOT NULL CHECK (source IN ('manual', 'wallet', 'receipt')),
+    external_id TEXT NOT NULL,
+    original TEXT NOT NULL,
+    details TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'confirmed', 'matched', 'discarded')),
+    movement_id TEXT UNIQUE REFERENCES movements(id),
+    UNIQUE (source, external_id),
+    CHECK ((status IN ('confirmed', 'matched')) = (movement_id IS NOT NULL))
+  );
+  INSERT INTO payment_drafts (id, source, external_id, original, details, created_at, status, movement_id)
+    SELECT id, source, external_id, original, details, created_at, status, movement_id FROM old_payment_drafts;
+  DROP TABLE old_payment_drafts;
+
+  -- Local attachment references are deliberately excluded from backupColumns and sync.
+  CREATE TABLE local_receipt_photos (
+    owner_type TEXT NOT NULL CHECK (owner_type IN ('draft', 'movement')),
+    owner_id TEXT NOT NULL,
+    photo TEXT NOT NULL,
+    PRIMARY KEY (owner_type, owner_id)
+  );
+  `,
 ];

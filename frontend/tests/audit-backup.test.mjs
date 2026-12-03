@@ -134,7 +134,7 @@ for (let version = 1; version <= 18; version++) {
 
 test('migration columns match backupColumns and only known local tables are excluded', async t => {
   const { db } = await openLedger(t);
-  const localOnly = ['archive_generation', 'rate_refresh', 'restore_history', 'sync_checkpoint'];
+  const localOnly = ['archive_generation', 'local_receipt_photos', 'rate_refresh', 'restore_history', 'sync_checkpoint'];
   const actualTables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name").all().map(row => row.name);
   assert.deepEqual(actualTables, [...Object.keys(backupColumns), ...localOnly].sort());
   for (const [table, columns] of Object.entries(backupColumns)) {
@@ -192,7 +192,7 @@ for (let version = 1; version <= migrations.length; version++) {
 }
 
 test('rejects backup versions outside the supported range', () => {
-  for (const version of [0, 19, 1.5]) {
+  for (const version of [0, 20, 1.5]) {
     assert.throws(() => parseBackup(JSON.stringify({ format: 'quadra-local-archive', version, tables: {} })), /Unsupported backup version/);
   }
 });

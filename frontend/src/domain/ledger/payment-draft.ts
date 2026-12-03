@@ -1,6 +1,7 @@
 import { parseAccountingDate } from './accounting-date.ts';
 import type { AccountingDate } from './accounting-date.ts';
 import type { Movement } from './ledger.ts';
+import { shiftDay } from '../../ui/format.ts';
 import { moneyFromMinorUnits } from './money.ts';
 import type { Money } from './money.ts';
 
@@ -18,7 +19,7 @@ export type DraftDetails = {
 };
 
 export type DraftCapture = {
-  source: 'manual' | 'wallet';
+  source: 'manual' | 'wallet' | 'receipt';
   externalId: string;
   details: DraftDetails;
 };
@@ -38,10 +39,11 @@ export function validateDraft(details: DraftDetails) {
   }
 }
 
-export function matchesExpense(details: DraftDetails, movement: Movement) {
+export function matchesExpense(details: DraftDetails, movement: Movement, dateTolerance = 0) {
   return movement.type === 'expense' && details.amount !== null
     && details.amount.currency === movement.amount.currency
     && details.amount.minorUnits === movement.amount.minorUnits
     && (details.accountId === null || details.accountId === movement.accountId)
-    && (details.date === null || details.date === movement.date);
+    && (details.date === null || details.date === movement.date || (dateTolerance > 0
+      && movement.date >= shiftDay(details.date, -dateTolerance) && movement.date <= shiftDay(details.date, dateTolerance)));
 }

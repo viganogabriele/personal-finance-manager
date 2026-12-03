@@ -1,4 +1,6 @@
 import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
+import { availablePhoto, releasePhoto } from '@/features/receipts/photo';
+import { ReceiptImage } from '@/features/receipts/review';
 import { DatePicker } from '@/ui/date-picker';
 import { color, space, type as typography } from '@/ui/theme';
 import { normalizeAmountInput, shortDate } from '@/ui/format';
@@ -40,6 +42,7 @@ export default function DraftsScreen() {
   const [rules, setRules] = useState<MerchantRule[]>([]);
   const [preferences, setPreferences] = useState<Preferences>({});
   const [skipRule, setSkipRule] = useState(false);
+  const [photos, setPhotos] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<string>();
   const [merchant, setMerchant] = useState('');
   const [note, setNote] = useState('');
@@ -84,7 +87,13 @@ export default function DraftsScreen() {
         const snapshot = await store.snapshot();
         const localRules = await store.listMerchantRules();
         const saved = await store.loadPreferences();
+        const attachments = await Promise.all(records.filter(draft => draft.source === 'receipt' && draft.status === 'pending')
+          .map(async draft => {
+            const reference = await store.receiptPhoto('draft', draft.id);
+            return [draft.id, reference && availablePhoto(reference)] as const;
+          }));
         if (!active) return;
+        setPhotos(Object.fromEntries(attachments.filter((entry): entry is readonly [string, string] => Boolean(entry[1]))));
         setPreferences(saved);
         setDrafts(records);
         setData(snapshot);
@@ -147,7 +156,7 @@ export default function DraftsScreen() {
   try {
     const details = toDetails();
     const linked = new Set(drafts.flatMap(draft => draft.movementId ? [draft.movementId] : []));
-    candidates = data?.entries.filter(({ movement }) => !linked.has(movement.id) && matchesExpense(details, movement)) ?? [];
+    candidates = data?.entries.filter(({ movement }) => !linked.has(movement.id) && matchesExpense(details, movement, drafts.find(draft => draft.id === selected)?.source === 'receipt' ? 2 : 0)) ?? [];
   } catch {
     // While the form is incomplete, no match is offered.
   }
@@ -179,6 +188,14 @@ export default function DraftsScreen() {
     }, t('Controlla importo, data, conto e categoria. La spesa da abbinare deve corrispondere alla bozza.'));
   }
 
+  async function discard(store: LedgerArchive, id: string) {
+    const photo = await store.receiptPhoto('draft', id);
+    await store.discardDraft(id);
+    if (photo) releasePhoto(photo);
+    if (selected === id) setSelected(undefined);
+    setStatus(t('Bozza scartata.'));
+  }
+
   const pendingDrafts = drafts.filter(draft => draft.status === 'pending');
   const handled = drafts.filter(draft => draft.status !== 'pending');
 
@@ -198,14 +215,10 @@ export default function DraftsScreen() {
             )}
             {data && pendingDrafts.map((draft, index) => (
               <View key={draft.id} style={!selection && styles.cell}><DraftCard draft={draft} position={index + 1} total={pendingDrafts.length} snapshot={data}
-                rules={rules} preferences={preferences} busy={busy}
+                rules={rules} preferences={preferences} busy={busy} photo={photos[draft.id]}
                 onConfirm={choice => confirmCard(draft, choice)}
                 onEdit={() => open(draft)}
-                onDiscard={() => void run(async store => {
-                  await store.discardDraft(draft.id);
-                  if (selected === draft.id) setSelected(undefined);
-                  setStatus(t('Bozza scartata.'));
-                }, t('Impossibile scartare la bozza.'))} /></View>
+                onDiscard={() => void run(store => discard(store, draft.id), t('Impossibile scartare la bozza.'))} /></View>
             ))}
             {handled.length > 0 && <Card style={!selection && styles.full}>
               <CardHeader icon="inbox" title={t('Già gestite')} />
@@ -232,6 +245,7 @@ export default function DraftsScreen() {
             selection && (
               <Card key="review">
                 <CardHeader icon="edit" title={t('Rivedi spesa')} />
+                {photos[selection.id] && <ReceiptImage uri={photos[selection.id]} height={200} />}
                 <Field label={t('Esercente')} value={merchant} onChangeText={value => { setMerchant(value); setSkipRule(false); }} editable={!busy} />
                 <Field label={t('Importo')} value={amount} inputMode="decimal" onChangeText={setAmount} editable={!busy} />
                 <CurrencyPicker value={currency} disabled={busy} onChange={code => { setCurrency(code); setAccountId(''); }} />
@@ -284,11 +298,7 @@ export default function DraftsScreen() {
                 }, t('Controlla la data e l’importo.'))} />
                 <Button label={t('Conferma spesa')} disabled={busy || !accountId || !amount || !date}
                   onPress={() => resolve()} />
-                <Button variant="ghost" compact label={t('Scarta bozza')} disabled={busy} onPress={() => void run(async store => {
-                  await store.discardDraft(selection.id);
-                  setSelected(undefined);
-                  setStatus(t('Bozza scartata.'));
-                }, t('Impossibile scartare la bozza.'))} />
+                <Button variant="ghost" compact label={t('Scarta bozza')} disabled={busy} onPress={() => void run(store => discard(store, selection.id), t('Impossibile scartare la bozza.'))} />
               </Card>
             ),
           ]}</Columns>
