@@ -7,6 +7,7 @@ import { currencyOptions } from '@/features/pickers/options';
 import { Button, Card, Chip, Field, IconBadge, IconButton, PageHeader, Screen, SettingRow, Sheet } from '@/ui/components';
 import { setInvestmentsEnabled } from '@/features/preferences/use-investments';
 import { Picker } from '@/ui/picker';
+import { DatePicker } from '@/ui/date-picker';
 import { normalizeAmountInput } from '@/ui/format';
 import { color, space, type } from '@/ui/theme';
 import type { LedgerArchive } from './archive';
@@ -41,6 +42,11 @@ export function AccountEditor({ account, snapshot, archive, desktop, close, save
   const [favorite, setFavorite] = useState(!!account?.favorite);
   const [description, setDescription] = useState(account?.description ?? '');
   const [manual, setManual] = useState((snapshot.manualRates.find(rate => rate.account_id === id)?.units_per_eur ?? '').replace('.', language === 'it' ? ',' : '.'));
+  // Investment accounts: today's value (optional), maturity date and amount (optional reminder).
+  const lastValuation = snapshot.valuations.filter(item => item.account_id === id).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const [valueToday, setValueToday] = useState(lastValuation ? amountInput({ currency, minorUnits: lastValuation.value_minor }) : '');
+  const [maturesOn, setMaturesOn] = useState<string>(account?.maturesOn ?? '');
+  const [maturityText, setMaturityText] = useState(account?.maturityMinor == null ? '' : amountInput({ currency, minorUnits: account.maturityMinor }));
   const [selecting, setSelecting] = useState(false);
   const [balanceOpen, setBalanceOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -71,6 +77,12 @@ export function AccountEditor({ account, snapshot, archive, desktop, close, save
         expectedBalance: account ? initialBalance : undefined, date: today(),
         manualRate: manual.trim() ? normalizeAmountInput(manual,language,'EUR',10) : '',
       });
+      if (kind === 'investment') {
+        const read = (text: string) => parseMoney(normalizeAmountInput(text, language, currency), currency);
+        const initialValue = lastValuation ? amountInput({ currency, minorUnits: lastValuation.value_minor }) : '';
+        if (valueToday.trim() && valueToday !== initialValue) await archive.saveValuation(id, today(), read(valueToday));
+        await archive.saveAccountMaturity(id, maturesOn || null, maturityText.trim() ? read(maturityText) : null);
+      }
       // The first investment account turns the Investimenti section on (it is off by default, see Impostazioni).
       if (kind === 'investment') {
         const preferences = await archive.loadPreferences();
@@ -101,6 +113,18 @@ export function AccountEditor({ account, snapshot, archive, desktop, close, save
           </View>)}
         </>}
       </Card>
+      {kind === 'investment' && (
+        <Card>
+          <Text style={type.caption}>{t('Il saldo è quanto hai versato. Il valore di oggi e la scadenza sono facoltativi.')}</Text>
+          <Field label={t('Valore di oggi · {0}', currency)} placeholder={t('Se non lo scrivi, conta quanto hai versato')} value={valueToday} onChangeText={setValueToday} keyboardType="decimal-pad" />
+          <View style={{ gap: space.sm }}>
+            <Text style={type.label}>{t('Data di scadenza')}</Text>
+            <DatePicker value={maturesOn} onChange={setMaturesOn} min={today()} label={t('Data di scadenza')} />
+            {!!maturesOn && <Button label={t('Nessuna scadenza')} variant="ghost" compact onPress={() => setMaturesOn('')} />}
+          </View>
+          <Field label={t('Cifra a scadenza · {0}', currency)} placeholder={t('Facoltativa')} value={maturityText} onChangeText={setMaturityText} keyboardType="decimal-pad" />
+        </Card>
+      )}
       <Card><SettingRow icon="wallet" title={t('Valuta del conto')} value={currency} disabled={!!account} onPress={() => setSelecting(true)} />
         <SettingRow icon="bank" title={t('Conta nel saldo totale')} value={t(include ? 'Sì' : 'No')} onPress={() => setInclude(!include)} />
         <SettingRow icon="savings" title={t('In evidenza')} value={t(favorite ? 'Sì' : 'No')} onPress={() => setFavorite(!favorite)} />
