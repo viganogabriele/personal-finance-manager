@@ -146,19 +146,6 @@ export const color = scheme === 'light' ? light : dark;
 export const palettes = { dark, light } as const;
 export const categoryPalette = categoryPalettes[scheme];
 
-/**
- * Gradient KPI cards (DESIGN.md → KpiCard, only at the top of Analisi and Conti): the same colours in both themes,
- * white text on top. The colour says which number it is: cobalt = balance, magenta = spending, amber = budget, violet = investments.
- */
-export const kpiGradients = {
-  balance: ['#2F52DE', '#2443C4', '#15226B'],
-  spent: ['#9A28B2', '#7E1D96', '#48105A'],
-  budget: ['#8F4B09', '#7A3E07', '#4F2604'],
-  invest: ['#643DD6', '#5532BE', '#2B176E'],
-} as const;
-/** Text, pills and border on the gradient KPI cards. */
-export const kpiInk = { text: '#FFFFFF', text2: '#FFFFFFDB', pill: '#FFFFFF2B', faint: '#FFFFFF2E', border: '#FFFFFF2E' } as const;
-
 /** Shadows: none in the dark theme (depth comes from lightness), a soft one in the light theme. */
 export const elevation = scheme === 'light'
   ? { card: '0px 1px 2px rgba(20,20,22,0.04), 0px 6px 20px rgba(20,20,22,0.05)', float: '0px 16px 40px rgba(20,20,22,0.14)',

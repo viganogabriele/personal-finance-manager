@@ -45,7 +45,7 @@ export function GradientKpi({ kind, icon, label, value, delta, tiles, style: sha
               {Array.from({ length: rows }, (_, row) => {
                 const fromBottom = rows - row;
                 const on = shape === 'rise' ? fromBottom <= Math.max(1, lit) : fromBottom === Math.max(1, lit);
-                return <View key={row} style={[styles.tile, { backgroundColor: on ? kpiInk.text : kpiInk.faint }]} />;
+                return <View key={row} style={[styles.tile, { backgroundColor: on ? kpiInk.text : kpiInk.border }]} />;
               })}
             </View>
           );
@@ -60,7 +60,7 @@ export function GradientKpi({ kind, icon, label, value, delta, tiles, style: sha
 /** Text styles for the figures inside a gradient card. */
 export const kpiText = StyleSheet.create({
   value: { color: kpiInk.text },
-  dim: { color: kpiInk.text2 },
+  dim: { color: kpiInk.textSecondary },
   delta: { fontFamily: font.semibold, fontSize: 12.5, color: kpiInk.text },
 });
 
