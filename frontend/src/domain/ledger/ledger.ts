@@ -14,6 +14,9 @@ export type LedgerAccount = Readonly<{
   favorite?: number;
   includeInTotal?: number;
   sortOrder?: number | null;
+  /** Investment accounts: the maturity date and the amount the person expects then (a reminder, not part of any total). */
+  maturesOn?: AccountingDate | null;
+  maturityMinor?: number | null;
   openedOn?: AccountingDate;
 }>;
 

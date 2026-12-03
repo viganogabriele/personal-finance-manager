@@ -2,6 +2,8 @@ import { calculateBalances, getMovementPostings } from '../../domain/ledger/ledg
 import type { LedgerAccount, Movement } from '../../domain/ledger/ledger.ts';
 import { parseAccountingDate } from '../../domain/ledger/accounting-date.ts';
 import type { AccountingDate } from '../../domain/ledger/accounting-date.ts';
+import { parseMaturity, parseValuation } from '../../domain/ledger/investments.ts';
+import type { AccountValuation } from '../../domain/ledger/investments.ts';
 import { moneyFromMinorUnits, parseCurrencyCode } from '../../domain/ledger/money.ts';
 import type { Money } from '../../domain/ledger/money.ts';
 import { parseMonth, parseReferenceQuote } from '../../domain/ledger/planning.ts';
@@ -75,7 +77,7 @@ export type UndoPreview = {
   changes: AccountChange[];
 };
 
-const selectAccounts = `SELECT id, name, currency, type, archived, opened_on AS openedOn, kind, description, icon, color, favorite, include_in_total AS includeInTotal, sort_order AS sortOrder FROM accounts ORDER BY sort_order IS NULL, sort_order, name, id`;
+const selectAccounts = `SELECT id, name, currency, type, archived, opened_on AS openedOn, kind, description, icon, color, favorite, include_in_total AS includeInTotal, sort_order AS sortOrder, matures_on AS maturesOn, maturity_minor AS maturityMinor FROM accounts ORDER BY sort_order IS NULL, sort_order, name, id`;
 
 function readMovement({ payload }: Pick<StoredMovement, 'payload'>): Movement {
   return JSON.parse(payload) as Movement;
@@ -198,7 +200,8 @@ export class LedgerArchive {
     const reimbursements = await this.readReimbursements();
     const personalLoans = await this.db.getAllAsync<{ account_id: string; person_id: string }>('SELECT * FROM personal_loans');
     const preferences = await this.readPreferences();
-    return { preferences, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
+    const valuations = await this.db.getAllAsync<AccountValuation>('SELECT account_id, date, value_minor FROM account_valuations ORDER BY account_id, date');
+    return { preferences, valuations, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
       manualRates: await this.db.getAllAsync<{ account_id: string; date: string; currency: string; units_per_eur: string }>(
         "SELECT account_id,date,currency,units_per_eur FROM reference_rates WHERE source='manual'"),
       quotes: await this.readReferenceQuotes(), ...await this.readCalendar() };
@@ -566,6 +569,40 @@ export class LedgerArchive {
       }
       await this.assertBalances();
     });
+  }
+
+  /** Writes the value of an investment account on a day (one number per account and day, replaced when it exists). */
+  saveValuation(accountId: string, date: string, value: Money) {
+    return this.atomic(async () => {
+      const account = await this.investmentAccount(accountId);
+      const valuation = parseValuation(accountId, date, value.minorUnits);
+      if (value.currency !== account.currency) throw new Error('Valuation currency must match the account');
+      await this.db.runAsync(`INSERT INTO account_valuations (account_id, date, value_minor) VALUES (?, ?, ?)
+        ON CONFLICT(account_id, date) DO UPDATE SET value_minor = excluded.value_minor`, accountId, valuation.date, valuation.value_minor);
+    });
+  }
+
+  deleteValuation(accountId: string, date: string) {
+    return this.atomic(async () => {
+      await this.investmentAccount(accountId);
+      await this.db.runAsync('DELETE FROM account_valuations WHERE account_id = ? AND date = ?', accountId, date);
+    });
+  }
+
+  /** Date and amount the person expects at maturity (both optional): a reminder that never enters a total. */
+  saveAccountMaturity(accountId: string, maturesOn: string | null, maturity: Money | null) {
+    return this.atomic(async () => {
+      const account = await this.investmentAccount(accountId);
+      if (maturity && maturity.currency !== account.currency) throw new Error('Maturity currency must match the account');
+      const parsed = parseMaturity(maturesOn, maturity?.minorUnits ?? null);
+      await this.db.runAsync('UPDATE accounts SET matures_on = ?, maturity_minor = ? WHERE id = ?', parsed.maturesOn, parsed.maturityMinor, accountId);
+    });
+  }
+
+  private async investmentAccount(id: string) {
+    const account = (await this.accounts()).find(item => item.id === id);
+    if (!account || account.kind !== 'investment') throw new Error('Not an investment account');
+    return account;
   }
 
   saveAccount(input: Pick<LedgerAccount, 'id' | 'name' | 'currency' | 'type'>) {

@@ -11,7 +11,7 @@ import { parsePreference } from '../../domain/ledger/preferences.ts';
 import { assertReimbursements, parseReimbursementTreatment } from '../../domain/ledger/reimbursements.ts';
 
 export const backupColumns = {
-  accounts: ['id', 'name', 'currency', 'type', 'archived', 'opened_on', 'kind', 'include_in_total', 'favorite', 'sort_order', 'description', 'icon', 'color'],
+  accounts: ['id', 'name', 'currency', 'type', 'archived', 'opened_on', 'kind', 'include_in_total', 'favorite', 'sort_order', 'description', 'icon', 'color', 'matures_on', 'maturity_minor'],
   categories: ['id', 'name', 'type', 'icon', 'color', 'archived', 'sort_order'],
   movements: ['id', 'account_id', 'other_account_id', 'category_id', 'payload', 'tag', 'revision'],
   movement_links: ['movement_id', 'link_id'],
@@ -32,6 +32,8 @@ export const backupColumns = {
   occurrence_exceptions: ['recurrence_id', 'date', 'amount_minor', 'skipped', 'movement_id'],
   preferences: ['key', 'value'],
   reference_rates: ['account_id', 'date', 'currency', 'units_per_eur', 'source'],
+  // Must stay after accounts: it references them.
+  account_valuations: ['account_id', 'date', 'value_minor'],
 } as const;
 
 export type BackupTable = keyof typeof backupColumns;
@@ -44,7 +46,22 @@ const accountDefaults: Record<string, BackupValue> = {
   kind: null, include_in_total: 1, favorite: 0, sort_order: null, description: null, icon: null, color: null,
 };
 
+const investmentAccountColumns = ['matures_on', 'maturity_minor'];
+
 export function serializeBackup(tables: BackupTables) {
+  // Version 20 (Investimenti) only when a valuation or a maturity exists: otherwise the older format stays readable by older clients.
+  if (tables.account_valuations.length > 0 || tables.accounts.some(row => investmentAccountColumns.some(column => row[column] != null))) {
+    return JSON.stringify({ format: 'quadra-local-archive', version: 20, tables }, null, 2);
+  }
+  return serializeBefore20({
+    ...tables,
+    accounts: tables.accounts.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => !investmentAccountColumns.includes(key)))),
+  });
+}
+
+function serializeBefore20(tables: BackupTables) {
+  const { account_valuations: _empty, ...base } = tables;
+  tables = base as unknown as BackupTables;
   if (tables.payment_drafts.some(row => row.source === 'receipt') ||
       tables.movements.some(row => typeof row.payload === 'string' && JSON.parse(row.payload).merchant !== undefined)) {
     return JSON.stringify({ format: 'quadra-local-archive', version: 19, tables }, null, 2);
@@ -128,6 +145,7 @@ function readBackupTables(value: unknown, version: number) {
       || (version < 3 && reimbursementTables.has(table)) || (version < 4 && table === 'payment_drafts')
       || (version < 16 && table === 'reference_rates') || (version < 6 && table === 'merchant_rules')
       || (version < 9 && table === 'personal_loans') || (version < 13 && table === 'preferences')
+      || (version < 20 && table === 'account_valuations')
       || (version < 7 && (table === 'recurrences' || table === 'occurrence_exceptions'));
     const rows = absentFromVersion ? [] : input[table];
     if (!Array.isArray(rows)) fail();
@@ -142,6 +160,7 @@ function readBackupTables(value: unknown, version: number) {
         if (version < 10 && table === 'categories' && (column === 'icon' || column === 'color')) return [column, null];
         if (version < 12 && table === 'categories' && column === 'archived') return [column, 0];
         if (version < 13 && table === 'people' && column === 'color') return [column, null];
+        if (version < 20 && table === 'accounts' && investmentAccountColumns.includes(column)) return [column, null];
         if (version < 14 && table === 'accounts' && column in accountDefaults) return [column, accountDefaults[column]];
         if (version < 15 && table === 'categories' && column === 'sort_order') return [column, 0];
         if (version < 17 && table === 'budgets' && column === 'ends_month') return [column, null];
@@ -177,6 +196,17 @@ function validateRows(tables: BackupTables) {
       currency: parseCurrencyCode(text(row.currency)),
       openedOn: row.opened_on === null ? undefined : parseAccountingDate(text(row.opened_on)),
     });
+  }
+
+  for (const row of tables.accounts) {
+    if (row.matures_on !== null) parseAccountingDate(text(row.matures_on));
+    if (row.maturity_minor !== null && integer(row.maturity_minor) < 0) fail();
+  }
+  const valuationKeys = new Set<string>();
+  for (const row of tables.account_valuations) {
+    const id = identifier(row.account_id);
+    if (!accounts.has(id) || integer(row.value_minor) < 0) fail();
+    assertUnique(valuationKeys, JSON.stringify([id, parseAccountingDate(text(row.date))]));
   }
 
   const rateAccounts = new Set<string>();
@@ -407,7 +437,7 @@ function validateRows(tables: BackupTables) {
 export function parseBackup(textValue: string): BackupTables {
   const value = object(JSON.parse(textValue.replace(/^\uFEFF/, '')));
   if (value.format !== 'quadra-local-archive' || typeof value.version !== 'number' ||
-      !Number.isInteger(value.version) || value.version < 1 || value.version > 19) {
+      !Number.isInteger(value.version) || value.version < 1 || value.version > 20) {
     throw new Error('Unsupported backup version');
   }
   const tables = readBackupTables(value.tables, value.version);
