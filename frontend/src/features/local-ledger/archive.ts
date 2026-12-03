@@ -592,7 +592,7 @@ export class LedgerArchive {
     });
   }
 
-  saveMovement(input: ManualMovement, tag: string, categoryName: string, expectedRevision?: number, generation = 0) {
+  saveMovement(input: ManualMovement, tag: string, categoryName: string, expectedRevision?: number, generation = 0, receipt?: { photo?: string; rememberMerchant?: boolean }) {
     return this.atomic(async () => {
       if (expectedRevision !== undefined) await this.assertArchiveGeneration(generation);
       const [current] = await this.db.getAllAsync<StoredMovement>(
@@ -659,6 +659,10 @@ export class LedgerArchive {
       const balances = calculateBalances([...accounts.values()], movements);
       this.assertLoanBalances(balances, previousLoanBalances);
       assertReimbursements(movements, await this.readReimbursements());
+      if (receipt?.photo) await this.putReceiptPhoto('movement', movement.id, receipt.photo);
+      if (receipt?.rememberMerchant && movement.type === 'expense' && movement.merchant && movement.categoryId) {
+        await this.putMerchantRule(movement.merchant, movement.categoryId);
+      }
     });
   }
 
@@ -677,6 +681,7 @@ export class LedgerArchive {
       if (loan) throw new Error('The transfer opens a personal loan');
       const previousLoanBalances = await this.loanBalancesForChange([movement]);
       await this.db.runAsync('DELETE FROM movements WHERE id = ?', id);
+      await this.db.runAsync("DELETE FROM local_receipt_photos WHERE owner_type = 'movement' AND owner_id = ?", id);
       const balances = await this.assertBalances();
       this.assertLoanBalances(balances, previousLoanBalances);
     });
@@ -782,7 +787,23 @@ export class LedgerArchive {
     });
   }
 
-  captureDraft(capture: DraftCapture) {
+  private async putReceiptPhoto(owner: 'movement' | 'draft', id: string, photo: string) {
+    await this.db.runAsync(
+      'INSERT INTO local_receipt_photos (owner_type, owner_id, photo) VALUES (?, ?, ?) ON CONFLICT(owner_type, owner_id) DO UPDATE SET photo = excluded.photo',
+      owner, id, photo,
+    );
+  }
+
+  receiptPhoto(owner: 'movement' | 'draft', id: string) {
+    return this.serial(async () => {
+      const [row] = await this.db.getAllAsync<{ photo: string }>(
+        'SELECT photo FROM local_receipt_photos WHERE owner_type = ? AND owner_id = ?', owner, id,
+      );
+      return row?.photo;
+    });
+  }
+
+  captureDraft(capture: DraftCapture, localPhoto?: string) {
     return this.atomic(async () => {
       if (!capture.externalId.trim()) throw new Error('Draft source key is required');
       validateDraft(capture.details);
@@ -792,9 +813,12 @@ export class LedgerArchive {
          VALUES (?, ?, ?, ?, ?, ?, 'pending') ON CONFLICT(source, external_id) DO NOTHING`,
         this.createId(), capture.source, capture.externalId, payload, payload, new Date().toISOString(),
       );
-      const [stored] = await this.db.getAllAsync<{ id: string }>(
-        'SELECT id FROM payment_drafts WHERE source = ? AND external_id = ?', capture.source, capture.externalId,
+      const [stored] = await this.db.getAllAsync<{ id: string; status: PaymentDraft['status'] }>(
+        'SELECT id, status FROM payment_drafts WHERE source = ? AND external_id = ?', capture.source, capture.externalId,
       );
+      if (localPhoto && capture.source === 'receipt' && stored.status === 'pending') {
+        await this.putReceiptPhoto('draft', stored.id, localPhoto);
+      }
       return stored.id;
     });
   }
@@ -821,12 +845,18 @@ export class LedgerArchive {
       const key = merchantKey(merchant);
       const [category] = await this.db.getAllAsync("SELECT id FROM categories WHERE id = ? AND type = 'expense'", categoryId);
       if (!key || !category) throw new Error('Choose a merchant or alias and an existing expense category');
-      await this.db.runAsync(
+      await this.putMerchantRule(merchant, categoryId);
+    });
+  }
+
+  private async putMerchantRule(merchant: string, categoryId: string) {
+    const key = merchantKey(merchant);
+    if (!key) return;
+    await this.db.runAsync(
         `INSERT INTO merchant_rules (merchant_key, label, category_id) VALUES (?, ?, ?)
          ON CONFLICT(merchant_key) DO UPDATE SET label = excluded.label, category_id = excluded.category_id`,
-        key, merchant.trim(), categoryId,
-      );
-    });
+      key, merchant.trim(), categoryId,
+    );
   }
 
   removeMerchantRule(merchant: string) {
@@ -843,7 +873,10 @@ export class LedgerArchive {
   }
 
   discardDraft(id: string) {
-    return this.atomic(() => this.db.runAsync("UPDATE payment_drafts SET status = 'discarded' WHERE id = ? AND status = 'pending'", id));
+    return this.atomic(async () => {
+      await this.db.runAsync("UPDATE payment_drafts SET status = 'discarded' WHERE id = ? AND status = 'pending'", id);
+      await this.db.runAsync("DELETE FROM local_receipt_photos WHERE owner_type = 'draft' AND owner_id = ?", id);
+    });
   }
 
   resolveDraft(id: string, details: DraftDetails, existingMovementId?: string, suggestedCategoryId?: string) {
@@ -861,7 +894,7 @@ export class LedgerArchive {
       if (existingMovementId) {
         const [stored] = await this.db.getAllAsync<StoredMovement>('SELECT payload FROM movements WHERE id = ?', existingMovementId);
         const original = stored && readMovement(stored);
-        if (original?.type !== 'expense' || !matchesExpense(details, original)) throw new Error('Existing expense does not match');
+        if (original?.type !== 'expense' || !matchesExpense(details, original, draft.source === 'receipt' ? 2 : 0)) throw new Error('Existing expense does not match');
         movementId = existingMovementId;
         reviewed = { ...details, accountId: original.accountId, date: original.date };
       } else {
@@ -876,13 +909,23 @@ export class LedgerArchive {
         }
         const movement: ManualMovement = {
           id: movementId, date, type: 'expense', accountId, amount, note: note || merchant,
+          ...(draft.source === 'receipt' && merchant ? { merchant } : {}),
           categoryId: suggestedCategoryId ?? (categoryName ? await this.ensureCategory(categoryName, 'expense') : undefined),
         };
         await this.insertMovement(movement, details.tag ?? '');
+        if (draft.source === 'receipt' && movement.categoryId) await this.putMerchantRule(merchant, movement.categoryId);
         await this.assertBalances();
       }
       await this.db.runAsync('UPDATE payment_drafts SET status = ?, movement_id = ?, details = ? WHERE id = ?',
         existingMovementId ? 'matched' : 'confirmed', movementId, JSON.stringify(reviewed), id);
+      if (draft.source === 'receipt') {
+        await this.db.runAsync(
+          `INSERT INTO local_receipt_photos (owner_type, owner_id, photo)
+           SELECT 'movement', ?, photo FROM local_receipt_photos WHERE owner_type = 'draft' AND owner_id = ?
+           ON CONFLICT(owner_type, owner_id) DO UPDATE SET photo = excluded.photo`, movementId, id,
+        );
+        await this.db.runAsync("DELETE FROM local_receipt_photos WHERE owner_type = 'draft' AND owner_id = ?", id);
+      }
       return movementId;
     });
   }
@@ -1355,6 +1398,9 @@ export class LedgerArchive {
         await this.db.runAsync(insert, ...columns.map(column => row[column]));
       }
     }
+    await this.db.runAsync(`DELETE FROM local_receipt_photos WHERE
+      (owner_type = 'movement' AND owner_id NOT IN (SELECT id FROM movements)) OR
+      (owner_type = 'draft' AND owner_id NOT IN (SELECT id FROM payment_drafts WHERE status = 'pending'))`);
     await this.assertBalances();
     await this.db.runAsync('UPDATE archive_generation SET value = value + 1 WHERE id = 1');
   }

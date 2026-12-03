@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import { copyFile, readFile, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 
 const dist = new URL('../dist/', import.meta.url);
 const inDist = path => new URL(path.split('/').map(encodeURIComponent).join('/'), dist);
@@ -35,6 +38,21 @@ await writeFile(inDist(registrationFile), `if ('serviceWorker' in navigator) {
 }
 `);
 
+// The OCR worker and codecs are served from Quadra's own origin and fetched on demand.
+const require = createRequire(import.meta.url);
+const tesseract = require.resolve('tesseract.js/package.json');
+const core = dirname(createRequire(tesseract).resolve('tesseract.js-core/package.json'));
+const receiptAssets = [
+  [join(dirname(tesseract), 'dist/worker.min.js'), 'worker.min.js'],
+  [join(dirname(tesseract), 'LICENSE.md'), 'LICENSE-tesseract.txt'],
+  [join(core, 'tesseract-core-lstm.wasm.js'), 'tesseract-core-lstm.wasm.js'],
+  [join(core, 'LICENSE'), 'LICENSE-tesseract-core.txt'],
+  [join(dirname(require.resolve('@tesseract.js-data/ita')), '4.0.0_best_int/ita.traineddata.gz'), 'ita.traineddata.gz'],
+  [join(dirname(require.resolve('pdfjs-dist/package.json')), 'build/pdf.worker.mjs'), 'pdf.worker.mjs'],
+];
+await mkdir(inDist('receipt-assets'), { recursive: true });
+await Promise.all(receiptAssets.map(([source, name]) => copyFile(source, inDist(`receipt-assets/${name}`))));
+
 const paths = (await filesIn()).filter(path => path !== workerFile).sort();
 const hash = createHash('sha256');
 for (const path of paths) {
@@ -62,7 +80,7 @@ const assets = new Map(urls.map(url => [decodeURIComponent(url), url]));
 const routes = new Map(${JSON.stringify(Object.entries(routes))});
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(urls.map(url => new Request(url, { cache: 'reload' })))));
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(urls.filter(url => !url.startsWith('/receipt-assets/')).map(url => new Request(url, { cache: 'reload' })))));
 });
 
 self.addEventListener('activate', event => {
@@ -85,7 +103,13 @@ self.addEventListener('fetch', event => {
   const match = request.mode === 'navigate' ? routes.get(path) : undefined;
   const asset = match ?? assets.get(decoded);
   if (!asset) return;
-  event.respondWith(caches.open(cacheName).then(async cache => await cache.match(asset) ?? fetch(request)));
+  event.respondWith(caches.open(cacheName).then(async cache => {
+    const cached = await cache.match(asset);
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (response.ok && asset.startsWith('/receipt-assets/')) await cache.put(asset, response.clone()).catch(() => {});
+    return response;
+  }));
 });
 `);
 console.log(`Quadra Web offline preparata con ${urls.length} file statici.`);
