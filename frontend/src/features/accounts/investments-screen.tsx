@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { investmentValueSeries, isInvestmentAccount, paidOn, type InvestmentSummary } from '@/domain/ledger/investments';
@@ -20,24 +20,11 @@ import { AssetsSwitch } from './assets-switch';
 import { BalanceArea } from './balance-chart';
 import { GradientKpi, kpiText } from './gradient-kpi';
 import { axisLabels } from './accounts-screen';
+import { percentLabel, remainingLabel } from './investment-format';
 import { netWorth } from './totals';
+import { ValuationSheet } from './valuation-sheet';
 
 const DAYS = 180;
-
-/** "2 anni e 3 mesi", "5 mesi", "meno di un mese". */
-export function remainingLabel(remaining: { years: number; months: number; past: boolean }, t: (text: string, ...args: string[]) => string) {
-  if (remaining.past) return t('scaduto');
-  const years = remaining.years === 0 ? '' : remaining.years === 1 ? t('1 anno') : t('{0} anni', String(remaining.years));
-  const months = remaining.months === 0 ? '' : remaining.months === 1 ? t('1 mese') : t('{0} mesi', String(remaining.months));
-  if (!years && !months) return t('meno di un mese');
-  return years && months ? t('{0} e {1}', years, months) : years || months;
-}
-
-/** "+9,8 %" or "−1,2 %" (a gain is green, a loss stays neutral: never red). */
-export function percentLabel(basisPoints: number | null, language: 'it' | 'en') {
-  if (basisPoints === null) return '';
-  return `${basisPoints > 0 ? '+' : basisPoints < 0 ? '−' : ''}${formatCompact(Math.abs(basisPoints) / 100, language, 1)} %`;
-}
 
 function GainPill({ gain, basisPoints }: { gain: Money; basisPoints: number | null }) {
   const { t, language } = useLanguage();
@@ -57,7 +44,8 @@ export function InvestmentsScreen() {
   const { t, language } = useLanguage();
   const router = useRouter();
   const { desktop } = useLayout();
-  const { state, retry } = useLocalSnapshot();
+  const { state, setState, retry } = useLocalSnapshot();
+  const [valuing, setValuing] = useState<string>();
   const [currency] = useValuationCurrency();
   const snapshot = state.status === 'ready' ? state.snapshot : undefined;
   const end = today();
@@ -136,7 +124,7 @@ export function InvestmentsScreen() {
           return (
             <ListRow key={account.id} flat icon={look.icon} tint={look.color} title={account.name}
               subtitle={`${t('Versato')} ${formatAmount(paid, language)}`}
-              href={{ pathname: '/account', params: { id: account.id } }}
+              onPress={() => setValuing(account.id)}
               right={(
                 <View style={{ alignItems: 'flex-end' }}>
                   <Amount value={value} />
@@ -201,6 +189,15 @@ export function InvestmentsScreen() {
     </Card>
   );
 
+  const valuingAccount = accounts.find(account => account.id === valuing);
+  const sheet = valuingAccount && state.status === 'ready' ? (
+    <ValuationSheet key={valuingAccount.id} account={valuingAccount} snapshot={snapshot} archive={state.archive} onClose={() => setValuing(undefined)}
+      onSaved={async () => {
+        setState({ status: 'ready', archive: state.archive, snapshot: await state.archive.snapshot() });
+        setValuing(undefined);
+      }} />
+  ) : null;
+
   const kpi = (
     <GradientKpi kind="invest" icon="chartUp" label={t('Guadagno lordo')} compact
       value={<Amount value={money(investments.gain.minorUnits)} size={30} signed dim={false} style={kpiText.value} />}
@@ -221,6 +218,7 @@ export function InvestmentsScreen() {
         {deadlines}
         {where}
         {note}
+        {sheet}
       </Screen>
     );
   }
@@ -236,6 +234,7 @@ export function InvestmentsScreen() {
         </View>
         <View style={styles.side}><View style={{ flexDirection: 'row' }}>{kpi}</View>{where}{note}</View>
       </View>
+      {sheet}
     </Screen>
   );
 }
