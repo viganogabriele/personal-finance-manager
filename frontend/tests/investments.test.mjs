@@ -240,3 +240,31 @@ test('the 30-day forecast total leaves out investment accounts (I3)', () => {
   assert.equal(result.base.referenceTotal.minorUnits, 100000n);
   assert.equal(Number(result.base.balances.get('titoli').minorUnits), 900000);
 });
+
+import { interestReceived } from '../src/domain/ledger/investments.ts';
+import { parseInterestCategories, parsePreference } from '../src/domain/ledger/preferences.ts';
+
+test('interest counts only income in the chosen categories and year (I7)', async t => {
+  const movements = [
+    { id: 'a', type: 'income', accountId: 'banca', amount: eur(120), categoryId: 'interessi', date: '2026-03-31' },
+    { id: 'b', type: 'income', accountId: 'banca', amount: eur(80), categoryId: 'interessi', date: '2026-11-30' },
+    { id: 'c', type: 'income', accountId: 'banca', amount: eur(5000), categoryId: 'stipendio', date: '2026-11-27' },
+    { id: 'd', type: 'income', accountId: 'banca', amount: eur(70), categoryId: 'interessi', date: '2025-12-31' },
+    { id: 'e', type: 'expense', accountId: 'banca', amount: eur(10), categoryId: 'interessi', date: '2026-05-01' },
+  ];
+  const totals = interestReceived(movements, new Set(['interessi']), '2026');
+  assert.deepEqual([...totals], [['EUR', 200]]);
+  assert.equal(interestReceived(movements, new Set(), '2026').size, 0);
+});
+
+test('the interest categories preference is a comma list of ids and survives backup (I7)', async t => {
+  assert.equal(parsePreference('interest_categories', 'a,b'), 'a,b');
+  assert.throws(() => parsePreference('interest_categories', 'a,,b'));
+  assert.throws(() => parsePreference('interest_categories', ''));
+  assert.deepEqual([...parseInterestCategories('a,b')], ['a', 'b']);
+  const { archive } = await openLedger(t);
+  await archive.savePreference('interest_categories', 'x,y');
+  const other = await openLedger(t);
+  await other.archive.restoreBackup(await archive.exportBackup());
+  assert.equal((await other.archive.snapshot()).preferences.interest_categories, 'x,y');
+});

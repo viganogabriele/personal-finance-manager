@@ -2,8 +2,10 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { investmentValueSeries, isInvestmentAccount, paidOn, type InvestmentSummary } from '@/domain/ledger/investments';
+import { interestReceived, investmentValueSeries, isInvestmentAccount, paidOn, type InvestmentSummary } from '@/domain/ledger/investments';
 import type { LedgerAccount } from '@/domain/ledger/ledger';
+import { referenceTotal } from '@/domain/ledger/planning';
+import { parseInterestCategories } from '@/domain/ledger/preferences';
 import type { CurrencyCode, Money } from '@/domain/ledger/money';
 import { accountAppearance } from '@/features/insights/rows';
 import { accountBalanceHistory } from '@/features/local-ledger/account-balance-history';
@@ -139,6 +141,26 @@ export function InvestmentsScreen() {
     </Card>
   );
 
+  const interestIds = parseInterestCategories(snapshot.preferences.interest_categories);
+  const interest = referenceTotal([...interestReceived(snapshot.entries.map(entry => entry.movement), interestIds, end.slice(0, 4))]
+    .map(([code, minorUnits]) => ({ currency: code as CurrencyCode, minorUnits })), snapshot.quotes, currency);
+  const interestCard = (
+    <Card>
+      <CardHeader icon="chartUp" title={t('Interessi ricevuti quest’anno')} />
+      {interestIds.size === 0 ? (
+        <>
+          <Text style={type.body}>{t('Scegli quali entrate sono interessi o rendimenti: le somme che registri come entrata restano entrate, qui le vedi anche insieme.')}</Text>
+          <Button label={t('Scegli le categorie')} variant="secondary" compact href={{ pathname: '/categories', params: { kind: 'income' } }} />
+        </>
+      ) : (
+        <>
+          <Amount value={interest ? { currency, minorUnits: Number(interest.minorUnits) } : { currency, minorUnits: 0 }} size={30} tone="positive" />
+          <Text style={type.caption}>{interestIds.size === 1 ? t('da 1 categoria di entrata') : t('da {0} categorie di entrata', String(interestIds.size))}</Text>
+        </>
+      )}
+    </Card>
+  );
+
   const maturing = accounts.map(account => ({ account, summary: summaryOf(account) }))
     .filter(item => item.summary?.maturity?.date)
     .sort((a, b) => (a.summary!.maturity!.date!).localeCompare(b.summary!.maturity!.date!));
@@ -204,6 +226,7 @@ export function InvestmentsScreen() {
         <AssetsSwitch value="investments" />
         <Card>{hero}</Card>
         {list}
+        {interestCard}
         {deadlines}
         {where}
         {note}
@@ -220,7 +243,7 @@ export function InvestmentsScreen() {
           {list}
           {deadlines}
         </View>
-        <View style={styles.side}><View style={{ flexDirection: 'row' }}>{kpi}</View>{where}{note}</View>
+        <View style={styles.side}><View style={{ flexDirection: 'row' }}>{kpi}</View>{where}{interestCard}{note}</View>
       </View>
     </Screen>
   );
