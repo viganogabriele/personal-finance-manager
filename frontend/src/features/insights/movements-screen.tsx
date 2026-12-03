@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
@@ -14,12 +15,13 @@ import { personColor } from '@/features/preferences/person-appearance';
 import { accountOptions, categoryOptions, currencyOptions, personOptions } from '@/features/pickers/options';
 import { useLanguage } from '@/i18n/use-language';
 import {
-  Amount, Button, Card, CardHeader, Chip, ConfirmDialog, EmptyState, IconBadge, IconButton, PageHeader, PersonAvatar, Screen, SearchField, useLayout,
+  Amount, Button, Card, Chip, ConfirmDialog, EmptyState, IconBadge, IconButton, ListRow, PageHeader, PersonAvatar, Screen, SearchField, Sheet, useLayout,
 } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
 import { FilterChip } from '@/ui/picker';
 import { amountParts, dayLabel, formatAmount, monthLabel, numericDate, shiftDay, shiftMonth } from '@/ui/format';
 import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
+import { showToast } from '@/ui/toast';
 
 import { dayBars, dayNet, expenseShares, groupByDay, movementPeople, movementTotals, refundBadges, refundDeposits } from './movement-list';
 import type { RefundBadge } from './movement-list';
@@ -104,6 +106,9 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
   const [personId, setPersonId] = useState('');
   const [currency, setCurrency] = useState<CurrencyCode | ''>('');
   const [day, setDay] = useState('');
+  const [actionsFor, setActionsFor] = useState<Entry>();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   // Links from Home, Analysis and Accounts set filters through the route: apply them whenever they change.
   const paramsKey = JSON.stringify([params.kind, params.period, params.category, params.account, params.currency, params.basis]);
@@ -247,15 +252,19 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
       : `${dateLabel(period.from)} – ${dateLabel(period.to)}`;
   const navigation = periodMode === 'range' || periodMode === 'all' ? undefined : periodNavigation[periodMode];
   const dayText = (date: string) => {
-    const base = dayLabel(date, language).toLocaleUpperCase(language === 'it' ? 'it-IT' : 'en-GB');
-    return date === today() ? `${t('OGGI')} · ${base}` : date === shiftDay(today(), -1) ? `${t('IERI')} · ${base}` : base;
+    const base = dayLabel(date, language);
+    return date === today() ? `${t('Oggi')} · ${base}` : date === shiftDay(today(), -1) ? `${t('Ieri')} · ${base}` : base;
   };
 
-  const chipRow = (
-    <View style={desktop ? styles.chipsWrap : styles.chips}>
+  const periodRow = (
+    <View style={styles.chips}>
       {navigation && <IconButton icon="back" label={t(navigation[0])} onPress={() => movePeriod(-1)} />}
-      <Chip label={periodLabel} icon="calendar" selected={periodMode !== 'all'} onPress={() => toggle('period')} />
+      <Chip label={periodLabel} icon="calendar" selected onPress={() => toggle('period')} />
       {navigation && <IconButton icon="forward" label={t(navigation[1])} onPress={() => movePeriod(1)} />}
+    </View>
+  );
+  const filterChips = (
+    <>
       <FilterChip placeholder={t('Tipo')} value={kind} onChange={chooseKind}
         options={kindLabels.map(([value, label]) => ({ value, label: t(label), icon: kindIcons[value] }))} />
       <FilterChip placeholder={t('Conto')} value={accountId} onChange={chooseAccount} resetLabel={t('Tutti')}
@@ -270,6 +279,20 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
       {!!day && <Chip label={dateLabel(day)} icon="close" selected onPress={() => setDay('')} />}
       {personal && <Chip label={t('Quota personale')} icon="close" selected onPress={() => router.setParams({ basis: undefined })} />}
       {filtersActive && <Chip label={t('Azzera filtri')} icon="close" onPress={reset} />}
+    </>
+  );
+  // Phone: the filters scroll sideways and fade at the right edge, so it is clear there is more (MOV-01).
+  const chipRow = desktop ? (
+    <View style={styles.chipsWrap}>{periodRow}{filterChips}</View>
+  ) : (
+    <View style={{ gap: space.sm }}>
+      {periodRow}
+      <View style={styles.scrollerWrap}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+          style={styles.scroller} contentContainerStyle={styles.scrollerContent}>{filterChips}</ScrollView>
+        <LinearGradient pointerEvents="none" colors={[withAlpha(color.bg, 0), color.bg]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+          style={styles.fade} />
+      </View>
     </View>
   );
 
@@ -300,16 +323,17 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
         <Button label={t('Chiudi selettore periodo')} variant="secondary" compact onPress={() => setPanel('')} />}
     </>
   ) : null;
-  const panelCard = panel && (
-    <Card>
-      <CardHeader icon="calendar" title={t('Periodo')}
-      right={<IconButton icon="close" label={t('Chiudi filtro')} onPress={() => setPanel('')} />} />
-      {panelBody}
-    </Card>
+  // The period opens in a sheet over the page instead of pushing the list down (MOV-04).
+  const panelCard = (
+    <Sheet visible={panel === 'period'} onClose={() => setPanel('')} title={t('Periodo')}>
+      <View style={{ gap: space.sm }}>{panelBody}</View>
+    </Sheet>
   );
 
+  const countText = rows.length === 1 ? t('1 movimento') : t('{0} movimenti', rows.length);
   const summary = (
     <Card>
+      <Text style={[type.label, styles.count]}>{countText}</Text>
       {totals.map(item => {
         const big = item.expense > 999999999n || item.income > 999999999n;
         return (
@@ -337,20 +361,22 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
   );
 
   const header = (
-    <PageHeader title={t('Movimenti')} actions={desktop ? <View style={{ width: 300 }}>{search}</View> : (
+    <PageHeader title={t('Movimenti')} actions={desktop ? (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <View style={{ width: 300 }}>{search}</View>
+        <Button label={t('Modifica in blocco')} variant="secondary" compact icon="edit" href="/archive" />
+      </View>
+    ) : (
       <IconButton icon="search" label={t('Cerca')} filled={searchOpen || !!query} onPress={() => setSearchOpen(!searchOpen)} />
     )} />
   );
 
-  const countText = rows.length === 1 ? t('1 movimento') : t('{0} movimenti', rows.length);
   const top = (
     <View style={{ gap: space.md }}>
       {!desktop && (searchOpen || !!query) && search}
-      {desktop ? chipRow : <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingRight: space.md }}>{chipRow}</ScrollView>}
+      {chipRow}
       {panelCard}
       {summary}
-      <Text style={[type.caption, { paddingHorizontal: 4 }]}>{countText}</Text>
     </View>
   );
 
@@ -387,7 +413,9 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
                     badge={badge && <RefundPill badge={badge} person={badge.personId ? peopleById.get(badge.personId) : undefined} />}
                     subtitleSuffix={deposit ? t(deposit.expenses === 1 ? 'copre 1 spesa' : 'copre {0} spese', deposit.expenses) : undefined}
                     selected={desktop ? selectedEntry?.movement.id === movement.id : undefined}
-                    onSelect={desktop ? () => setSelectedId(movement.id) : undefined} />
+                    onSelect={desktop ? () => setSelectedId(movement.id) : undefined}
+                    onLongPress={desktop || movement.type === 'opening' || movement.type === 'adjustment' ? undefined
+                      : () => setActionsFor(group.entries.find(entry => entry.movement.id === movement.id))} />
                 </View>
               );
             })}
@@ -397,7 +425,38 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
     />
   );
 
-  if (!desktop) return <Screen scroll={false}>{list}</Screen>;
+  async function removeChosen() {
+    if (!actionsFor || deleting) return;
+    setDeleting(true);
+    try {
+      await archive.deleteMovement(actionsFor.movement.id, actionsFor.revision, snapshot.generation);
+      showToast(t('Movimento eliminato'));
+      setConfirmDelete(false);
+      setActionsFor(undefined);
+    } catch {
+      showToast(t('Impossibile eliminare il movimento. Potrebbe essere stato modificato o collegato.'));
+    } finally {
+      setDeleting(false);
+    }
+  }
+  const chosenTitle = actionsFor ? movementVisual(actionsFor.movement, lookup, t).title : '';
+  const actions = (
+    <>
+      <Sheet visible={!!actionsFor && !confirmDelete} onClose={() => setActionsFor(undefined)} title={chosenTitle}>
+        {actionsFor && (
+          <View style={{ gap: 6 }}>
+            <ListRow icon="edit" title={t('Modifica')} onPress={() => { setActionsFor(undefined); router.push({ pathname: '/movement', params: { id: actionsFor.movement.id, origin: 'movements' } }); }} />
+            <ListRow icon="copy" title={t('Duplica')} onPress={() => { setActionsFor(undefined); router.push({ pathname: '/movement', params: { id: actionsFor.movement.id, duplicate: '1', origin: 'movements' } }); }} />
+            <ListRow icon="trash" tint={color.negative} title={t('Elimina')} onPress={() => setConfirmDelete(true)} />
+          </View>
+        )}
+      </Sheet>
+      <ConfirmDialog visible={confirmDelete} busy={deleting} onClose={() => { setConfirmDelete(false); setActionsFor(undefined); }} onConfirm={() => void removeChosen()}
+        title={t('Eliminare «{0}»?', chosenTitle)} confirmLabel={t('Elimina')} body={t('Il movimento sparisce dai saldi e dai grafici.')} />
+    </>
+  );
+
+  if (!desktop) return <Screen scroll={false}>{list}{actions}</Screen>;
   return (
     <Screen scroll={false}>
       {header}
@@ -409,7 +468,6 @@ function Movements({ snapshot, archive }: { snapshot: LedgerSnapshot; archive: {
               peopleById={peopleById} deposit={deposits.get(detailEntry.movement.id)} showRecordedAmount={personal}
               onDeleted={() => setSelectedId(undefined)} />
             : <Card><EmptyState icon="list" title={t('Seleziona un movimento')} body={t('Qui vedi i dettagli e puoi modificarlo.')} /></Card>}
-          <Button label={t('Modifica in blocco e riconciliazione')} variant="secondary" icon="edit" href="/archive" />
         </ScrollView>
       </View>
     </Screen>
@@ -595,15 +653,15 @@ function MovementDetail({ entry, lookup, snapshot, archive, peopleById, deposit,
         title={t('Eliminare «{0}»?', visual.title)} confirmLabel={t('Elimina')}
         body={shares.length ? t('Anche le quote da rimborsare di questa spesa verranno tolte.') : t('Il movimento sparisce dai saldi e dai grafici.')} />
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-      <View style={{ gap: space.sm }}>
+      <View style={styles.detailActions}>
         {balanceEntry ? (
           <Button label={t('Apri conto')} variant="secondary" href={{ pathname: '/account', params: { id: movement.accountId } }} />
         ) : (
-          <Button label={t('Modifica movimento')} icon="edit" variant="light"
+          <Button label={t('Modifica')} icon="edit" variant="light" style={{ flex: 1 }}
             href={{ pathname: '/movement', params: { id: movement.id, origin: 'movements' } }} />
         )}
         {movement.type === 'expense' && (
-          <Button label={t('Stato del rimborso')} icon="people" variant="secondary"
+          <Button label={t('Rimborso')} icon="people" variant="secondary" style={{ flex: 1 }}
             href={{ pathname: '/reimbursements', params: { expense: movement.id } }} />
         )}
       </View>
@@ -634,9 +692,15 @@ const styles = StyleSheet.create({
   summaryNumbers: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
   chips: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  scrollerWrap: { position: 'relative' },
+  scroller: { flexGrow: 0 },
+  scrollerContent: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 48 },
+  fade: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 40 },
+  count: { color: color.text },
+  detailActions: { flexDirection: 'row', gap: space.sm },
   chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
-  dayLabel: { fontFamily: font.semibold, fontSize: 12, letterSpacing: 0.4, color: color.textSecondary },
+  dayLabel: { fontFamily: font.semibold, fontSize: 13, color: color.textSecondary },
   separator: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: radius.round, paddingVertical: 2, paddingLeft: 3, paddingRight: 8, flexShrink: 0 },
   pillDot: { width: 8, height: 8, borderRadius: 4, marginLeft: 5 },

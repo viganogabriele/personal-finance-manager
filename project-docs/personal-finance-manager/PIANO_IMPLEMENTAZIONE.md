@@ -75,7 +75,7 @@ Dettaglio, accettazione e regole di ogni voce in [PIANO_RIDISEGNO_V2.md](./ridis
 | V2-02 | Selettore unico e componenti di base | Fatta · #54 |
 | V2-03 | Home Categorie | Fatta · #55 |
 | V2-04 | Aggiunta spesa | Fatta · #56 |
-| V2-05 | Movimenti | Aperta |
+| V2-05 | Movimenti | Fatta · #57 |
 | V2-06 | Analisi | Aperta |
 | V2-07 | Impegni | Aperta |
 | V2-08 | Conti e dettaglio conto | Aperta |
