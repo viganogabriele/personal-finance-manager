@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { basisPoints, paidOn } from '@/domain/ledger/investments';
+import { basisPoints, contributedOn } from '@/domain/ledger/investments';
 import type { LedgerAccount } from '@/domain/ledger/ledger';
 import { parseMoney, type Money } from '@/domain/ledger/money';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
@@ -33,7 +33,7 @@ export function ValuationSheet({ account, snapshot, archive, onClose, onSaved }:
   const preview = useMemo(() => {
     if (!money) return null;
     const refs = new Map(snapshot.accounts.map(item => [item.id, item]));
-    const paid = paidOn(account.id, snapshot.entries.map(entry => entry.movement), refs, date);
+    const paid = contributedOn(account.id, snapshot.entries.map(entry => entry.movement), refs, date);
     const gain = money.minorUnits - paid;
     return { paid, gain: { currency: account.currency, minorUnits: gain } as Money, basisPoints: basisPoints(gain, paid) };
   }, [money, snapshot, account, date]);

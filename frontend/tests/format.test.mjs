@@ -66,3 +66,12 @@ test('reads mixed keyboards without accepting ambiguous or out-of-precision amou
   assert.throws(() => normalizeAmountInput('1,234', 'en', 'KWD'), /Ambiguous/);
   assert.equal(formatAmount({ currency: 'EUR', minorUnits: 9007199254740993n }), '90.071.992.547.409,93 €');
 });
+
+test('review: compact amounts switch unit after rounding, and ",50" reads as 0.50', async () => {
+  const { formatCompact, normalizeAmountInput } = await import('../src/ui/format.ts');
+  assert.equal(formatCompact(999_950, 'it'), '1 Mln');
+  assert.equal(formatCompact(999.96, 'it'), '1 k');
+  assert.equal(formatCompact(-0.004, 'it'), '0');
+  assert.equal(normalizeAmountInput(',5', 'it'), '0.5');
+  assert.equal(normalizeAmountInput('.50', 'en'), '0.50');
+});

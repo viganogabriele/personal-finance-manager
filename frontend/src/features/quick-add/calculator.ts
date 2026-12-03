@@ -94,21 +94,23 @@ export function evaluateAmountExpression(expression: string, language: Language,
   } catch {
     return undefined;
   }
-  // First pass: × and ÷.
-  const values = [operands[0]];
+  // First pass: × and ÷, kept as exact fractions (numerator/denominator) and rounded once per term, so 10÷3×3 is 10.
+  const terms: { n: bigint; d: bigint }[] = [{ n: operands[0], d: 1n }];
   const additive: ('+' | '−')[] = [];
   for (let index = 0; index < operators.length; index++) {
     const operator = operators[index];
     const right = operands[index + 1];
-    if (operator === '×') values[values.length - 1] = divideRounded(values.at(-1)! * right, unit);
+    const term = terms[terms.length - 1];
+    if (operator === '×') { term.n *= right; term.d *= unit; }
     else if (operator === '÷') {
       if (right === 0n) return undefined;
-      values[values.length - 1] = divideRounded(values.at(-1)! * unit, right);
+      term.n *= unit; term.d *= right;
     } else {
       additive.push(operator);
-      values.push(right);
+      terms.push({ n: right, d: 1n });
     }
   }
+  const values = terms.map(term => divideRounded(term.n, term.d));
   let total = values[0];
   additive.forEach((operator, index) => { total += operator === '+' ? values[index + 1] : -values[index + 1]; });
   if (total > BigInt(Number.MAX_SAFE_INTEGER) || total < -BigInt(Number.MAX_SAFE_INTEGER)) return undefined;

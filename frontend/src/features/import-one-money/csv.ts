@@ -4,6 +4,9 @@ type CsvRow =
 
 export function* readCsvRows(text: string): Generator<CsvRow, void> {
   const input = text.replace(/^\uFEFF/, '');
+  // Spreadsheets saved with an Italian locale use ";" between fields: read the delimiter from the header line.
+  const header = input.slice(0, input.search(/\r|\n|$/));
+  const delimiter = header.includes(';') && !header.includes(',') ? ';' : ',';
   let line = 1;
   let rowLine = line;
   let fields: string[] = [];
@@ -51,7 +54,7 @@ export function* readCsvRows(text: string): Generator<CsvRow, void> {
       continue;
     }
 
-    if (char === ',') {
+    if (char === delimiter) {
       fields.push(field);
       field = '';
       state = 'start';

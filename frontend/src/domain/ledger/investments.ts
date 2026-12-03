@@ -20,6 +20,21 @@ export function paidOn(accountId: string, movements: readonly Movement[], accoun
 }
 
 /**
+ * Money the person put in (net of withdrawals) up to and including `date`: transfers, opening balance and adjustments.
+ * Income booked on the account (interest, coupons) and expenses (fees) are returns, not contributions, so they stay out.
+ */
+export function contributedOn(accountId: string, movements: readonly Movement[], accounts: ReadonlyMap<string, AccountRef>, date: string) {
+  let total = 0n;
+  for (const movement of movements) {
+    if (movement.date > date || movement.type === 'income' || movement.type === 'expense') continue;
+    for (const posting of getMovementPostings(movement, accounts)) {
+      if (posting.accountId === accountId) total += BigInt(posting.amount.minorUnits);
+    }
+  }
+  return Number(total);
+}
+
+/**
  * The account's value on `asOf`: the latest valuation up to that day plus the net deposits made after it, so a new deposit
  * never looks like a loss. Without a valuation the account counts at what was paid in. Never below zero.
  */
@@ -42,7 +57,10 @@ export function timeUntil(from: string, to: string) {
   const end = parseAccountingDate(to);
   if (end <= start) return { past: true, years: 0, months: 0, totalMonths: 0 };
   let months = (Number(end.slice(0, 4)) - Number(start.slice(0, 4))) * 12 + Number(end.slice(5, 7)) - Number(start.slice(5, 7));
-  if (Number(end.slice(8, 10)) < Number(start.slice(8, 10))) months -= 1;
+  // The last day of a short month completes the month (31 Jan → 28 Feb is one month).
+  const endDay = Number(end.slice(8, 10));
+  const endMonthLength = new Date(Date.UTC(Number(end.slice(0, 4)), Number(end.slice(5, 7)), 0)).getUTCDate();
+  if (endDay < Number(start.slice(8, 10)) && endDay < endMonthLength) months -= 1;
   months = Math.max(0, months);
   return { past: false, years: Math.floor(months / 12), months: months % 12, totalMonths: months };
 }
@@ -82,7 +100,7 @@ export function investmentSummary(input: {
 }): InvestmentSummary {
   const { account, movements, accounts, asOf } = input;
   const own = input.valuations.filter(valuation => valuation.account_id === account.id);
-  const paid = paidOn(account.id, movements, accounts, asOf);
+  const paid = contributedOn(account.id, movements, accounts, asOf);
   const { value, valuedOn } = investmentValue(own, date => paidOn(account.id, movements, accounts, date), asOf);
   const gain = value - paid;
   const date = account.maturesOn ?? null;

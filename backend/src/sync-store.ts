@@ -168,10 +168,12 @@ export class SyncStore {
     const envelope = checkedEnvelope(content);
     const recovery = rotation ? checkedEnvelope(rotation.recovery) : undefined;
     const command = recovery ? { expected, envelope, recovery } : { expected, envelope };
+    // Store only a fingerprint: the sealed envelope can weigh megabytes and the log only proves idempotency.
+    const fingerprint = { sha256: createHash('sha256').update(JSON.stringify(command)).digest('hex') };
     return this.withArchive(token, async (client, archive, device) => {
       if (archive.mode !== 'sealed') throw new SyncError(409, 'sealed_archive_required');
       if (rotation && !device.can_manage) throw new SyncError(401, 'device_manager_required');
-      const previous = await this.operationReceipt(client, device.id, operationId, command);
+      const previous = await this.operationReceipt(client, device.id, operationId, command, fingerprint);
       if (previous) return previous;
       if (expected !== archive.revision) throw new SyncError(409, 'archive_changed');
       if (recovery && (isDeepStrictEqual(archive.state.recovery, recovery) || isDeepStrictEqual(archive.state.envelope, envelope))) {
@@ -185,7 +187,7 @@ export class SyncStore {
           [archive.id, device.id]);
         await client.query('DELETE FROM quadra_sync_pairing WHERE archive_id = $1', [archive.id]);
       }
-      await client.query('INSERT INTO quadra_sync_operations VALUES ($1, $2, $3, $4)', [device.id, operationId, command, receipt]);
+      await client.query('INSERT INTO quadra_sync_operations VALUES ($1, $2, $3, $4)', [device.id, operationId, fingerprint, receipt]);
       return receipt;
     });
   }
@@ -348,11 +350,14 @@ export class SyncStore {
     });
   }
 
-  private async operationReceipt(client: PoolClient, deviceId: string, operationId: string, command: unknown) {
+  private async operationReceipt(client: PoolClient, deviceId: string, operationId: string, command: unknown, fingerprint?: unknown) {
     const previous = (await client.query<{ command: unknown; receipt: Receipt }>(
       'SELECT command, receipt FROM quadra_sync_operations WHERE device_id = $1 AND operation_id = $2', [deviceId, operationId],
     )).rows[0];
-    if (previous && !isDeepStrictEqual(previous.command, command)) throw new SyncError(409, 'operation_id_reused');
+    // Older sealed rows kept the full command; newer ones keep its fingerprint.
+    if (previous && !isDeepStrictEqual(previous.command, command) && !(fingerprint && isDeepStrictEqual(previous.command, fingerprint))) {
+      throw new SyncError(409, 'operation_id_reused');
+    }
     return previous?.receipt;
   }
 

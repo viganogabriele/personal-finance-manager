@@ -550,7 +550,7 @@ export class LedgerArchive {
       const balance = current ? (await this.assertBalances()).get(input.id)!.minorUnits : 0;
       if (current && balance !== input.expectedBalance) throw new Error('Account balance changed');
       await this.db.runAsync(`INSERT INTO accounts(id,name,type,currency,kind,description,favorite,include_in_total,icon,color)
-        VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,kind=excluded.kind,
+        VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,type=excluded.type,kind=excluded.kind,
         description=excluded.description,favorite=excluded.favorite,include_in_total=excluded.include_in_total,icon=excluded.icon,color=excluded.color`,
         input.id,input.name.trim(),input.kind === 'card' ? 'liability' : 'asset',currency,input.kind,input.description.trim(),
         Number(input.favorite),Number(input.include),input.icon,input.color);

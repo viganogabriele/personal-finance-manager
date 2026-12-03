@@ -91,7 +91,9 @@ function readField<T>(field: string, column: Column, code: FieldErrorCode, parse
 }
 
 function parseItalianDate(value: string): AccountingDate {
-  const parts = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value);
+  // 1Money writes dd.MM.yyyy; a file re-saved from a spreadsheet may use dd/MM/yyyy or ISO yyyy-MM-dd.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return parseAccountingDate(value);
+  const parts = /^(\d{2})[./](\d{2})[./](\d{4})$/.exec(value);
   if (!parts) {
     throw new Error('Expected dd.MM.yyyy');
   }

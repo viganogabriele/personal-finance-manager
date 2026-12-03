@@ -110,7 +110,13 @@ export function parseReferenceQuote(date: string, code: string, unitsPerEuro: st
 }
 
 export function referenceTotal(totals: readonly (Money | ExactMoney)[], quotes: readonly ReferenceQuote[] = [], target: CurrencyCode = 'EUR') {
-  const byCurrency = new Map(quotes.map(quote => [quote.currency, quote.unitsPerEuro]));
+  // The most recent quote wins for each currency, whatever the order of the list.
+  const latest = new Map<string, ReferenceQuote>();
+  for (const quote of quotes) {
+    const known = latest.get(quote.currency);
+    if (!known || quote.date >= known.date) latest.set(quote.currency, quote);
+  }
+  const byCurrency = new Map([...latest].map(([currency, quote]) => [currency, quote.unitsPerEuro]));
   byCurrency.set('EUR', '1');
   let total = 0n;
   for (const { currency, minorUnits } of totals) {

@@ -71,9 +71,11 @@ export function formatCompact(value: number, language: Language = 'it', decimals
   const absolute = Math.abs(value);
   const decimal = separators[language].decimal;
   const short = (scaled: number, suffix: string) => `${(Math.round(scaled * 10) / 10).toString().replace('.', decimal)}${suffix}`;
-  const sign = value < 0 ? '−' : '';
-  if (absolute >= 1_000_000) return `${sign}${short(absolute / 1_000_000, language === 'it' ? ' Mln' : 'M')}`;
-  if (absolute >= 1_000) return `${sign}${short(absolute / 1_000, language === 'it' ? ' k' : 'K')}`;
+  // Round first, then choose the unit: 999 950 is "1 Mln", not "1000 k".
+  const rounded = (scaled: number) => Math.round(scaled * 10) / 10;
+  const sign = value < 0 && Number(absolute.toFixed(decimals)) !== 0 ? '−' : '';
+  if (absolute >= 1_000_000 || rounded(absolute / 1_000) >= 1_000) return `${sign}${short(absolute / 1_000_000, language === 'it' ? ' Mln' : 'M')}`;
+  if (absolute >= 1_000 || Number(absolute.toFixed(decimals)) >= 1_000) return `${sign}${short(absolute / 1_000, language === 'it' ? ' k' : 'K')}`;
   return `${sign}${String(Number(absolute.toFixed(decimals))).replace('.', decimal)}`;
 }
 
@@ -142,6 +144,8 @@ export function normalizeAmountInput(text: string, language: Language = 'it', cu
     const sign = whole.startsWith('-') ? '-' : '';
     const groups = whole.slice(sign.length).split(groupMark);
     const [first = '', ...rest] = groups;
+    // ",50" is a natural way to write 0,50.
+    if (first === '' && !rest.length && fraction) return `${sign}0.${fraction}`;
     if (!/^\d+$/.test(first) || (rest.length && (first.length > 3 || rest.some(part => !/^\d{3}$/.test(part))))) {
       return undefined;
     }

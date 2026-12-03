@@ -215,10 +215,17 @@ test('audits mapped columns, dates, duplicates, currencies and quoted metadata t
     'Banca,1.00,Spesa,31.04.2024,Cibo,ZZZ,,,tag,nota,ignorata'].join('\n');
   const preview = previewOneMoneyImport(data, [], mapping);
   assert.equal(preview.status, 'preview');
-  assert.deepEqual(preview.rows.map(row => row.issue?.code ?? row.status), ['ready', 'ready', 'ready', 'invalid_date', 'invalid_date']);
+  assert.deepEqual(preview.rows.map(row => row.issue?.code ?? row.status), ['ready', 'ready', 'ready', 'invalid_amount', 'invalid_date']);
   assert.deepEqual(preview.rows.map(row => row.source.line), [2, 4, 5, 6, 7]);
   assert.equal(preview.rows[0].source.tag, 'tag, prova');
   assert.equal(preview.rows[0].movement.note, 'nota, prova');
   assert.notEqual(preview.rows[0].movement.id, preview.rows[1].movement.id);
   assert.deepEqual(deltasByAccount(preview), { 'Banca EUR': -2500, 'Banca KWD': -1250 });
+});
+
+test('review: a file re-saved with ";" and dd/MM/yyyy or ISO dates still imports', () => {
+  const semi = line => line.replaceAll('","', '";"');
+  const data = [semi(header), semi(expense({ 0: '29/02/2024' })), semi(expense({ 0: '2024-03-01' }))].join('\n');
+  const preview = getPreview(data);
+  assert.deepEqual(deltasByAccount(preview), { 'Banca EUR': -2500 });
 });
