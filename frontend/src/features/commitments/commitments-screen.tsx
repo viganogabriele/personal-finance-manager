@@ -254,13 +254,15 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
     </Card>
   );
 
-  const left = [peopleCard, loansCard].filter(Boolean);
   return (
     <>
       {summaryCard}
-      {desktop && left.length > 0 && recurringCard ? (
+      {desktop && (peopleCard || loansCard) && recurringCard ? (
         <View style={styles.columns}>
-          <View style={styles.column}>{left}</View>
+          <View style={styles.column}>
+            {peopleCard}
+            {loansCard}
+          </View>
           <View style={styles.column}>{recurringCard}</View>
         </View>
       ) : (
