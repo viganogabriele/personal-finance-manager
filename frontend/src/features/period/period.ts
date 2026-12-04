@@ -1,3 +1,4 @@
+import { parseAccountingDate } from '../../domain/ledger/accounting-date.ts';
 import type { Language } from '../../i18n/messages.ts';
 import { monthLabel, shiftDay, shiftMonth, shortDate, shortDayLabel } from '../../ui/format.ts';
 import { monthPeriod } from '../insights/summary.ts';
@@ -132,27 +133,39 @@ export function comparisonLabel(selection: PeriodSelection, language: Language, 
   }
 }
 
-/** Reads a selection from a route parameter: "all", "2026", "2026-11", "2026-11-03" or "2026-11-03..2026-11-20". */
+/** Reads a selection from a route parameter, including "week:2026-11-03" for a week. */
 export function parsePeriodParam(value: string | undefined, today: string): PeriodSelection | undefined {
   if (!value) return undefined;
   const base = thisMonth(today);
   if (value === 'all') return { ...base, mode: 'all' };
-  if (/^\d{4}$/.test(value)) return { ...base, mode: 'year', anchor: `${value}-01-01` };
-  if (/^\d{4}-\d{2}$/.test(value)) return { ...base, mode: 'month', anchor: `${value}-01` };
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return { ...base, mode: 'day', anchor: value };
-  const range = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/.exec(value);
-  if (range) return { ...base, mode: 'range', anchor: range[1], range: { from: range[1], to: range[2] } };
-  return undefined;
+
+  try {
+    if (/^\d{4}$/.test(value)) return { ...base, mode: 'year', anchor: parseAccountingDate(`${value}-01-01`) };
+    if (/^\d{4}-\d{2}$/.test(value)) return { ...base, mode: 'month', anchor: parseAccountingDate(`${value}-01`) };
+    if (value.startsWith('week:')) return { ...base, mode: 'week', anchor: parseAccountingDate(value.slice(5)) };
+    const range = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/.exec(value);
+    if (range) {
+      const from = parseAccountingDate(range[1]);
+      const to = parseAccountingDate(range[2]);
+      return { ...base, mode: 'range', anchor: from, range: { from, to } };
+    }
+    return { ...base, mode: 'day', anchor: parseAccountingDate(value) };
+  } catch {
+    return undefined;
+  }
 }
 
-/** The inverse of parsePeriodParam, for links between screens ("Vedi tutti" keeps the period). */
+/** The inverse of parsePeriodParam, used when opening Movimenti for the same period as Analisi. */
 export function periodParam(selection: PeriodSelection): string {
-  const period = resolvePeriod(selection);
   switch (selection.mode) {
     case 'all': return 'all';
     case 'year': return selection.anchor.slice(0, 4);
     case 'month': return selection.anchor.slice(0, 7);
     case 'day': return selection.anchor;
-    default: return `${period!.from}..${period!.to}`;
+    case 'week': return `week:${selection.anchor}`;
+    case 'range': {
+      const { from, to } = resolvePeriod(selection)!;
+      return `${from}..${to}`;
+    }
   }
 }
