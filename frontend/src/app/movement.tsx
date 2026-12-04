@@ -33,12 +33,13 @@ import { joinNoteAndTags, noteAndTagsToSave, splitNoteAndTags } from '@/features
 import { defaultRefundEntry, refundSummary, resolveRefundShares } from '@/features/quick-add/refund-split';
 import type { RefundEntry, RefundMode } from '@/features/quick-add/refund-split';
 import { accountOptions, categoryOptions } from '@/features/pickers/options';
-import { Button, Chip, ConfirmDialog, ErrorState, Field, IconBadge, IconButton, PersonAvatar, Segmented, Skeleton, useLayout } from '@/ui/components';
+import { Button, Chip, ConfirmDialog, ErrorState, Field, IconBadge, IconButton, Kbd, PersonAvatar, Segmented, Skeleton, useLayout } from '@/ui/components';
 import { CalendarGrid } from '@/ui/date-picker';
 import { currencySymbol, dayLabel, normalizeAmountInput, shiftDay, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import type { IconName } from '@/ui/icon';
 import { Picker } from '@/ui/picker';
+import { hasOpenLayer } from '@/ui/overlay';
 import { color, font, radius, scheme, space, type as typography, withAlpha } from '@/ui/theme';
 import { showToast } from '@/ui/toast';
 
@@ -434,8 +435,9 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
 
   // Desktop: Enter saves and Esc closes (or leaves the open sub-page).
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (picking) return;
+    if (picking || hasOpenLayer()) return;
     if (event.key === 'Escape') {
+      // A dialog or picker on top closes first (useEscape in the overlay stops the event before it gets here).
       event.preventDefault();
       if (panel === 'main') close(); else setPanel('main');
     } else if (event.key === 'Enter' && panel === 'main') {
@@ -447,9 +449,11 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   });
   useEffect(() => {
     if (Platform.OS !== 'web') return;
+    // Capture phase: the Web TextInput stops key events from bubbling, so with the cursor in the amount or the note
+    // Esc and Enter never reached a listener on window.
     const onKey = (event: KeyboardEvent) => handleShortcut(event);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
   const title = receipt ? t('Controlla lo scontrino') : ready && editing ? t('Modifica movimento') : ready && duplicateMode ? t('Duplica movimento') : t(titles[type]);
@@ -487,7 +491,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={typography.bodyStrong} numberOfLines={1}>{refundHeadline}</Text>
         <Text style={typography.caption} numberOfLines={1}>
-          {amountInput({ currency, minorUnits: refundTotal.returned })} {symbol} · {t('di tasca tua')} {amountInput({ currency, minorUnits: refundTotal.own })} {symbol}
+          {amountInput({ currency, minorUnits: refundTotal.returned })} {symbol}, {t('di tasca tua')} {amountInput({ currency, minorUnits: refundTotal.own })} {symbol}
         </Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={t('Cambia')} onPress={() => setPanel('refund')} style={styles.refundChange}>
@@ -507,11 +511,12 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
       )}
       {editing && !!id && (
         <>
-          <IconButton icon="copy" label={t('Duplica')} disabled={busy}
+          <Button label={t('Duplica')} icon="copy" variant="secondary" compact disabled={busy}
             onPress={() => router.replace({ pathname: '/movement', params: { id, duplicate: '1', origin } })} />
           {!loanOpening && <IconButton icon="trash" label={t('Elimina')} disabled={busy || pendingDelete} onPress={() => setPendingDelete(true)} />}
         </>
       )}
+      <Kbd label="Esc" />
       <IconButton icon="close" label={t('Chiudi')} onPress={close} />
     </View>
   );
@@ -591,8 +596,8 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
     <View style={styles.noteField}>
       <Icon name="transfer" size={16} tint={color.textSecondary} />
       <TextInput value={destinationAmount} onChangeText={setDestinationAmount} inputMode="decimal" editable={!busy}
-        placeholder={t('Importo ricevuto · {0}', destination.currency)} placeholderTextColor={color.textMuted}
-        accessibilityLabel={t('Importo ricevuto · {0}', destination.currency)} style={styles.noteInput} />
+        placeholder={t('Importo ricevuto in {0}', destination.currency)} placeholderTextColor={color.textMuted}
+        accessibilityLabel={t('Importo ricevuto in {0}', destination.currency)} style={styles.noteInput} />
     </View>
   );
 
@@ -644,7 +649,8 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
     <View style={{ gap: 6 }}>
       {invalidRefund && <Text accessibilityRole="alert" style={styles.error}>{t('Inserisci una quota positiva per ogni persona o rimuovila dal rimborso.')}</Text>}
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
-      <Button label={editing ? t('Salva modifiche') : t(saveLabels[type])} icon="check" variant={receipt ? 'light' : undefined} disabled={busy || !canSave} onPress={save} />
+      <Button label={editing ? t('Salva modifiche') : t(saveLabels[type])} icon="check" variant={receipt ? 'light' : undefined} disabled={busy || !canSave} onPress={save}
+        shortcut={receipt ? undefined : t('Invio')} />
     </View>
   );
 
@@ -689,7 +695,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   );
   const form = data && (
     <View style={[{ gap: 10 }, desktop && receiptImage && { flex: 2, minWidth: 0 }]}>
-      {receipt && <Text style={typography.caption}>{t('Da scontrino · {0}', shortDate(date, language))}</Text>}
+      {receipt && <Text style={typography.caption}>{t('Da scontrino del {0}', shortDate(date, language))}</Text>}
       {!desktop && receiptImage && (receipt ? (
         <View style={styles.receiptSummary}>
           <ReceiptImage uri={receiptImage} height={132} style={{ width: 92 }} />
@@ -712,7 +718,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
       {receipt && (
         <>
           {receipt.readingFailed && <Text style={styles.error}>{t('Lettura non riuscita. Compila i campi con la foto accanto.')}</Text>}
-          {!!parsed?.lines.length && <Text style={typography.caption}>{t('Righe lette · {0}', String(parsed.lines.length))}</Text>}
+          {!!parsed?.lines.length && <Text style={typography.caption}>{t('Righe lette: {0}', String(parsed.lines.length))}</Text>}
           <View style={styles.attachRow}>
             <View style={{ flex: 1 }}>
               <Text style={typography.bodyStrong}>{t('Allega la foto')}</Text>
@@ -727,9 +733,6 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
       {!receipt && !keyboardOpen && <Keypad onKey={press} onClear={() => changeAmount('')} separator={decimalSeparator} backLabel={t('Cancella')}
         separatorLabel={t('Virgola')} keyHeight={(height < 720 ? 42 : 48) - (refundOn ? 6 : 0)} />}
       {footer}
-      {desktop && !receipt && (
-        <Text style={styles.hint}>{t('Scrivi l’importo con la tastiera · Invio salva · Esc chiude')}</Text>
-      )}
       {pickers}
     </View>
   );
@@ -982,6 +985,5 @@ const styles = StyleSheet.create({
   summaryLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   summaryTotal: { borderTopWidth: 1, borderTopColor: color.border, paddingTop: 8, marginTop: 2 },
   confirmRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  hint: { fontFamily: font.regular, fontSize: 12, color: color.textMuted, textAlign: 'center' },
   error: { fontFamily: font.regular, fontSize: 13, color: color.negative },
 });

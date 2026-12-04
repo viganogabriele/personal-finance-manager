@@ -90,9 +90,13 @@ const light: { [K in keyof typeof dark]: string } = {
 
 /** Ten category tints that are neither the green nor the red of the status colours (DESIGN.md → Palette categorie). */
 export const categoryPalettes: Record<Scheme, readonly string[]> = {
-  dark: ['#5B7CFA', '#9B7BFF', '#E46BB0', '#F2B33D', '#2BB3C0', '#56A8F5', '#C08CF0', '#C9A27A', '#8E9AAF', '#C7C35A'],
-  light: ['#3F5FE0', '#7A55F0', '#C4458E', '#C98A12', '#138C99', '#2F7FCC', '#9A5FD0', '#9C7650', '#66718A', '#8F8B23'],
+  // Saturated but soft: they read as one family next to the violet accent, and stay apart from each other in a donut.
+  dark: ['#6F86FF', '#A47BFF', '#FF6FAE', '#FFB443', '#2CCFC0', '#4CB0FF', '#FF8A5B', '#D9A66E', '#8FA0BD', '#E26CF0'],
+  light: ['#4A5FE6', '#7C4DEB', '#D6337F', '#C77A06', '#0E8F84', '#1F7FCC', '#D25A26', '#9A6B35', '#5E6E8C', '#B032C2'],
 };
+
+/** Tints stored by earlier versions: still recognised, shown with the tint at the same position. */
+export const legacyCategoryPalette = ['#5B7CFA', '#9B7BFF', '#E46BB0', '#F2B33D', '#2BB3C0', '#56A8F5', '#C08CF0', '#C9A27A', '#8E9AAF', '#C7C35A'] as const;
 
 /**
  * Gradient KPI cards (from direction B, at most three per screen, only on Analisi and Conti). Same values in both

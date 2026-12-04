@@ -1307,3 +1307,27 @@ test('restores a pre-receipt backup and keeps receipt attachments out of backups
   current.db.close();
   previous.db.close();
 });
+
+test('an account can change currency: its movements keep their figures and take the new currency', async () => {
+  const { db, archive } = open();
+  try {
+    await archive.initialize();
+    await archive.saveAccount({ id: 'wrong', name: 'Conto sbagliato', currency: 'EUR', type: 'asset' });
+    await archive.saveAccount({ id: 'other', name: 'Altro conto', currency: 'EUR', type: 'asset' });
+    await archive.saveMovement({ id: 'in', type: 'income', accountId: 'wrong', date: '2026-11-02', amount: { currency: 'EUR', minorUnits: 12000 }, note: 'Lavoro' }, '', 'Freelance');
+    await archive.saveMovement({ id: 'move', type: 'transfer', fromAccountId: 'wrong', toAccountId: 'other', date: '2026-11-03',
+      fromAmount: { currency: 'EUR', minorUnits: 2000 }, toAmount: { currency: 'EUR', minorUnits: 2000 }, note: '' }, '', '');
+    await archive.changeAccountCurrency('wrong', 'USD');
+    const snapshot = await archive.snapshot();
+    assert.equal(snapshot.accounts.find(account => account.id === 'wrong').currency, 'USD');
+    assert.deepEqual(snapshot.balances.get('wrong'), { currency: 'USD', minorUnits: 10000 });
+    assert.deepEqual(snapshot.balances.get('other'), { currency: 'EUR', minorUnits: 2000 });
+    const transfer = snapshot.entries.find(entry => entry.movement.id === 'move').movement;
+    assert.equal(transfer.fromAmount.currency, 'USD');
+    assert.equal(transfer.toAmount.currency, 'EUR');
+    // A currency with other decimals would change what the figures mean: refused while there are movements.
+    await assert.rejects(() => archive.changeAccountCurrency('wrong', 'JPY'));
+  } finally {
+    db.close();
+  }
+});

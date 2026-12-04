@@ -111,7 +111,7 @@ export default function DraftsScreen() {
         {visibleHandled.map(draft => (
           <ListRow key={draft.id} flat icon={stateIcons[draft.status]} title={draft.details.merchant || draft.details.note || t('Spesa')}
             tint={draft.status === 'discarded' ? undefined : color.positive}
-            subtitle={`${t(states[draft.status])}${draft.details.date ? ` · ${shortDate(draft.details.date, language)}` : ''}`}
+            subtitle={`${t(states[draft.status])}${draft.details.date ? `, ${shortDate(draft.details.date, language)}` : ''}`}
             right={draft.details.amount ? <Amount value={draft.details.amount} /> : undefined}
             href={draft.movementId ? { pathname: '/movement', params: { id: draft.movementId } } : undefined} />
         ))}

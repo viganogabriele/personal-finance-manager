@@ -56,7 +56,7 @@ export function ReceiptCapture({ onPhoto }: ReceiptCaptureProps) {
         <IconBadge icon="receipt" tint={color.accent} size={64} />
         <View style={{ gap: space.sm }}>
           <Text style={styles.title}>{t('Trascina qui la foto di uno scontrino')}</Text>
-          <Text style={styles.caption}>{t('JPG, PNG, HEIC, WebP o la prima pagina di un PDF · max 25 MB')}</Text>
+          <Text style={styles.caption}>{t('JPG, PNG, HEIC, WebP o la prima pagina di un PDF, fino a 25 MB')}</Text>
         </View>
         {busy ? <Skeleton width={160} height={44} round={radius.button} /> : (
           <Button label={t('Scegli file')} variant="light" icon="upload" onPress={() => input.current?.click()} />

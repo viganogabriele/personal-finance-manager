@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Link, useFocusEffect, usePathname } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { StyleProp, TextInputProps, TextStyle, ViewStyle } from 'react-native';
@@ -71,10 +71,11 @@ export function Screen({ children, scroll = true, maxWidth = 1240, tabBar = true
   useFocusEffect(useCallback(() => {
     if (!isWeb || prefersReducedMotion()) return;
     enter.setValue(0);
-    Animated.timing(enter, { toValue: 1, duration: 140, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+    Animated.timing(enter, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
   }, [enter]));
   const content = (
-    <Animated.View style={[styles.content, { opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }, { maxWidth, flex: scroll ? undefined : 1, paddingHorizontal: desktop ? 40 : 16, paddingTop: desktop ? space.xxl : space.md, gap: desktop ? space.xl : space.lg, paddingBottom: scroll ? (tabBar && !desktop ? tabBarClearance : 48) : 0 }]}>
+    <Animated.View style={[styles.content, { opacity: enter.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] }),
+      transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }, { maxWidth, flex: scroll ? undefined : 1, paddingHorizontal: desktop ? 40 : 16, paddingTop: desktop ? space.xxl : space.md, gap: desktop ? space.xl : space.lg, paddingBottom: scroll ? (tabBar && !desktop ? tabBarClearance : 48) : 0 }]}>
       {children}
     </Animated.View>
   );
@@ -208,21 +209,38 @@ export function Amount({ value, size = 15, signed = false, tone, style, dim = tr
   const { language } = useLanguage();
   const { sign, main, fraction } = amountParts(value, language, signed);
   const zero = BigInt(value.minorUnits) === 0n;
-  const toneColor = zero ? color.textMuted : tone === 'positive' || (tone === 'auto' && value.minorUnits > 0) ? color.positive
-    : tone === 'negative' || (tone === 'auto' && value.minorUnits < 0) ? color.negative : color.text;
+  // A figure with a meaning (green income, red spending) keeps its colour at zero too, like the dot next to it.
+  // Only neutral zeros (an empty category, a balance at nothing) are quiet.
+  const toneColor = tone === 'positive' || (tone === 'auto' && value.minorUnits > 0) ? color.positive
+    : tone === 'negative' || (tone === 'auto' && value.minorUnits < 0) ? color.negative : zero ? color.textMuted : color.text;
   // Large figures are thin (Inter Light), small ones stay semibold to remain readable in lists.
   const large = size >= 26;
+  // The decimals are quieter but keep the figure's colour (red, green, the colour passed in style): a red amount never
+  // ends in grey digits.
+  const shown = (StyleSheet.flatten(style)?.color as string | undefined) ?? toneColor;
+  const quiet = shown === color.text ? color.textSecondary : shown.startsWith('#') && shown.length === 7 ? withAlpha(shown, 0.62) : shown;
   return (
     <Text accessibilityLabel={`${sign}${main}${fraction}`} numberOfLines={1}
       style={[{ fontFamily: large ? font.light : font.semibold, fontSize: size, color: toneColor, letterSpacing: large ? -0.03 * size : -0.2,
         // An explicit line height keeps the comma's tail inside the clipped single line on the Web.
         lineHeight: Math.ceil(size * 1.3), fontVariant: ['tabular-nums'] }, style]}>
-      {sign}{main}{(dimDecimals ?? (dim && size >= 20)) && !zero ? <Text style={{ color: color.textSecondary }}>{fraction}</Text> : fraction}
+      {sign}{main}{(dimDecimals ?? (dim && size >= 20)) && shown !== color.textMuted ? <Text style={{ color: quiet }}>{fraction}</Text> : fraction}
     </Text>
   );
 }
 
-export function Button({ label, onPress, variant = 'primary', icon, disabled, href, style, compact, fit }: {
+/** A key of the keyboard, drawn as a small keycap ("N", "Invio", "Esc"). Desktop Web only: phones have no keyboard shortcuts. */
+export function Kbd({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'accent' }) {
+  const { desktop } = useLayout();
+  if (!desktop || !isWeb) return null;
+  return (
+    <View aria-hidden style={[styles.kbd, tone === 'accent' && styles.kbdAccent]}>
+      <Text style={[styles.kbdText, tone === 'accent' && { color: color.onAccent }]}>{label}</Text>
+    </View>
+  );
+}
+
+export function Button({ label, onPress, variant = 'primary', icon, disabled, href, style, compact, fit, shortcut }: {
   label: string;
   onPress?: () => void;
   variant?: 'primary' | 'light' | 'secondary' | 'ghost' | 'danger';
@@ -233,6 +251,8 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, hr
   compact?: boolean;
   /** Natural width on desktop instead of the whole column (AUDIT IMPO-03, BAK-04); full width on the phone. */
   fit?: boolean;
+  /** Keyboard key that does the same, shown as a keycap on desktop ("Invio"). */
+  shortcut?: string;
 }) {
   const { desktop } = useLayout();
   const outer = fit && desktop ? StyleSheet.flatten([styles.buttonFit, style]) : style;
@@ -247,6 +267,7 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, hr
       )}
       {icon && <Icon name={icon} size={compact ? 15 : 18} tint={textColor} />}
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.buttonText, compact && { fontSize: 13 }, { color: textColor }]}>{label}</Text>
+      {!!shortcut && !disabled && <Kbd label={shortcut} tone={variant === 'primary' ? 'accent' : 'neutral'} />}
     </View>
   );
   if (href) {
@@ -477,12 +498,15 @@ export function ListRow({ icon, tint, title, subtitle, subtitleExtra, right, rig
   return body(false);
 }
 
+/** Rows of a group that fills a given height share it evenly (two cards side by side end at the same line). */
+const FillContext = createContext(false);
+
 /** Rounded group of settings rows separated by thin lines. */
-export function SettingsGroup({ title, children }: { title?: string; children: ReactNode }) {
+export function SettingsGroup({ title, children, fill }: { title?: string; children: ReactNode; fill?: boolean }) {
   return (
-    <View style={{ gap: 8 }}>
+    <View style={[{ gap: 8 }, fill && { flex: 1 }]}>
       {!!title && <Text accessibilityRole="header" style={styles.groupTitle}>{title}</Text>}
-      <View style={styles.group}>{children}</View>
+      <View style={[styles.group, fill && { flex: 1 }]}><FillContext.Provider value={!!fill}>{children}</FillContext.Provider></View>
     </View>
   );
 }
@@ -498,8 +522,9 @@ export function SettingRow({ icon, title, value, valueTint, href, onPress, disab
   disabled?: boolean;
   last?: boolean;
 }) {
+  const grow = useContext(FillContext);
   const body = (pressed: boolean) => (
-    <View style={[styles.settingRow, !last && styles.settingRowDivider, pressed && { backgroundColor: color.surfacePressed }, disabled && { opacity: 0.5 }]}>
+    <View style={[styles.settingRow, grow && { flexGrow: 1 }, !last && styles.settingRowDivider, pressed && { backgroundColor: color.surfacePressed }, disabled && { opacity: 0.5 }]}>
       <View style={styles.settingIcon}><Icon name={icon} size={17} tint={color.text} /></View>
       {/* The title never gives way to the value: "Conto predefinito" was cut to "Conto predefini…" at 390 px. */}
       <Text numberOfLines={1} style={[type.body, { flexShrink: 0, maxWidth: '70%' }]}>{title}</Text>
@@ -508,9 +533,10 @@ export function SettingRow({ icon, title, value, valueTint, href, onPress, disab
       {!disabled && <Icon name="forward" size={14} tint={color.textMuted} />}
     </View>
   );
-  if (disabled) return body(false);
-  if (href) return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={title}>{({ pressed }) => body(pressed)}</Pressable></Link>;
-  return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress}>{({ pressed }) => body(pressed)}</Pressable>;
+  const outer = grow ? { flexGrow: 1 } : undefined;
+  if (disabled) return <View style={outer}>{body(false)}</View>;
+  if (href) return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={title} style={outer}>{({ pressed }) => body(pressed)}</Pressable></Link>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={outer}>{({ pressed }) => body(pressed)}</Pressable>;
 }
 
 /** Row of a list inside a card where exactly one option is chosen. */
@@ -568,9 +594,9 @@ export function EmptyState({ icon, title, body, action }: { icon: IconName; titl
   return (
     <View style={styles.empty}>
       <IconBadge icon={icon} tint={color.accent} size={56} background={withAlpha(color.accent, 0.14)} />
-      <Text style={[type.heading, { textAlign: 'center' }]}>{title}</Text>
-      {!!body && <Text style={[type.caption, { textAlign: 'center', maxWidth: 300 }]}>{body}</Text>}
-      {action}
+      <Text style={[type.heading, { textAlign: 'center', fontSize: 18 }]}>{title}</Text>
+      {!!body && <Text style={styles.emptyBody}>{body}</Text>}
+      {!!action && <View style={styles.emptyAction}>{action}</View>}
     </View>
   );
 }
@@ -727,7 +753,12 @@ const styles = StyleSheet.create({
   button: { minHeight: 52, borderRadius: radius.button, paddingHorizontal: 18, paddingVertical: 8, flexDirection: 'row', alignItems: 'center',
     justifyContent: 'center', gap: 8, overflow: 'hidden' },
   buttonFit: { alignSelf: 'flex-start' },
-  buttonCompact: { minHeight: 44, borderRadius: 12, paddingHorizontal: 12 },
+  // Compact buttons sit next to chips and period pills in toolbars: same pill shape, so one row has one radius.
+  buttonCompact: { minHeight: 40, borderRadius: radius.pill, paddingHorizontal: 14 },
+  kbd: { minWidth: 22, height: 20, paddingHorizontal: 6, borderRadius: 6, borderWidth: 1, borderColor: color.borderStrong, backgroundColor: color.surfaceInset,
+    alignItems: 'center', justifyContent: 'center' },
+  kbdAccent: { backgroundColor: color.shadeStrong, borderColor: color.shade },
+  kbdText: { fontFamily: font.semibold, fontSize: 11, color: color.textSecondary },
   buttonLight: { backgroundColor: color.selected },
   buttonSecondary: { backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
   buttonDisabled: { backgroundColor: color.disabledBg, borderColor: color.disabledBg },
@@ -785,7 +816,10 @@ const styles = StyleSheet.create({
   search: { minHeight: 46, borderRadius: 14, borderWidth: 1, borderColor: color.border, backgroundColor: color.surface,
     paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
   searchInput: { flex: 1, color: color.text, fontFamily: font.regular, fontSize: 15, minHeight: 44 },
-  empty: { alignItems: 'center', gap: 8, paddingVertical: 32, paddingHorizontal: 16 },
+  empty: { alignItems: 'center', gap: 10, paddingVertical: 36, paddingHorizontal: 16 },
+  // Readable at a glance: body size, a comfortable line and a width that keeps lines short.
+  emptyBody: { fontFamily: font.regular, fontSize: 15, lineHeight: 22, color: color.textSecondary, textAlign: 'center', maxWidth: 380 },
+  emptyAction: { marginTop: 8, alignItems: 'center' },
   skeleton: { backgroundColor: color.surfaceRaised },
   skeletonRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10 },
   skeletonCopy: { flex: 1, gap: 7 },

@@ -59,8 +59,8 @@ export function ValuationSheet({ account, snapshot, archive, onClose, onSaved }:
   return (
     <Sheet visible onClose={onClose} title={t('Aggiorna valore')}>
       <View style={{ gap: space.md }}>
-        <Text style={type.caption}>{account.name} · {t('Scrivi il valore che vedi sul tuo broker o sull’estratto, prima delle tasse.')}</Text>
-        <Field label={t('Valore · {0}', account.currency)} value={value} onChangeText={setValue} keyboardType="decimal-pad" selectTextOnFocus autoFocus />
+        <Text style={type.caption}>{t('Scrivi il valore di {0} che vedi sul tuo broker o sull’estratto, prima delle tasse.', account.name)}</Text>
+        <Field label={t('Valore in {0}', account.currency)} value={value} onChangeText={setValue} keyboardType="decimal-pad" selectTextOnFocus autoFocus />
         {['123', '456', '789', `${decimal}0⌫`].map(keys => (
           <View key={keys} style={{ flexDirection: 'row', gap: space.sm }}>
             {[...keys].map(key => <Button key={key} label={key === decimal ? t('Virgola') : key} compact variant="secondary" style={{ flex: 1 }} onPress={() => press(key)} />)}
@@ -69,7 +69,7 @@ export function ValuationSheet({ account, snapshot, archive, onClose, onSaved }:
         <DatePicker value={date} onChange={setDate} max={today()} label={t('Data del valore')} />
         {preview && (
           <Text style={[type.bodyStrong, { color: preview.gain.minorUnits > 0 ? color.positive : color.textSecondary }]}>
-            {t('Guadagno lordo')} {formatAmount(preview.gain, language, true)}{preview.basisPoints === null ? '' : ` · ${percentLabel(preview.basisPoints, language)}`}
+            {t('Guadagno lordo')} {formatAmount(preview.gain, language, true)}{preview.basisPoints === null ? '' : ` (${percentLabel(preview.basisPoints, language)})`}
             <Text style={type.caption}>  {t('su {0} versati', formatAmount({ currency: account.currency, minorUnits: preview.paid }, language))}</Text>
           </Text>
         )}

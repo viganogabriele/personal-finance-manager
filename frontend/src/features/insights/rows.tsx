@@ -48,7 +48,7 @@ export function movementVisual(movement: Movement, { accounts, categories }: Loo
   const category = flow.categoryId ? categories.get(flow.categoryId) : undefined;
   const look = categoryLook(category, flow.type);
   return { icon: look.icon, tint: look.color, title: movement.note?.trim() || category?.name || t(flow.type === 'income' ? 'Entrata' : 'Spesa'),
-    subtitle: movement.note?.trim() && category ? `${category.name} · ${account}` : account, category };
+    subtitle: movement.note?.trim() && category ? `${category.name}, ${account}` : account, category };
 }
 
 /**
@@ -90,7 +90,7 @@ export function MovementRow({ movement, lookup, showDate = true, accountId, sele
     const tone = movement.type === 'expense' ? 'negative' : movement.type === 'income' ? 'positive' : undefined;
     right = <Amount value={value} signed tone={tone} />;
   }
-  const subtitle = [visual.subtitle, tag?.trim() ? `#${tag.trim()}` : '', subtitleSuffix ?? ''].filter(Boolean).join(' · ');
+  const subtitle = [visual.subtitle, tag?.trim() ? `#${tag.trim()}` : '', subtitleSuffix ?? ''].filter(Boolean).join(', ');
   return (
     <ListRow icon={visual.icon} tint={visual.tint} title={visual.title} subtitle={subtitle} subtitleExtra={badge} flat={flat}
       href={onSelect ? undefined : href} onPress={onSelect} onLongPress={onLongPress} selected={selected}

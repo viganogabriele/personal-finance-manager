@@ -4,7 +4,7 @@ import { parseAccountingDate } from '../../domain/ledger/accounting-date.ts';
 import type { AccountingDate } from '../../domain/ledger/accounting-date.ts';
 import { parseMaturity, parseValuation } from '../../domain/ledger/investments.ts';
 import type { AccountValuation } from '../../domain/ledger/investments.ts';
-import { moneyFromMinorUnits, parseCurrencyCode } from '../../domain/ledger/money.ts';
+import { currencyDecimals, moneyFromMinorUnits, parseCurrencyCode } from '../../domain/ledger/money.ts';
 import type { Money } from '../../domain/ledger/money.ts';
 import { parseMonth, parseReferenceQuote } from '../../domain/ledger/planning.ts';
 import type { Budget, ReferenceQuote, SavingsAllocation, SavingsGoal } from '../../domain/ledger/planning.ts';
@@ -600,6 +600,37 @@ export class LedgerArchive {
             input.id,date,currency,quote.unitsPerEuro);
         }
       }
+      await this.assertBalances();
+    });
+  }
+
+  /**
+   * Changes the currency of an account, for an account created or imported with the wrong one: every movement of the
+   * account keeps its figures and takes the new currency (transfers change only their side). Currencies with a different
+   * number of decimals are refused when the account already has movements, because the figures would change meaning.
+   */
+  changeAccountCurrency(id: string, currency: string) {
+    return this.atomic(async () => {
+      const next = parseCurrencyCode(currency);
+      const account = (await this.accounts()).find(item => item.id === id);
+      if (!account) throw new Error('Unknown account');
+      if (account.currency === next) return;
+      const rows = await this.db.getAllAsync<{ id: string; payload: string }>(
+        'SELECT id, payload FROM movements WHERE account_id = ? OR other_account_id = ?', id, id);
+      if (rows.length && currencyDecimals[account.currency] !== currencyDecimals[next]) throw new Error('Different decimals');
+      const relabel = (money: Money) => moneyFromMinorUnits(money.minorUnits, next);
+      for (const row of rows) {
+        const movement = readMovement(row);
+        const changed: Movement = movement.type === 'transfer' ? {
+          ...movement,
+          fromAmount: movement.fromAccountId === id ? relabel(movement.fromAmount) : movement.fromAmount,
+          toAmount: movement.toAccountId === id ? relabel(movement.toAmount) : movement.toAmount,
+        } : { ...movement, amount: relabel(movement.amount) };
+        await this.db.runAsync('UPDATE movements SET payload = ? WHERE id = ?', JSON.stringify(changed), row.id);
+      }
+      await this.db.runAsync('UPDATE accounts SET currency = ? WHERE id = ?', next, id);
+      // A hand-written rate was for the old currency.
+      await this.db.runAsync('DELETE FROM reference_rates WHERE account_id = ?', id);
       await this.assertBalances();
     });
   }

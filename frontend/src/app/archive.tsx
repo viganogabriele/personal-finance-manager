@@ -288,7 +288,7 @@ export default function ArchiveScreen() {
                     <Text accessibilityRole="header" style={styles.heading}>{balanceKind === 'opening' ? t('Saldo iniziale') : t('Riconciliazione')}</Text>
                     <Text style={styles.secondary}>{t('Data contabile')}</Text>
                     <DatePicker label={t('Data contabile')} value={date} onChange={value => { setDate(value); setCheck(undefined); }} />
-                    <Text style={styles.secondary}>{t('Saldo dichiarato ·')} {account.currency}</Text>
+                    <Text style={styles.secondary}>{t('Saldo dichiarato in')} {account.currency}</Text>
                     <TextInput accessibilityLabel={t('Saldo dichiarato')} placeholder={currencyDecimals[account.currency] ? `0${decimalSeparator}${'0'.repeat(currencyDecimals[account.currency])}` : '0'} placeholderTextColor={color.textMuted}
                       inputMode="decimal" value={amount} onChangeText={value => { setAmount(value); setCheck(undefined); }}
                       style={styles.input} editable={!busy} />
@@ -299,8 +299,8 @@ export default function ArchiveScreen() {
                     }, t('Controlla data e importo. Il saldo iniziale va registrato una sola volta, entro la data del primo movimento.'))} />
                     {check && (
                       <>
-                        {check.kind === 'adjustment' && <Text style={styles.body}>{t('Saldo registrato alla data ·')} {formatDelta(check.book)}</Text>}
-                        <Text style={styles.body}>{check.kind === 'opening' ? t('Saldo iniziale') : t('Scarto da registrare')} · {formatDelta(check.difference)}</Text>
+                        {check.kind === 'adjustment' && <Text style={styles.body}>{t('Saldo registrato alla data:')} {formatDelta(check.book)}</Text>}
+                        <Text style={styles.body}>{check.kind === 'opening' ? t('Saldo iniziale') : t('Scarto da registrare')}: {formatDelta(check.difference)}</Text>
                         <Action label={check.kind === 'opening' ? t('Conferma saldo iniziale') : t('Conferma riconciliazione')} disabled={busy}
                           onPress={() => void perform(async store => {
                             await store.confirmBalanceCheck(check);
@@ -382,10 +382,10 @@ export default function ArchiveScreen() {
                       <Inset>
                         <Text style={styles.body}>{backup.title}</Text>
                         <Text style={styles.body}>
-                          {t('Conti')} {backup.accounts} {t('· Movimenti')} {backup.movements} {t('· Importazioni')} {backup.imports}
+                          {t('Conti {0}, movimenti {1}, importazioni {2}', backup.accounts, backup.movements, backup.imports)}
                         </Text>
                         {backup.people > 0 && (
-                          <Text style={styles.body}>{t('Persone')} {backup.people} {t('· Quote da rimborsare')} {backup.shares}</Text>
+                          <Text style={styles.body}>{t('Persone {0}, quote da rimborsare {1}', backup.people, backup.shares)}</Text>
                         )}
                         {backup.recurrences > 0 && <Text style={styles.body}>{t('Scadenze programmate')} {backup.recurrences}</Text>}
                         <Text style={styles.warning}>{t('Il ripristino sostituirà l’archivio corrente e ne conserverà una copia locale.')}</Text>
@@ -409,20 +409,20 @@ export default function ArchiveScreen() {
                     <Button href="/import" icon="download" variant="secondary" compact fit label={t('Importa storico da 1Money')} />
                     {data.batches.length === 0 && <Text style={styles.secondary}>{t('Nessuna importazione registrata.')}</Text>}
                     {data.batches.map(batch => (
-                      <Button variant="secondary" compact fit key={batch.id} label={t('Rivedi annullamento · {0} · {1}', batch.filename, shortDate(batch.created_at.slice(0, 10), language))}
+                      <Button variant="secondary" compact fit key={batch.id} label={t('Rivedi annullamento di {0} del {1}', batch.filename, shortDate(batch.created_at.slice(0, 10), language))}
                         disabled={busy} onPress={() => void perform(async store => setUndo(await store.prepareUndo(batch.id)),
                           t('Impossibile calcolare gli effetti dell’annullamento.'))} />
                     ))}
                     {undo && (
                       <Inset>
-                        <Text style={styles.body}>{undo.removable} {t('movimenti da rimuovere ·')} {undo.protected} {t('modificati o collegati da conservare')}</Text>
+                        <Text style={styles.body}>{t('{0} movimenti da rimuovere, {1} modificati o collegati da conservare', undo.removable, undo.protected)}</Text>
                         {undo.protectedRows.map(row => (
                           <Text key={row.line} style={styles.warning}>
-                            {t('Riga')} {row.line} · {row.edited && row.linked ? t('Modificata e collegata') : row.edited ? t('Modificata') : t('Collegata')}
+                            {t('Riga')} {row.line}: {row.edited && row.linked ? t('Modificata e collegata') : row.edited ? t('Modificata') : t('Collegata')}
                           </Text>
                         ))}
                         {undo.changes.map(change => (
-                          <Text key={change.account.id} style={styles.secondary}>{change.account.name} · {formatDelta(change.amount)}</Text>
+                          <Text key={change.account.id} style={styles.secondary}>{change.account.name} {formatDelta(change.amount)}</Text>
                         ))}
                         <Button fit variant="danger" label={t('Conferma annullamento')} disabled={busy || undo.removable === 0}
                           onPress={() => setConfirming('undo')} />
@@ -489,10 +489,10 @@ export default function ArchiveScreen() {
                 {Platform.OS === 'web' && (
                   <Card>
                     <CardHeader icon="edit" title={t('Modifica in blocco')} />
-                    <Text style={styles.body}>{t('Movimenti visibili ·')} {entries.length}</Text>
+                    <Text style={styles.body}>{t('Movimenti visibili:')} {entries.length}</Text>
                     {[...subtotal.values()].map(({ kind, currency, units }) => (
                       <Text key={`${kind}:${currency}`} style={styles.secondary}>
-                        {kind === 'expense' ? t('Spese') : t('Entrate')} · {Number.isSafeInteger(Number(units))
+                        {kind === 'expense' ? t('Spese') : t('Entrate')}: {Number.isSafeInteger(Number(units))
                           ? formatDelta({ currency, minorUnits: Number(units) }) : t('Subtotale fuori limite')}
                       </Text>
                     ))}
@@ -501,7 +501,7 @@ export default function ArchiveScreen() {
                     }} />
                     {bulk && (
                       <>
-                        <Text style={styles.body}>{t('Selezionati ·')} {selection.length}</Text>
+                        <Text style={styles.body}>{t('Selezionati:')} {selection.length}</Text>
                         <LedgerAction label={t('Seleziona tutti i visibili')} onPress={() => {
                           setSelectedIds(entries.map(({ movement }) => movement.id)); setBulkPreview(undefined);
                         }} />
@@ -531,10 +531,10 @@ export default function ArchiveScreen() {
                           })} />
                         {bulkPreview && (
                           <>
-                            <Text style={styles.body}>{t('Movimenti da aggiornare ·')} {bulkPreview.selection.length}</Text>
-                            {bulkPreview.changes.tag !== undefined && <Text style={styles.secondary}>Tag · {bulkPreview.changes.tag || t('Da rimuovere')}</Text>}
+                            <Text style={styles.body}>{t('Movimenti da aggiornare:')} {bulkPreview.selection.length}</Text>
+                            {bulkPreview.changes.tag !== undefined && <Text style={styles.secondary}>Tag: {bulkPreview.changes.tag || t('Da rimuovere')}</Text>}
                             {bulkPreview.changes.categoryId !== undefined && (
-                              <Text style={styles.secondary}>{t('Categoria ·')} {categories.get(bulkPreview.changes.categoryId ?? '') ?? t('Da rimuovere')}</Text>
+                              <Text style={styles.secondary}>{t('Categoria:')} {categories.get(bulkPreview.changes.categoryId ?? '') ?? t('Da rimuovere')}</Text>
                             )}
                             <LedgerAction label={t('Applica modifiche')} disabled={busy || selection.length !== bulkPreview.selection.length ||
                               selection.some(row => !bulkPreview.selection.some(item => item.id === row.movement.id))}
@@ -577,13 +577,13 @@ export default function ArchiveScreen() {
             : amount;
           const category = 'categoryId' in movement && movement.categoryId ? categories.get(movement.categoryId) : undefined;
           const dateLabel = dateFormat.format(new Date(`${movement.date}T00:00:00Z`));
-          const title = [t(movementLabels[movement.type]), category].filter(Boolean).join(' · ');
+          const title = [t(movementLabels[movement.type]), category].filter(Boolean).join(', ');
           return (
             <View>
               {entries[index - 1]?.movement.date !== movement.date && (
                 <Text accessibilityRole="header" style={styles.day}>{dateLabel}</Text>
               )}
-              <Pressable accessibilityLabel={[title, shown, dateLabel, description, movement.note, tag].filter(Boolean).join(' · ')}
+              <Pressable accessibilityLabel={[title, shown, dateLabel, description, movement.note, tag].filter(Boolean).join(', ')}
                 accessibilityRole={bulk ? 'checkbox' : 'button'}
                 accessibilityState={bulk ? { checked: selectedIds.includes(movement.id) } : undefined}
                 disabled={!bulk && (movement.type === 'opening' || movement.type === 'adjustment')}
@@ -601,7 +601,7 @@ export default function ArchiveScreen() {
                   <Text style={styles.body}>{shown}</Text>
                 </View>
                 <Text style={styles.secondary}>{description}</Text>
-                {shown !== amount && <Text style={styles.secondary}>{t('Importo registrato ·')} {amount}</Text>}
+                {shown !== amount && <Text style={styles.secondary}>{t('Importo registrato:')} {amount}</Text>}
                 {movement.note ? <Text style={styles.body}>{movement.note}</Text> : null}
                 {tag ? <Text style={styles.secondary}>{tag}</Text> : null}
               </Pressable>

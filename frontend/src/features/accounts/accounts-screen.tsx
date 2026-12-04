@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { isInvestmentAccount } from '@/domain/ledger/investments';
 import type { LedgerAccount } from '@/domain/ledger/ledger';
+import { currencyDecimals } from '@/domain/ledger/money';
 import type { CurrencyCode, Money } from '@/domain/ledger/money';
 import { accountAppearance } from '@/features/insights/rows';
 import { flowTotals, inPeriod, monthPeriod } from '@/features/insights/summary';
@@ -18,13 +19,15 @@ import { useLanguage } from '@/i18n/use-language';
 import {
   ArchiveStatus, Amount, Button, Card, CardHeader, EmptyState, IconBadge, IconButton, ListRow, PageHeader, Screen, Skeleton, useLayout,
 } from '@/ui/components';
-import { formatAmount, formatCompact, monthLabel, shiftDay, shiftMonth, shortDate } from '@/ui/format';
+import { axisAmount, currencySymbol, dayLabel, formatAmount, formatCompact, monthLabel, shiftDay, shiftMonth, shortDate } from '@/ui/format';
+import { LineChart } from '@/ui/line-chart';
 import { Icon, type IconName } from '@/ui/icon';
+import { Donut } from '@/ui/charts';
 import { SortableGrid } from '@/ui/sortable';
 import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
 
 import { AssetsSwitch } from './assets-switch';
-import { axisLabels, BalanceArea, Sparkline } from './balance-chart';
+import { Sparkline } from './balance-chart';
 import { GradientKpi, KpiBars, KpiTrend, kpiText } from './gradient-kpi';
 import { accountKind, convertedBalance, kindGroups, kindLabels, netWorth, type AccountKind } from './totals';
 
@@ -36,10 +39,7 @@ const starters: { kind: Kind; name: string; icon: IconName; tint: string }[] = [
 ];
 const presets = [...starters, { kind: 'investment' as Kind, name: 'Investimenti', icon: 'chartUp' as IconName, tint: color.accent }];
 
-/** Colour of each account type in "Dove sono i soldi" (the same as the type's starter icon). */
-const kindTints: Record<AccountKind, string> = {
-  bank: color.blue, card: color.orange, cash: color.positive, savings: color.purple, investment: color.accent,
-};
+const kindIcons: Record<AccountKind, IconName> = { bank: 'bank', card: 'balance', cash: 'money', savings: 'savings', investment: 'chartUp' };
 
 /** Height of a row in edit mode: fixed, because the drag-and-drop grid needs same-size cells. */
 const editRowHeight = 64;
@@ -76,7 +76,7 @@ function useEditorSession(open: boolean, edit: string | undefined, kind: string 
  * sortable list (drag the handle, star, pencil for the editor). An account opens its own page (/account).
  */
 export function AccountsScreen() {
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
   const router = useRouter();
   const { desktop, ready } = useLayout();
   const { create, edit, kind: presetKind } = useLocalSearchParams<{ create?: string; edit?: string; kind?: string }>();
@@ -113,25 +113,11 @@ export function AccountsScreen() {
   const isEditing = editing && canEdit;
 
   const newAccount = () => router.setParams({ create: '1' });
+  // One action in the header, on every size: the pencil. Adding, ordering and highlighting accounts live in the edit mode.
   const actions = isEditing
-    ? <Button label={t('Fine')} variant="light" compact onPress={() => { setEditing(false); setProblem(undefined); }} />
-    : desktop ? (
-      <>
-        {canEdit && <Button label={t('Modifica')} icon="edit" variant="ghost" compact onPress={() => setEditing(true)} />}
-        <Button label={t('Nuovo conto')} icon="plus" variant="secondary" compact onPress={newAccount} />
-      </>
-    ) : (
-      <>
-        {canEdit && <IconButton icon="edit" label={t('Modifica')} onPress={() => setEditing(true)} />}
-        <IconButton icon="plus" label={t('Nuovo conto')} onPress={newAccount} />
-      </>
-    );
-  const subtitle = desktop && totals && snapshot && active.length > 0 ? [
-    active.length === 1 ? t('1 conto') : t('{0} conti', String(active.length)),
-    totals.excluded > 0 ? t('{0} fuori dal totale', String(totals.excluded)) : '',
-    quoteNote(snapshot, totals.included, preferredCurrency, t, language),
-  ].filter(Boolean).join(' · ') : undefined;
-  const header = <PageHeader title={t('Conti')} subtitle={subtitle} actions={actions} />;
+    ? <Button label={t('Fine')} icon="check" variant="light" compact onPress={() => { setEditing(false); setProblem(undefined); }} />
+    : <IconButton icon="edit" label={t('Modifica')} onPress={() => setEditing(true)} />;
+  const header = <PageHeader title={t('Conti')} actions={canEdit || isEditing ? actions : <IconButton icon="plus" label={t('Nuovo conto')} onPress={newAccount} />} />;
 
   if (state.status !== 'ready' || !snapshot || !totals) {
     return (
@@ -190,11 +176,9 @@ export function AccountsScreen() {
   }
 
   const editorAccount = session.edit ? snapshot.accounts.find(account => account.id === session.edit) : undefined;
-  const editorIndex = editorAccount ? listed.findIndex(account => account.id === editorAccount.id) : -1;
   const editor = session.count > 0 && (
     <AccountEditor key={`${session.count}:${session.edit ?? 'new'}`} visible={formOpen} account={editorAccount}
       archive={archive} snapshot={snapshot} close={closeEditor} preset={presets.find(item => item.kind === session.kind)}
-      position={editorAccount && editorIndex >= 0 ? { index: editorIndex, count: listed.length, move: delta => move(editorAccount, delta) } : undefined}
       saved={async () => { await refresh(); closeEditor(); }} />
   );
 
@@ -229,12 +213,15 @@ export function AccountsScreen() {
   );
 
   const editList = (
-    <Card style={styles.listCard}>
-      <View style={styles.editHint}>
-        <Text style={type.cardTitle}>{t('Ordine e preferiti')}</Text>
-        <Text style={type.caption}>{t('Trascina la maniglia per spostare un conto: l’ordine vale anche per i gruppi. La stella lo mette in evidenza, la matita apre le sue impostazioni.')}</Text>
-        {!!problem && <Text accessibilityRole="alert" style={styles.problem}>{problem}</Text>}
+    <Card>
+      <View style={styles.editHead}>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text accessibilityRole="header" style={type.cardTitle}>{t('Ordine e preferiti')}</Text>
+          <Text style={type.caption}>{t('Trascina la maniglia per spostare un conto. La stella lo mette in evidenza, la matita apre le sue impostazioni.')}</Text>
+        </View>
+        <Button label={t('Nuovo conto')} icon="plus" variant="secondary" compact onPress={newAccount} />
       </View>
+      {!!problem && <Text accessibilityRole="alert" style={styles.problem}>{problem}</Text>}
       <SortableGrid items={listed} keyOf={account => account.id} columns={1} itemHeight={editRowHeight} onReorder={ids => void saveOrder(ids)}
         renderItem={(account, { dragging }) => (
           <EditRow account={account} dragging={dragging} subtitle={accountSubtitle(account, counts.get(account.id) ?? 0, preferredCurrency, true, t)}
@@ -249,21 +236,21 @@ export function AccountsScreen() {
       {empty}
       {!!problem && <Text accessibilityRole="alert" style={styles.problem}>{problem}</Text>}
       {favorites.length > 0 && (
-        <Card style={styles.listCard}>
+        <Card>
           <CardHeader icon="star" title={t('In evidenza')} />
-          <View>{favorites.map(account => row(account, true))}</View>
+          <View style={styles.rows}>{favorites.map(account => row(account, true))}</View>
         </Card>
       )}
       {groups.map(group => (
-        <Card key={group.kind} style={styles.listCard}>
-          <CardHeader title={t(group.title)} />
-          <View>{group.accounts.map(account => row(account, false))}</View>
+        <Card key={group.kind}>
+          <CardHeader icon={kindIcons[group.kind]} title={t(group.title)} />
+          <View style={styles.rows}>{group.accounts.map(account => row(account, false))}</View>
         </Card>
       ))}
       {archived.length > 0 && (
-        <Card style={styles.listCard}>
+        <Card>
           <CardHeader icon="inbox" title={t('Conti archiviati')} />
-          <View>{archived.map(account => row(account, true))}</View>
+          <View style={styles.rows}>{archived.map(account => row(account, true))}</View>
         </Card>
       )}
     </View>
@@ -294,7 +281,7 @@ export function AccountsScreen() {
         {hasAccounts && (
           <View style={styles.side}>
             <AccountKpis totals={totals} snapshot={snapshot} currency={preferredCurrency} end={end} layout="stack" />
-            <WhereMoneyIs totals={totals} currency={preferredCurrency} />
+            <WhereMoneyIs totals={totals} snapshot={snapshot} currency={preferredCurrency} />
           </View>
         )}
       </View>
@@ -319,7 +306,7 @@ function accountSubtitle(account: LedgerAccount, count: number, currency: Curren
     showKind && kind.toLowerCase() !== account.name.trim().toLowerCase() ? kind : `${count} ${t(count === 1 ? 'movimento' : 'movimenti')}`,
     account.currency !== currency ? account.currency : '',
     account.includeInTotal === 0 && !account.archived ? t('fuori dal totale') : '',
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(', ');
 }
 
 type Totals = ReturnType<typeof netWorth>;
@@ -329,7 +316,7 @@ function NetWorthHero({ totals, snapshot, currency, desktop }: { totals: Totals;
   const change = totals.total.minorUnits - totals.monthStart;
   const percent = totals.monthStart !== 0 ? (change / Math.abs(totals.monthStart)) * 100 : 0;
   const tone = change > 0 ? color.positive : change < 0 ? color.negative : color.textSecondary;
-  const axis = axisLabels(totals.trend, currency, language);
+  const end = today();
   const manual = totals.included.filter(account => account.currency !== currency && totals.manualQuotes.has(account.id));
   const note = quoteNote(snapshot, totals.included, currency, t, language);
   const figure = (
@@ -361,17 +348,21 @@ function NetWorthHero({ totals, snapshot, currency, desktop }: { totals: Totals;
         </View>
       </View>
       {totals.missing.length > 0 && (
-        <Text style={type.caption}>{t('Senza cambio, fuori dal totale: {0}', totals.missing.map(money => formatAmount(money, language)).join(' · '))}</Text>
+        <Text style={type.caption}>{t('Senza cambio, fuori dal totale: {0}', totals.missing.map(money => formatAmount(money, language)).join(', '))}</Text>
       )}
       {manual.map(account => (
-        <Text key={account.id} style={type.caption}>{account.name} · {t('Cambio manuale')} · {totals.manualQuotes.get(account.id)?.date}</Text>
+        <Text key={account.id} style={type.caption}>{t('{0}: cambio manuale del {1}', account.name, shortDate(totals.manualQuotes.get(account.id)?.date ?? end, language))}</Text>
       ))}
       {!desktop && !!note && <Text style={[type.caption, { color: color.textMuted }]}>{note}</Text>}
     </View>
   );
   const chart = (
-    <BalanceArea values={totals.trend} height={desktop ? 150 : 84} tint={color.text} label={t('Grafico del saldo totale degli ultimi 30 giorni')}
-      high={desktop ? axis.high : undefined} low={desktop ? axis.low : undefined} from={desktop ? shortDate(shiftDay(today(), -29), language) : undefined} to={desktop ? t('Oggi') : undefined} />
+    <LineChart values={totals.trend} dates={totals.trend.map((_, index) => shiftDay(end, index - totals.trend.length + 1))} tint={color.accent}
+      height={desktop ? 170 : 110} compact={!desktop}
+      formatValue={value => formatAmount({ currency, minorUnits: Math.round(value) }, language)}
+      formatAxis={value => axisAmount(value, currency, language)}
+      formatDate={(date, long) => long ? dayLabel(date, language) : shortDate(date, language)}
+      accessibilityLabel={t('Grafico del saldo totale degli ultimi 30 giorni')} />
   );
   if (desktop) {
     return (
@@ -434,7 +425,7 @@ function AccountKpis({ totals, snapshot, currency, end, layout }: {
       footer={[
         t('{0} al giorno', formatAmount({ currency, minorUnits: average }, language)),
         left === 1 ? t('1 giorno rimasto') : left > 1 ? t('{0} giorni rimasti', String(left)) : '',
-      ].filter(Boolean).join(' · ')}
+      ].filter(Boolean).join(', ')}
       accessibilityLabel={`${t('Uscite')}: ${formatAmount({ currency, minorUnits: Number(spent.minorUnits) }, language)}`} />,
   ];
   if (narrow) {
@@ -447,33 +438,66 @@ function AccountKpis({ totals, snapshot, currency, end, layout }: {
   return <View style={styles.kpiStack}>{cards.map(card => <View key={card.key} style={{ flexDirection: 'row' }}>{card}</View>)}</View>;
 }
 
-/** Desktop side card: how the total splits across the account types. */
-function WhereMoneyIs({ totals, currency }: { totals: Totals; currency: CurrencyCode }) {
-  const { t } = useLanguage();
-  const parts = kindGroups.map(group => ({ ...group, value: totals.byKind.get(group.kind) ?? 0 })).filter(part => part.value !== 0);
-  const positive = parts.reduce((sum, part) => sum + Math.max(0, part.value), 0);
+/**
+ * Side card: where the money of the total is, account by account. A donut of the accounts with money (each in its own
+ * colour) and the list with amount and share; accounts in the red (cards, loans) are listed apart, under "Debiti".
+ */
+function WhereMoneyIs({ totals, snapshot, currency }: { totals: Totals; snapshot: LedgerSnapshot; currency: CurrencyCode }) {
+  const { t, language } = useLanguage();
+  const value = (account: LedgerAccount) => account.currency === currency
+    ? snapshot.balances.get(account.id)?.minorUnits ?? 0
+    : convertedBalance(snapshot, account, currency)?.minorUnits;
+  const parts = totals.included.map(account => ({ account, look: accountAppearance(account), value: value(account) }))
+    .filter((part): part is { account: LedgerAccount; look: ReturnType<typeof accountAppearance>; value: number } => part.value !== undefined && part.value !== 0)
+    .sort((a, b) => b.value - a.value);
+  const assets = parts.filter(part => part.value > 0);
+  const debts = parts.filter(part => part.value < 0);
+  const positive = assets.reduce((sum, part) => sum + part.value, 0);
   if (!parts.length) return null;
+  const share = (amount: number) => positive > 0 ? Math.round((amount / positive) * 100) : 0;
   return (
     <Card>
-      <CardHeader title={t('Dove sono i soldi')} />
-      <View style={styles.stack}>
-        {parts.filter(part => part.value > 0).map(part => (
-          <View key={part.kind} style={{ flex: part.value, backgroundColor: kindTints[part.kind], borderRadius: 3 }} />
+      <CardHeader icon="chart" title={t('Dove sono i soldi')} />
+      {assets.length > 0 && (
+        <View style={styles.whereTop}>
+          <Donut size={132} thickness={16} label={t('Dove sono i soldi')}
+            slices={assets.map(part => ({ key: part.account.id, value: part.value, color: part.look.color }))}>
+            <Text style={type.caption}>{assets.length === 1 ? t('1 conto') : t('{0} conti', String(assets.length))}</Text>
+            <Text style={styles.whereTotal}>{`${formatCompact(positive / 10 ** currencyDecimals[currency], language, 1)} ${currencySymbol(currency)}`}</Text>
+          </Donut>
+          <View style={styles.whereTopList}>
+            {assets.slice(0, 4).map(part => (
+              <View key={part.account.id} style={styles.whereChip}>
+                <View style={[styles.legendDot, { backgroundColor: part.look.color }]} />
+                <Text numberOfLines={1} style={[type.caption, { flex: 1 }]}>{part.account.name}</Text>
+                <Text style={styles.whereShare}>{share(part.value)} %</Text>
+              </View>
+            ))}
+            {assets.length > 4 && <Text style={type.caption}>{t('e altri {0}', String(assets.length - 4))}</Text>}
+          </View>
+        </View>
+      )}
+      <View style={{ gap: space.md }}>
+        {assets.map(part => (
+          <View key={part.account.id} style={styles.whereRow}>
+            <IconBadge icon={part.look.icon} tint={part.look.color} size={32} />
+            <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
+              <View style={styles.whereLine}>
+                <Text numberOfLines={1} style={[type.bodyStrong, { flex: 1 }]}>{part.account.name}</Text>
+                <Amount value={{ currency, minorUnits: part.value }} size={14} />
+              </View>
+              <View style={styles.whereTrack}>
+                <View style={[styles.whereFill, { width: `${Math.max(2, share(part.value))}%`, backgroundColor: part.look.color }]} />
+              </View>
+            </View>
+          </View>
         ))}
-      </View>
-      <View>
-        {parts.map(part => (
-          <View key={part.kind} style={styles.legendRow}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 1 }}>
-              <View style={[styles.legendDot, { backgroundColor: kindTints[part.kind] }]} />
-              <Text numberOfLines={1} style={type.body}>{t(part.title)}</Text>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm }}>
-              <Amount value={{ currency, minorUnits: part.value }} size={14} />
-              <Text style={[type.caption, { minWidth: 34, textAlign: 'right' }]}>
-                {part.value > 0 && positive > 0 ? `${Math.round((part.value / positive) * 100)} %` : '—'}
-              </Text>
-            </View>
+        {debts.length > 0 && <Text accessibilityRole="header" style={[type.label, { marginTop: space.xs }]}>{t('Debiti')}</Text>}
+        {debts.map(part => (
+          <View key={part.account.id} style={styles.whereRow}>
+            <IconBadge icon={part.look.icon} tint={part.look.color} size={32} />
+            <Text numberOfLines={1} style={[type.bodyStrong, { flex: 1 }]}>{part.account.name}</Text>
+            <Amount value={{ currency, minorUnits: part.value }} size={14} tone="negative" />
           </View>
         ))}
       </View>
@@ -542,7 +566,9 @@ const styles = StyleSheet.create({
   startTitle: { ...type.caption, textTransform: 'uppercase', letterSpacing: 0.6, paddingHorizontal: space.xs },
   problem: { ...type.caption, color: color.negative },
   heroCard: { padding: space.xxl },
-  listCard: { paddingHorizontal: 8, paddingTop: 10, paddingBottom: 6, gap: space.xs },
+  // Rows have their own 10 pt inset: pulling them out by as much lines their icons up with the card title.
+  rows: { marginHorizontal: -10 },
+  editHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   rowRight: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   split: { flexDirection: 'row', alignItems: 'center', gap: space.lg, marginTop: space.sm },
   splitItem: { gap: 2 },
@@ -557,10 +583,16 @@ const styles = StyleSheet.create({
   kpiSlide: { width: 286, flexDirection: 'row' },
   desktopColumns: { flexDirection: 'row', gap: space.xl, alignItems: 'flex-start' },
   side: { width: 360, gap: space.lg },
-  stack: { flexDirection: 'row', height: 12, gap: 3 },
-  legendRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, paddingVertical: 7 },
-  legendDot: { width: 8, height: 8, borderRadius: 2 },
-  editHint: { gap: space.xs, paddingHorizontal: space.sm, paddingTop: space.xs, paddingBottom: space.sm },
+  whereTop: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
+  whereTopList: { flex: 1, minWidth: 0, gap: 8 },
+  whereChip: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  whereShare: { fontFamily: font.semibold, fontSize: 12.5, color: color.text, fontVariant: ['tabular-nums'] },
+  whereTotal: { fontFamily: font.semibold, fontSize: 18, color: color.text, fontVariant: ['tabular-nums'] },
+  whereRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  whereLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  whereTrack: { height: 5, borderRadius: 3, backgroundColor: color.surfacePressed, overflow: 'hidden' },
+  whereFill: { height: '100%', borderRadius: 3 },
+  legendDot: { width: 8, height: 8, borderRadius: 4 },
   editRow: { height: editRowHeight, userSelect: 'none', flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingLeft: space.xs, paddingRight: space.xs,
     borderRadius: radius.row },
   editRowDragging: { backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.borderStrong },

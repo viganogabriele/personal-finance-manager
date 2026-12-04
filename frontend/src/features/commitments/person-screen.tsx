@@ -89,8 +89,8 @@ function Person({ snapshot, archive, id, back, refresh }: {
   const list = (
     <Card>
       <Segmented value={tab} onChange={setTab} options={[
-        { value: 'open', label: `${t('Da ricevere')} · ${page.open.length}` },
-        { value: 'settled', label: `${t('Restituiti')} · ${page.settled.length}` },
+        { value: 'open', label: `${t('Da ricevere')} (${page.open.length})` },
+        { value: 'settled', label: `${t('Restituiti')} (${page.settled.length})` },
       ]} />
       {shareRows.length === 0 ? (
         <Text style={[type.caption, { paddingVertical: space.md, textAlign: 'center' }]}>
@@ -104,7 +104,7 @@ function Person({ snapshot, archive, id, back, refresh }: {
         return (
           <CommitRow key={share.id} first={index === 0} href={{ pathname: '/movement', params: { id: share.expense.id } }} title={visual.title}
             leading={<IconBadge icon={visual.icon} tint={visual.tint} />}
-            subtitle={partial ? t('{0} · restituiti {1} di {2}', shortDate(share.expense.date, language), money(share.currency, received), money(share.currency, share.total))
+            subtitle={partial ? t('{0}, restituiti {1} di {2}', shortDate(share.expense.date, language), money(share.currency, received), money(share.currency, share.total))
               : shortDate(share.expense.date, language)}
             progress={partial ? received / share.total : undefined}
             right={tab === 'open' ? <AwaitingAmount currency={share.currency} minorUnits={shown} />
@@ -125,7 +125,7 @@ function Person({ snapshot, archive, id, back, refresh }: {
             return (
               <CommitRow key={item.payment.id} first={index === 0} leading={<IconBadge icon="download" tint={color.positive} />}
                 title={t('Rimborso')} href={{ pathname: '/movement', params: { id: item.payment.id } }}
-                subtitle={[shortDate(item.payment.date, language), account?.name, t(item.shares === 1 ? '1 spesa' : '{0} spese', item.shares)].filter(Boolean).join(' · ')}
+                subtitle={[shortDate(item.payment.date, language), account?.name, t(item.shares === 1 ? '1 spesa' : '{0} spese', item.shares)].filter(Boolean).join(', ')}
                 right={<Amount value={{ currency: item.payment.amount.currency, minorUnits: item.amount }} signed tone="positive" size={16} />} />
             );
           })}</View>}

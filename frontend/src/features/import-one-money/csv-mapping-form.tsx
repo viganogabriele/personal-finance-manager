@@ -43,7 +43,7 @@ export default function CsvMappingForm({ filename, header, busy, onApply }: CsvM
             {open === field && (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
                 {field >= 6 && <Chip label={t('Da rimuovere')} onPress={() => pick(field, null)} />}
-                {header.map((name, index) => <Chip key={index} label={`${index + 1} · ${name}`}
+                {header.map((name, index) => <Chip key={index} label={`${index + 1}. ${name}`}
                   selected={index === position} onPress={() => pick(field, index)} />)}
               </View>
             )}

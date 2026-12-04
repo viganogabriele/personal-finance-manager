@@ -41,7 +41,7 @@ const searchFrom = 7;
  * The one selector of the app (DESIGN.md → Picker): a card from the bottom with a grab handle on phones and a
  * popover anchored under its trigger on desktop. Single choice: a tap chooses and closes. Esc or the veil close it.
  */
-export function Picker<T extends string>({ visible, onClose, title, options, value, onChange, anchor, onReset, resetLabel, searchPlaceholder, searchable: searchOverride, footer }: {
+export function Picker<T extends string>({ visible, onClose, title, options, value, onChange, anchor, onReset, resetLabel, searchPlaceholder, searchable: searchOverride, footer, allOption }: {
   visible: boolean;
   onClose: () => void;
   title: string;
@@ -58,6 +58,8 @@ export function Picker<T extends string>({ visible, onClose, title, options, val
   searchable?: boolean;
   /** Extra controls under the list (rare: a date range). */
   footer?: ReactNode;
+  /** The "no filter" choice ("Tutte le categorie"): always the first row, selected when nothing else is. */
+  allOption?: { value: T; label: string };
 }) {
   const { t, language } = useLanguage();
   const { desktop } = useLayout();
@@ -131,6 +133,12 @@ export function Picker<T extends string>({ visible, onClose, title, options, val
 
   const list = (
     <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} bounces={false} style={{ flexGrow: 0, flexShrink: 1 }}>
+      {allOption && !query.trim() && (
+        <View style={styles.allRow}>
+          <PickerRow option={{ value: allOption.value, label: allOption.label, icon: 'grid' }} selected={value === allOption.value}
+            onPress={() => choose({ value: allOption.value, label: allOption.label })} />
+        </View>
+      )}
       {groups.map(group => (
         <Fragment key={group.section || 'all'}>
           {!!group.section && <Text accessibilityRole="header" style={styles.section}>{group.section}</Text>}
@@ -215,7 +223,7 @@ export function usePickerAnchor() {
  * Filter chip that opens a picker: "Conto ▾" when nothing is chosen, the chosen name on a light pill otherwise.
  * Its accessible name is the text it shows, so tests and screen readers find "Conto" or "Revolut USD".
  */
-export function FilterChip<T extends string>({ placeholder, title, options, value, onChange, icon, emptyValue, resetLabel }: {
+export function FilterChip<T extends string>({ placeholder, title, options, value, onChange, icon, emptyValue, allLabel }: {
   placeholder: string;
   title?: string;
   options: readonly PickerOption<T>[];
@@ -224,8 +232,10 @@ export function FilterChip<T extends string>({ placeholder, title, options, valu
   icon?: IconName;
   /** The value that means "no filter" (default ''). */
   emptyValue?: T;
-  resetLabel?: string;
+  /** Name of the first row, the one without filter: "Tutte le categorie". */
+  allLabel?: string;
 }) {
+  const { t } = useLanguage();
   const { ref, anchor, open, close, visible } = usePickerAnchor();
   const empty = (emptyValue ?? '') as T;
   const active = value !== empty;
@@ -239,10 +249,21 @@ export function FilterChip<T extends string>({ placeholder, title, options, valu
         {(icon || (active && chosen?.icon)) && <Icon name={(active && chosen?.icon) || icon!} size={16}
           tint={active ? color.onSelected : chosen?.tint ?? color.textSecondary} />}
         <Text numberOfLines={1} style={[styles.chipText, active && { color: color.onSelected }]}>{label}</Text>
-        <Icon name="chevronDown" size={13} tint={active ? color.onSelected : color.textSecondary} />
+        {active && empty === '' ? (
+          // An active filter is removed right here, without opening the list.
+          <Pressable accessibilityRole="button" accessibilityLabel={t('Togli il filtro {0}', label)} hitSlop={8} onPress={() => onChange(empty)}
+            style={styles.chipClear}>
+            <Icon name="close" size={11} tint={color.onSelected} />
+          </Pressable>
+        ) : <Icon name="chevronDown" size={13} tint={active ? color.onSelected : color.textSecondary} />}
       </Pressable>
-      <Picker visible={visible} onClose={close} anchor={anchor} title={title ?? placeholder} options={options} value={value}
-        onChange={onChange} onReset={active ? () => onChange(empty) : undefined} resetLabel={resetLabel} />
+      {empty === '' ? (
+        <Picker visible={visible} onClose={close} anchor={anchor} title={title ?? placeholder} options={options.filter(option => option.value !== empty)} value={value}
+          onChange={onChange} allOption={{ value: empty, label: allLabel ?? options.find(option => option.value === empty)?.label ?? placeholder }} />
+      ) : (
+        // A default that is a real choice (the main currency) stays among the others.
+        <Picker visible={visible} onClose={close} anchor={anchor} title={title ?? placeholder} options={options} value={value} onChange={onChange} />
+      )}
     </>
   );
 }
@@ -308,12 +329,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10, paddingTop: 12, paddingBottom: 4 },
   row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, paddingVertical: 6, borderRadius: radius.row },
   rowSelected: { backgroundColor: withAlpha(color.accent, 0.12) },
+  allRow: { paddingBottom: 6, marginBottom: 4, borderBottomWidth: 1, borderBottomColor: color.border },
   rowCopy: { flex: 1, minWidth: 0, gap: 1 },
   check: { width: 20, alignItems: 'center' },
   nothing: { textAlign: 'center', paddingVertical: 24 },
   chip: { minHeight: 40, borderRadius: radius.pill, paddingHorizontal: 14, backgroundColor: color.surfaceRaised, flexDirection: 'row', alignItems: 'center',
     gap: 6, borderWidth: 1, borderColor: color.border, maxWidth: 240 },
   chipActive: { backgroundColor: color.selected, borderColor: color.selected },
+  chipClear: { width: 18, height: 18, borderRadius: 9, marginRight: -4, backgroundColor: withAlpha(color.onSelected, 0.14), alignItems: 'center', justifyContent: 'center' },
   chipText: { flexShrink: 1, fontFamily: font.semibold, fontSize: 14, color: color.text },
   field: { minHeight: 52, borderRadius: 14, borderWidth: 1, borderColor: color.border, backgroundColor: color.surfaceInset, paddingHorizontal: 12,
     paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 10 },

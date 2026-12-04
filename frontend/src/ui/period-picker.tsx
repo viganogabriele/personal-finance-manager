@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { canShift, isCurrent, periodLabel, resolvePeriod, shiftSelection, thisMonth } from '@/features/period/period';
+import { canShift, isCurrent, periodLabel, resolvePeriod, shiftSelection } from '@/features/period/period';
 import type { PeriodMode, PeriodSelection } from '@/features/period/period';
 import { today as todayText } from '@/features/local-ledger/presentation';
 import { useLanguage } from '@/i18n/use-language';
 
-import { Button, useLayout } from './components';
+import { Button, IconBadge, useLayout } from './components';
 import { CalendarGrid } from './date-picker';
 import { monthLabel, shiftDay } from './format';
 import { haptic } from './haptics';
@@ -16,24 +16,29 @@ import { Icon } from './icon';
 import type { IconName } from './icon';
 import { Overlay } from './overlay';
 import { usePickerAnchor } from './picker';
-import { color, elevation, font, radius, space, type, withAlpha } from './theme';
+import { color, elevation, font, radius, space, type } from './theme';
 
-const modes: { mode: PeriodMode; label: string; icon: IconName }[] = [
-  { mode: 'day', label: 'Giorno', icon: 'calendar' },
-  { mode: 'week', label: 'Settimana', icon: 'calendar' },
-  { mode: 'month', label: 'Mese', icon: 'calendar' },
-  { mode: 'year', label: 'Anno', icon: 'calendar' },
-  { mode: 'range', label: 'Intervallo', icon: 'transfer' },
-  { mode: 'all', label: 'Tutto', icon: 'list' },
+const modes: { mode: PeriodMode; label: string }[] = [
+  { mode: 'day', label: 'Giorno' },
+  { mode: 'week', label: 'Settimana' },
+  { mode: 'month', label: 'Mese' },
+  { mode: 'year', label: 'Anno' },
+  { mode: 'range', label: 'Intervallo' },
+  { mode: 'all', label: 'Tutto' },
 ];
 
-const panelWidth = 372;
+const panelWidth = 452;
+/** Height of the chooser box: the same for every mode, so switching mode never resizes the panel. */
+const boxHeight = 352;
+/** Years shown on one page of the year grid. */
+const yearPage = 12;
 
 /**
- * The period selector of the app (1Money-style): ‹ label ▾ › in the page, and a panel with day, week, month, year,
- * custom range and everything. A popover under the label on desktop, a card from the bottom on phones.
- * `variant="title"` makes the label the page title (Categorie, Analisi); `chip` is a compact pill for toolbars.
- * The accessible name of the label is "Periodo" so tests and screen readers find it on every page.
+ * The period selector of the app: one card with the period (tap to choose) and, beside it, a ‹ › stepper of the same
+ * height to move by one day, week, month or year. The card opens a panel anchored to it: mode, a chooser that keeps
+ * one size for every mode, and "Applica". Nothing changes until "Applica", so a wrong tap is harmless.
+ * `variant="title"` is the large version used as the page title (Categorie, Analisi); `chip` fits toolbars.
+ * The accessible name of the card is "Periodo" so tests and screen readers find it on every page.
  */
 export function PeriodControl({ value, onChange, variant = 'chip', firstYear, extra }: {
   value: PeriodSelection;
@@ -41,7 +46,7 @@ export function PeriodControl({ value, onChange, variant = 'chip', firstYear, ex
   variant?: 'title' | 'chip';
   /** Earliest year offered (the first movement); default five years back. */
   firstYear?: number;
-  /** Rendered after the arrows (e.g. a subtitle). */
+  /** Rendered after the stepper. */
   extra?: ReactNode;
 }) {
   const { t, language } = useLanguage();
@@ -50,32 +55,26 @@ export function PeriodControl({ value, onChange, variant = 'chip', firstYear, ex
   const label = periodLabel(value, language, today, t);
   const shiftable = canShift(value);
   const atPresent = isCurrent(value, today);
+  const large = variant === 'title';
   const step = (delta: number) => { haptic.select(); onChange(shiftSelection(value, delta)); };
-
-  const arrows = shiftable && (
-    <View style={styles.arrows}>
-      <ArrowButton icon="back" label={t('Periodo precedente')} onPress={() => step(-1)} />
-      <ArrowButton icon="forward" label={t('Periodo successivo')} onPress={() => step(1)} disabled={atPresent && value.mode !== 'month' && value.mode !== 'year'} />
-    </View>
-  );
 
   return (
     <View style={styles.control}>
-      {variant === 'title' ? (
-        <Pressable ref={ref} accessibilityRole="button" accessibilityLabel={t('Periodo')} accessibilityHint={label} aria-haspopup="dialog"
-          aria-expanded={visible} onPress={open} hitSlop={6} style={({ pressed, hovered }) => [styles.title, (pressed || hovered) && styles.titleHover]}>
-          <Text numberOfLines={1} style={[type.title, { flexShrink: 1 }]}>{label}</Text>
-          <View style={[styles.caret, visible && styles.caretOpen]}><Icon name="chevronDown" size={14} tint={color.text} /></View>
-        </Pressable>
-      ) : (
-        <Pressable ref={ref} accessibilityRole="button" accessibilityLabel={t('Periodo')} accessibilityHint={label} aria-haspopup="dialog"
-          aria-expanded={visible} onPress={open} hitSlop={4} style={({ pressed, hovered }) => [styles.chip, (pressed || hovered || visible) && styles.chipHover]}>
-          <Icon name="calendar" size={15} tint={color.textSecondary} />
-          <Text numberOfLines={1} style={styles.chipText}>{label}</Text>
-          <Icon name="chevronDown" size={13} tint={color.textSecondary} />
-        </Pressable>
+      <Pressable ref={ref} accessibilityRole="button" accessibilityLabel={t('Periodo')} accessibilityHint={label} aria-haspopup="dialog"
+        aria-expanded={visible} onPress={open} hitSlop={4}
+        style={({ pressed, hovered }) => [styles.card, large && styles.cardLarge, (pressed || hovered || visible) && styles.cardHover]}>
+        <Icon name="calendar" size={large ? 18 : 15} tint={color.textSecondary} />
+        <Text numberOfLines={1} style={[styles.cardText, large && styles.cardTextLarge]}>{label}</Text>
+        <View style={visible && styles.flipped}><Icon name="chevronDown" size={large ? 15 : 13} tint={color.textSecondary} /></View>
+      </Pressable>
+      {shiftable && (
+        <View style={[styles.stepper, large && styles.stepperLarge]}>
+          <StepButton icon="back" label={t('Periodo precedente')} onPress={() => step(-1)} large={large} />
+          <View style={styles.stepDivider} />
+          <StepButton icon="forward" label={t('Periodo successivo')} onPress={() => step(1)} large={large}
+            disabled={atPresent && value.mode !== 'month' && value.mode !== 'year'} />
+        </View>
       )}
-      {arrows}
       {extra}
       <PeriodPanel visible={visible} onClose={close} anchor={anchor} value={value} firstYear={firstYear}
         onChange={next => { onChange(next); close(); }} />
@@ -83,16 +82,31 @@ export function PeriodControl({ value, onChange, variant = 'chip', firstYear, ex
   );
 }
 
-function ArrowButton({ icon, label, onPress, disabled }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean }) {
+function StepButton({ icon, label, onPress, disabled, large }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean; large?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} hitSlop={4}
-      style={({ pressed, hovered }) => [styles.arrow, (pressed || hovered) && !disabled && styles.arrowHover, disabled && { opacity: 0.35 }]}>
-      <Icon name={icon} size={15} tint={color.text} />
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+      style={({ pressed, hovered }) => [styles.step, large && styles.stepLarge, (pressed || hovered) && !disabled && styles.stepHover, disabled && { opacity: 0.35 }]}>
+      <Icon name={icon} size={large ? 17 : 15} tint={color.text} />
     </Pressable>
   );
 }
 
-/** The panel itself: mode chips on top, the matching chooser below. Day, week, month and year apply with one tap. */
+/** The selection a mode starts from when it is picked: the same moment, seen with the new unit. */
+function draftFor(mode: PeriodMode, current: PeriodSelection, today: string): PeriodSelection {
+  const anchor = current.mode === 'all' ? today : current.mode === 'range' ? current.range.from : current.anchor;
+  if (mode === 'range') {
+    const period = resolvePeriod(current) ?? { from: shiftDay(today, -29), to: today };
+    return { ...current, mode, anchor: period.from, range: period };
+  }
+  if (mode === 'month') return { ...current, mode, anchor: `${anchor.slice(0, 7)}-01` };
+  if (mode === 'year') return { ...current, mode, anchor: `${anchor.slice(0, 4)}-01-01` };
+  return { ...current, mode, anchor };
+}
+
+/**
+ * The panel: mode tabs, shortcuts, the chooser (calendar, months or years, all in one box of the same size) and a footer
+ * with the chosen period and "Applica". A popover hanging from its card on desktop, a card from the bottom on phones.
+ */
 export function PeriodPanel({ visible, onClose, anchor, value, onChange, firstYear }: {
   visible: boolean;
   onClose: () => void;
@@ -101,31 +115,30 @@ export function PeriodPanel({ visible, onClose, anchor, value, onChange, firstYe
   onChange: (value: PeriodSelection) => void;
   firstYear?: number;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { desktop } = useLayout();
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const today = todayText();
-  const [mode, setMode] = useState<PeriodMode>(value.mode);
+  const [draft, setDraft] = useState(value);
+  const [rangeStart, setRangeStart] = useState<string>();
   const [opened, setOpened] = useState(visible);
-  // Every opening starts from the current choice.
+  // Every opening starts from the period on screen.
   if (visible !== opened) {
     setOpened(visible);
-    if (visible) setMode(value.mode);
+    if (visible) { setDraft(value); setRangeStart(undefined); }
   }
 
-  const apply = (next: PeriodSelection) => { haptic.select(); onChange(next); };
-  const notCurrentMonth = !(value.mode === 'month' && value.anchor.slice(0, 7) === today.slice(0, 7));
+  const pick = (next: PeriodSelection) => { haptic.select(); setDraft(next); };
+  const thisYear = Number(today.slice(0, 4));
+  const earliest = Math.min(firstYear ?? thisYear - 5, thisYear);
+  const label = rangeStart ? t('Ora scegli il giorno finale') : periodLabel(draft, language, today, t);
+  const unchanged = !rangeStart && draft.mode === value.mode && JSON.stringify(resolvePeriod(draft)) === JSON.stringify(resolvePeriod(value));
 
   const body = (
     <>
       <View style={styles.header}>
         <Text accessibilityRole="header" style={[type.heading, { flex: 1 }]}>{t('Periodo')}</Text>
-        {notCurrentMonth && (
-          <Pressable accessibilityRole="button" accessibilityLabel={t('Questo mese')} onPress={() => apply(thisMonth(today))} hitSlop={8} style={styles.reset}>
-            <Text style={styles.resetText}>{t('Questo mese')}</Text>
-          </Pressable>
-        )}
         {!desktop && (
           <Pressable accessibilityRole="button" accessibilityLabel={t('Chiudi')} onPress={onClose} hitSlop={8} style={styles.close}>
             <Icon name="close" size={15} tint={color.text} />
@@ -134,39 +147,45 @@ export function PeriodPanel({ visible, onClose, anchor, value, onChange, firstYe
       </View>
       <View accessibilityRole="tablist" style={styles.modes}>
         {modes.map(item => {
-          const selected = item.mode === mode;
+          const selected = item.mode === draft.mode;
           return (
             <Pressable key={item.mode} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={t(item.label)}
-              onPress={() => {
-                haptic.select();
-                if (item.mode === 'all') apply({ ...value, mode: 'all' });
-                else setMode(item.mode);
-              }}
-              style={({ hovered }) => [styles.mode, hovered && !selected && styles.modeHover, selected && styles.modeSelected]}>
-              <Text numberOfLines={1} style={[styles.modeText, selected && { color: color.onSelected }]}>{t(item.label)}</Text>
+              onPress={() => { haptic.select(); setRangeStart(undefined); setDraft(draftFor(item.mode, draft, today)); }}
+              style={({ hovered }) => [styles.mode, !desktop && styles.modePhone, hovered && !selected && styles.modeHover, selected && styles.modeSelected]}>
+              <Text numberOfLines={1} style={[styles.modeText, selected && { color: color.text }]}>{t(item.label)}</Text>
             </Pressable>
           );
         })}
       </View>
-      <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: space.sm }}>
-        <ModeBody mode={mode} value={value} today={today} firstYear={firstYear} apply={apply} />
-      </ScrollView>
+      <Chooser draft={draft} today={today} earliest={earliest} rangeStart={rangeStart} setRangeStart={setRangeStart} pick={pick} />
+      <View style={[styles.footer, !desktop && styles.footerPhone]}>
+        <View style={styles.footerCopy}>
+          <Text style={type.caption}>{t('Selezionato')}</Text>
+          <Text numberOfLines={1} style={styles.footerLabel}>{label}</Text>
+        </View>
+        {desktop && <Button label={t('Annulla')} variant="ghost" compact onPress={onClose} />}
+        <Button label={t('Applica')} icon="check" compact={desktop} disabled={!!rangeStart}
+          style={!desktop ? { alignSelf: 'stretch' } : undefined}
+          onPress={() => { haptic.select(); if (unchanged) onClose(); else onChange(draft); }} />
+      </View>
     </>
   );
 
-  // Desktop popover: under the trigger, inside the window; upwards when there is no room below.
+  // Desktop popover: hangs from its card (a small tip points at it), kept inside the window.
   const position = (() => {
     if (!desktop || !anchor) return undefined;
     const left = Math.max(16, Math.min(anchor.x, window.width - panelWidth - 16));
-    const below = window.height - (anchor.y + anchor.height) - 20;
-    if (below >= 420 || below >= anchor.y) return { left, top: anchor.y + anchor.height + 8, maxHeight: below };
-    return { left, bottom: window.height - anchor.y + 8, maxHeight: anchor.y - 20 };
+    return { left, top: anchor.y + anchor.height + 10, tip: Math.max(18, Math.min(panelWidth - 30, anchor.x + 22 - left)) };
   })();
 
   return (
     <Overlay visible={visible} onClose={onClose} variant={desktop ? (position ? 'popover' : 'center') : 'sheet'} closeLabel={t('Chiudi')}>
       {desktop ? (
-        <View accessibilityViewIsModal role="dialog" aria-label={t('Periodo')} style={[styles.popover, position ?? styles.window]}>{body}</View>
+        <View accessibilityViewIsModal role="dialog" aria-label={t('Periodo')}
+          style={[styles.popover, position ? { left: position.left, top: position.top } : styles.window]}>
+          {position && <View pointerEvents="none" style={[styles.tip, { left: position.tip }]} />}
+          {body}
+        </View>
       ) : (
         <View accessibilityViewIsModal role="dialog" aria-label={t('Periodo')} style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
           <View style={styles.grab} />
@@ -177,137 +196,155 @@ export function PeriodPanel({ visible, onClose, anchor, value, onChange, firstYe
   );
 }
 
-function ModeBody({ mode, value, today, firstYear, apply }: {
-  mode: PeriodMode;
-  value: PeriodSelection;
+/** Shortcuts and the chooser of the current mode, in a box that keeps its size. */
+function Chooser({ draft, today, earliest, rangeStart, setRangeStart, pick }: {
+  draft: PeriodSelection;
   today: string;
-  firstYear?: number;
-  apply: (value: PeriodSelection) => void;
+  earliest: number;
+  rangeStart?: string;
+  setRangeStart: (date: string | undefined) => void;
+  pick: (value: PeriodSelection) => void;
 }) {
   const { t, language } = useLanguage();
-  const current = resolvePeriod(value);
-  const [year, setYear] = useState(Number((value.mode === 'month' || value.mode === 'year' ? value.anchor : today).slice(0, 4)));
-  const [start, setStart] = useState<string>();
+  const current = resolvePeriod(draft);
   const thisYear = Number(today.slice(0, 4));
-  const earliest = Math.min(firstYear ?? thisYear - 5, thisYear);
+  const [year, setYear] = useState(Number((draft.mode === 'all' ? today : draft.anchor).slice(0, 4)));
+  const [yearsEnd, setYearsEnd] = useState(thisYear + 1);
+  const same = (next: PeriodSelection) => JSON.stringify(resolvePeriod(next)) === JSON.stringify(current) && next.mode === draft.mode;
+  const last = (days: number): PeriodSelection => ({ ...draft, mode: 'range', anchor: shiftDay(today, -(days - 1)), range: { from: shiftDay(today, -(days - 1)), to: today } });
+  const month = (offset: number) => {
+    const date = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
+    date.setUTCMonth(date.getUTCMonth() + offset);
+    return { ...draft, mode: 'month' as const, anchor: date.toISOString().slice(0, 10) };
+  };
 
-  switch (mode) {
+  const shortcuts: { label: string; value: PeriodSelection }[] = {
+    day: [{ label: t('Oggi'), value: { ...draft, mode: 'day' as const, anchor: today } }, { label: t('Ieri'), value: { ...draft, mode: 'day' as const, anchor: shiftDay(today, -1) } }],
+    week: [{ label: t('Questa settimana'), value: { ...draft, mode: 'week' as const, anchor: today } }, { label: t('Settimana scorsa'), value: { ...draft, mode: 'week' as const, anchor: shiftDay(today, -7) } }],
+    month: [{ label: t('Questo mese'), value: month(0) }, { label: t('Mese scorso'), value: month(-1) }],
+    year: [{ label: t('Quest’anno'), value: { ...draft, mode: 'year' as const, anchor: `${thisYear}-01-01` } }, { label: t('Anno scorso'), value: { ...draft, mode: 'year' as const, anchor: `${thisYear - 1}-01-01` } }],
+    range: [{ label: t('Ultimi 7 giorni'), value: last(7) }, { label: t('Ultimi 30 giorni'), value: last(30) }, { label: t('Ultimi 90 giorni'), value: last(90) }],
+    all: [],
+  }[draft.mode];
+
+  let chooser: ReactNode;
+  switch (draft.mode) {
     case 'day':
-      return (
-        <>
-          <Shortcuts items={[
-            { label: t('Oggi'), selected: value.mode === 'day' && value.anchor === today, onPress: () => apply({ ...value, mode: 'day', anchor: today }) },
-            { label: t('Ieri'), selected: value.mode === 'day' && value.anchor === shiftDay(today, -1), onPress: () => apply({ ...value, mode: 'day', anchor: shiftDay(today, -1) }) },
-          ]} />
-          <CalendarGrid value={value.mode === 'day' ? value.anchor : today} showSelection={value.mode === 'day'}
-            onChange={date => apply({ ...value, mode: 'day', anchor: date })} />
-        </>
-      );
     case 'week':
-      return (
-        <>
-          <Shortcuts items={[
-            { label: t('Questa settimana'), selected: value.mode === 'week' && isCurrent(value, today), onPress: () => apply({ ...value, mode: 'week', anchor: today }) },
-            { label: t('Settimana scorsa'), onPress: () => apply({ ...value, mode: 'week', anchor: shiftDay(today, -7) }) },
-          ]} />
-          <Text style={[type.caption, styles.hint]}>{t('Tocca un giorno per scegliere la sua settimana.')}</Text>
-          <CalendarGrid value={value.anchor} highlight={value.mode === 'week' ? current ?? undefined : undefined} showSelection={false}
-            onChange={date => apply({ ...value, mode: 'week', anchor: date })} />
-        </>
+    case 'range': {
+      const band = rangeStart ? { from: rangeStart, to: rangeStart } : draft.mode === 'day' ? undefined : current ?? undefined;
+      chooser = (
+        <CalendarGrid key={draft.mode} fixed value={draft.mode === 'range' ? draft.range.from : draft.anchor} highlight={band} showSelection={draft.mode === 'day'}
+          style={styles.box}
+          onChange={date => {
+            if (draft.mode === 'day') return pick({ ...draft, anchor: date });
+            if (draft.mode === 'week') return pick({ ...draft, anchor: date });
+            haptic.select();
+            if (!rangeStart) { setRangeStart(date); return; }
+            const from = date < rangeStart ? date : rangeStart;
+            const to = date < rangeStart ? rangeStart : date;
+            setRangeStart(undefined);
+            pick({ ...draft, anchor: from, range: { from, to } });
+          }} />
       );
+      break;
+    }
     case 'month':
-      return (
-        <View style={styles.calendarBox}>
-          <YearHeader year={year} setYear={setYear} min={earliest} max={thisYear + 1} />
-          <View style={styles.monthGrid}>
+      chooser = (
+        <View style={[styles.box, styles.gridBox]}>
+          <GridHeader title={String(year)} previous={t('Anno precedente')} next={t('Anno successivo')}
+            onPrevious={year > earliest ? () => setYear(year - 1) : undefined} onNext={year < thisYear + 1 ? () => setYear(year + 1) : undefined} />
+          <View style={styles.cells}>
             {Array.from({ length: 12 }, (_, index) => {
-              const month = `${year}-${String(index + 1).padStart(2, '0')}`;
-              const selected = value.mode === 'month' && value.anchor.slice(0, 7) === month;
-              const now = today.slice(0, 7) === month;
-              const name = monthLabel(month, language, false);
+              const key = `${year}-${String(index + 1).padStart(2, '0')}`;
               return (
-                <Cell key={month} label={name.slice(0, 3)} accessibilityLabel={monthLabel(month, language, true)} selected={selected} marked={now}
-                  muted={month > today.slice(0, 7)} onPress={() => apply({ ...value, mode: 'month', anchor: `${month}-01` })} />
+                <Cell key={key} label={monthLabel(key, language, false).slice(0, 3)} accessibilityLabel={monthLabel(key, language, true)}
+                  selected={draft.mode === 'month' && draft.anchor.slice(0, 7) === key} marked={today.slice(0, 7) === key} muted={key > today.slice(0, 7)}
+                  onPress={() => pick({ ...draft, anchor: `${key}-01` })} />
               );
             })}
           </View>
         </View>
       );
+      break;
     case 'year': {
-      const years = Array.from({ length: thisYear + 1 - earliest + 1 }, (_, index) => thisYear + 1 - index);
-      return (
-        <View style={[styles.calendarBox, styles.monthGrid]}>
-          {years.map(item => (
-            <Cell key={item} label={String(item)} selected={value.mode === 'year' && value.anchor.startsWith(String(item))} marked={item === thisYear}
-              muted={item > thisYear} onPress={() => apply({ ...value, mode: 'year', anchor: `${item}-01-01` })} />
-          ))}
+      const years = Array.from({ length: yearPage }, (_, index) => yearsEnd - yearPage + 1 + index);
+      chooser = (
+        <View style={[styles.box, styles.gridBox]}>
+          <GridHeader title={`${years[0]} - ${years[years.length - 1]}`} previous={t('Anni precedenti')} next={t('Anni successivi')}
+            onPrevious={years[0] > earliest ? () => setYearsEnd(yearsEnd - yearPage) : undefined}
+            onNext={yearsEnd < thisYear + 1 ? () => setYearsEnd(yearsEnd + yearPage) : undefined} />
+          <View style={styles.cells}>
+            {years.map(item => (
+              <Cell key={item} label={String(item)} selected={draft.anchor.startsWith(String(item))} marked={item === thisYear}
+                muted={item > thisYear} disabled={item < earliest} onPress={() => pick({ ...draft, anchor: `${item}-01-01` })} />
+            ))}
+          </View>
         </View>
       );
-    }
-    case 'range': {
-      const band = start ? { from: start, to: start } : value.mode === 'range' ? current ?? undefined : undefined;
-      const last = (days: number) => apply({ ...value, mode: 'range', anchor: shiftDay(today, -(days - 1)), range: { from: shiftDay(today, -(days - 1)), to: today } });
-      return (
-        <>
-          <Shortcuts items={[
-            { label: t('Ultimi 7 giorni'), onPress: () => last(7) },
-            { label: t('Ultimi 30 giorni'), onPress: () => last(30) },
-            { label: t('Ultimi 90 giorni'), onPress: () => last(90) },
-          ]} />
-          <Text style={[type.caption, styles.hint]}>{start ? t('Ora tocca il giorno finale.') : t('Tocca il giorno iniziale, poi quello finale.')}</Text>
-          <CalendarGrid value={band?.from ?? today} highlight={band} showSelection={false} onChange={date => {
-            haptic.select();
-            if (!start) { setStart(date); return; }
-            const from = date < start ? date : start;
-            const to = date < start ? start : date;
-            setStart(undefined);
-            apply({ ...value, mode: 'range', anchor: from, range: { from, to } });
-          }} />
-          {start && <Button label={t('Solo questo giorno')} variant="secondary" compact onPress={() => apply({ ...value, mode: 'day', anchor: start })} />}
-        </>
-      );
+      break;
     }
     default:
-      return null;
+      chooser = (
+        <View style={[styles.box, styles.allBox]}>
+          <IconBadge icon="list" tint={color.accent} size={52} />
+          <Text style={[type.heading, { textAlign: 'center' }]}>{t('Tutti i movimenti')}</Text>
+          <Text style={[type.caption, { textAlign: 'center', maxWidth: 260 }]}>{t('Dal primo movimento registrato fino a oggi.')}</Text>
+        </View>
+      );
   }
+
+  return (
+    <>
+      <View style={styles.shortcuts}>
+        {shortcuts.map(item => {
+          const selected = !rangeStart && same(item.value);
+          return (
+            <Pressable key={item.label} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected }}
+              onPress={() => { setRangeStart(undefined); pick(item.value); }}
+              style={({ hovered, pressed }) => [styles.shortcut, (hovered || pressed) && styles.shortcutHover, selected && styles.shortcutSelected]}>
+              <Text numberOfLines={1} style={[styles.shortcutText, selected && { color: color.onSelected }]}>{item.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {chooser}
+    </>
+  );
 }
 
-function Shortcuts({ items }: { items: { label: string; selected?: boolean; onPress: () => void }[] }) {
+function GridHeader({ title, previous, next, onPrevious, onNext }: {
+  title: string; previous: string; next: string; onPrevious?: () => void; onNext?: () => void;
+}) {
   return (
-    <View style={styles.shortcuts}>
-      {items.map(item => (
-        <Pressable key={item.label} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: item.selected }} onPress={item.onPress}
-          style={({ hovered, pressed }) => [styles.shortcut, (hovered || pressed) && styles.shortcutHover, item.selected && styles.shortcutSelected]}>
-          <Text numberOfLines={1} style={[styles.shortcutText, item.selected && { color: color.accent }]}>{item.label}</Text>
-        </Pressable>
-      ))}
+    <View style={styles.gridHeader}>
+      <Pressable accessibilityRole="button" accessibilityLabel={previous} accessibilityState={{ disabled: !onPrevious }} disabled={!onPrevious}
+        onPress={onPrevious} hitSlop={4} style={[styles.nav, !onPrevious && { opacity: 0.35 }]}>
+        <Icon name="back" size={16} tint={color.text} />
+      </Pressable>
+      <Text style={styles.gridTitle}>{title}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={next} accessibilityState={{ disabled: !onNext }} disabled={!onNext}
+        onPress={onNext} hitSlop={4} style={[styles.nav, !onNext && { opacity: 0.35 }]}>
+        <Icon name="forward" size={16} tint={color.text} />
+      </Pressable>
     </View>
   );
 }
 
-function YearHeader({ year, setYear, min, max }: { year: number; setYear: (year: number) => void; min: number; max: number }) {
-  const { t } = useLanguage();
-  return (
-    <View style={styles.yearHeader}>
-      <ArrowButton icon="back" label={t('Anno precedente')} onPress={() => setYear(year - 1)} disabled={year <= min} />
-      <Text style={styles.yearTitle}>{year}</Text>
-      <ArrowButton icon="forward" label={t('Anno successivo')} onPress={() => setYear(year + 1)} disabled={year >= max} />
-    </View>
-  );
-}
-
-function Cell({ label, accessibilityLabel, selected, marked, muted, onPress }: {
+function Cell({ label, accessibilityLabel, selected, marked, muted, disabled, onPress }: {
   label: string;
   accessibilityLabel?: string;
   selected: boolean;
   marked: boolean;
   muted?: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   return (
     <View style={styles.cellSlot}>
-      <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} aria-selected={selected} onPress={onPress}
-        style={({ hovered, pressed }) => [styles.cell, (hovered || pressed) && !selected && styles.cellHover, marked && styles.cellMarked, selected && styles.cellSelected]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} aria-selected={selected} disabled={disabled} onPress={onPress}
+        style={({ hovered, pressed }) => [styles.cell, (hovered || pressed) && !selected && styles.cellHover, marked && styles.cellMarked,
+          selected && styles.cellSelected, disabled && { opacity: 0.3 }]}>
         <Text style={[styles.cellText, muted && { color: color.textSecondary }, selected && { color: color.onAccent, fontFamily: font.semibold }]}>{label}</Text>
       </Pressable>
     </View>
@@ -316,49 +353,59 @@ function Cell({ label, accessibilityLabel, selected, marked, muted, onPress }: {
 
 const styles = StyleSheet.create({
   control: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 1, minWidth: 0 },
-  title: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, flexShrink: 1, minWidth: 0, borderRadius: radius.button,
-    paddingRight: 4 },
-  titleHover: { opacity: 0.85 },
-  caret: { width: 26, height: 26, borderRadius: radius.round, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
-  caretOpen: { transform: [{ rotate: '180deg' }] },
-  chip: { minHeight: 40, borderRadius: radius.pill, paddingHorizontal: 14, backgroundColor: color.surfaceRaised, flexDirection: 'row',
-    alignItems: 'center', gap: 7, borderWidth: 1, borderColor: color.border, flexShrink: 1, minWidth: 0 },
-  chipHover: { backgroundColor: color.surfacePressed },
-  chipText: { flexShrink: 1, fontFamily: font.semibold, fontSize: 14, color: color.text },
-  arrows: { flexDirection: 'row', gap: 4 },
-  arrow: { width: 34, height: 34, borderRadius: radius.round, backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border,
-    alignItems: 'center', justifyContent: 'center' },
-  arrowHover: { backgroundColor: color.surfacePressed },
-  popover: { position: 'absolute', width: panelWidth, backgroundColor: color.sheet, borderRadius: 20, borderWidth: 1, borderColor: color.borderStrong,
-    padding: 12, gap: 10, boxShadow: elevation.float },
-  window: { position: 'relative', alignSelf: 'center', maxHeight: '86%' },
+  card: { height: 40, borderRadius: radius.pill, paddingHorizontal: 14, backgroundColor: color.surfaceRaised, flexDirection: 'row',
+    alignItems: 'center', gap: 8, borderWidth: 1, borderColor: color.border, flexShrink: 1, minWidth: 0 },
+  cardLarge: { height: 48, paddingHorizontal: 18, gap: 10, backgroundColor: color.surface, boxShadow: elevation.card },
+  cardHover: { backgroundColor: color.surfacePressed, borderColor: color.borderStrong },
+  cardText: { flexShrink: 1, fontFamily: font.semibold, fontSize: 14, color: color.text },
+  cardTextLarge: { fontSize: 19, letterSpacing: -0.3 },
+  flipped: { transform: [{ rotate: '180deg' }] },
+  stepper: { height: 40, flexDirection: 'row', alignItems: 'center', borderRadius: radius.pill, backgroundColor: color.surfaceRaised,
+    borderWidth: 1, borderColor: color.border, overflow: 'hidden' },
+  stepperLarge: { height: 48, backgroundColor: color.surface, boxShadow: elevation.card },
+  step: { width: 40, height: '100%', alignItems: 'center', justifyContent: 'center' },
+  stepLarge: { width: 46 },
+  stepHover: { backgroundColor: color.surfacePressed },
+  stepDivider: { width: 1, height: '56%', backgroundColor: color.border },
+  popover: { position: 'absolute', width: panelWidth, backgroundColor: color.sheet, borderRadius: radius.dialog, borderWidth: 1, borderColor: color.borderStrong,
+    padding: 14, gap: 12, boxShadow: elevation.float },
+  tip: { position: 'absolute', top: -7, width: 13, height: 13, backgroundColor: color.sheet, borderLeftWidth: 1, borderTopWidth: 1,
+    borderColor: color.borderStrong, transform: [{ rotate: '45deg' }] },
+  window: { position: 'relative', alignSelf: 'center' },
   sheet: { backgroundColor: color.sheet, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, borderTopWidth: 1,
-    borderColor: color.border, paddingHorizontal: space.lg, paddingTop: 8, maxHeight: '90%', gap: 10 },
+    borderColor: color.border, paddingHorizontal: space.lg, paddingTop: 8, gap: 12 },
   grab: { width: 38, height: 5, borderRadius: 3, backgroundColor: color.surfacePressed, alignSelf: 'center', marginBottom: 2 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 36, paddingHorizontal: 4 },
-  reset: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 6 },
-  resetText: { fontFamily: font.semibold, fontSize: 14, color: color.accent },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 32, paddingHorizontal: 2 },
   close: { width: 32, height: 32, borderRadius: 16, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
-  modes: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  mode: { flexGrow: 1, flexBasis: '30%', minHeight: 38, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10,
-    backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
+  // One row of six on desktop, two rows of three on phones: the names are never cut.
+  modes: { flexDirection: 'row', flexWrap: 'wrap', gap: 2, padding: 3, borderRadius: 20, backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
+  mode: { flexGrow: 1, flexBasis: 0, minHeight: 34, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  modePhone: { flexBasis: '31%' },
   modeHover: { backgroundColor: color.surfacePressed },
-  modeSelected: { backgroundColor: color.selected, borderColor: color.selected },
-  modeText: { fontFamily: font.semibold, fontSize: 13.5, color: color.text },
-  hint: { paddingHorizontal: 4 },
-  shortcuts: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  shortcut: { minHeight: 34, paddingHorizontal: 12, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: withAlpha(color.accent, 0.1) },
-  shortcutHover: { backgroundColor: withAlpha(color.accent, 0.18) },
-  shortcutSelected: { borderWidth: 1, borderColor: color.accent },
+  modeSelected: { backgroundColor: color.surfacePressed, boxShadow: elevation.card },
+  modeText: { fontFamily: font.semibold, fontSize: 13, color: color.textSecondary },
+  shortcuts: { flexDirection: 'row', gap: 6, minHeight: 34 },
+  shortcut: { minHeight: 34, paddingHorizontal: 12, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: color.surfaceRaised,
+    borderWidth: 1, borderColor: color.border },
+  shortcutHover: { backgroundColor: color.surfacePressed },
+  shortcutSelected: { backgroundColor: color.selected, borderColor: color.selected },
   shortcutText: { fontFamily: font.semibold, fontSize: 13, color: color.text },
-  calendarBox: { padding: 10, borderRadius: 22, backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.border, gap: 6 },
-  yearHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 4 },
-  yearTitle: { fontFamily: font.semibold, fontSize: 17, color: color.text, fontVariant: ['tabular-nums'] },
-  monthGrid: { flexDirection: 'row', flexWrap: 'wrap' },
-  cellSlot: { width: '33.33%', padding: 4 },
-  cell: { minHeight: 46, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center' },
+  box: { height: boxHeight, paddingVertical: 12, paddingHorizontal: 10, borderRadius: 22, backgroundColor: color.surfaceInset, borderWidth: 1,
+    borderColor: color.border, gap: 6 },
+  gridBox: { justifyContent: 'flex-start' },
+  allBox: { alignItems: 'center', justifyContent: 'center', gap: space.sm },
+  gridHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2, paddingBottom: 6 },
+  gridTitle: { fontFamily: font.semibold, fontSize: 17, lineHeight: 22, color: color.text, fontVariant: ['tabular-nums'] },
+  nav: { width: 36, height: 36, borderRadius: 18, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  cells: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'stretch' },
+  cellSlot: { width: '33.33%', height: '25%', padding: 4 },
+  cell: { flex: 1, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center' },
   cellHover: { backgroundColor: color.surfaceRaised },
   cellMarked: { borderWidth: 1.5, borderColor: color.accent },
   cellSelected: { backgroundColor: color.accent, borderColor: color.accent },
   cellText: { fontFamily: font.medium, fontSize: 15, color: color.text, fontVariant: ['tabular-nums'] },
+  footer: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingTop: 4 },
+  footerPhone: { flexDirection: 'column', alignItems: 'stretch' },
+  footerCopy: { flex: 1, minWidth: 0, gap: 1, paddingHorizontal: 2 },
+  footerLabel: { fontFamily: font.semibold, fontSize: 15, color: color.text },
 });

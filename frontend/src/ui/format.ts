@@ -79,6 +79,23 @@ export function formatCompact(value: number, language: Language = 'it', decimals
   return `${sign}${String(Number(absolute.toFixed(decimals))).replace('.', decimal)}`;
 }
 
+/**
+ * Whole amount for a chart axis: "8.000 €", "−500 €", "1,2 Mln €" (it) / "€8,000" (en). `minorUnits` may be fractional
+ * (round tick values).
+ */
+export function axisAmount(minorUnits: number, currency: CurrencyCode, language: Language = 'it') {
+  const whole = minorUnits / 10 ** currencyDecimals[currency];
+  const sign = whole < 0 && Math.round(Math.abs(whole)) !== 0 ? '−' : '';
+  const symbol = currencySymbol(currency);
+  const number = Math.abs(whole) >= 1_000_000 ? formatCompact(Math.abs(whole), language, 1) : groupDigits(Math.round(Math.abs(whole)), language);
+  return language === 'it' ? `${sign}${number} ${symbol}` : `${sign}${symbol.length > 1 ? `${symbol} ` : symbol}${number}`;
+}
+
+/** "3 dic 2025" when the year is not `currentYear`, "3 dic" otherwise. */
+export function dateWithYear(date: string, language: Language = 'it', currentYear?: string) {
+  return currentYear && date.slice(0, 4) !== currentYear ? `${shortDate(date, language)} ${date.slice(0, 4)}` : shortDate(date, language);
+}
+
 const capitalize = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
 function parseDay(date: string) {

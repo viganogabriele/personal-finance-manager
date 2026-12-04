@@ -283,7 +283,7 @@ try {
   await text(a, 'Revisione verificata 6').waitFor();
   await button(d, 'Sincronizza ora').click();
   await button(d, 'Confronta con la copia del server').click();
-  await text(d, 'Copia del server · 7 conti · 13 movimenti').waitFor();
+  await text(d, 'Copia del server: 7 conti, 13 movimenti').waitFor();
   await button(d, 'Adotta la copia del server').click();
   await text(d, 'Copia del server adottata. La copia precedente è disponibile da Conti e storico.').waitFor();
   await link(d, 'Conti e storico').click();

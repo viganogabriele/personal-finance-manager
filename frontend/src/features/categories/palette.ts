@@ -1,4 +1,4 @@
-import { categoryPalette, categoryPalettes } from '../../ui/theme.ts';
+import { categoryPalette, categoryPalettes, legacyCategoryPalette } from '../../ui/theme.ts';
 
 /**
  * Category colours (DESIGN.md → Palette categorie, decision D7). A category stores one of the ten tints of the dark
@@ -9,7 +9,9 @@ export const categoryColors = categoryPalettes.dark;
 const position = (hex: string) => {
   const value = hex.toUpperCase();
   const dark = categoryPalettes.dark.indexOf(value);
-  return dark >= 0 ? dark : categoryPalettes.light.indexOf(value);
+  if (dark >= 0) return dark;
+  const light = categoryPalettes.light.indexOf(value);
+  return light >= 0 ? light : (legacyCategoryPalette as readonly string[]).indexOf(value);
 };
 
 /** The value to store: a tint of either palette becomes the dark one; any other colour is kept as it is. */

@@ -134,7 +134,7 @@ export default function DebtsScreen() {
           <CurrencyPicker value={form.currency} disabled={busy} onChange={code => setForm({ ...form, currency: code, cashAccountId: undefined, cashAmount: undefined })} />
         </>
       )}
-      <Field label={t('Importo · {0}', currency ?? '')} value={form.amount} inputMode="decimal" editable={!busy} placeholder="0"
+      <Field label={t('Importo in {0}', currency ?? '')} value={form.amount} inputMode="decimal" editable={!busy} placeholder="0"
         onChangeText={amount => setForm({ ...form, amount })} />
       <DatePicker value={form.date} max={today()} onChange={date => setForm({ ...form, date })} />
       <SelectField label={t((form.kind === 'new') === payable ? 'Conto di accredito del prestito' : 'Conto di addebito')} disabled={busy}
@@ -146,7 +146,7 @@ export default function DebtsScreen() {
           ...accountOptions(eligible, { balances: snapshot?.balances }),
         ]} />
       {needsCashAmount && (
-        <Field label={t('Importo sul conto · {0}', cashCurrency)} value={form.cashAmount ?? ''} inputMode="decimal" editable={!busy}
+        <Field label={t('Importo sul conto in {0}', cashCurrency)} value={form.cashAmount ?? ''} inputMode="decimal" editable={!busy}
           onChangeText={cashAmount => setForm({ ...form, cashAmount })} />
       )}
       {form.kind === 'payment' && eligible.length === 0 && <Text style={typography.caption}>{t('Aggiungi un conto per registrare il pagamento.')}</Text>}
@@ -189,7 +189,7 @@ export default function DebtsScreen() {
       </View>
       <DetailGroup rows={[
         [t('Importo iniziale'), money(item.currency, item.original)],
-        [t(payable ? 'Creditore' : 'Persona'), item.person?.name ?? '—'],
+        [t(payable ? 'Creditore' : 'Persona'), item.person?.name ?? '?'],
         ...(item.remaining < 0 ? [[t('Saldo eccedente'), money(item.currency, -item.remaining)] as [string, string]] : []),
       ]} />
       <View style={styles.actions}>
@@ -230,7 +230,7 @@ export default function DebtsScreen() {
           return (
             <CommitRow key={item.account.id} first={index === 0} title={item.account.name} leading={leading(item)}
               subtitle={item.remaining > 0 && item.remaining < item.original ? settledLabel(item)
-                : [item.person?.name, item.remaining > 0 ? t('{0} all’inizio', money(item.currency, item.original)) : undefined].filter(Boolean).join(' · ')}
+                : [item.person?.name, item.remaining > 0 ? t('{0} all’inizio', money(item.currency, item.original)) : undefined].filter(Boolean).join(', ')}
               progress={item.remaining > 0 && item.remaining < item.original ? (item.original - item.remaining) / item.original : undefined}
               progressTint={payable ? color.blue : color.positive}
               right={remainingAmount(item, 16)}

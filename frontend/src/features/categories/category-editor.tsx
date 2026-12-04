@@ -167,7 +167,7 @@ function EditorForm({ target, category, snapshot, archive, onChanged, onClose }:
           {category && (
             <Text style={type.caption}>
               {usage ? `${usage} ${t(usage === 1 ? 'movimento' : 'movimenti')}` : t('Non usata')}
-              {category.archived ? ` · ${t('Archiviata')}` : ''}
+              {category.archived ? `, ${t('Archiviata').toLowerCase()}` : ''}
             </Text>
           )}
         </View>

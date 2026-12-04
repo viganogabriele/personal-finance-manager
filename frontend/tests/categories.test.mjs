@@ -7,9 +7,9 @@ import { parseAccountingDate } from '../src/domain/ledger/accounting-date.ts';
 import { parseMoney } from '../src/domain/ledger/money.ts';
 import { LedgerArchive } from '../src/features/local-ledger/archive.ts';
 import { categoryAppearance } from '../src/features/categories/appearance.ts';
-import { categoryColors, nextCategoryColor } from '../src/features/categories/palette.ts';
+import { canonicalCategoryColor, categoryColors, nextCategoryColor } from '../src/features/categories/palette.ts';
 import { fillCategoryColors } from '../src/features/local-ledger/schema.ts';
-import { categoryPalettes } from '../src/ui/theme.ts';
+import { categoryPalettes, legacyCategoryPalette } from '../src/ui/theme.ts';
 import { dailyFlow, flowTotals, monthPeriod, totalsByCategory } from '../src/features/insights/summary.ts';
 
 function open() {
@@ -227,7 +227,9 @@ test('the v2 migration colours older categories in their order, per kind', () =>
       ('c', 'Casa', 'expense', '#E46BB0'), ('d', 'Stipendio', 'income', NULL);`);
   db.exec(fillCategoryColors);
   const colors = Object.fromEntries(db.prepare('SELECT id, color FROM categories').all().map(row => [row.id, row.color]));
-  assert.deepEqual(colors, { a: categoryColors[1], b: categoryColors[0], c: '#E46BB0', d: categoryColors[0] });
+  // The migration writes the tints of that time; they are still recognised and shown with today's palette.
+  assert.deepEqual(colors, { a: legacyCategoryPalette[1], b: legacyCategoryPalette[0], c: '#E46BB0', d: legacyCategoryPalette[0] });
+  assert.equal(canonicalCategoryColor('#E46BB0'), categoryColors[2]);
 });
 
 test('the order dragged on Categorie is saved per kind and survives new categories', async () => {

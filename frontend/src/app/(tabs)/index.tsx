@@ -1,29 +1,25 @@
 import { Link, useRouter } from 'expo-router';
-import type { Href } from 'expo-router';
 import { Fragment, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ViewStyle } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
-import { dayOffset } from '@/domain/ledger/forecast';
-import { getMovementPostings } from '@/domain/ledger/ledger';
 import { parseCurrencyCode } from '@/domain/ledger/money';
+import type { Movement } from '@/domain/ledger/ledger';
 import type { CurrencyCode, ExactMoney } from '@/domain/ledger/money';
-import { isInvestmentAccount } from '@/domain/ledger/investments';
-import { totalsByCurrency } from '@/domain/ledger/planning';
-import { incomeWithoutRefunds, refundTotals } from '@/domain/ledger/reimbursements';
+import { incomeWithoutRefunds } from '@/domain/ledger/reimbursements';
+import { netWorth } from '@/features/accounts/totals';
 import { categoryLook } from '@/features/categories/appearance';
 import type { CategoryAppearance } from '@/features/categories/appearance';
 import { CategoryEditor } from '@/features/categories/category-editor';
 import type { CategoryEditorTarget } from '@/features/categories/category-editor';
 import { actionLook, CategoryTile, tileHeight } from '@/features/categories/category-tile';
 import { ReceiveSheet } from '@/features/commitments/receive-sheet';
-import { commitmentsSummary } from '@/features/commitments/summary';
-import type { RecurringItem } from '@/features/commitments/summary';
 import { DemoControls } from '@/features/demo/controls';
-import { accountAppearance, lookups, MovementRow } from '@/features/insights/rows';
-import { flowTotals, primaryCurrency, totalsByCategory } from '@/features/insights/summary';
+import { accountAppearance, lookups, movementVisual } from '@/features/insights/rows';
+import type { Lookups } from '@/features/insights/rows';
+import { flowTotals, inPeriod, monthPeriod, primaryCurrency, totalsByCategory } from '@/features/insights/summary';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { today as todayText } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
@@ -32,21 +28,22 @@ import { comparisonLabel, periodPhrase, previousPeriod, resolvePeriod } from '@/
 import { useSharedPeriod } from '@/features/period/use-period';
 import { accountOptions } from '@/features/pickers/options';
 import { useLanguage } from '@/i18n/use-language';
-import { Donut, MiniBars } from '@/ui/charts';
+import { Donut } from '@/ui/charts';
 import {
-  ArchiveStatus, Amount, Button, Card, CardHeader, EmptyState, HeaderIcons, IconBadge, ListRow, PageHeader, Screen, Segmented, useLayout,
+  ArchiveStatus, Amount, Button, Card, CardHeader, EmptyState, HeaderIcons, IconBadge, IconButton, ListRow, PageHeader, ProgressBar, Screen, Segmented, useLayout,
 } from '@/ui/components';
-import { dayLabel, shortDate } from '@/ui/format';
+import { axisAmount, dateWithYear, formatAmount, formatCompact, monthLabel, shiftDay, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
+import { LineChart } from '@/ui/line-chart';
 import { PeriodControl } from '@/ui/period-picker';
 import { FilterChip } from '@/ui/picker';
 import { SortableGrid } from '@/ui/sortable';
-import { color, font, radius, space, type } from '@/ui/theme';
+import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
 
 const today = () => parseAccountingDate(todayText());
 /** "Everything" for the helpers that need explicit bounds. */
 const allTime = { from: '0000-01-01', to: '9999-12-31' };
-/** Desktop tiles are at least this wide: the grid gets as many columns as fit (four to eight). */
+/** Desktop tiles are at least this wide. */
 const desktopTileWidth = 104;
 
 type Kind = 'expense' | 'income';
@@ -94,7 +91,6 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
   const movements = useMemo(() => snapshot.entries.map(entry => entry.movement), [snapshot.entries]);
   const firstYear = useMemo(() => movements.reduce((first, movement) => Math.min(first, Number(movement.date.slice(0, 4))),
     Number(today().slice(0, 4))), [movements]);
-  const commitments = useMemo(() => commitmentsSummary(snapshot, today()), [snapshot]);
 
   if (snapshot.accounts.length === 0) {
     return (
@@ -125,22 +121,9 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
   const otherKind: Kind = kind === 'expense' ? 'income' : 'expense';
   const otherTotal = flowTotals(kind === 'expense' ? incomeEntries : entries, range, code)[otherKind];
   const previous = before ? flowTotals(shown, before, code)[kind] : undefined;
-  const own = { currency: code, minorUnits: refundTotals(entries, snapshot.reimbursements, range, code).own };
   const categories = snapshot.categories.filter(c => c.type === kind && !c.archived);
   const archived = snapshot.categories.filter(c => c.type === kind && c.archived);
   const phrase = periodPhrase(period, language, now, t);
-
-  // "Ti devono": what people owe, in this view's currency or, when nothing is owed in it, in the first currency that is (CAT-04).
-  const owedTotals = new Map<CurrencyCode, number>();
-  for (const { totals: byCurrency } of commitments.peopleOwing) {
-    for (const [unit, value] of byCurrency) owedTotals.set(unit, (owedTotals.get(unit) ?? 0) + value);
-  }
-  const owedCurrency = (owedTotals.get(code) ?? 0) > 0 ? code : [...owedTotals.keys()].find(unit => (owedTotals.get(unit) ?? 0) > 0);
-  const owed = owedCurrency ? { currency: owedCurrency, minorUnits: owedTotals.get(owedCurrency) ?? 0 } : undefined;
-  // "In arrivo": recurring payments due in the next seven days.
-  const week = dayOffset(now, 7);
-  const upcoming = commitments.recurring.filter(item => item.next && item.next.date <= week);
-  const upcomingTotal = upcoming.filter(item => item.currency === code).reduce((sum, item) => sum + (item.next?.amountMinor ?? 0), 0);
 
   async function reorder(ids: string[]) {
     try { await archive.saveCategoryOrder(ids); setError(false); } catch { setError(true); }
@@ -172,33 +155,15 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
   ];
 
   const accountFilter = (
-    <FilterChip placeholder={t('Tutti i conti')} title={t('Conto')} icon="wallet" value={account} onChange={setAccount}
-      options={accountOptions(snapshot.accounts, { balances: snapshot.balances, all: t('Tutti i conti'), keep: account })} />
-  );
-  const owedChip = owed && (
-    <InfoChip href="/commitments" label={t('Ti devono')} hint={t('Apre Impegni')}>
-      <Amount value={owed} size={13} style={{ color: color.warning }} />
-    </InfoChip>
-  );
-  const upcomingChip = upcoming.length > 0 && (
-    <InfoChip href="/commitments" label={t('In arrivo')} hint={t('Apre Impegni')}>
-      <Amount value={{ currency: code, minorUnits: -upcomingTotal }} size={13} />
-    </InfoChip>
+    <FilterChip placeholder={t('Tutti i conti')} title={t('Conto')} icon="wallet" value={account} onChange={setAccount} allLabel={t('Tutti i conti')}
+      options={accountOptions(snapshot.accounts, { balances: snapshot.balances, keep: account })} />
   );
   const periodControl = <PeriodControl value={period} onChange={setPeriod} variant="title" firstYear={firstYear} />;
 
   const header = desktop ? (
     <View style={styles.header}>
-      <View style={styles.headerCopy}>
-        {periodControl}
-        <Text numberOfLines={1} style={type.caption}>
-          {`${dayLabel(now, language)} · ${categories.length === 1 ? t('1 categoria') : t('{0} categorie', String(categories.length))}`}
-        </Text>
-      </View>
-      <View style={styles.headerActions}>
-        {owedChip}
-        {accountFilter}
-      </View>
+      <View style={styles.headerCopy}>{periodControl}</View>
+      {accountFilter}
     </View>
   ) : (
     <View style={{ gap: space.sm }}>
@@ -208,8 +173,6 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow} contentContainerStyle={styles.chips}>
         {accountFilter}
-        {owedChip}
-        {upcomingChip}
       </ScrollView>
     </View>
   );
@@ -220,46 +183,39 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
         <Segmented value={kind} onChange={value => setKind(value)}
           options={[{ value: 'expense', label: t('Spese') }, { value: 'income', label: t('Entrate') }]} />
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={t(editing ? 'Fine' : 'Modifica categorie')} accessibilityState={{ selected: editing }}
-        onPress={() => { setEditing(!editing); setError(false); }} hitSlop={6}
-        style={({ hovered }) => [styles.editButton, hovered && !editing && styles.editButtonHover, editing && styles.editButtonActive]}>
-        <Icon name={editing ? 'check' : 'edit'} size={14} tint={editing ? color.onSelected : color.text} />
-        <Text style={[styles.editText, editing && { color: color.onSelected }]}>{t(editing ? 'Fine' : 'Modifica')}</Text>
+      <IconButton icon={editing ? 'check' : 'edit'} filled={editing} label={t(editing ? 'Fine' : 'Modifica categorie')}
+        onPress={() => { setEditing(!editing); setError(false); }} />
+    </View>
+  );
+
+  // The donut holds the only summary: what was spent (or earned), the change and the other flow, one tap away.
+  // Every line is always there, empty when it has nothing to say, so "Hai speso" and "Hai incassato" sit at the same height.
+  const donut = (size: number) => {
+    const roomy = size >= 190;
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={t(kind === 'expense' ? 'Entrate' : 'Spese')}
+        accessibilityHint={t(kind === 'expense' ? 'Mostra le entrate' : 'Mostra le spese')} onPress={() => setKind(otherKind)}
+        style={({ hovered }) => [styles.donut, hovered && { opacity: 0.92 }]}>
+        <Donut size={size} thickness={roomy ? 22 : 18} label={t(kind === 'expense' ? 'Spese' : 'Entrate')}
+          slices={totals.map(row => ({ key: row.categoryId ?? '', value: row.share, color: categoryLook(snapshot.categories.find(c => c.id === row.categoryId)).color }))}>
+          <View style={[styles.donutCenter, { width: size - (roomy ? 56 : 44) }]}>
+            <Text numberOfLines={1} style={styles.donutLabel}>{roomy ? t(kind === 'expense' ? 'Hai speso {0}' : 'Hai incassato {0}', phrase)
+              : t(kind === 'expense' ? 'Hai speso' : 'Hai incassato')}</Text>
+            <Amount value={total} size={roomy ? 26 : 21} dimDecimals />
+            <View style={styles.donutLine}>
+              {previous ? <Change current={Number(total.minorUnits)} previous={Number(previous.minorUnits)} label={comparisonLabel(period, language, t)} compact={!roomy}
+                good={kind === 'expense' ? 'down' : 'up'} /> : null}
+            </View>
+            <View style={styles.switch}>
+              <View style={[styles.switchDot, { backgroundColor: otherKind === 'income' ? color.positive : color.negative }]} />
+              {roomy && <Text numberOfLines={1} style={styles.switchText}>{t(otherKind === 'income' ? 'Entrate' : 'Spese')}</Text>}
+              <Amount value={otherTotal} size={11.5} style={{ color: color.textSecondary }} />
+            </View>
+          </View>
+        </Donut>
       </Pressable>
-    </View>
-  );
-
-  const summary = (
-    <View style={styles.summary}>
-      <Text style={type.label}>{t(kind === 'expense' ? 'Hai speso {0}' : 'Hai incassato {0}', phrase)}</Text>
-      <Amount value={total} size={desktop ? 46 : 40} />
-      <View style={styles.summaryMeta}>
-        {previous && <Change current={Number(total.minorUnits)} previous={Number(previous.minorUnits)} label={comparisonLabel(period, language, t)} />}
-        {kind === 'expense' && own.minorUnits !== total.minorUnits && (
-          <Text style={type.caption} numberOfLines={1}>
-            {t('di tasca tua')} <Amount value={own} size={12.5} style={{ color: color.text }} />
-          </Text>
-        )}
-      </View>
-    </View>
-  );
-
-  const donut = (size: number) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={t(kind === 'expense' ? 'Entrate' : 'Spese')}
-      accessibilityHint={t(kind === 'expense' ? 'Mostra le entrate' : 'Mostra le spese')} onPress={() => setKind(otherKind)}
-      style={({ hovered }) => [styles.donut, hovered && { opacity: 0.9 }]}>
-      <Donut size={size} thickness={size > 170 ? 20 : 18} label={t(kind === 'expense' ? 'Spese' : 'Entrate')}
-        slices={totals.map(row => ({ key: row.categoryId ?? '', value: row.share, color: categoryLook(snapshot.categories.find(c => c.id === row.categoryId)).color }))}>
-        <Text style={type.label}>{t(kind === 'expense' ? 'Spese' : 'Entrate')}</Text>
-        <Amount value={total} size={size > 170 ? 20 : 17} />
-        <View style={styles.switch}>
-          <Icon name="transfer" size={11} tint={otherKind === 'income' ? color.positive : color.textSecondary} />
-          <Text numberOfLines={1} style={styles.switchText}>{t(otherKind === 'income' ? 'Entrate' : 'Spese')}</Text>
-          {size > 170 && <Amount value={otherTotal} size={11.5} style={{ color: color.textSecondary }} />}
-        </View>
-      </Donut>
-    </Pressable>
-  );
+    );
+  };
 
   const renderTile = (item: TileItem, style?: ViewStyle) => (
     <CategoryTile label={item.label} look={item.look} amount={item.amount} dashed={item.dashed} muted={item.muted}
@@ -268,9 +224,9 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
       moveLabels={{ back: t('Sposta {0} prima', item.label), forward: t('Sposta {0} dopo', item.label) }} />
   );
 
-  // Phone, outside the edit mode: four columns with the donut over the middle two cells of the second and third row
-  // (1Money's layout). Everywhere else the tiles sit in a plain grid that can be dragged while editing.
-  const grid = !desktop && !editing ? <DonutGrid tiles={tiles} renderTile={renderTile} donut={donut} /> : (
+  // Outside the edit mode the donut sits in the middle of the tiles, on the phone and on desktop alike (1Money's layout).
+  // While editing the tiles are a plain grid that can be dragged.
+  const grid = !editing ? <DonutGrid tiles={tiles} renderTile={renderTile} donut={donut} desktop={desktop} /> : (
     <TileGrid items={tiles} columns={desktop ? undefined : 4} editing={editing} renderTile={renderTile} onReorder={ids => void reorder(ids)} />
   );
 
@@ -279,15 +235,8 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
   }));
 
   const categoriesCard = (
-    <Card style={desktop && styles.mainCard}>
+    <Card style={[styles.mainCard, desktop && styles.mainCardDesktop]}>
       {toolbar}
-      {desktop ? (
-        <View style={styles.hero}>
-          {summary}
-          {donut(184)}
-        </View>
-      ) : summary}
-      <View style={styles.divider} />
       {editing && (
         <View style={styles.editHint}>
           <Icon name="moveUp" size={14} tint={color.accent} />
@@ -320,7 +269,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
         {header}
         {pending > 0 && (
           <Link href="/drafts" asChild>
-            <Pressable accessibilityRole="link" accessibilityLabel={t('Da confermare') + ' · ' + pending} style={styles.banner}>
+            <Pressable accessibilityRole="link" accessibilityLabel={t('Da confermare')} style={styles.banner}>
               <IconBadge icon="inbox" tint={color.accent} size={36} />
               <View style={{ flex: 1 }}>
                 <Text style={type.bodyStrong}>{pending === 1 ? t('1 pagamento da confermare') : t('{0} pagamenti da confermare', String(pending))}</Text>
@@ -336,6 +285,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
     );
   }
 
+  const latest = [...snapshot.entries].sort((a, b) => b.movement.date.localeCompare(a.movement.date)).slice(0, 8).map(entry => entry.movement);
   return (
     <View style={styles.stack}>
       {header}
@@ -343,51 +293,60 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
         <View style={styles.main}>{categoriesCard}</View>
         <View style={styles.side}>
           <BalanceCard snapshot={snapshot} currency={currency} />
+          <PaceCard movements={movements} currency={code} />
           {pending > 0 && (
             <Card>
               <CardHeader icon="inbox" title={t('Da confermare')} action={t('Rivedi')} href="/drafts" />
-              {pendingDrafts.slice(0, 3).map(draft => <ListRow key={draft.id} flat icon="inbox" tint={color.accent} title={draft.details.merchant || draft.details.note || t('Spesa')}
-                subtitle={draft.details.date ? shortDate(draft.details.date, language) : undefined}
-                right={draft.details.amount ? <Amount value={draft.details.amount} /> : undefined} href={{ pathname: '/drafts', params: { id: draft.id } }} />)}
+              <View style={styles.flush}>
+                {pendingDrafts.slice(0, 3).map(draft => <ListRow key={draft.id} flat icon="inbox" tint={color.accent} title={draft.details.merchant || draft.details.note || t('Spesa')}
+                  subtitle={draft.details.date ? shortDate(draft.details.date, language) : undefined}
+                  right={draft.details.amount ? <Amount value={draft.details.amount} /> : undefined} href={{ pathname: '/drafts', params: { id: draft.id } }} />)}
+              </View>
             </Card>
           )}
-          <UpcomingCard items={commitments.recurring.filter(item => item.next).slice(0, 3)} />
-          <Card>
-            <CardHeader icon="list" title={t('Ultimi movimenti')} action={t('Vedi tutti')} href="/movements" />
-            <View style={styles.list}>
-              {[...snapshot.entries].sort((a, b) => b.movement.date.localeCompare(a.movement.date)).slice(0, 5)
-                .map(({ movement }) => <MovementRow key={movement.id} movement={movement} lookup={lookup} />)}
-              {snapshot.entries.length === 0 && <EmptyState icon="list" title={t('Nessun movimento registrato.')} />}
-            </View>
-          </Card>
         </View>
       </View>
+      <LatestCard movements={latest} lookup={lookup} />
       {overlays}
     </View>
   );
 }
 
-/** Phone grid of 1Money: four columns, the donut over the middle cells of rows two and three. */
-function DonutGrid({ tiles, renderTile, donut }: {
+/**
+ * The tiles around the donut: the donut takes the two middle columns of the second and third row, the tiles fill the
+ * other cells in order. The number of columns depends on the width and on how many tiles there are, so the rows
+ * beside the donut are always full (no empty hole in the middle).
+ */
+function DonutGrid({ tiles, renderTile, donut, desktop }: {
   tiles: TileItem[];
   renderTile: (item: TileItem, style?: ViewStyle) => ReactNode;
   donut: (size: number) => ReactNode;
+  desktop: boolean;
 }) {
   const [width, setWidth] = useState(0);
-  const cell = width / 4;
+  // Columns: even (the donut needs the middle two), as many as fit, but no more than the tiles can surround.
+  const fit = desktop ? Math.floor(width / desktopTileWidth) : 4;
+  const surround = Math.floor((tiles.length + 4) / 3);
+  const columns = Math.max(4, Math.min(desktop ? 8 : 4, fit, surround) - (Math.min(desktop ? 8 : 4, fit, surround) % 2));
+  const cell = width / columns;
+  const middle = [columns / 2 - 1, columns / 2];
   let slot = 0;
   const place = (): ViewStyle => {
-    while ([1, 2].includes(Math.floor(slot / 4)) && [1, 2].includes(slot % 4)) slot++;
+    while ([1, 2].includes(Math.floor(slot / columns)) && middle.includes(slot % columns)) slot++;
     const current = slot++;
-    return { position: 'absolute', left: (current % 4) * cell, top: Math.floor(current / 4) * tileHeight, width: cell };
+    return { position: 'absolute', left: (current % columns) * cell, top: Math.floor(current / columns) * tileHeight, width: cell };
   };
   const placed = width > 0 ? tiles.map(item => <Fragment key={item.id}>{renderTile(item, place())}</Fragment>) : null;
-  const rows = Math.max(4, Math.ceil(slot / 4));
-  const size = Math.min(cell * 2, tileHeight * 2) - 12;
+  const rows = Math.max(4, Math.ceil(slot / columns));
+  const size = Math.min(cell * 2 + 6, tileHeight * 2) - 4;
   return (
     <View onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ height: rows * tileHeight }}>
       {placed}
-      {width > 0 && <View style={{ position: 'absolute', top: tileHeight + (tileHeight * 2 - size) / 2, left: cell + (cell * 2 - size) / 2 }}>{donut(size)}</View>}
+      {width > 0 && (
+        <View style={{ position: 'absolute', top: tileHeight + (tileHeight * 2 - size) / 2, left: middle[0] * cell + (cell * 2 - size) / 2 }}>
+          {donut(size)}
+        </View>
+      )}
     </View>
   );
 }
@@ -412,98 +371,172 @@ function TileGrid({ items, columns, editing, renderTile, onReorder }: {
   );
 }
 
-function InfoChip({ href, label, hint, children }: { href: Href; label: string; hint?: string; children: ReactNode }) {
-  return (
-    <Link href={href} asChild>
-      <Pressable accessibilityRole="link" accessibilityLabel={label} accessibilityHint={hint} style={styles.infoChip}>
-        <Text style={styles.infoLabel}>{label}</Text>
-        {children}
-        <Icon name="forward" size={11} tint={color.textMuted} />
-      </Pressable>
-    </Link>
-  );
-}
-
-/** "+6,0 % vs novembre": neutral, because spending more is not an error. */
-function Change({ current, previous, label }: { current: number; previous: number; label: string }) {
+/** "↑ 6 % vs novembre": green when the change is good (less spending, more income), red otherwise. */
+function Change({ current, previous, label, compact, good }: { current: number; previous: number; label: string; compact?: boolean; good: 'up' | 'down' }) {
   const { language } = useLanguage();
   if (!previous) return null;
   const ratio = (current - previous) / Math.abs(previous) * 100;
-  const digits = Math.abs(ratio).toFixed(1);
-  const value = `${ratio > 0 ? '+' : ratio < 0 ? '−' : ''}${language === 'it' ? digits.replace('.', ',') : digits} %`;
+  const value = `${ratio > 0 ? '+' : ratio < 0 ? '−' : ''}${formatCompact(Math.abs(ratio), language, 0)} %`;
+  const better = good === 'up' ? ratio > 0 : ratio < 0;
+  const tint = Math.round(ratio) === 0 ? color.textSecondary : better ? color.positive : color.negative;
   return (
-    <View style={styles.change}>
-      <Icon name={ratio >= 0 ? 'arrowUp' : 'arrowDown'} size={11} tint={color.textSecondary} />
-      <Text style={styles.changeText}>{`${value} ${label}`}</Text>
+    <View style={[styles.change, { backgroundColor: withAlpha(tint, 0.14) }]}>
+      <Icon name={ratio >= 0 ? 'arrowUp' : 'arrowDown'} size={10} tint={tint} />
+      <Text numberOfLines={1} style={[styles.changeText, { color: tint }]}>{compact ? value : `${value} ${label}`}</Text>
     </View>
   );
 }
 
 function BalanceCard({ snapshot, currency }: { snapshot: LedgerSnapshot; currency: CurrencyCode }) {
-  const { t } = useLanguage();
-  // Like Conti, the total leaves out the accounts marked "fuori dal totale" (V2-13 B10).
-  const totals = useMemo(() => totalsByCurrency(snapshot.accounts.filter(account => account.includeInTotal !== 0 && !isInvestmentAccount(account)), snapshot.balances), [snapshot]);
-  const main = totals.find(total => total.currency === currency) ?? { currency, minorUnits: 0n };
-  const others = totals.filter(total => total.currency !== currency && total.minorUnits !== 0n);
-  const series = useMemo(() => {
-    const accounts = new Map(snapshot.accounts.map(account => [account.id, account]));
-    const from = today();
-    const daily = new Map<string, bigint>();
-    for (const { movement } of snapshot.entries) {
-      if (movement.date < dayOffset(from, -6)) continue;
-      for (const posting of getMovementPostings(movement, accounts)) {
-        const account = accounts.get(posting.accountId);
-        if (posting.amount.currency !== currency || account?.archived || account?.includeInTotal === 0 || (account && isInvestmentAccount(account))) continue;
-        daily.set(movement.date, (daily.get(movement.date) ?? 0n) + BigInt(posting.amount.minorUnits));
-      }
-    }
-    let closing = main.minorUnits;
-    for (const [date, value] of daily) if (date > from) closing -= value;
-    const values = [closing];
-    for (let offset = 0; offset < 6; offset++) {
-      closing -= daily.get(dayOffset(from, -offset)) ?? 0n;
-      values.unshift(closing);
-    }
-    return values;
-  }, [snapshot, currency, main.minorUnits]);
-  const change = series[series.length - 1] - series[0];
-
+  const { t, language } = useLanguage();
+  const end = todayText();
+  const totals = useMemo(() => netWorth(snapshot, currency, end, 30), [snapshot, currency, end]);
+  const change = totals.total.minorUnits - totals.trend[0];
+  const dates = totals.trend.map((_, index) => shiftDay(end, index - totals.trend.length + 1));
   return (
     <Card>
-      <CardHeader icon="balance" title={t('Saldo totale')} action={t('Conti')} href="/accounts" />
-      <View style={styles.balanceRow}>
-        <View style={{ flexShrink: 1, gap: 4 }}>
-          <Amount value={main} size={32} />
-          {others.length > 0 && (
-            <Text style={type.caption}>
-              {t('Altre valute')}{others.map(total => <Text key={total.currency}>{' · '}<Amount value={total} size={12.5} style={{ color: color.text }} /></Text>)}
+      <CardHeader icon="wallet" title={t('Saldo totale')} action={t('Conti')} href="/accounts" />
+      <View style={{ gap: 4 }}>
+        <Amount value={totals.total} size={32} tone={totals.total.minorUnits < 0 ? 'negative' : undefined} />
+        <View style={styles.deltaRow}>
+          <View style={[styles.change, { backgroundColor: withAlpha(change >= 0 ? color.positive : color.negative, 0.14) }]}>
+            <Icon name={change >= 0 ? 'arrowUp' : 'arrowDown'} size={10} tint={change >= 0 ? color.positive : color.negative} />
+            <Text style={[styles.changeText, { color: change >= 0 ? color.positive : color.negative }]}>
+              {formatAmount({ currency, minorUnits: change }, language, true)}
             </Text>
-          )}
-        </View>
-        <MiniBars values={series.map(Number)} tint={color.accent} />
-      </View>
-      <View style={styles.footer}>
-        <Text style={type.caption}>{t('Ultimi 7 giorni')}</Text>
-        <View style={styles.delta}>
-          <Icon name={change >= 0n ? 'arrowUp' : 'arrowDown'} size={12} tint={color.textSecondary} />
-          <Amount value={{ currency, minorUnits: change }} size={13} signed style={{ color: color.textSecondary }} />
+          </View>
+          <Text style={type.caption}>{t('in 30 giorni')}</Text>
         </View>
       </View>
+      <LineChart compact values={totals.trend} dates={dates} height={72} tint={color.accent}
+        formatValue={value => formatAmount({ currency, minorUnits: Math.round(value) }, language)}
+        formatAxis={value => axisAmount(value, currency, language)}
+        formatDate={date => dateWithYear(date, language)}
+        accessibilityLabel={t('Grafico del saldo totale degli ultimi 30 giorni')} />
     </Card>
   );
 }
 
-function UpcomingCard({ items }: { items: RecurringItem[] }) {
+/**
+ * "Ritmo del mese": where this month's spending is heading. The figure is the expected total at the end of the month
+ * (what was spent so far, at the same pace per day); the bar compares it with the whole of last month.
+ */
+function PaceCard({ movements, currency }: { movements: readonly Movement[]; currency: CurrencyCode }) {
   const { t, language } = useLanguage();
+  const end = todayText();
+  const month = end.slice(0, 7);
+  const days = Number(monthPeriod(month).to.slice(8, 10));
+  const day = Number(end.slice(8, 10));
+  const spent = Number(flowTotals(movements, { from: `${month}-01`, to: end }, currency).expense.minorUnits);
+  const lastMonth = monthPeriod(shiftDay(`${month}-01`, -1).slice(0, 7));
+  const previous = Number(flowTotals(movements, lastMonth, currency).expense.minorUnits);
+  const average = Math.round(spent / day);
+  // The rest of the month at the pace of the last 90 days (rent and bills included), added to what is already spent:
+  // a month that starts with the rent is not read as "rent every day".
+  const recent = Number(flowTotals(movements, { from: shiftDay(end, -90), to: shiftDay(end, -1) }, currency).expense.minorUnits) / 90;
+  const projected = Math.round(spent + recent * (days - day));
+  const ratio = previous > 0 ? projected / previous : undefined;
+  const tint = ratio === undefined ? color.accent : ratio > 1.05 ? color.negative : ratio < 0.95 ? color.positive : color.warning;
+  const money = (minorUnits: number) => ({ currency, minorUnits });
+  const lastName = monthLabel(lastMonth.from.slice(0, 7), language, false);
+  // Days with spending this month, for the strip of small bars.
+  const daily = Array.from({ length: days }, () => 0);
+  for (const movement of movements) {
+    if (movement.type !== 'expense' || movement.amount.currency !== currency || !inPeriod(movement.date, { from: `${month}-01`, to: end })) continue;
+    daily[Number(movement.date.slice(8, 10)) - 1] += movement.amount.minorUnits;
+  }
+  const peak = Math.max(1, ...daily);
   return (
     <Card>
-      <CardHeader icon="calendar" title={t('Prossimi pagamenti')} action={t('Impegni')} href="/commitments" />
-      {items.length === 0 ? <Text style={type.caption}>{t('Nessun pagamento ricorrente in arrivo.')}</Text> : items.map(item => (
-        <ListRow key={item.rule.id} flat icon="subscription" tint={accountAppearance(item.account).color} title={item.rule.name}
-          subtitle={`${shortDate(item.next!.date, language)} · ${item.account.name}`}
-          right={<Amount value={{ currency: item.currency, minorUnits: -(item.next?.amountMinor ?? 0) }} />}
-          href="/subscriptions" />
-      ))}
+      <CardHeader icon="flow" title={t('Ritmo del mese')} action={t('Analisi')} href="/analysis" />
+      <View style={{ gap: 2 }}>
+        <Text style={type.caption}>{t('A fine mese arriverai a')}</Text>
+        <Amount value={money(projected)} size={28} />
+      </View>
+      <View aria-hidden style={styles.paceBars}>
+        {daily.map((value, index) => (
+          <View key={index} style={[styles.paceBar, {
+            height: index >= day ? 3 : Math.max(3, (value / peak) * 34),
+            backgroundColor: index >= day ? color.chartMuted : index === day - 1 ? tint : withAlpha(tint, 0.55),
+          }]} />
+        ))}
+      </View>
+      <View style={styles.paceFacts}>
+        <Fact label={t('Al giorno')} value={formatAmount(money(average), language)} />
+        <Fact label={t('Finora')} value={formatAmount(money(spent), language)} />
+        <Fact label={lastName} value={previous ? formatAmount(money(previous), language) : t('Niente')} />
+      </View>
+      {ratio !== undefined && <ProgressBar value={Math.min(1, projected / Math.max(1, previous))} tint={tint} />}
+    </Card>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.fact}>
+      <Text numberOfLines={1} style={type.caption}>{label}</Text>
+      <Text numberOfLines={1} style={styles.factValue}>{value}</Text>
+    </View>
+  );
+}
+
+/** The latest movements as a wide table: what, category, account, day and amount each in its own column. */
+function LatestCard({ movements, lookup }: { movements: Movement[]; lookup: Lookups }) {
+  const { t, language } = useLanguage();
+  const year = todayText().slice(0, 4);
+  return (
+    <Card>
+      <CardHeader icon="list" title={t('Ultimi movimenti')} action={t('Vedi tutti')} href="/movements" />
+      {movements.length === 0 ? <EmptyState icon="list" title={t('Nessun movimento registrato.')} /> : (
+        <View>
+          <View style={[styles.tableRow, styles.tableHead]}>
+            <Text style={[styles.th, styles.colTitle]}>{t('Movimento')}</Text>
+            <Text style={[styles.th, styles.colCategory]}>{t('Categoria')}</Text>
+            <Text style={[styles.th, styles.colAccount]}>{t('Conto')}</Text>
+            <Text style={[styles.th, styles.colDate]}>{t('Data')}</Text>
+            <Text style={[styles.th, styles.colAmount]}>{t('Importo')}</Text>
+          </View>
+          {movements.map((movement, index) => {
+            const visual = movementVisual(movement, lookup, t);
+            const editable = movement.type !== 'opening' && movement.type !== 'adjustment';
+            const accountName = movement.type === 'transfer'
+              ? `${lookup.accounts.get(movement.fromAccountId)?.name ?? '?'} → ${lookup.accounts.get(movement.toAccountId)?.name ?? '?'}`
+              : lookup.accounts.get(movement.accountId)?.name ?? '?';
+            const account = movement.type === 'transfer' ? lookup.accounts.get(movement.fromAccountId) : lookup.accounts.get(movement.accountId);
+            const accountLook = account ? accountAppearance(account) : undefined;
+            const value = movement.type === 'transfer' ? movement.fromAmount
+              : movement.type === 'expense' ? { ...movement.amount, minorUnits: -movement.amount.minorUnits } : movement.amount;
+            const tone = movement.type === 'expense' ? 'negative' : movement.type === 'income' ? 'positive' : undefined;
+            const row = (hovered: boolean) => (
+              <View style={[styles.tableRow, index > 0 && styles.tableDivider, hovered && styles.tableHover]}>
+                <View style={[styles.colTitle, styles.cellRow]}>
+                  <IconBadge icon={visual.icon} tint={visual.tint} size={34} />
+                  <Text numberOfLines={1} style={[type.bodyStrong, { flexShrink: 1 }]}>{visual.title}</Text>
+                </View>
+                <View style={[styles.colCategory, styles.cellRow]}>
+                  {visual.category ? (
+                    <>
+                      <View style={[styles.dot, { backgroundColor: visual.tint }]} />
+                      <Text numberOfLines={1} style={[type.body, { flexShrink: 1 }]}>{visual.category.name}</Text>
+                    </>
+                  ) : movement.type === 'transfer' ? null : <Text numberOfLines={1} style={[type.body, { color: color.textMuted }]}>{t('Senza categoria')}</Text>}
+                </View>
+                <View style={[styles.colAccount, styles.cellRow]}>
+                  {accountLook && <Icon name={accountLook.icon} size={15} tint={accountLook.color} />}
+                  <Text numberOfLines={1} style={[type.body, { color: color.textSecondary, flexShrink: 1 }]}>{accountName}</Text>
+                </View>
+                <Text numberOfLines={1} style={[type.body, styles.colDate, { color: color.textSecondary }]}>{dateWithYear(movement.date, language, year)}</Text>
+                <View style={styles.colAmount}><Amount value={value} signed={movement.type !== 'transfer'} tone={tone} /></View>
+              </View>
+            );
+            return editable ? (
+              <Link key={movement.id} href={{ pathname: '/movement', params: { id: movement.id } }} asChild>
+                <Pressable accessibilityRole="link" accessibilityLabel={visual.title}>{({ hovered }) => row(!!hovered)}</Pressable>
+              </Link>
+            ) : <Fragment key={movement.id}>{row(false)}</Fragment>;
+          })}
+        </View>
+      )}
     </Card>
   );
 }
@@ -511,44 +544,50 @@ function UpcomingCard({ items }: { items: RecurringItem[] }) {
 const styles = StyleSheet.create({
   stack: { gap: space.lg },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  headerCopy: { flex: 1, minWidth: 0, gap: 2 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 0 },
+  headerCopy: { flex: 1, minWidth: 0, flexDirection: 'row' },
   chipsRow: { marginHorizontal: -space.lg, flexGrow: 0 },
   chips: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg },
-  infoChip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, backgroundColor: color.surface,
-    borderRadius: radius.pill, borderWidth: 1, borderColor: color.border },
-  infoLabel: { fontFamily: font.medium, fontSize: 13, color: color.textSecondary },
-  mainCard: { padding: space.xxl, gap: space.lg },
+  mainCard: { gap: space.lg },
+  mainCardDesktop: { paddingHorizontal: space.xxl, paddingTop: space.xxl + 4, paddingBottom: space.xl },
   toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   kindSwitch: { width: 224, flexShrink: 1 },
-  editButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: radius.pill,
-    backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
-  editButtonHover: { backgroundColor: color.surfacePressed },
-  editButtonActive: { backgroundColor: color.selected, borderColor: color.selected },
-  editText: { fontFamily: font.semibold, fontSize: 13.5, color: color.text },
-  hero: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.xxl },
-  summary: { gap: 4, flexShrink: 1, minWidth: 0 },
-  summaryMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm, marginTop: 2 },
-  change: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 26, paddingHorizontal: 10, borderRadius: radius.pill,
-    backgroundColor: color.surfaceRaised },
-  changeText: { fontFamily: font.medium, fontSize: 12, color: color.textSecondary },
   donut: { borderRadius: radius.round },
-  divider: { height: 1, backgroundColor: color.border },
+  donutCenter: { alignItems: 'center', gap: 3 },
+  donutLabel: { fontFamily: font.medium, fontSize: 12, color: color.textSecondary, textAlign: 'center' },
+  donutLine: { height: 22, justifyContent: 'center' },
   editHint: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm,
     borderRadius: radius.inset, backgroundColor: color.surfaceRaised },
-  archivedBlock: { gap: space.sm, paddingTop: space.md, borderTopWidth: 1, borderTopColor: color.border },
+  archivedBlock: { gap: space.sm, paddingTop: space.md },
   fill: { flex: 1 },
-  switch: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, paddingHorizontal: 10, minHeight: 24, borderRadius: radius.pill,
-    backgroundColor: color.surfaceRaised, maxWidth: '86%' },
+  change: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 22, paddingHorizontal: 8, borderRadius: radius.pill, maxWidth: '100%' },
+  changeText: { fontFamily: font.semibold, fontSize: 11.5 },
+  switch: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2, paddingHorizontal: 10, minHeight: 24, borderRadius: radius.pill,
+    backgroundColor: color.surfaceRaised, maxWidth: '100%' },
+  switchDot: { width: 6, height: 6, borderRadius: 3 },
   switchText: { fontFamily: font.semibold, fontSize: 11.5, color: color.textSecondary },
   banner: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.card, backgroundColor: color.surface,
     borderWidth: 1, borderColor: color.border },
-  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: space.lg },
+  columns: { flexDirection: 'row', alignItems: 'stretch', gap: space.lg },
   main: { flex: 1, minWidth: 0 },
   side: { width: 320, gap: space.lg },
-  list: { gap: 6 },
+  flush: { marginHorizontal: -10 },
   emptyActions: { gap: 8, alignSelf: 'stretch', marginTop: 8 },
-  balanceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: space.sm },
-  footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  delta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  deltaRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  paceBars: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 34 },
+  paceBar: { flex: 1, borderRadius: 2 },
+  paceFacts: { flexDirection: 'row', gap: space.sm },
+  fact: { flex: 1, minWidth: 0, gap: 2 },
+  factValue: { fontFamily: font.semibold, fontSize: 13.5, color: color.text, fontVariant: ['tabular-nums'] },
+  tableRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 54, paddingHorizontal: space.sm, borderRadius: radius.row },
+  tableHead: { minHeight: 32 },
+  th: { fontFamily: font.semibold, fontSize: 11.5, letterSpacing: 0.3, textTransform: 'uppercase', color: color.textMuted },
+  tableDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border },
+  tableHover: { backgroundColor: color.surfaceRaised },
+  cellRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minWidth: 0 },
+  colTitle: { flex: 2.2 },
+  colCategory: { flex: 1.4 },
+  colAccount: { flex: 1.6 },
+  colDate: { width: 96 },
+  colAmount: { width: 130, alignItems: 'flex-end', textAlign: 'right' },
+  dot: { width: 8, height: 8, borderRadius: 4 },
 });

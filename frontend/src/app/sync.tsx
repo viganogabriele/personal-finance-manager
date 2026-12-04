@@ -323,8 +323,8 @@ function PersonalSyncScreen() {
           {conflict && !rotation && (
             review && reviewedLocal && reviewedRemote ? <Inset style={styles.stack}>
               <Text accessibilityRole="header" style={typography.cardTitle}>{t('Confronto delle copie')}</Text>
-              <Text style={typography.body}>{t('Copia locale · {0} conti · {1} movimenti', reviewedLocal.accounts.length, reviewedLocal.movements.length)}</Text>
-              <Text style={typography.body}>{t('Copia del server · {0} conti · {1} movimenti', reviewedRemote.accounts.length, reviewedRemote.movements.length)}</Text>
+              <Text style={typography.body}>{t('Copia locale: {0} conti, {1} movimenti', reviewedLocal.accounts.length, reviewedLocal.movements.length)}</Text>
+              <Text style={typography.body}>{t('Copia del server: {0} conti, {1} movimenti', reviewedRemote.accounts.length, reviewedRemote.movements.length)}</Text>
               <Text style={styles.warning}>{t('Adottare la copia del server sostituisce le modifiche locali. Quadra conserva la copia precedente nel dispositivo.')}</Text>
               <View style={styles.actions}>
                 <Button label={t('Adotta la copia del server')} variant="danger" compact fit disabled={busy} onPress={() => void perform(() => replaceLocal(connection, review))} />

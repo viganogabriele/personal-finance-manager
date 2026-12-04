@@ -7,7 +7,7 @@ import { color, space, type } from '@/ui/theme';
 import { enterDemo, loadDemo } from './load';
 import { setProfile, useProfile } from './profile';
 
-export function DemoControls({ entry = false, welcome = false }: { entry?: boolean; welcome?: boolean }) {
+export function DemoControls({ entry = false, welcome = false, bare = false }: { entry?: boolean; welcome?: boolean; bare?: boolean }) {
   const { t } = useLanguage();
   const router = useRouter();
   const profile = useProfile();
@@ -30,10 +30,10 @@ export function DemoControls({ entry = false, welcome = false }: { entry?: boole
   }
   if (entry && profile === 'demo') return null;
   return <View style={{ gap: space.sm }}>
-    {!entry && <Text style={type.body}>{t('Profilo demo')}</Text>}
+    {!entry && !bare && <Text style={type.body}>{t('Profilo demo')}</Text>}
     {/* On the welcome card the demo is the third, quietest choice (centred ghost button under import and create). */}
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, justifyContent: welcome ? 'center' : 'flex-start' }}>
-      <Button label={t(entry ? 'Prova con dati demo' : 'Ricomincia')} variant={welcome ? 'ghost' : entry ? 'secondary' : 'light'} compact disabled={busy} onPress={start} />
+      <Button label={t(entry ? 'Prova con dati demo' : 'Ricomincia')} variant={welcome ? 'ghost' : 'secondary'} compact disabled={busy} onPress={start} />
       {!entry && <Button label={t('Esci dalla demo')} variant="secondary" compact disabled={busy} onPress={() => { setProfile('personal'); router.replace('/'); }} />}
     </View>
     {busy && <Text style={{ color: color.textSecondary }}>{t('Preparazione della demo…')}</Text>}

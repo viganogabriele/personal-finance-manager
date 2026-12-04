@@ -12,13 +12,14 @@ import { today } from '@/features/local-ledger/presentation';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useValuationCurrency } from '@/features/local-ledger/use-valuation-currency';
 import { useLanguage } from '@/i18n/use-language';
-import { Amount, ArchiveStatus, Button, Card, CardHeader, EmptyState, ListRow, PageHeader, Screen, Skeleton, useLayout } from '@/ui/components';
-import { formatAmount, shiftDay, shortDate } from '@/ui/format';
+import { Donut } from '@/ui/charts';
+import { Amount, ArchiveStatus, Button, Card, CardHeader, EmptyState, IconButton, ListRow, PageHeader, Screen, Skeleton, useLayout } from '@/ui/components';
+import { axisAmount, dateWithYear, dayLabel, formatAmount, shiftDay, shortDate } from '@/ui/format';
+import { LineChart } from '@/ui/line-chart';
 import { Icon } from '@/ui/icon';
 import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
 
 import { AssetsSwitch } from './assets-switch';
-import { axisLabels, BalanceArea } from './balance-chart';
 import { GradientKpi, kpiText } from './gradient-kpi';
 import { percentLabel, remainingLabel } from './investment-format';
 import { netWorth } from './totals';
@@ -32,7 +33,7 @@ function GainPill({ gain, basisPoints }: { gain: Money; basisPoints: number | nu
     <View style={[styles.pill, { backgroundColor: withAlpha(tone, 0.14) }]}>
       <Icon name={gain.minorUnits >= 0 ? 'arrowUp' : 'arrowDown'} size={12} tint={tone} />
       <Text style={[styles.pillText, { color: tone }]}>
-        {formatAmount(gain, language, true)}{basisPoints === null ? '' : ` · ${percentLabel(basisPoints, language)}`} {t('lordo')}
+        {formatAmount(gain, language, true)}{basisPoints === null ? '' : `  ${percentLabel(basisPoints, language)}`} {t('lordo')}
       </Text>
     </View>
   );
@@ -91,7 +92,6 @@ export function InvestmentsScreen() {
   const { investments, liquidity } = totals;
   const summaryOf = (account: LedgerAccount): InvestmentSummary | undefined => investments.summaries.get(account.id);
   const money = (minorUnits: number): Money => ({ currency, minorUnits });
-  const axis = axisLabels(series, currency, language);
   const hero = (
     <View style={{ gap: 6 }}>
       <Text style={type.label}>{t('Valore oggi')}</Text>
@@ -101,17 +101,21 @@ export function InvestmentsScreen() {
         <GainPill gain={investments.gain} basisPoints={investments.basisPoints} />
       </View>
       {series.length > 1 && (
-        <BalanceArea values={series} height={desktop ? 132 : 96} tint={color.accent} label={t('Grafico del valore degli investimenti negli ultimi 6 mesi')}
-          high={desktop ? axis.high : undefined} low={desktop ? axis.low : undefined}
-          from={desktop ? shortDate(shiftDay(end, -(DAYS - 1)), language) : undefined} to={desktop ? t('Oggi') : undefined} />
+        <View style={{ marginTop: space.md }}>
+          <LineChart values={series} dates={series.map((_, index) => shiftDay(end, index - series.length + 1))} tint={color.accent} height={desktop ? 200 : 130}
+            compact={!desktop} formatValue={value => formatAmount(money(Math.round(value)), language)}
+            formatAxis={value => axisAmount(value, currency, language)}
+            formatDate={(date, long) => long ? dayLabel(date, language) : shortDate(date, language)}
+            accessibilityLabel={t('Grafico del valore degli investimenti negli ultimi 6 mesi')} />
+        </View>
       )}
     </View>
   );
 
   const list = (
-    <Card style={styles.listCard}>
-      <CardHeader title={t('Conti di investimento')} action={t('Aggiungi')} href={{ pathname: '/accounts', params: { create: '1', kind: 'investment' } }} />
-      <View>
+    <Card>
+      <CardHeader icon="chartUp" title={t('Conti di investimento')} right={<IconButton icon="plus" label={t('Aggiungi un investimento')} href={{ pathname: '/accounts', params: { create: '1', kind: 'investment' } }} />} />
+      <View style={styles.rows}>
         {accounts.map(account => {
           const summary = summaryOf(account);
           const look = accountAppearance(account);
@@ -127,7 +131,7 @@ export function InvestmentsScreen() {
                   <Amount value={value} />
                   {summary?.valuedOn
                     ? <Text style={[type.caption, { color: gain.minorUnits > 0 ? color.positive : color.textSecondary }]}>
-                      {formatAmount(gain, language, true)}{percentLabel(summary.gainBasisPoints, language) ? ` · ${percentLabel(summary.gainBasisPoints, language)}` : ''}
+                      {formatAmount(gain, language, true)}{percentLabel(summary.gainBasisPoints, language) ? `  ${percentLabel(summary.gainBasisPoints, language)}` : ''}
                     </Text>
                     : <Text style={[type.caption, { color: color.accent }]}>{t('Aggiungi valore')}</Text>}
                 </View>
@@ -162,15 +166,15 @@ export function InvestmentsScreen() {
     .filter(item => item.summary?.maturity?.date)
     .sort((a, b) => (a.summary!.maturity!.date!).localeCompare(b.summary!.maturity!.date!));
   const deadlines = maturing.length > 0 && (
-    <Card style={styles.listCard}>
+    <Card>
       <CardHeader icon="calendar" title={t('Scadenze')} />
-      <View>
+      <View style={styles.rows}>
         {maturing.map(({ account, summary }) => {
           const maturity = summary!.maturity!;
           const look = accountAppearance(account);
           return (
             <ListRow key={account.id} flat icon={look.icon} tint={look.color} title={account.name}
-              subtitle={`${shortDate(maturity.date!, language)}${maturity.remaining ? ` · ${remainingLabel(maturity.remaining, t)}` : ''}`}
+              subtitle={maturity.remaining ? t('{0}, tra {1}', dateWithYear(maturity.date!, language, end.slice(0, 4)), remainingLabel(maturity.remaining, t)) : dateWithYear(maturity.date!, language, end.slice(0, 4))}
               href={{ pathname: '/account', params: { id: account.id } }}
               right={maturity.amount === null ? undefined : <Amount value={{ currency: account.currency, minorUnits: maturity.amount }} />}
               rightSub={maturity.amount === null ? undefined : t('a scadenza')} />
@@ -184,18 +188,22 @@ export function InvestmentsScreen() {
   const share = total > 0 ? Math.round((investments.value.minorUnits / total) * 100) : 0;
   const where = (
     <Card>
-      <CardHeader title={t('Dove sono i soldi')} />
-      <View style={styles.stack}>
-        {liquidity.minorUnits > 0 && <View style={{ flex: liquidity.minorUnits, backgroundColor: color.blue, borderRadius: 3 }} />}
-        {investments.value.minorUnits > 0 && <View style={{ flex: investments.value.minorUnits, backgroundColor: color.accent, borderRadius: 3 }} />}
-      </View>
-      {[{ title: t('Liquidità'), value: liquidity, tint: color.blue }, { title: t('Investimenti'), value: investments.value, tint: color.accent }].map(part => (
-        <View key={part.title} style={styles.legendRow}>
-          <View style={styles.legendLabel}><View style={[styles.legendDot, { backgroundColor: part.tint }]} /><Text style={type.body}>{part.title}</Text></View>
-          <Amount value={part.value} size={14} />
+      <CardHeader icon="chart" title={t('Liquidità e investimenti')} />
+      <View style={styles.whereTop}>
+        <Donut size={112} thickness={14} label={t('Liquidità e investimenti')}
+          slices={[{ key: 'liquidity', value: Math.max(0, liquidity.minorUnits), color: color.blue }, { key: 'investments', value: Math.max(0, investments.value.minorUnits), color: color.accent }]}>
+          <Text style={styles.share}>{share} %</Text>
+          <Text style={type.caption}>{t('investito')}</Text>
+        </Donut>
+        <View style={{ flex: 1, minWidth: 0, gap: space.md }}>
+          {[{ title: t('Liquidità'), value: liquidity, tint: color.blue }, { title: t('Investimenti'), value: investments.value, tint: color.accent }].map(part => (
+            <View key={part.title} style={{ gap: 2 }}>
+              <View style={styles.legendLabel}><View style={[styles.legendDot, { backgroundColor: part.tint }]} /><Text style={type.caption}>{part.title}</Text></View>
+              <Amount value={part.value} size={16} />
+            </View>
+          ))}
         </View>
-      ))}
-      <Text style={type.caption}>{t('Gli investimenti sono il {0} % del patrimonio.', String(share))}</Text>
+      </View>
     </Card>
   );
 
@@ -233,7 +241,7 @@ export function InvestmentsScreen() {
       <AssetsSwitch value="investments" />
       <View style={styles.columns}>
         <View style={{ flex: 1, minWidth: 0, gap: space.lg }}>
-          <Card style={{ padding: 22 }}>{hero}</Card>
+          <Card style={{ padding: space.xxl }}>{hero}</Card>
           {list}
           {deadlines}
         </View>
@@ -248,11 +256,11 @@ const styles = StyleSheet.create({
   strong: { fontFamily: font.medium, color: color.text },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 24, paddingHorizontal: 9, borderRadius: radius.pill },
   pillText: { fontFamily: font.semibold, fontSize: 12 },
-  listCard: { paddingHorizontal: 8, paddingTop: 10, paddingBottom: 6, gap: space.xs },
+  rows: { marginHorizontal: -10 },
+  whereTop: { flexDirection: 'row', alignItems: 'center', gap: space.xl },
+  share: { fontFamily: font.semibold, fontSize: 20, color: color.text, fontVariant: ['tabular-nums'] },
   columns: { flexDirection: 'row', gap: space.lg, alignItems: 'flex-start' },
   side: { width: 372, gap: space.lg },
-  stack: { flexDirection: 'row', height: 12, gap: 3 },
-  legendRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 7 },
   legendLabel: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  legendDot: { width: 8, height: 8, borderRadius: 2 },
+  legendDot: { width: 8, height: 8, borderRadius: 4 },
 });
