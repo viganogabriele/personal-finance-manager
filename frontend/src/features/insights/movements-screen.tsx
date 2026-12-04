@@ -78,9 +78,16 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
   const [personId, setPersonId] = useState('');
   const [currency, setCurrency] = useState<CurrencyCode | ''>('');
   const [day, setDay] = useState('');
+  const [daySelection, setDaySelection] = useState(selection);
   const [actionsFor, setActionsFor] = useState<Entry>();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  // The day selected in the chart belongs to the period shown when it was tapped.
+  if (daySelection !== selection) {
+    setDaySelection(selection);
+    setDay('');
+  }
 
   // Links from Home, Analysis and Accounts set filters through the route: apply them whenever they change. A link
   // describes the whole list, so a filter it does not name goes back to "all" instead of staying from the previous link
@@ -100,7 +107,7 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
       setDay('');
     }
   }
-  // `?period=` (all, 2026, 2026-11, a day or a range) sets the period shared with Categorie and Analisi. It is applied
+  // `?period=` sets the period shared with Categorie and Analisi. It is applied
   // after render because the shared store notifies the other screens.
   useEffect(() => {
     const linked = parsePeriodParam(params.period, today());

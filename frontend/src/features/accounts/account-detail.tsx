@@ -311,7 +311,7 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
       <View style={{ paddingHorizontal: space.sm }}>
         <CardHeader title={t(investment ? 'Versamenti e prelievi' : 'Ultimi movimenti')} right={(
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            {entries.length > 0 && <Link href={{ pathname: '/movements', params: { account: account.id } }} style={styles.all}>{t('Vedi tutti')}</Link>}
+            {entries.length > 0 && <Link href={{ pathname: '/movements', params: { account: account.id, period: 'all' } }} style={styles.all}>{t('Vedi tutti')}</Link>}
           </View>
         )} />
       </View>
