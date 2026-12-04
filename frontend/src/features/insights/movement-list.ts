@@ -161,3 +161,49 @@ export function dayNet(movements: readonly Movement[]): Map<CurrencyCode, bigint
   }
   return net;
 }
+
+export type FlowBar = { key: string; expense: bigint; income: bigint };
+export type FlowBars = { unit: 'day' | 'month'; bars: FlowBar[] };
+
+const maxMonthBars = 24;
+
+function nextMonth(month: string) {
+  const [year, value] = month.split('-').map(Number);
+  return value === 12 ? `${String(year + 1).padStart(4, '0')}-01` : `${String(year).padStart(4, '0')}-${String(value + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Bars of the Movimenti summary. Up to two months: one bar per calendar day (key YYYY-MM-DD). Longer periods (a year,
+ * a long range, everything): one bar per month (key YYYY-MM), every month of the period or, for "everything", from the
+ * first to the last month with movements; at most the latest 24.
+ */
+export function flowBars(movements: readonly Movement[], period: { from: string; to: string } | null, currency: CurrencyCode): FlowBars {
+  const span = period ? (Date.parse(`${period.to}T00:00:00Z`) - Date.parse(`${period.from}T00:00:00Z`)) / 86_400_000 + 1 : Infinity;
+  const unit = period && span <= maxCalendarDays ? 'day' : 'month';
+  const totals = new Map<string, FlowBar>();
+  let first = '';
+  let last = '';
+  for (const movement of movements) {
+    if ((movement.type !== 'expense' && movement.type !== 'income') || movement.amount.currency !== currency) continue;
+    const key = unit === 'day' ? movement.date : movement.date.slice(0, 7);
+    const bar = totals.get(key) ?? { key, expense: 0n, income: 0n };
+    bar[movement.type] += BigInt(movement.amount.minorUnits);
+    totals.set(key, bar);
+    if (!first || key < first) first = key;
+    if (key > last) last = key;
+  }
+  const keys: string[] = [];
+  if (unit === 'day' && period) {
+    for (let date = period.from; date <= period.to; date = nextDay(date)) keys.push(date);
+  } else {
+    const from = period ? period.from.slice(0, 7) : first;
+    const to = period ? period.to.slice(0, 7) : last;
+    if (from && to) {
+      // Walk back from the end, so a very long range never builds more than the bars it shows.
+      const all: string[] = [];
+      for (let month = from; month <= to && all.length < 1200; month = nextMonth(month)) all.push(month);
+      keys.push(...all.slice(-maxMonthBars));
+    }
+  }
+  return { unit, bars: keys.map(key => totals.get(key) ?? { key, expense: 0n, income: 0n }) };
+}

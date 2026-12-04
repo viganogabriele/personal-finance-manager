@@ -47,13 +47,14 @@ async function verifyRelease(browser, url) {
   const field = (label, target = page) => target.getByLabel(label, { exact: true }).filter({ visible: true });
   const text = (label, target = page) => target.getByText(label, { exact: true }).filter({ visible: true });
   const tab = (label, target = page) => target.getByRole('tab', { name: label, exact: true });
-  // Label of last month in the Home period picker (Italian; the year only when it differs from this year).
+  // Accessible name of last month's cell in the period panel ("Novembre 2026"), and whether it sits in last year's grid.
   const previousMonthLabel = () => {
     const names = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
     const now = new Date();
     const last = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    return names[last.getMonth()] + (last.getFullYear() === now.getFullYear() ? '' : ` ${last.getFullYear()}`);
+    return `${names[last.getMonth()]} ${last.getFullYear()}`;
   };
+  const previousMonthInLastYear = () => new Date().getMonth() === 0;
   const money = value => new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s'));
   // The quick entry screen uses an on-screen keypad on phones and a text field on desktop.
   const amountField = target => target.getByLabel('Importo', { exact: true }).filter({ visible: true });
@@ -270,19 +271,20 @@ async function verifyRelease(browser, url) {
   await cleanContext.setOffline(false);
   // The period is chosen in the shared picker: the previous month, then back with "Questo mese".
   await button('Periodo', clean).click();
+  if (previousMonthInLastYear()) await button('Anno precedente', clean).click();
   await button(previousMonthLabel(), clean).click();
   await button('Entrate', clean).filter({ hasText: money('0,00 €') }).waitFor();
   await button('Periodo', clean).click();
   await button('Questo mese', clean).click();
   await button('Entrate', clean).filter({ hasText: money('3,50 €') }).waitFor();
   await clean.goto(url + '/analysis');
-  await tab('Budget', clean).click();
   await button('Crea budget', clean).click();
   await field('Limite mensile · EUR', clean).fill('20');
   await button('Salva limite', clean).click();
   await clean.getByText(money('16,50 € rimasti')).first().waitFor();
   await clean.goto(url);
   await clean.getByLabel('Impegni', { exact: true }).click();
+  await button('Aggiungi', clean).click();
   await link('Nuovo abbonamento', clean).click();
   await field('Nome abbonamento', clean).fill('Abbonamento sintetico');
   await field('Importo del rinnovo', clean).fill('4,90');
@@ -305,10 +307,10 @@ async function verifyRelease(browser, url) {
   await button('Concludi', clean.getByRole('alertdialog')).click();
   await text('Nessun abbonamento attivo.', clean).waitFor();
   await button('Indietro', clean).click();
-  await link('Nuovo abbonamento', clean).waitFor();
+  await text('Niente in sospeso', clean).waitFor();
   await link('Conti', clean).first().click();
   await clean.waitForURL(target => target.pathname === '/accounts');
-  // Desktop: the account opens as a panel over the veiled list (/account), closed with "Chiudi".
+  // Desktop: the account opens its own page (/account), left with "Indietro".
   await button('Conto sintetico', clean).filter({ hasText: money('21,90 €') }).click();
   await clean.waitForURL(target => target.pathname === '/account');
   await text('Saldo · conta nel totale', clean).waitFor();
@@ -321,7 +323,7 @@ async function verifyRelease(browser, url) {
   await button('Salva modifiche', clean).click();
   await clean.getByRole('heading', { name: 'Conto di test' }).waitFor();
   await text('Prima spesa sintetica', clean).waitFor();
-  await button('Chiudi', clean).click();
+  await button('Indietro', clean).click();
   await clean.waitForURL(target => target.pathname === '/accounts');
   await button('Conto di test', clean).filter({ hasText: money('21,90 €') }).waitFor();
   await secondAccountsTab.bringToFront();

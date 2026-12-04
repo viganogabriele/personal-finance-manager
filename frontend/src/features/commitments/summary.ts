@@ -107,12 +107,25 @@ export function commitmentsSummary(data: CommitmentsInput, today: AccountingDate
   for (const loan of lent.loans) if (loan.person) credit(loan.person, loan.currency, loan.remaining);
   const peopleOwing = [...owing.values()].sort((a, b) => a.person.name.localeCompare(b.person.name));
 
+  // What the recurring payments will take in the next 30 days (today included), per currency.
+  const upcoming = calendarOccurrences(subscriptions, data.occurrenceExceptions, today, dayOffset(today, 29)).filter(item => item.status === 'pending');
+  const upcomingTotals: CurrencyTotals = new Map();
+  for (const item of upcoming) {
+    const account = accounts.get(item.rule.account_id);
+    if (account) add(upcomingTotals, account.currency, item.amountMinor);
+  }
+
+  // Owed to you, in one figure: open shares and loans made.
+  const owedToYouTotals: CurrencyTotals = new Map(receivableTotals);
+  for (const [currency, units] of lent.totals) add(owedToYouTotals, currency, units);
+
   return {
     receivable, receivableTotals,
     lent: lent.loans, lentTotals: lent.totals,
     owed: owed.loans, owedTotals: owed.totals,
     recurring, monthlyTotals, calendar: calendarOccurrences(subscriptions, data.occurrenceExceptions, today, dayOffset(today, 13)),
     peopleOwing,
+    upcoming, upcomingTotals, owedToYouTotals,
     empty: receivable.length + lent.loans.length + owed.loans.length + recurring.length === 0,
   };
 }

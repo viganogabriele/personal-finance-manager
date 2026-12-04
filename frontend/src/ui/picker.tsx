@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useRef, useState } from 'react';
 import type { ComponentRef, ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLanguage } from '@/i18n/use-language';
@@ -8,6 +8,7 @@ import { useLanguage } from '@/i18n/use-language';
 import { IconBadge, useLayout } from './components';
 import { haptic } from './haptics';
 import { Icon } from './icon';
+import { Overlay } from './overlay';
 import type { IconName } from './icon';
 import { color, elevation, font, radius, space, type, withAlpha } from './theme';
 
@@ -143,7 +144,11 @@ export function Picker<T extends string>({ visible, onClose, title, options, val
   );
 
   // Desktop popover: under the trigger, kept inside the window; it opens upwards when there is no room below.
+  // Keep the last position while the popover fades out (the caller clears its anchor on close).
+  const [held, setHeld] = useState(anchor);
+  if (anchor && anchor !== held) setHeld(anchor);
   const popover = (() => {
+    const anchor = held;
     if (!desktop || !anchor) return undefined;
     const width = Math.max(popoverWidth, Math.min(anchor.width, 420));
     const left = Math.max(16, Math.min(anchor.x, window.width - width - 16));
@@ -154,29 +159,25 @@ export function Picker<T extends string>({ visible, onClose, title, options, val
   })();
 
   return (
-    <Modal visible={visible} transparent animationType={desktop ? 'fade' : 'slide'} onRequestClose={dismiss} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[styles.veil, desktop && (popover ? styles.veilClear : styles.veilCentered)]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Chiudi')} onPress={dismiss} style={StyleSheet.absoluteFill} />
-        {desktop ? (
-          <View accessibilityViewIsModal role="dialog" aria-label={title} style={[styles.popover, popover ?? styles.window]}>
-            {header}
-            {search}
-            {list}
-            {footer}
-          </View>
-        ) : (
-          <View accessibilityViewIsModal role="dialog" aria-label={title}
-            style={[styles.sheet, searchable && styles.sheetTall, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
-            <View style={styles.grab} />
-            {header}
-            {search}
-            {list}
-            {footer}
-          </View>
-        )}
-      </KeyboardAvoidingView>
-    </Modal>
+    <Overlay visible={visible} onClose={dismiss} variant={desktop ? (popover ? 'popover' : 'center') : 'sheet'} closeLabel={t('Chiudi')}>
+      {desktop ? (
+        <View accessibilityViewIsModal role="dialog" aria-label={title} style={[styles.popover, popover ?? styles.window]}>
+          {header}
+          {search}
+          {list}
+          {footer}
+        </View>
+      ) : (
+        <View accessibilityViewIsModal role="dialog" aria-label={title}
+          style={[styles.sheet, searchable && styles.sheetTall, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
+          <View style={styles.grab} />
+          {header}
+          {search}
+          {list}
+          {footer}
+        </View>
+      )}
+    </Overlay>
   );
 }
 
@@ -287,9 +288,6 @@ export function SelectField<T extends string>({ label, title, options, value, on
 }
 
 const styles = StyleSheet.create({
-  veil: { flex: 1, backgroundColor: color.veil, justifyContent: 'flex-end' },
-  veilClear: { backgroundColor: 'transparent', justifyContent: 'flex-start' },
-  veilCentered: { alignItems: 'center', justifyContent: 'center' },
   sheet: { backgroundColor: color.sheet, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, borderTopWidth: 1,
     borderColor: color.border, paddingHorizontal: space.lg, paddingTop: 8, maxHeight: '86%', gap: space.sm },
   /** With a search field the card keeps its height while the list filters (no jumps). */

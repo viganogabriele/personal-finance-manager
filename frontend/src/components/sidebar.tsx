@@ -28,7 +28,9 @@ export function Sidebar() {
   const split = useRef<ComponentRef<typeof View>>(null);
   const [menu, setMenu] = useState<MenuAnchor>();
   const investments = useInvestmentsEnabled();
-  const visible = (section: Section) => section.optional !== 'investments' || investments;
+  const count = (section: Section) => (section.badge === 'pendingDrafts' ? pending : undefined);
+  const visible = (section: Section) => (section.optional !== 'investments' || investments) && (!section.hideWhenEmpty || !!count(section));
+  const tools = sidebarSections('tools').filter(visible);
 
   // "N" opens a new expense from anywhere, unless the user is typing.
   useEffect(() => {
@@ -50,7 +52,7 @@ export function Sidebar() {
 
   const link = (section: Section) => (
     <SideLink key={section.id} section={section} active={section.id === active} label={t(section.label)}
-      count={section.badge === 'pendingDrafts' ? pending : undefined} />
+      count={count(section)} />
   );
 
   return (
@@ -75,8 +77,8 @@ export function Sidebar() {
         </Pressable>
       </View>
       {sidebarSections('main').filter(visible).map(link)}
-      <Text style={styles.group}>{t('Strumenti')}</Text>
-      {sidebarSections('tools').map(link)}
+      {tools.length > 0 && <Text style={styles.group}>{t('Strumenti')}</Text>}
+      {tools.map(link)}
       <View style={{ flex: 1 }} />
       {sidebarSections('footer').map(link)}
       <SourceMenu visible={!!menu} anchor={menu} onClose={() => setMenu(undefined)} />

@@ -75,27 +75,8 @@ export function CumulativeChart({ current, previous, days, budget, projection, h
   );
 }
 
-/**
- * Notched bar (from direction C): twelve notches lit up to the share used, in the category colour; past the limit the
- * last two turn red.
- */
-export function NotchBar({ value, tint, notches = 12 }: { value: number; tint: string; notches?: number }) {
-  const ratio = Number.isFinite(value) ? Math.max(0, value) : 0;
-  const lit = Math.min(notches, ratio > 0 ? Math.max(1, Math.round(ratio * notches)) : 0);
-  const over = ratio > 1;
-  return (
-    <View aria-hidden style={styles.notch}>
-      {Array.from({ length: notches }, (_, index) => (
-        <View key={index} style={[styles.notchItem, index < lit && { backgroundColor: over && index >= notches - 2 ? color.negative : tint }]} />
-      ))}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   axis: { position: 'absolute', left: 0, fontFamily: font.medium, fontSize: 10.5, color: color.textMuted },
   labels: { flexDirection: 'row', justifyContent: 'space-between' },
   label: { fontFamily: font.medium, fontSize: 11, color: color.textMuted },
-  notch: { flexDirection: 'row', gap: 3, height: 10 },
-  notchItem: { flex: 1, borderRadius: 3, backgroundColor: color.surfacePressed },
 });

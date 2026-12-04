@@ -2,7 +2,10 @@ import { useId } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, Line, LinearGradient, Path, Polyline, Stop } from 'react-native-svg';
 
+import { currencyDecimals } from '@/domain/ledger/money';
+import type { CurrencyCode } from '@/domain/ledger/money';
 import { useLanguage } from '@/i18n/use-language';
+import { formatCompact } from '@/ui/format';
 import { color, font, radius, space } from '@/ui/theme';
 
 export const balancePeriods = [
@@ -14,6 +17,13 @@ export const balancePeriods = [
 export type BalancePeriod = (typeof balancePeriods)[number]['key'];
 
 const width = 300;
+
+/** Highest and lowest value of a series (minor units) as short labels for a chart axis. */
+export function axisLabels(values: readonly number[], currency: CurrencyCode, language: 'it' | 'en') {
+  if (values.length < 2) return {};
+  const scale = 10 ** currencyDecimals[currency];
+  return { high: formatCompact(Math.max(...values) / scale, language, 0), low: formatCompact(Math.min(...values) / scale, language, 0) };
+}
 
 /**
  * Balance line with a soft fill, dashed grid, a dot on today and, when given, the highest and lowest value on the left

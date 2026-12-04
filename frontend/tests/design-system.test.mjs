@@ -35,6 +35,12 @@ test('every section has a route, a translated label and one place on desktop', (
   }
   const desktop = ['main', 'tools', 'footer'].flatMap(group => sidebarSections(group));
   assert.equal(desktop.length, sections.length);
+  // A link hidden while empty must have a number that brings it back, and a way in when it is hidden: Da rivedere
+  // appears with pending drafts, which also show at the top of Movimenti.
+  for (const section of sections.filter(item => item.hideWhenEmpty)) {
+    assert.ok(section.badge, `${section.id} hides when empty but has no badge`);
+    assert.notEqual(section.desktop.group, 'main', `${section.id}: a main section never disappears`);
+  }
   assert.equal(sectionForPath('/')?.id, 'categories');
   assert.equal(sectionForPath('/account')?.id, 'accounts');
   assert.equal(sectionForPath('/reimbursements')?.id, 'commitments');

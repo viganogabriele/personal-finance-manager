@@ -8,7 +8,7 @@ import { useLanguage } from '@/i18n/use-language';
 import { Amount, ListRow } from '@/ui/components';
 import { shortDate } from '@/ui/format';
 import { icons, type IconName } from '@/ui/icon';
-import { color, space } from '@/ui/theme';
+import { color } from '@/ui/theme';
 
 export function accountAppearance(account: Pick<LedgerAccount, 'name' | 'type' | 'icon' | 'color'>): { icon: IconName; color: string } {
   if (account.icon && Object.hasOwn(icons, account.icon)) return { icon: account.icon as IconName, color: account.color ?? color.blue };
@@ -51,9 +51,16 @@ export function movementVisual(movement: Movement, { accounts, categories }: Loo
     subtitle: movement.note?.trim() && category ? `${category.name} · ${account}` : account, category };
 }
 
-export function MovementRow({ movement, lookup, showDate = true, accountId, selected, onSelect, onLongPress, badge, subtitleSuffix, flat }: {
+/**
+ * One movement in a list. Income is green with "+", expenses red with "−", transfers neutral (from → to): the sign
+ * and the colour tell the direction at a glance (owner's request, 4 Dec 2026). Title = note or category; subtitle =
+ * category · account, then the optional tag and extra text.
+ */
+export function MovementRow({ movement, lookup, showDate = true, accountId, selected, onSelect, onLongPress, badge, subtitleSuffix, flat, tag }: {
   movement: Movement; lookup: Lookups; showDate?: boolean; accountId?: string; selected?: boolean; onSelect?: () => void; onLongPress?: () => void;
   badge?: ReactNode; subtitleSuffix?: string; flat?: boolean;
+  /** The movement's tag, shown as "#tag" in the subtitle. */
+  tag?: string;
 }) {
   const { t, language } = useLanguage();
   const visual = movementVisual(movement, lookup, t);
@@ -64,18 +71,28 @@ export function MovementRow({ movement, lookup, showDate = true, accountId, sele
   let right;
   if (movement.type === 'transfer') {
     const outgoing = { ...movement.fromAmount, minorUnits: -movement.fromAmount.minorUnits };
+    const sameMoney = movement.fromAmount.currency === movement.toAmount.currency && movement.fromAmount.minorUnits === movement.toAmount.minorUnits;
     right = (
-      <View style={{ alignItems: 'flex-end', gap: space.xs }}>
-        {(!accountId || accountId === movement.fromAccountId) && <Amount value={outgoing} signed />}
-        {(!accountId || accountId === movement.toAccountId) && <Amount value={movement.toAmount} signed tone="positive" />}
+      <View style={{ alignItems: 'flex-end', gap: 2 }}>
+        {/* Inside one account the transfer has a direction; in the full list it is one neutral amount (two if the currency changes). */}
+        {accountId === movement.fromAccountId && <Amount value={outgoing} signed />}
+        {accountId === movement.toAccountId && <Amount value={movement.toAmount} signed />}
+        {!accountId || (accountId !== movement.fromAccountId && accountId !== movement.toAccountId) ? (
+          <>
+            <Amount value={movement.fromAmount} />
+            {!sameMoney && <Amount value={movement.toAmount} size={12.5} style={{ color: color.textSecondary }} />}
+          </>
+        ) : null}
       </View>
     );
   } else {
     const value = movement.type === 'expense' ? { ...movement.amount, minorUnits: -movement.amount.minorUnits } : movement.amount;
-    right = <Amount value={value} signed tone={value.minorUnits > 0 ? 'positive' : undefined} />;
+    const tone = movement.type === 'expense' ? 'negative' : movement.type === 'income' ? 'positive' : undefined;
+    right = <Amount value={value} signed tone={tone} />;
   }
+  const subtitle = [visual.subtitle, tag?.trim() ? `#${tag.trim()}` : '', subtitleSuffix ?? ''].filter(Boolean).join(' · ');
   return (
-    <ListRow icon={visual.icon} tint={visual.tint} title={visual.title} subtitle={subtitleSuffix ? `${visual.subtitle} · ${subtitleSuffix}` : visual.subtitle} subtitleExtra={badge} flat={flat}
+    <ListRow icon={visual.icon} tint={visual.tint} title={visual.title} subtitle={subtitle} subtitleExtra={badge} flat={flat}
       href={onSelect ? undefined : href} onPress={onSelect} onLongPress={onLongPress} selected={selected}
       right={right} rightSub={showDate ? shortDate(movement.date, language) : undefined} />
   );

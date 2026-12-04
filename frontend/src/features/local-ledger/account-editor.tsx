@@ -1,15 +1,19 @@
 import { randomUUID } from 'expo-crypto';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { LedgerAccount } from '@/domain/ledger/ledger';
 import { parseMoney, type CurrencyCode } from '@/domain/ledger/money';
+import { accountKind } from '@/features/accounts/totals';
+import { accountAppearance } from '@/features/insights/rows';
 import { currencyOptions } from '@/features/pickers/options';
-import { Button, Card, Chip, Field, IconBadge, IconButton, PageHeader, Screen, SettingRow, Sheet } from '@/ui/components';
+import { Button, Chip, Field, IconBadge, IconButton, SettingRow, Sheet } from '@/ui/components';
 import { setInvestmentsEnabled } from '@/features/preferences/use-investments';
 import { Picker } from '@/ui/picker';
 import { DatePicker } from '@/ui/date-picker';
 import { normalizeAmountInput } from '@/ui/format';
-import { color, space, type } from '@/ui/theme';
+import { Icon, type IconName } from '@/ui/icon';
+import { categoryPalette, color, font, radius, space, type } from '@/ui/theme';
 import type { LedgerArchive } from './archive';
 import { today } from './presentation';
 import type { LedgerSnapshot } from './use-local-snapshot';
@@ -24,18 +28,33 @@ const kinds = {
 } as const;
 export type Kind = keyof typeof kinds;
 
-export function AccountEditor({ account, snapshot, archive, desktop, close, saved, preset }: {
-  account?: LedgerAccount; preset?: { kind: Kind; name: string }; snapshot: LedgerSnapshot; archive: LedgerArchive; desktop: boolean;
-  close: () => void; saved: () => Promise<void>;
+/** Icons offered for an account: the five types first, then a few everyday ones (a travel card, the house fund…). */
+const iconChoices: { icon: IconName; label: string }[] = [
+  { icon: 'bank', label: 'Banca' }, { icon: 'money', label: 'Banconote' }, { icon: 'balance', label: 'Carta' }, { icon: 'savings', label: 'Salvadanaio' },
+  { icon: 'chartUp', label: 'Grafico' }, { icon: 'wallet', label: 'Portafoglio' }, { icon: 'contactless', label: 'Contactless' },
+  { icon: 'house', label: 'Casa' }, { icon: 'car', label: 'Auto' }, { icon: 'plane', label: 'Viaggi' }, { icon: 'gift', label: 'Regali' },
+  { icon: 'bag', label: 'Shopping' }, { icon: 'health', label: 'Salute' }, { icon: 'school', label: 'Scuola' }, { icon: 'phone', label: 'Telefono' },
+  { icon: 'people', label: 'Persone' },
+];
+/** Colours offered for an account: the type colours, then the category palette (no duplicates). */
+const colorChoices = [...new Set([color.blue, color.positive, color.orange, color.purple, color.accent, ...categoryPalette])];
+
+/**
+ * Account editor (new or existing) in a Sheet: a bottom sheet on the phone, a centred window on desktop, so the page
+ * underneath stays where it was. `position` adds "move up / down" (the accessible alternative to drag and drop).
+ */
+export function AccountEditor({ account, snapshot, archive, visible = true, close, saved, preset, position }: {
+  account?: LedgerAccount; preset?: { kind: Kind; name: string }; snapshot: LedgerSnapshot; archive: LedgerArchive;
+  visible?: boolean; close: () => void; saved: () => Promise<void>;
+  position?: { index: number; count: number; move: (delta: -1 | 1) => void };
 }) {
   const { t, amountInput, language } = useLedgerPresentation();
   const [id] = useState(() => account?.id ?? randomUUID());
   const primary = (snapshot.preferences.primary_currency ?? 'EUR') as CurrencyCode;
   const [currency, setCurrency] = useState(account?.currency ?? primary);
   const [name, setName] = useState(account?.name ?? preset?.name ?? '');
-  const [kind, setKind] = useState<Kind>(account?.kind ?? preset?.kind ?? (account?.type === 'liability' ? 'card' : 'bank'));
-  const [icon, setIcon] = useState<Kind>(() => (Object.keys(kinds) as Kind[]).find(k => kinds[k].icon === account?.icon) ?? kind);
-  const [iconsOpen, setIconsOpen] = useState(false);
+  const [kind, setKind] = useState<Kind>(account ? accountKind(account) : preset?.kind ?? 'bank');
+  const [look, setLook] = useState<{ icon: IconName; color: string }>(() => account ? accountAppearance(account) : kinds[kind]);
   const [initialBalance] = useState(snapshot.balances.get(id)?.minorUnits ?? 0);
   const [balance, setBalance] = useState(amountInput({ currency, minorUnits: initialBalance }));
   const [include, setInclude] = useState(account?.includeInTotal !== 0);
@@ -58,7 +77,14 @@ export function AccountEditor({ account, snapshot, archive, desktop, close, save
     if (/^[-+]?0*([.,]0*)?$/.test(balance)) setBalance('0');
     setManual('');
   };
-  const cancel = close;
+  // A new type brings its own icon and colour, unless the user already picked different ones.
+  const chooseKind = (next: Kind) => {
+    setLook(current => ({
+      icon: current.icon === kinds[kind].icon ? kinds[next].icon : current.icon,
+      color: current.color === kinds[kind].color ? kinds[next].color : current.color,
+    }));
+    setKind(next);
+  };
   function pressAmount(key: string) {
     const decimal = language === 'it' ? ',' : '.';
     setBalance(previous => {
@@ -72,19 +98,17 @@ export function AccountEditor({ account, snapshot, archive, desktop, close, save
     setFailed(false);
     try {
       await archive.saveAccountDetails({
-        id, name, kind, icon: kinds[icon].icon, color: kinds[icon].color, description, favorite, include,
-        balance: parseMoney(normalizeAmountInput(balance || '0',language,currency),currency),
+        id, name, kind, icon: look.icon, color: look.color, description, favorite, include,
+        balance: parseMoney(normalizeAmountInput(balance || '0', language, currency), currency),
         expectedBalance: account ? initialBalance : undefined, date: today(),
-        manualRate: manual.trim() ? normalizeAmountInput(manual,language,'EUR',10) : '',
+        manualRate: manual.trim() ? normalizeAmountInput(manual, language, 'EUR', 10) : '',
       });
       if (kind === 'investment') {
         const read = (text: string) => parseMoney(normalizeAmountInput(text, language, currency), currency);
         const initialValue = lastValuation ? amountInput({ currency, minorUnits: lastValuation.value_minor }) : '';
         if (valueToday.trim() && valueToday !== initialValue) await archive.saveValuation(id, today(), read(valueToday));
         await archive.saveAccountMaturity(id, maturesOn || null, maturityText.trim() ? read(maturityText) : null);
-      }
-      // The first investment account turns the Investimenti section on (it is off by default, see Impostazioni).
-      if (kind === 'investment') {
+        // The first investment account turns the Investimenti section on (it is off by default, see Impostazioni).
         const preferences = await archive.loadPreferences();
         if (preferences.investments_enabled !== '1') await archive.savePreference('investments_enabled', '1');
         setInvestmentsEnabled(true);
@@ -92,29 +116,69 @@ export function AccountEditor({ account, snapshot, archive, desktop, close, save
       await saved();
     } catch { setFailed(true); } finally { setSaving(false); }
   }
-  const body = <View style={{ gap: space.md }}>
-    <>
-      <Card><Pressable accessibilityRole="button" accessibilityLabel={t('Icona')} style={{alignSelf:'center'}} onPress={() => setIconsOpen(!iconsOpen)}>
-        <IconBadge icon={kinds[icon].icon} tint={kinds[icon].color} size={56} /></Pressable>
-        {iconsOpen && <View style={{ flexDirection:'row', gap:space.sm }}>{(Object.keys(kinds) as Kind[]).map(k =>
-          <IconButton key={k} icon={kinds[k].icon} label={t(kinds[k].label)} onPress={() => {setIcon(k);setIconsOpen(false);}} />)}</View>}
-        <Field label={t('Nome conto')} placeholder={t('Es. Conto corrente, Contanti')} value={name} onChangeText={setName} />
-        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-          {(Object.keys(kinds) as Kind[]).map(value => <Chip key={value} label={t(kinds[value].label)} icon={kinds[value].icon}
-            selected={kind === value} onPress={() => {setKind(value);setIcon(value);}} />)}
+
+  return (
+    <Sheet visible={visible} onClose={close} title={title} width={520} tall>
+      <View style={styles.identity}>
+        <IconBadge icon={look.icon} tint={look.color} size={56} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Field label={t('Nome conto')} placeholder={t('Es. Conto corrente, Contanti')} value={name} onChangeText={setName} />
         </View>
-      </Card>
-      <Card><SettingRow icon="wallet" title={t('Saldo attuale')} value={balance + ' ' + currency} onPress={() => { if (!balanceOpen && /^0([.,]0*)?$/.test(balance)) setBalance('0'); setBalanceOpen(!balanceOpen); }} />
-        {balanceOpen && <>
-          <Field label={t('Saldo attuale')} value={balance} onChangeText={setBalance} keyboardType="decimal-pad" selectTextOnFocus />
-          {['123','456','789',language === 'it' ? ',0⌫' : '.0⌫'].map(keys => <View key={keys} style={{flexDirection:'row',gap:space.sm}}>
-            {[...keys].map(key => <Button key={key} label={key} compact variant="secondary" style={{flex:1}}
-              onPress={() => pressAmount(key)} />)}
-          </View>)}
-        </>}
-      </Card>
+      </View>
+
+      <Section title={t('Tipo')}>
+        <View accessibilityRole="radiogroup" style={styles.wrap}>
+          {(Object.keys(kinds) as Kind[]).map(value => <Chip key={value} label={t(kinds[value].label)} icon={kinds[value].icon}
+            selected={kind === value} onPress={() => chooseKind(value)} />)}
+        </View>
+      </Section>
+
+      <Section title={t('Icona')}>
+        <View accessibilityRole="radiogroup" style={styles.wrap}>
+          {iconChoices.map(({ icon, label }) => {
+            const selected = look.icon === icon;
+            return (
+              <Pressable key={icon} accessibilityRole="radio" accessibilityLabel={t('Icona: {0}', t(label))} accessibilityState={{ selected }}
+                onPress={() => setLook(current => ({ ...current, icon }))}
+                style={[styles.choice, selected && { borderColor: look.color, backgroundColor: color.surfaceRaised }]}>
+                <Icon name={icon} size={20} tint={selected ? look.color : color.textSecondary} />
+              </Pressable>
+            );
+          })}
+        </View>
+      </Section>
+
+      <Section title={t('Colore')}>
+        <View accessibilityRole="radiogroup" style={styles.wrap}>
+          {colorChoices.map((tint, index) => {
+            const selected = look.color.toLowerCase() === tint.toLowerCase();
+            return (
+              <Pressable key={tint} accessibilityRole="radio" accessibilityLabel={t('Colore {0}', String(index + 1))} accessibilityState={{ selected }}
+                onPress={() => setLook(current => ({ ...current, color: tint }))} style={[styles.swatchRing, selected && { borderColor: tint }]}>
+                <View style={[styles.swatch, { backgroundColor: tint }]}>{selected && <Icon name="check" size={14} tint={color.onSelected} />}</View>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Section>
+
+      <View style={styles.group}>
+        <SettingRow icon="wallet" title={t('Saldo attuale')} value={balance + ' ' + currency}
+          onPress={() => { if (!balanceOpen && /^0([.,]0*)?$/.test(balance)) setBalance('0'); setBalanceOpen(!balanceOpen); }} last={!balanceOpen} />
+        {balanceOpen && (
+          <View style={styles.keypad}>
+            <Field label={t('Saldo attuale')} value={balance} onChangeText={setBalance} keyboardType="decimal-pad" selectTextOnFocus />
+            {['123', '456', '789', language === 'it' ? ',0⌫' : '.0⌫'].map(keys => (
+              <View key={keys} style={{ flexDirection: 'row', gap: space.sm }}>
+                {[...keys].map(key => <Button key={key} label={key} compact variant="secondary" style={{ flex: 1 }} onPress={() => pressAmount(key)} />)}
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+
       {kind === 'investment' && (
-        <Card>
+        <View style={[styles.group, styles.padded]}>
           <Text style={type.caption}>{t('Il saldo è quanto hai versato. Il valore di oggi e la scadenza sono facoltativi.')}</Text>
           <Field label={t('Valore di oggi · {0}', currency)} placeholder={t('Se non lo scrivi, conta quanto hai versato')} value={valueToday} onChangeText={setValueToday} keyboardType="decimal-pad" />
           <View style={{ gap: space.sm }}>
@@ -123,23 +187,59 @@ export function AccountEditor({ account, snapshot, archive, desktop, close, save
             {!!maturesOn && <Button label={t('Nessuna scadenza')} variant="ghost" compact onPress={() => setMaturesOn('')} />}
           </View>
           <Field label={t('Cifra a scadenza · {0}', currency)} placeholder={t('Facoltativa')} value={maturityText} onChangeText={setMaturityText} keyboardType="decimal-pad" />
-        </Card>
+        </View>
       )}
-      <Card><SettingRow icon="wallet" title={t('Valuta del conto')} value={currency} disabled={!!account} onPress={() => setSelecting(true)} />
+
+      <View style={styles.group}>
+        <SettingRow icon="wallet" title={t('Valuta del conto')} value={currency} disabled={!!account} onPress={() => setSelecting(true)} />
         <SettingRow icon="bank" title={t('Conta nel saldo totale')} value={t(include ? 'Sì' : 'No')} onPress={() => setInclude(!include)} />
-        <SettingRow icon="savings" title={t('In evidenza')} value={t(favorite ? 'Sì' : 'No')} onPress={() => setFavorite(!favorite)} />
-        <Field label={t('Descrizione')} value={description} onChangeText={setDescription} />
-        {currency !== 'EUR' && (!!manual || !snapshot.quotes.some(q => q.currency === currency)) && <Field label={t('Cambio manuale · 1 EUR in {0}', currency)} keyboardType="decimal-pad" value={manual} onChangeText={setManual} />}
-      </Card>
-      {failed && <Text accessibilityRole="alert" style={type.caption}>{t('Controlla i dati del conto e riprova.')}</Text>}
+        <SettingRow icon="star" title={t('In evidenza')} value={t(favorite ? 'Sì' : 'No')} onPress={() => setFavorite(!favorite)} last />
+      </View>
+      <Field label={t('Descrizione')} placeholder={t('Facoltativa')} value={description} onChangeText={setDescription} />
+      {currency !== 'EUR' && (!!manual || !snapshot.quotes.some(q => q.currency === currency)) && (
+        <Field label={t('Cambio manuale · 1 EUR in {0}', currency)} keyboardType="decimal-pad" value={manual} onChangeText={setManual} />
+      )}
+
+      {position && position.count > 1 && (
+        <View style={[styles.group, styles.position]}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={type.bodyStrong}>{t('Posizione nella lista')}</Text>
+            <Text style={type.caption}>{t('{0} di {1}', String(position.index + 1), String(position.count))}</Text>
+          </View>
+          <IconButton icon="moveUp" label={t('Sposta in alto')} disabled={position.index === 0} onPress={() => position.move(-1)} />
+          <IconButton icon="moveDown" label={t('Sposta in basso')} disabled={position.index >= position.count - 1} onPress={() => position.move(1)} />
+        </View>
+      )}
+
+      {failed && <Text accessibilityRole="alert" style={[type.caption, { color: color.negative }]}>{t('Controlla i dati del conto e riprova.')}</Text>}
       <Button label={t(account ? 'Salva modifiche' : 'Crea conto')} disabled={saving || !name.trim()} onPress={save} />
-    </>
-    <Button label={t('Annulla')} variant="ghost" onPress={cancel} />
-    <Picker visible={selecting} onClose={() => setSelecting(false)} title={t('Valuta del conto')} value={currency}
-      onChange={code => choose(code as CurrencyCode)} searchPlaceholder={t('Cerca valuta')}
-      options={currencyOptions(language, { first: [{ codes: [primary], section: t('Valuta predefinita') }, { codes: recent, section: t('Valute recenti') }],
-        sections: { common: '', all: t('Tutte le valute') } })} />
-  </View>;
-  return desktop ? <Sheet visible onClose={cancel} title={title}><ScrollView keyboardShouldPersistTaps="handled">{body}</ScrollView></Sheet>
-    : <Modal visible onRequestClose={cancel}><Screen tabBar={false}><PageHeader title={title} back={cancel} />{body}</Screen></Modal>;
+      <Button label={t('Annulla')} variant="ghost" onPress={close} />
+      <Picker visible={selecting} onClose={() => setSelecting(false)} title={t('Valuta del conto')} value={currency}
+        onChange={code => choose(code as CurrencyCode)} searchPlaceholder={t('Cerca valuta')}
+        options={currencyOptions(language, { first: [{ codes: [primary], section: t('Valuta predefinita') }, { codes: recent, section: t('Valute recenti') }],
+          sections: { common: '', all: t('Tutte le valute') } })} />
+    </Sheet>
+  );
 }
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: space.sm }}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  identity: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  sectionTitle: { ...type.label, textTransform: 'uppercase', letterSpacing: 0.6, fontFamily: font.semibold, fontSize: 11.5 },
+  choice: { width: 44, height: 44, borderRadius: radius.icon, borderWidth: 1.5, borderColor: color.border, alignItems: 'center', justifyContent: 'center' },
+  swatchRing: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  swatch: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  group: { backgroundColor: color.surfaceRaised, borderRadius: radius.inset, overflow: 'hidden' },
+  padded: { padding: space.md, gap: space.md },
+  keypad: { padding: space.md, gap: space.sm },
+  position: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.xs, paddingLeft: space.md, paddingRight: space.xs },
+});

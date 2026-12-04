@@ -99,10 +99,12 @@ export const categoryPalettes: Record<Scheme, readonly string[]> = {
  * themes: the card is its own dark surface with white text. The colour says which number it is.
  */
 export const kpiGradients = {
-  spent: ['#9A28B2', '#7E1D96', '#48105A'],
-  budget: ['#8F4B09', '#7A3E07', '#4F2604'],
-  balance: ['#2F52DE', '#2443C4', '#15226B'],
-  invest: ['#643DD6', '#5532BE', '#2B176E'],
+  // Muted tones (saturation ~30-45 %) so the cards sit with the neutral surfaces instead of shouting over them.
+  // White text keeps at least 6:1 on the first two stops, where the label and the figure are.
+  spent: ['#7C4A8C', '#623A70', '#2E2234'],
+  budget: ['#7E5A33', '#664828', '#30261C'],
+  balance: ['#465B9E', '#384A82', '#1F2539'],
+  invest: ['#5E50A0', '#4C4185', '#25213D'],
 } as const;
 export type KpiKind = keyof typeof kpiGradients;
 /** Text, pill and border on a gradient KPI card. */

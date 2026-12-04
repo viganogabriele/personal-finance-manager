@@ -1,9 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { Link, usePathname } from 'expo-router';
+import { Link, useFocusEffect, usePathname } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
-import { AccessibilityInfo, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { StyleProp, TextInputProps, TextStyle, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -13,6 +13,8 @@ import { usePendingDraftCount } from '@/features/local-ledger/use-pending-drafts
 import { useLanguage } from '@/i18n/use-language';
 
 import { amountParts } from './format';
+import { Overlay, prefersReducedMotion } from './overlay';
+import { ScrollLockContext } from './sortable';
 import { Icon } from './icon';
 import type { IconName } from './icon';
 import { color, desktopBreakpoint, elevation, font, radius, scheme, size, space, type, withAlpha } from './theme';
@@ -55,17 +57,26 @@ const glowOpacity = scheme === 'light' ? 0.1 : 0.2;
 const tabBarClearance = Platform.OS === 'ios' ? 150 : 120;
 
 /** Scrollable page with the warm header glow, safe areas and room for the floating tab bar. */
-export function Screen({ children, scroll = true, maxWidth = 1180, tabBar = true }: {
+export function Screen({ children, scroll = true, maxWidth = 1240, tabBar = true }: {
   children: ReactNode;
   scroll?: boolean;
   maxWidth?: number;
   tabBar?: boolean;
 }) {
   const { desktop } = useLayout();
+  const [locked, setLocked] = useState(false);
+  // Web: each time the page comes into view it fades in over 140 ms, so switching pages is a soft cut instead of a
+  // hard swap. Native keeps the platform transitions of the stack.
+  const [enter] = useState(() => new Animated.Value(1));
+  useFocusEffect(useCallback(() => {
+    if (!isWeb || prefersReducedMotion()) return;
+    enter.setValue(0);
+    Animated.timing(enter, { toValue: 1, duration: 140, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  }, [enter]));
   const content = (
-    <View style={[styles.content, { maxWidth, alignSelf: desktop ? 'flex-start' : 'center', flex: scroll ? undefined : 1, paddingHorizontal: desktop ? 32 : 16, paddingBottom: scroll ? (tabBar && !desktop ? tabBarClearance : 40) : 0 }]}>
+    <Animated.View style={[styles.content, { opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }, { maxWidth, flex: scroll ? undefined : 1, paddingHorizontal: desktop ? 40 : 16, paddingTop: desktop ? space.xxl : space.md, gap: desktop ? space.xl : space.lg, paddingBottom: scroll ? (tabBar && !desktop ? tabBarClearance : 48) : 0 }]}>
       {children}
-    </View>
+    </Animated.View>
   );
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
@@ -81,19 +92,27 @@ export function Screen({ children, scroll = true, maxWidth = 1180, tabBar = true
           <Rect x="0" y="0" width="100%" height="100%" fill="url(#glow)" />
         </Svg>
       </View>
-      {scroll ? <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.scroll}>{content}</ScrollView> : content}
+      <ScrollLockContext.Provider value={setLocked}>
+        {scroll ? <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets scrollEnabled={!locked}
+          contentContainerStyle={styles.scroll}>{content}</ScrollView> : content}
+      </ScrollLockContext.Provider>
     </SafeAreaView>
   );
 }
 
-/** Round header icons shown on every page: the review queue (with its count) and the settings. */
+/**
+ * Round header icons of the phone pages: the review queue (only while something waits) and the settings.
+ * On desktop the sidebar already holds both, so nothing is repeated in the page.
+ */
 export function HeaderIcons() {
   const { t } = useLanguage();
   const path = usePathname();
   const pending = usePendingDraftCount(path);
+  const { desktop } = useLayout();
+  if (desktop) return null;
   return (
     <>
-      {path !== '/drafts' && <IconButton icon="inbox" label={t('Da rivedere')} href="/drafts" badge={pending} />}
+      {path !== '/drafts' && pending > 0 && <IconButton icon="inbox" label={t('Da rivedere')} href="/drafts" badge={pending} />}
       {path !== '/settings' && <IconButton icon="settings" label={t('Impostazioni')} href="/settings" />}
     </>
   );
@@ -343,26 +362,23 @@ export function Sheet({ visible, onClose, title, children, width = 448, tall }: 
   const { desktop } = useLayout();
   const { t } = useLanguage();
   return (
-    <Modal visible={visible} transparent animationType={desktop ? 'fade' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.scrim, desktop ? styles.scrimCentered : styles.scrimBottom]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Chiudi')} onPress={onClose} style={StyleSheet.absoluteFill} />
-        <View accessibilityViewIsModal role="dialog" aria-label={title} style={[desktop ? styles.dialog : styles.sheet, desktop && { width }, !desktop && tall && styles.sheetTall]}>
-          {!desktop && <View style={styles.grab} />}
-          <View style={styles.sheetHeader}>
-            <Text accessibilityRole="header" numberOfLines={1} style={[type.heading, { flex: 1 }]}>{title}</Text>
-            {desktop ? <IconButton icon="close" label={t('Chiudi')} onPress={onClose} /> : (
-              <Pressable accessibilityRole="button" accessibilityLabel={t('Chiudi')} onPress={onClose} hitSlop={8} style={styles.sheetClose}>
-                <Icon name="close" size={15} tint={color.text} />
-              </Pressable>
-            )}
-          </View>
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} bounces={false}
-            contentContainerStyle={{ gap: space.md }} style={{ flexGrow: 0 }}>
-            {children}
-          </ScrollView>
+    <Overlay visible={visible} onClose={onClose} variant={desktop ? 'center' : 'sheet'} closeLabel={t('Chiudi')}>
+      <View accessibilityViewIsModal role="dialog" aria-label={title} style={[desktop ? styles.dialog : styles.sheet, desktop && { width }, !desktop && tall && styles.sheetTall]}>
+        {!desktop && <View style={styles.grab} />}
+        <View style={styles.sheetHeader}>
+          <Text accessibilityRole="header" numberOfLines={1} style={[type.heading, { flex: 1 }]}>{title}</Text>
+          {desktop ? <IconButton icon="close" label={t('Chiudi')} onPress={onClose} /> : (
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Chiudi')} onPress={onClose} hitSlop={8} style={styles.sheetClose}>
+              <Icon name="close" size={15} tint={color.text} />
+            </Pressable>
+          )}
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} bounces={false}
+          contentContainerStyle={{ gap: space.md }} style={{ flexGrow: 0 }}>
+          {children}
+        </ScrollView>
+      </View>
+    </Overlay>
   );
 }
 
@@ -664,21 +680,18 @@ export function ConfirmDialog({ visible, onClose, onConfirm, title, body, confir
   const { t } = useLanguage();
   const tint = destructive ? color.negative : color.accent;
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={[styles.scrim, styles.scrimCentered]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Annulla')} onPress={onClose} style={StyleSheet.absoluteFill} />
-        <View accessibilityViewIsModal role="alertdialog" aria-label={title} style={[styles.dialog, { width: 400 }]}>
-          <View style={styles.confirmIcon}><IconBadge icon={icon} tint={tint} size={44} /></View>
-          <Text accessibilityRole="header" style={type.heading}>{title}</Text>
-          {!!body && <Text style={[type.body, { color: color.textSecondary }]}>{body}</Text>}
-          <View style={styles.confirmActions}>
-            <Button label={t('Annulla')} variant="secondary" onPress={onClose} style={{ flex: 1 }} />
-            <Button label={confirmLabel} variant={destructive ? 'danger' : 'primary'} icon={destructive ? icon : undefined}
-              onPress={onConfirm} disabled={busy} style={{ flex: 1 }} />
-          </View>
+    <Overlay visible={visible} onClose={onClose} variant="center" closeLabel={t('Annulla')}>
+      <View accessibilityViewIsModal role="alertdialog" aria-label={title} style={[styles.dialog, { width: 400 }]}>
+        <View style={styles.confirmIcon}><IconBadge icon={icon} tint={tint} size={44} /></View>
+        <Text accessibilityRole="header" style={type.heading}>{title}</Text>
+        {!!body && <Text style={[type.body, { color: color.textSecondary }]}>{body}</Text>}
+        <View style={styles.confirmActions}>
+          <Button label={t('Annulla')} variant="secondary" onPress={onClose} style={{ flex: 1 }} />
+          <Button label={confirmLabel} variant={destructive ? 'danger' : 'primary'} icon={destructive ? icon : undefined}
+            onPress={onConfirm} disabled={busy} style={{ flex: 1 }} />
         </View>
       </View>
-    </Modal>
+    </Overlay>
   );
 }
 
@@ -734,9 +747,6 @@ const styles = StyleSheet.create({
   kpi: { height: size.kpiHeight, borderRadius: 20, borderWidth: 1, borderColor: color.border, backgroundColor: color.surface, padding: 12, boxShadow: elevation.card,
     justifyContent: 'space-between' },
   kpiTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  scrim: { flex: 1, backgroundColor: color.veil },
-  scrimBottom: { justifyContent: 'flex-end' },
-  scrimCentered: { alignItems: 'center', justifyContent: 'center' },
   sheet: { backgroundColor: color.sheet, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, borderTopWidth: 1, borderColor: color.border,
     paddingHorizontal: space.lg, paddingTop: 8, paddingBottom: 28, gap: space.md, maxHeight: '94%' },
   dialog: { maxWidth: '92%', maxHeight: '92%', backgroundColor: color.sheet, borderRadius: radius.dialog, borderWidth: 1, borderColor: color.border,

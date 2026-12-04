@@ -229,3 +229,17 @@ test('the v2 migration colours older categories in their order, per kind', () =>
   const colors = Object.fromEntries(db.prepare('SELECT id, color FROM categories').all().map(row => [row.id, row.color]));
   assert.deepEqual(colors, { a: categoryColors[1], b: categoryColors[0], c: '#E46BB0', d: categoryColors[0] });
 });
+
+test('the order dragged on Categorie is saved per kind and survives new categories', async () => {
+  const archive = open();
+  await archive.initialize();
+  const a = await archive.createCategory('Alfa ordine', 'expense');
+  const b = await archive.createCategory('Beta ordine', 'expense');
+  const c = await archive.createCategory('Gamma ordine', 'expense');
+  const income = await archive.createCategory('Entrata ordine', 'income');
+  await archive.saveCategoryOrder([c, a]);
+  const expenses = (await archive.snapshot()).categories.filter(item => item.type === 'expense').map(item => item.id);
+  assert.deepEqual(expenses.slice(0, 2), [c, a], 'the dragged ones come first, in the dragged order');
+  assert.ok(expenses.indexOf(b) > expenses.indexOf(a), 'the ones not listed keep their place after');
+  assert.ok((await archive.snapshot()).categories.some(item => item.id === income), 'the other kind is untouched');
+});

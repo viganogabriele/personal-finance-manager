@@ -22,6 +22,8 @@ export type Section = {
   desktop: { group: 'main' | 'tools' | 'footer'; order: number };
   /** Number shown next to it. */
   badge?: 'pendingDrafts';
+  /** With a badge: the desktop link appears only while the number is above zero (Da rivedere, when drafts wait). */
+  hideWhenEmpty?: boolean;
   /** Shown only when the matching setting is on (V2-10: Investimenti, off by default). */
   optional?: 'investments';
 };
@@ -41,7 +43,7 @@ export const sections: readonly Section[] = [
     paths: ['/commitments', '/reimbursements', '/debts', '/subscriptions', '/person', '/people'],
     mobile: { kind: 'home-link' }, desktop: { group: 'main', order: 5 } },
   { id: 'review', label: 'Da rivedere', icon: 'inbox', href: '/drafts', paths: ['/drafts'],
-    mobile: { kind: 'header' }, desktop: { group: 'tools', order: 1 }, badge: 'pendingDrafts' },
+    mobile: { kind: 'header' }, desktop: { group: 'tools', order: 1 }, badge: 'pendingDrafts', hideWhenEmpty: true },
   { id: 'settings', label: 'Impostazioni', icon: 'settings', href: '/settings', paths: ['/settings', '/categories', '/import', '/archive', '/sync'],
     mobile: { kind: 'header' }, desktop: { group: 'footer', order: 1 } },
 ];

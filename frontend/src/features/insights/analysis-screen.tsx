@@ -1,63 +1,61 @@
-import { Link, useFocusEffect, useRouter } from 'expo-router';
+import { Link, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { currencyDecimals, moneyFromMinorUnits, parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode, Money } from '@/domain/ledger/money';
-import { budgetsForMonth, budgetStatus, cashFlow } from '@/domain/ledger/planning';
 import type { Budget } from '@/domain/ledger/planning';
-import { incomeWithoutRefunds, ownShareMovements, refundHistory, refundTotals, refundTotalsByCategory } from '@/domain/ledger/reimbursements';
 import { categoryLook } from '@/features/categories/appearance';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { amountInput, today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
-import { currencyOptions, monthOptions } from '@/features/pickers/options';
+import { periodParam, thisMonth } from '@/features/period/period';
+import { useSharedPeriod } from '@/features/period/use-period';
+import { categoryOptions, currencyOptions } from '@/features/pickers/options';
 import { useLanguage } from '@/i18n/use-language';
 import { Bars } from '@/ui/charts';
 import {
-  ArchiveStatus, Amount, Button, Card, CardHeader, Chip, EmptyState, Field, HeaderIcons, IconBadge, IconButton, PageHeader, ProgressBar, Screen,
-  Segmented, Skeleton, useLayout,
+  ArchiveStatus, Amount, Button, Card, CardHeader, Columns, EmptyState, Field, HeaderIcons, IconBadge, IconButton, ProgressBar, Screen,
+  Sheet, Skeleton, useLayout,
 } from '@/ui/components';
-import { formatAmount, formatCompact, monthLabel, normalizeAmountInput, shiftMonth, shortDate } from '@/ui/format';
+import { formatAmount, formatCompact, monthLabel, normalizeAmountInput, shiftDay, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import type { IconName } from '@/ui/icon';
-import { GradientKpiCard, KpiAmount, kpiDeltaTextStyle } from '@/ui/kpi-card';
-import type { KpiTiles } from '@/ui/kpi-card';
-import { FilterChip, Picker, usePickerAnchor } from '@/ui/picker';
-import { color, font, kpiInk, radius, space, type, withAlpha } from '@/ui/theme';
-import { CumulativeChart, NotchBar } from '@/ui/trend-charts';
+import { PeriodControl } from '@/ui/period-picker';
+import { FilterChip, SelectField } from '@/ui/picker';
+import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
+import { CumulativeChart } from '@/ui/trend-charts';
 
-import { analysisNotes, change, cumulative, monthCurve, monthDays } from './notes';
+import { analysisModel, monthBudgets } from './analysis-model';
+import { change } from './notes';
 import type { Note } from './notes';
-import { comparisonPeriod, dailyFlow, flowTotals, monthPeriod, primaryCurrency, totalsByCategory } from './summary';
+import { primaryCurrency } from './summary';
 import type { Flow } from './summary';
+
+/** Categories shown before "Mostra tutte". */
+const topCategories = 6;
 
 export default function AnalysisScreen() {
   const { t } = useLanguage();
   const { state, retry } = useLocalSnapshot();
   const [budgets, setBudgets] = useState<Budget[]>([]);
-  const [revision, setRevision] = useState(0);
+  const archive = state.status === 'ready' ? state.archive : undefined;
 
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    if (state.status === 'ready') {
-      void state.archive.planning().then(planning => { if (active) setBudgets(planning.budgets); }).catch(() => undefined);
-    }
-    return () => { active = false; };
-    // `revision` is a reload trigger after a budget change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, revision]));
+  const reloadBudgets = useCallback(() => {
+    void archive?.planning().then(planning => setBudgets(planning.budgets)).catch(() => undefined);
+  }, [archive]);
+  useFocusEffect(reloadBudgets);
 
   if (state.status !== 'ready') {
     return (
       <Screen>
-        <PageHeader title={t('Analisi')} />
+        <Text accessibilityRole="header" style={type.title}>{t('Analisi')}</Text>
         {state.status === 'loading' ? (
-          <View style={styles.stack}>
-            <Skeleton height={176} round={30} />
-            <Skeleton height={260} round={radius.card} />
+          <View style={{ gap: space.lg }}>
+            <Skeleton height={150} round={radius.card} />
+            <Skeleton height={280} round={radius.card} />
           </View>
         ) : (
           <ArchiveStatus status="error" onRetry={retry} />
@@ -67,8 +65,7 @@ export default function AnalysisScreen() {
   }
   return (
     <Screen>
-      <Analysis snapshot={state.snapshot} budgets={budgets} archive={state.archive}
-        onBudgetsChanged={() => { void state.archive.planning().then(planning => setBudgets(planning.budgets)).catch(() => setRevision(value => value + 1)); }} />
+      <Analysis snapshot={state.snapshot} budgets={budgets} archive={state.archive} onBudgetsChanged={reloadBudgets} />
     </Screen>
   );
 }
@@ -79,19 +76,6 @@ function percent(ratio: number) {
   return `${value === 0 ? '' : ratio > 0 ? '+' : '−'}${value} %`;
 }
 
-/** Values between 0 and 1 for the KPI squares: one per column, scaled to the largest (or between the lowest and the highest). */
-function scaled(values: readonly number[], range = false): number[] {
-  const low = range ? Math.min(...values) : 0;
-  const high = Math.max(...values);
-  return values.map(value => high - low > 0 ? (value - low) / (high - low) : 0);
-}
-
-/** Fourteen samples spread over a list (or the list itself when it is shorter). */
-function sample(values: readonly number[], count = 14) {
-  if (values.length <= count) return [...values];
-  return Array.from({ length: count }, (_, index) => values[Math.round((index * (values.length - 1)) / (count - 1))]);
-}
-
 function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   snapshot: LedgerSnapshot;
   budgets: Budget[];
@@ -99,45 +83,25 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   onBudgetsChanged: () => void;
 }) {
   const { t, language } = useLanguage();
-  const { desktop, width } = useLayout();
-  const router = useRouter();
+  const { desktop } = useLayout();
   const todayText = today();
-  const thisMonth = todayText.slice(0, 7);
-  const [month, setMonth] = useState(thisMonth);
+  const [selection, setSelection] = useSharedPeriod();
   const [flow, setFlow] = useState<Flow>('expense');
-  const [view, setView] = useState<'summary' | 'budget'>('summary');
-  const [budgetForm, setBudgetForm] = useState<boolean | { category: string | null; amount: string }>(false);
-  const [budgetBusy, setBudgetBusy] = useState(false);
-  const [budgetError, setBudgetError] = useState('');
-  const budgetOperation = useRef(false);
-  const { ref: periodRef, anchor: periodAnchor, open: openPeriod, close: closePeriod, visible: periodOpen } = usePickerAnchor();
-
-  async function changeBudgets(work: () => Promise<unknown>) {
-    if (budgetOperation.current) return;
-    budgetOperation.current = true;
-    setBudgetBusy(true);
-    setBudgetError('');
-    try {
-      await work();
-      onBudgetsChanged();
-    } catch {
-      setBudgetError(t('Impossibile aggiornare i budget. Riprova.'));
-    } finally {
-      budgetOperation.current = false;
-      setBudgetBusy(false);
-    }
-  }
+  const [allCategories, setAllCategories] = useState(false);
+  const [budgetForm, setBudgetForm] = useState<{ category: string | null; amount: string; editing: boolean }>();
 
   const currencies = [...new Set(snapshot.accounts.map(account => account.currency))].sort();
   const [currencyChoice, setCurrency] = useState<CurrencyCode>();
   const primary = primaryCurrency(snapshot.accounts, snapshot.preferences.primary_currency);
   const mainCurrency = currencies.includes(primary) ? primary : currencies[0] ?? 'EUR';
   const currency = currencyChoice && currencies.includes(currencyChoice) ? currencyChoice : mainCurrency;
+
+  // Memoized by the React Compiler.
   const movements = snapshot.entries.map(entry => entry.movement);
-  const personal = ownShareMovements(movements, snapshot.reimbursements);
-  const income = incomeWithoutRefunds(movements, snapshot.reimbursements);
-  const firstMonth = movements.reduce((first, movement) => movement.date.slice(0, 7) < first ? movement.date.slice(0, 7) : first,
-    shiftMonth(thisMonth, -11));
+  const model = analysisModel({ movements, reimbursements: snapshot.reimbursements, currency, selection, today: todayText });
+  const firstYear = Number(model.period.from.slice(0, 4)) || undefined;
+  // The previous period counts only when it had something in it: otherwise every figure would say "nothing to compare".
+  const before = model.before && (model.before.spent > 0n || model.before.earned > 0n) ? model.before : undefined;
 
   const names = new Map(snapshot.categories.map(category => [category.id, category.name]));
   const byId = new Map(snapshot.categories.map(category => [category.id, category]));
@@ -147,216 +111,126 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   const fmt = (units: bigint) => formatAmount(moneyFromMinorUnits(Number(units), currency), language);
   const lower = (text: string) => language === 'it' ? text.toLowerCase() : text;
 
-  const previousMonth = shiftMonth(month, -1);
-  const previousName = lower(monthLabel(previousMonth, language, false));
-  const period = monthPeriod(month);
-  const refunds = refundTotals(movements, snapshot.reimbursements, period, currency);
-  const previousOwn = refundTotals(movements, snapshot.reimbursements, comparisonPeriod(month, todayText), currency).own;
-  const earned = flowTotals(income, period, currency).income.minorUnits;
-  const { days, elapsed } = monthDays(month, todayText);
-  const current = month === thisMonth;
-  // A projection after a couple of days would be noise: it starts from the fifth day.
-  const projected = current && elapsed >= 5 && elapsed < days ? (refunds.own * BigInt(days)) / BigInt(elapsed) : undefined;
+  // Budgets are monthly: the month chosen, or the current month when the period is not a month.
+  const budgetMonth = selection.mode === 'month' ? selection.anchor.slice(0, 7) : todayText.slice(0, 7);
+  const budget = monthBudgets({ budgets, personal: model.personal, month: budgetMonth, currency, name: id => categoryName(id) });
 
-  // Budgets of the month, in this currency: the overall limit, if any, is the headline; otherwise the category limits add up.
-  const monthBudgets = budgetsForMonth(budgets, month).filter(budget => budget.currency === currency)
-    .sort((a, b) => (a.category_id === null ? -1 : b.category_id === null ? 1 : categoryName(a.category_id).localeCompare(categoryName(b.category_id))));
-  const flows = cashFlow(personal, month);
-  const statuses = monthBudgets.map(budget => ({ budget, ...budgetStatus(budget, flows) }));
-  const overall = statuses.find(item => item.budget.category_id === null);
-  const counted = overall ? [overall] : statuses;
-  const limitTotal = counted.reduce((sum, item) => sum + BigInt(item.budget.limit_minor), 0n);
-  const spentTotal = counted.reduce((sum, item) => sum + item.spent.minorUnits, 0n);
-  const categoryBudgets = new Map(statuses.filter(item => item.budget.category_id !== null).map(item => [item.budget.category_id, item]));
+  // Names used in the comparisons: "novembre" for months, a generic word otherwise.
+  const previousName = selection.mode === 'month'
+    ? lower(monthLabel(model.previous?.from.slice(0, 7) ?? budgetMonth, language, false))
+    : selection.mode === 'year' ? String(Number(selection.anchor.slice(0, 4)) - 1)
+      : t(selection.mode === 'week' ? 'settimana prima' : selection.mode === 'day' ? 'giorno prima' : 'periodo prima');
+  const periodName = selection.mode === 'month' ? monthLabel(selection.anchor.slice(0, 7), language, false)
+    : selection.mode === 'year' ? selection.anchor.slice(0, 4) : t('Questo periodo');
 
-  const currentDays = dailyFlow(personal, monthPeriod(month), currency);
-  const curve = monthCurve(personal, month, currency);
-  const previousCurve = monthCurve(personal, previousMonth, currency);
-  const shownCurve = curve.slice(0, Math.max(0, elapsed));
-  const history = refundHistory(movements, snapshot.reimbursements, month, 6, currency);
-  const notes = analysisNotes({ movements: personal, month, currency, today: todayText, refunds: { returned: refunds.returned, pending: refunds.pending } });
-
-  type Row = { categoryId: string | null; amount: bigint; count: number; share: number; paid?: bigint; returned?: bigint; pending?: bigint };
-  const rows: Row[] = (() => {
-    if (flow === 'income') {
-      return totalsByCategory(income, monthPeriod(month), currency, 'income')
-        .map(row => ({ categoryId: row.categoryId, amount: row.amount.minorUnits, count: row.count, share: row.share }));
-    }
-    const shown = refundTotalsByCategory(movements, snapshot.reimbursements, monthPeriod(month), currency).filter(row => row.own > 0n)
-      .sort((a, b) => (a.own === b.own ? 0 : a.own > b.own ? -1 : 1));
-    const sum = shown.reduce((total, row) => total + row.own, 0n);
-    return shown.map(row => ({ categoryId: row.categoryId, amount: row.own, count: row.count, share: sum ? Number(row.own) / Number(sum) : 0,
-      paid: row.paid, returned: row.returned, pending: row.pending }));
-  })();
-  const previousRows = new Map(totalsByCategory(flow === 'income' ? income : personal, comparisonPeriod(month, todayText), currency, flow)
-    .map(row => [row.categoryId, row.amount.minorUnits]));
-
-  function selectMonth(next: string) {
-    setMonth(next);
-    setBudgetForm(false);
-  }
-  function movementsOf(category?: string | null): Href {
-    return { pathname: '/movements', params: { kind: flow, period: month, currency, basis: 'personal', ...(category !== undefined ? { category: category ?? 'none' } : {}) } };
+  function movementsOf(kind: Flow, category?: string | null): Href {
+    return { pathname: '/movements', params: { kind, period: periodParam(selection), currency, basis: 'personal',
+      ...(category !== undefined ? { category: category ?? 'none' } : {}) } };
   }
 
-  // ---------- Header: period in the title, arrows next to the Riepilogo/Budget switch ----------
-  const monthName = monthLabel(month, language, month.slice(0, 4) !== thisMonth.slice(0, 4));
-  const title = (
-    <Pressable ref={periodRef} accessibilityRole="button" accessibilityLabel={t('Periodo')} accessibilityHint={monthName}
-      aria-haspopup="listbox" onPress={openPeriod} hitSlop={8} style={styles.titleButton}>
-      <Text numberOfLines={1} style={[type.title, { flexShrink: 1 }]}>{monthName}</Text>
-      <View style={styles.titleCaret}><Icon name="chevronDown" size={14} tint={color.text} /></View>
-    </Pressable>
-  );
-  const arrows = (
-    <View style={styles.arrows}>
-      <IconButton icon="back" label={t('Mese precedente')} disabled={month <= firstMonth} onPress={() => selectMonth(shiftMonth(month, -1))} />
-      <IconButton icon="forward" label={t('Mese successivo')} disabled={month >= thisMonth} onPress={() => selectMonth(shiftMonth(month, 1))} />
-    </View>
-  );
-  const viewSwitch = (
-    <Segmented value={view} onChange={setView} options={[{ value: 'summary', label: t('Riepilogo') }, { value: 'budget', label: t('Budget') }]} />
-  );
+  // ---------- Header: the period is the title (shared with Categorie and Movimenti); the currency only when there are several ----------
   const currencyChip = currencies.length > 1 && (
     <FilterChip placeholder={mainCurrency} title={t('Valuta')} icon="money" value={currency} emptyValue={mainCurrency}
       onChange={value => setCurrency(value as CurrencyCode)} options={currencyOptions(language, { only: currencies })} />
   );
-  const header = desktop ? (
+  const header = (
     <View style={styles.header}>
       <View style={styles.headerCopy}>
-        {title}
-        <Text numberOfLines={1} style={type.caption}>{t('Analisi · confronto con {0}', previousName)}</Text>
+        <PeriodControl variant="title" value={selection} onChange={next => { setSelection(next); setAllCategories(false); }} firstYear={firstYear} />
+        <Text numberOfLines={1} style={type.caption}>
+          {before ? t('Analisi · confronto con {0}', previousName) : model.before ? t('Analisi · niente da confrontare con {0}', previousName) : t('Analisi · tutti i movimenti')}
+        </Text>
       </View>
       <View style={styles.headerActions}>
-        <View style={{ width: 240 }}>{viewSwitch}</View>
-        {currencyChip}
-        {arrows}
+        {desktop && currencyChip}
         <HeaderIcons />
       </View>
     </View>
-  ) : (
-    <View style={{ gap: space.md }}>
-      <View style={styles.header}>
-        <View style={styles.headerCopy}>{title}</View>
-        <HeaderIcons />
-      </View>
-      <View style={styles.controls}>
-        <View style={{ flex: 1 }}>{viewSwitch}</View>
-        {arrows}
-      </View>
-      {currencyChip && <View style={styles.controls}>{currencyChip}</View>}
-    </View>
-  );
-  const picker = (
-    <Picker visible={periodOpen} onClose={closePeriod} anchor={periodAnchor} title={t('Periodo')} value={month} onChange={selectMonth}
-      searchable={false} options={monthOptions(firstMonth, thisMonth, thisMonth, language)}
-      onReset={month !== thisMonth ? () => selectMonth(thisMonth) : undefined} resetLabel={t('Questo mese')} />
   );
 
-  // ---------- KPI cards (from B): uscite, budget, saldo ----------
-  const spentChange = change(refunds.own, previousOwn);
-  const kpiSize = desktop ? 30 : 28;
-  const recentDays = currentDays.slice(0, Math.max(1, elapsed)).slice(-14).map(day => Number(day.expense));
-  const netCurve = cumulative(currentDays.slice(0, Math.max(1, elapsed)).map(day => day.income - day.expense));
-  const budgetTiles: KpiTiles = { fill: limitTotal > 0n ? Number(spentTotal) / Number(limitTotal) : 0 };
-  const kpiWidth = Math.min(260, Math.round((width - 32) * 0.66));
-  const kpis = [
-    <GradientKpiCard key="spent" kind="spent" icon="cart" label={t('Uscite')} onPress={() => router.push(movementsOf())}
-      accessibilityLabel={t('Uscite')} style={desktop ? styles.kpiDesktop : { width: kpiWidth }}
-      value={<KpiAmount value={money(refunds.own)} size={kpiSize} />}
-      delta={spentChange === undefined ? t('di tasca tua') : (
-        <>
-          <Icon name={spentChange >= 0 ? 'arrowUp' : 'arrowDown'} size={12} tint={kpiInk.text} />
-          <Text numberOfLines={1} style={kpiDeltaTextStyle}>{t('{0} vs {1}', percent(spentChange), previousName)}</Text>
-        </>
-      )}
-      tiles={{ columns: scaled(recentDays) }} />,
-    <GradientKpiCard key="budget" kind="budget" icon="target" label={t('Budget')} accessibilityLabel={t('Budget')}
-      style={desktop ? styles.kpiDesktop : { width: kpiWidth }}
-      onPress={() => { setView('budget'); if (limitTotal === 0n) setBudgetForm(true); }}
-      value={limitTotal > 0n ? <KpiAmount value={money(limitTotal - spentTotal)} size={kpiSize} signed={spentTotal > limitTotal} />
-        : <Text numberOfLines={1} style={[styles.kpiText, { fontSize: kpiSize - 6 }]}>{t('Nessun limite')}</Text>}
-      delta={limitTotal === 0n ? t('Crea un budget') : spentTotal > limitTotal ? t('oltre il limite di {0}', fmt(limitTotal))
-        : t('ti restano su {0}', fmt(limitTotal))}
-      tiles={budgetTiles} />,
-    <GradientKpiCard key="balance" kind="balance" icon="balance" label={t('Saldo del mese')} accessibilityLabel={t('Saldo del mese')}
-      onPress={() => router.push({ pathname: '/movements', params: { period: month, currency } })}
-      style={desktop ? styles.kpiDesktop : { width: kpiWidth }}
-      value={<KpiAmount value={money(earned - refunds.own)} size={kpiSize} signed />}
-      delta={t('entrate {0}', fmt(earned))}
-      tiles={{ columns: scaled(sample(netCurve), true) }} />,
-  ];
-
-  // "Hai pagato" with the three-colour bar: di tasca tua / restituiti / in attesa.
-  const paidCard = (
-    <Card style={desktop ? styles.kpiDesktop : undefined}>
-      <Text style={type.label}>{t('Hai pagato')}</Text>
-      <Amount value={money(refunds.paid)} size={desktop ? 30 : 32} />
-      {refunds.paid !== refunds.own && (
-        <Text style={type.caption}>{t('ma')} <Text style={{ color: color.text }}>{fmt(refunds.own)}</Text> {t('sono di tasca tua')}</Text>
-      )}
-      <View style={{ flex: desktop ? 1 : undefined }} />
-      {elapsed > 0 && (
-        <Text style={type.caption}>{t('Media al giorno')} <Text style={{ color: color.text }}>{fmt((refunds.own + BigInt(Math.floor(elapsed / 2))) / BigInt(elapsed))}</Text></Text>
-      )}
-      <View accessibilityRole="image" accessibilityLabel={t('Di tasca tua, restituiti e in attesa')} style={styles.split}>
-        {([[refunds.own, color.text], [refunds.returned, color.positive], [refunds.pending, color.warning]] as const)
-          .filter(([units]) => units > 0n).map(([units, tint]) => <View key={tint} style={{ flexGrow: Number(units), flexBasis: 0, backgroundColor: tint }} />)}
-      </View>
-      <View style={styles.legend}>
-        <Legend tint={color.text} label={t('Tua')} value={fmt(refunds.own)} />
-        {refunds.returned > 0n && <Legend tint={color.positive} label={t('Restituiti')} value={fmt(refunds.returned)} />}
-        {refunds.pending > 0n && <Legend tint={color.warning} label={t('In attesa')} value={fmt(refunds.pending)} />}
+  // ---------- 1. The answer: income, spending, what is left ----------
+  const refundNote = model.refunds.paid !== model.refunds.own ? [
+    t('hai pagato {0}', fmt(model.refunds.paid)),
+    model.refunds.returned ? t('{0} restituiti', fmt(model.refunds.returned)) : undefined,
+    model.refunds.pending ? t('{0} in attesa', fmt(model.refunds.pending)) : undefined,
+  ].filter(Boolean).join(' · ') : undefined;
+  const rate = model.earned > 0n ? Number(model.saved) / Number(model.earned) : undefined;
+  const layout = desktop ? 'column' : 'row';
+  const figureSize = desktop ? 34 : 24;
+  const summary = (
+    <Card style={styles.summary}>
+      <View style={desktop ? styles.figures : styles.figuresPhone}>
+        <Figure layout={layout} label={t('Entrate')} tint={color.positive} href={movementsOf('income')}
+          value={<Amount value={money(model.earned)} size={figureSize} signed={model.earned > 0n} tone="positive" />}
+          delta={before && <Delta ratio={change(model.earned, before.earned)} good="up" versus={desktop ? previousName : undefined} />} />
+        <View style={desktop ? styles.figureDivider : styles.figureRule} />
+        <Figure layout={layout} label={t('Uscite')} tint={color.negative} href={movementsOf('expense')}
+          value={<Amount value={money(model.spent > 0n ? -model.spent : 0n)} size={figureSize} signed tone="negative" />}
+          delta={before && <Delta ratio={change(model.spent, before.spent)} good="down" versus={desktop ? previousName : undefined} />}
+          note={refundNote} />
+        <View style={desktop ? styles.figureDivider : styles.figureRule} />
+        <Figure layout={layout} label={t('Risparmio')} tint={color.text}
+          value={<Amount value={money(model.saved)} size={figureSize} signed tone={model.saved < 0n ? 'negative' : undefined} />}
+          note={rate === undefined ? t('Nessuna entrata nel periodo') : rate >= 0
+            ? t('Metti da parte il {0} % delle entrate', Math.round(rate * 100))
+            : t('Hai speso più di quanto è entrato')} />
       </View>
     </Card>
   );
 
-  const kpiRow = desktop ? (
-    <View style={styles.kpiRow}>{kpis}{paidCard}</View>
-  ) : (
-    <View style={{ gap: space.lg }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.kpiScroll} contentContainerStyle={styles.kpiScrollContent}
-        snapToInterval={kpiWidth + space.md} decelerationRate="fast">
-        {kpis}
-      </ScrollView>
-      {refunds.paid !== refunds.own && paidCard}
-    </View>
-  );
-
-  // ---------- Cumulative spending ----------
+  // ---------- 2. One chart ----------
   const axis = (value: number) => formatCompact(value / 10 ** currencyDecimals[currency], language, 0);
-  const sameDay = previousCurve[Math.min(previousCurve.length, Math.max(1, elapsed)) - 1] ?? 0;
-  const versus = elapsed > 0 ? refunds.own - BigInt(sameDay) : 0n;
-  const cumulativeCard = (
-    <Card>
-      <CardHeader icon="flow" title={t('Spesa cumulata')} right={desktop ? <ChartLegend month={lower(monthLabel(month, language, false))} previous={previousName} budget={limitTotal > 0n} /> : undefined} />
-      <View style={styles.stats}>
-        <Stat label={t('Di tasca tua')} value={fmt(refunds.own)} />
-        {projected !== undefined && <Stat label={t('Previsto a fine mese')} value={fmt(projected)} />}
-        {elapsed > 0 && previousCurve.length > 0 && (
-          <Stat label={current ? t('vs {0} allo stesso giorno', previousName) : t('vs {0}', previousName)}
-            value={formatAmount(moneyFromMinorUnits(Number(versus), currency), language, true)} />
+  const chart = model.chart;
+  let chartCard: ReactNode = null;
+  if (chart?.kind === 'cumulative') {
+    const showBudget = selection.mode === 'month' && budget.limit > 0n;
+    const middle = shiftDay(chart.period.from, Math.floor((chart.days - 1) / 2));
+    chartCard = (
+      <Card>
+        <CardHeader icon="flow" title={t('Andamento delle uscite')} />
+        <Text style={[type.caption, { marginTop: -space.sm }]}>{t('Quanto hai speso, giorno dopo giorno, rispetto a {0}.', previousName)}</Text>
+        {chart.elapsed === 0 ? <Text style={type.caption}>{t('Il periodo non è ancora iniziato.')}</Text> : (
+          <CumulativeChart current={chart.current} previous={chart.previous} days={chart.days} height={desktop ? 230 : 180}
+            budget={showBudget ? Number(budget.limit) : undefined} axis={axis}
+            labels={[chart.period.from, middle, chart.period.to].map(day => shortDate(day, language))}
+            accessibilityLabel={t('Andamento delle uscite: {0}', fmt(model.spent))} />
         )}
-      </View>
-      {elapsed === 0 ? <Text style={type.caption}>{t('Il mese non è ancora iniziato.')}</Text> : (
-        <CumulativeChart current={shownCurve} previous={previousCurve} days={days} height={desktop ? 220 : 170}
-          budget={limitTotal > 0n ? Number(limitTotal) : undefined} projection={projected === undefined ? undefined : Number(projected)}
-          labels={['1', String(Math.ceil(days / 2)), String(days)].map(day => `${day} ${lower(monthLabel(month, language, false)).slice(0, 3)}`)}
-          axis={axis}
-          accessibilityLabel={t('Spesa cumulata: {0} su {1}', fmt(refunds.own), limitTotal > 0n ? fmt(limitTotal) : '—')} />
-      )}
-      {!desktop && <ChartLegend month={lower(monthLabel(month, language, false))} previous={previousName} budget={limitTotal > 0n} />}
-    </Card>
-  );
+        <View style={styles.legend}>
+          <LegendLine label={capitalize(periodName)} />
+          {chart.previous.length > 1 && <LegendLine label={capitalize(previousName)} dashed />}
+          {showBudget && <LegendLine label={t('Budget')} tint={color.warning} />}
+        </View>
+      </Card>
+    );
+  } else if (chart?.kind === 'buckets') {
+    const yearly = chart.unit === 'year';
+    chartCard = (
+      <Card>
+        <CardHeader icon="chart" title={t(yearly ? 'Entrate e uscite per anno' : 'Entrate e uscite per mese')} />
+        <Text style={[type.caption, { marginTop: -space.sm }]}>{t(yearly ? 'Tocca un anno per vederlo nel dettaglio.' : 'Tocca un mese per vederlo nel dettaglio.')}</Text>
+        <Bars height={desktop ? 200 : 160} axis={axis} primaryColor={color.negative} secondaryColor={color.positive}
+          onSelect={key => setSelection(yearly
+            ? { ...thisMonth(todayText), mode: 'year', anchor: `${key}-01-01` }
+            : { ...thisMonth(todayText), mode: 'month', anchor: `${key}-01` })}
+          points={chart.buckets.map(item => ({ key: item.key, primary: Number(item.expense), secondary: Number(item.income),
+            label: yearly ? item.key : monthLabel(item.key, language, false).slice(0, 3) }))} />
+        <View style={styles.legend}>
+          <LegendDot label={t('Entrate')} tint={color.positive} />
+          <LegendDot label={t('Uscite')} tint={color.negative} />
+        </View>
+      </Card>
+    );
+  }
 
-  // ---------- Per categoria: notched bars (from C) ----------
-  const top = rows[0]?.amount ?? 1n;
+  // ---------- 3. Where the money goes ----------
+  const rows = model.categories[flow];
+  const shownRows = allCategories ? rows : rows.slice(0, topCategories);
   const categoriesCard = (
     <Card>
-      <CardHeader icon="chart" title={t('Per categoria')} right={(
+      <CardHeader icon="chart" title={t('Dove vanno i soldi')} right={(
         <View accessibilityRole="tablist" style={styles.flowSwitch}>
           {(['expense', 'income'] as const).map(value => (
-            <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: flow === value }} onPress={() => setFlow(value)}
+            <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: flow === value }} onPress={() => { setFlow(value); setAllCategories(false); }}
               hitSlop={6} style={[styles.flowOption, flow === value && styles.flowOptionSelected]}>
               <Text style={[styles.flowText, flow === value && { color: color.onSelected }]}>{t(value === 'expense' ? 'Spese' : 'Entrate')}</Text>
             </Pressable>
@@ -364,267 +238,280 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
         </View>
       )} />
       {rows.length === 0 ? (
-        <EmptyState icon="chart" title={t(flow === 'expense' ? 'Nessuna spesa in questo mese' : 'Nessuna entrata in questo mese')}
-          body={movements.length > 0 ? t('Prova un altro mese.') : t('Registra una spesa con il pulsante + e qui vedi dove vanno i soldi.')} />
+        <EmptyState icon="chart" title={t(flow === 'expense' ? 'Nessuna spesa nel periodo' : 'Nessuna entrata nel periodo')}
+          body={movements.length > 0 ? t('Prova un altro periodo.') : t('Registra una spesa con il pulsante + e qui vedi dove vanno i soldi.')} />
       ) : (
         <View>
-          {rows.map(row => {
+          {shownRows.map(row => {
             const appearance = look(row.categoryId, flow);
-            const limit = flow === 'expense' ? categoryBudgets.get(row.categoryId) : undefined;
-            const before = previousRows.get(row.categoryId) ?? 0n;
-            const ratio = change(row.amount, before);
-            const caption = limit ? t('{0} % del budget di {1}', Math.round((Number(row.amount) / limit.budget.limit_minor) * 100), fmt(BigInt(limit.budget.limit_minor)))
-              : refundNote(row) ?? `${Math.round(row.share * 100)} % · ${row.count} ${t(row.count === 1 ? 'movimento' : 'movimenti')}`;
             return (
-              <Link key={row.categoryId ?? 'none'} href={movementsOf(row.categoryId)} asChild>
-                <Pressable accessibilityRole="link" accessibilityLabel={categoryName(row.categoryId)} style={styles.categoryRow}>
-                  <IconBadge icon={appearance.icon} tint={appearance.color} size={38} />
-                  <View style={styles.categoryBody}>
-                    <View style={styles.categoryLine}>
-                      <Text numberOfLines={1} style={[type.bodyStrong, { flex: 1 }]}>{categoryName(row.categoryId)}</Text>
-                      <Amount value={money(row.amount)} />
+              <Link key={row.categoryId ?? 'none'} href={movementsOf(flow, row.categoryId)} asChild>
+                <Pressable accessibilityRole="link" accessibilityLabel={categoryName(row.categoryId)}>
+                  {({ pressed, hovered }) => (
+                    <View style={[styles.categoryRow, (pressed || hovered) && { backgroundColor: color.surfaceRaised }]}>
+                      <IconBadge icon={appearance.icon} tint={appearance.color} size={36} />
+                      <View style={styles.categoryBody}>
+                        <View style={styles.line}>
+                          <Text numberOfLines={1} style={[type.bodyStrong, { flex: 1 }]}>{categoryName(row.categoryId)}</Text>
+                          <Amount value={money(row.amount)} />
+                        </View>
+                        <View style={styles.line}>
+                          <View style={styles.shareTrack}>
+                            <View style={[styles.shareFill, { width: `${Math.max(1.5, row.share * 100)}%`, backgroundColor: appearance.color }]} />
+                          </View>
+                          <Text style={styles.shareText}>{Math.round(row.share * 100)} %</Text>
+                        </View>
+                      </View>
                     </View>
-                    <NotchBar value={limit ? Number(row.amount) / limit.budget.limit_minor : Number(row.amount) / Number(top || 1n)} tint={appearance.color} />
-                    <View style={styles.categoryLine}>
-                      <Text numberOfLines={1} style={[type.caption, { flex: 1 }]}>{caption}</Text>
-                      {ratio !== undefined ? <Text style={styles.changeText}>{t('{0} vs {1}', percent(ratio), previousName.slice(0, 3))}</Text>
-                        : <Text style={styles.changeText}>{t('nuova')}</Text>}
-                    </View>
-                  </View>
+                  )}
                 </Pressable>
               </Link>
             );
           })}
+          {rows.length > topCategories && (
+            <Pressable accessibilityRole="button" onPress={() => setAllCategories(value => !value)} hitSlop={6} style={styles.more}>
+              <Text style={styles.moreText}>{allCategories ? t('Mostra meno') : t('Mostra tutte ({0})', rows.length)}</Text>
+              <View style={allCategories && styles.flipped}><Icon name="chevronDown" size={13} tint={color.textSecondary} /></View>
+            </Pressable>
+          )}
         </View>
       )}
     </Card>
   );
 
-  function refundNote(row: Row) {
-    if (row.paid === undefined || row.paid === row.amount) return undefined;
-    const parts = [t('hai pagato {0}', fmt(row.paid))];
-    if (row.returned) parts.push(t('{0} restituiti', fmt(row.returned)));
-    if (row.pending) parts.push(t('{0} in attesa', fmt(row.pending)));
-    return parts.join(' · ');
-  }
-
-  // ---------- Cosa abbiamo notato ----------
-  const notesCard = (
+  // ---------- 4. Budget (monthly) ----------
+  const budgetCurrent = budgetMonth === todayText.slice(0, 7);
+  const daysLeft = budgetCurrent ? monthLength(budgetMonth) - Number(todayText.slice(8, 10)) : undefined;
+  const budgetCard = (
     <Card>
-      <CardHeader icon="help" title={t('Cosa abbiamo notato')} right={desktop ? <Text style={type.caption}>{t('Calcolato dai tuoi movimenti')}</Text> : undefined} />
-      {notes.length === 0 ? <Text style={type.caption}>{t('Ancora niente da notare: registra qualche spesa in questo mese.')}</Text> : (
-        <View style={styles.notes}>
-          {notes.map((note, index) => <NoteTile key={index} {...describeNote(note)} />)}
+      <CardHeader icon="target" title={t('Budget di {0}', lower(monthLabel(budgetMonth, language, budgetMonth.slice(0, 4) !== todayText.slice(0, 4))))}
+        right={budget.statuses.length > 0 ? <IconButton icon="plus" label={t('Nuovo budget')} onPress={() => setBudgetForm({ category: null, amount: '', editing: false })} /> : undefined} />
+      {selection.mode !== 'month' && <Text style={[type.caption, { marginTop: -space.sm }]}>{t('I budget sono mensili: qui vedi il mese in corso.')}</Text>}
+      {budget.statuses.length === 0 ? (
+        <View style={styles.budgetEmpty}>
+          <Text style={type.caption}>{t('Scegli quanto vuoi spendere al mese, in tutto o per categoria: qui vedi quanto ti resta.')}</Text>
+          <Button label={t('Crea budget')} icon="plus" variant="secondary" compact fit onPress={() => setBudgetForm({ category: null, amount: '', editing: false })} />
+        </View>
+      ) : (
+        <View style={{ gap: 2 }}>
+          {budget.statuses.map(({ budget: item, spent, remaining }) => {
+            const name = item.category_id ? categoryName(item.category_id) : t('Tutte le spese');
+            const appearance = look(item.category_id);
+            const exceeded = remaining.minorUnits < 0n;
+            return (
+              <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={t('Modifica budget {0}', name)}
+                style={({ pressed, hovered }) => [styles.categoryRow, (pressed || hovered) && { backgroundColor: color.surfaceRaised }]}
+                onPress={() => setBudgetForm({ category: item.category_id, editing: true,
+                  amount: amountInput(moneyFromMinorUnits(item.limit_minor, item.currency), language) })}>
+                <IconBadge icon={item.category_id ? appearance.icon : 'target'} tint={item.category_id ? appearance.color : color.text} size={36} />
+                <View style={styles.categoryBody}>
+                  <View style={styles.line}>
+                    <Text numberOfLines={1} style={[type.bodyStrong, { flex: 1 }]}>{name}</Text>
+                    <Text numberOfLines={1} style={[type.amount, exceeded && { color: color.negative }]}>
+                      {exceeded ? t('+{0} oltre', fmt(-remaining.minorUnits)) : t('{0} rimasti', fmt(remaining.minorUnits))}
+                    </Text>
+                  </View>
+                  <ProgressBar value={Number(spent.minorUnits) / Math.max(1, item.limit_minor)} />
+                  <Text style={type.caption}>{t('{0} di {1}', fmt(spent.minorUnits), fmt(BigInt(item.limit_minor)))}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+          {daysLeft !== undefined && (
+            <Text style={[type.caption, { marginTop: space.sm }]}>
+              {t(daysLeft === 1 ? '1 giorno alla fine del mese' : '{0} giorni alla fine del mese', daysLeft)} · {t('basato su “di tasca tua”')}
+            </Text>
+          )}
         </View>
       )}
     </Card>
   );
-
-  function describeNote(note: Note): { icon: IconName; tint: string; title: string; value: string; caption: string } {
-    switch (note.kind) {
-      case 'up':
-        return { ...appearanceOf(note.categoryId), title: categoryName(note.categoryId), value: percent(note.ratio), caption: t('rispetto a {0}', previousName) };
-      case 'down':
-        return { ...appearanceOf(note.categoryId), title: categoryName(note.categoryId), value: percent(note.ratio), caption: t('sotto la media di 3 mesi') };
-      case 'new':
-        return { ...appearanceOf(note.categoryId), title: categoryName(note.categoryId), value: fmt(note.current), caption: t('prima volta in 4 mesi') };
-      case 'refunds':
-        return { icon: 'arrowDown', tint: color.positive, title: t('Rimborsi'), value: fmt(note.returned > 0n ? note.returned : note.pending),
-          caption: note.returned === 0n ? t('ancora in attesa') : note.pending > 0n ? t('restituiti · {0} in attesa', fmt(note.pending)) : t('tutti restituiti') };
-      case 'largest':
-        return { ...appearanceOf(note.categoryId), title: t('Spesa più alta'), value: fmt(note.amount),
-          caption: `${note.note || categoryName(note.categoryId)} · ${shortDate(note.date, language)}` };
-      case 'pace':
-        return { icon: 'flow', tint: color.warning, title: t('A questo ritmo'), value: fmt(note.projected),
-          caption: t('a fine mese · {0} vs {1}', percent(note.ratio), previousName) };
-      case 'average':
-        return { icon: 'calendar', tint: color.blue, title: t('Media al giorno'), value: fmt(note.perDay), caption: t('di tasca tua') };
-    }
-  }
-  function appearanceOf(id: string | null) {
-    const appearance = look(id);
-    return { icon: appearance.icon, tint: appearance.color };
-  }
-
-  // ---------- Ultimi 6 mesi (one series: di tasca tua, the month shown is lit) ----------
-  const trendCard = (
-    <Card>
-      <CardHeader icon="chart" title={t('Ultimi 6 mesi')} right={<Text style={type.caption}>{t('di tasca tua')}</Text>} />
-      <Bars height={140} axis={value => formatCompact(value / 10 ** currencyDecimals[currency], language, currencyDecimals[currency])}
-        onSelect={selectMonth} selected={month} primaryColor={color.text}
-        points={history.map(item => ({ key: item.month, label: monthLabel(item.month, language, false).slice(0, 3), primary: Number(item.own) }))} />
-    </Card>
-  );
-
-  // ---------- Pianificare: two shortcuts with an icon, not two text links (ANA-06) ----------
-  const planCard = (
-    <View style={styles.shortcuts}>
-      <Shortcut icon="target" tint={color.positive} title={t('Obiettivi e valute')} caption={t('Risparmi, cambi e saldi convertiti')} href="/plan" />
-      <Shortcut icon="calendar" tint={color.blue} title={t('Calendario e previsione')} caption={t('Saldo dei prossimi 30 giorni')} href="/forecast" />
-    </View>
-  );
-
-  // ---------- Budget ----------
-  const daysLeft = current ? days - elapsed : undefined;
-  const editing = budgetForm === true ? { category: null as string | null, amount: '' } : budgetForm || undefined;
-  const budgetHero = monthBudgets.length === 0 ? null : (
-    <Card>
-      <Text style={type.label}>{t(current ? 'Ti restano questo mese' : 'Ti restano in questo mese')}</Text>
-      <Amount value={money(limitTotal - spentTotal)} size={desktop ? 44 : 40} tone={limitTotal < spentTotal ? 'negative' : undefined} />
-      <ProgressBar value={Number(spentTotal) / Math.max(1, Number(limitTotal))} />
-      <Text style={type.caption}>
-        {[t('Su {0}', fmt(limitTotal)), t('basato su “di tasca tua”'),
-          daysLeft === undefined ? undefined : t(daysLeft === 1 ? '1 giorno alla fine del mese' : '{0} giorni alla fine del mese', daysLeft)]
-          .filter(Boolean).join(' · ')}
-      </Text>
-    </Card>
-  );
-  const paceRows = [
-    { label: t('Speso'), value: spentTotal, style: { backgroundColor: color.text } },
-    // The projection covers all expenses, so it is comparable only with an overall limit.
-    ...(projected !== undefined && overall ? [{ label: t('Previsto a fine mese'), value: projected, style: styles.projectedBar }] : []),
-    { label: t('Budget'), value: limitTotal, style: styles.limitBar },
-  ];
-  const paceMax = paceRows.reduce((max, row) => row.value > max ? row.value : max, 1n);
-  const over = projected !== undefined && overall && projected > limitTotal;
-  const paceCard = monthBudgets.length === 0 ? null : (
-    <Card>
-      <CardHeader icon="flow" title={t('Ritmo del mese')} right={projected !== undefined && overall ? (
-        <View style={[styles.pill, { backgroundColor: withAlpha(over ? color.warning : color.positive, 0.14) }]}>
-          <Text style={[styles.pillText, { color: over ? color.warning : color.positive }]}>{t(over ? 'Oltre il ritmo' : 'In linea')}</Text>
-        </View>
-      ) : undefined} />
-      {paceRows.map(row => (
-        <View key={row.label} style={{ gap: 6 }}>
-          <View style={styles.categoryLine}>
-            <Text style={[type.caption, { flex: 1 }]}>{row.label}</Text>
-            <Text style={type.amount}>{fmt(row.value)}</Text>
-          </View>
-          <View style={[styles.paceBar, row.style, { width: `${Math.max(2, (Number(row.value) / Number(paceMax)) * 100)}%` }]} />
-        </View>
-      ))}
-    </Card>
-  );
-
-  const budgetList = (
-    <Card>
-      {!!budgetError && <Text accessibilityRole="alert" style={{ color: color.negative }}>{budgetError}</Text>}
-      {editing && (
-        <BudgetForm key={editing.category ?? 'all'} snapshot={snapshot} currency={currency} month={month} initial={editing}
-          busy={budgetBusy} onCancel={() => setBudgetForm(false)}
-          onRemove={editing.amount ? () => void changeBudgets(async () => {
-            await archive.endBudget(month, currency, editing.category);
-            setBudgetForm(false);
-          }) : undefined}
+  const budgetSheet = (
+    <Sheet visible={!!budgetForm} onClose={() => setBudgetForm(undefined)} title={t(budgetForm?.editing ? 'Modifica budget' : 'Nuovo budget')}>
+      {budgetForm && (
+        <BudgetForm key={`${budgetForm.category ?? 'all'}-${budgetForm.editing}`} snapshot={snapshot} currency={currency} month={budgetMonth} initial={budgetForm}
+          onRemove={budgetForm.editing ? async () => {
+            await archive.endBudget(budgetMonth, currency, budgetForm.category);
+            setBudgetForm(undefined);
+            onBudgetsChanged();
+          } : undefined}
           onSave={async (limit, category) => {
-            await archive.saveBudget(month, limit, category);
-            setBudgetForm(false);
+            await archive.saveBudget(budgetMonth, limit, category);
+            setBudgetForm(undefined);
             onBudgetsChanged();
           }} />
       )}
-      {monthBudgets.length === 0 && !editing && (
-        <EmptyState icon="target" title={t('Nessun budget per questo mese')} body={t('Imposta un limite per categoria e vedi quanto ti resta. Vale anche per i mesi dopo.')}
-          action={<Button label={t('Crea budget')} icon="plus" onPress={() => setBudgetForm(true)} />} />
-      )}
-      {monthBudgets.length > 0 && <CardHeader icon="target" title={t('Limiti del mese')} />}
-      {statuses.map(({ budget, spent, remaining }) => {
-        const name = budget.category_id ? categoryName(budget.category_id) : undefined;
-        const appearance = look(budget.category_id);
-        const exceeded = remaining.minorUnits < 0n;
-        return (
-          <Pressable key={budget.id} accessibilityRole="button" accessibilityLabel={t('Modifica budget {0}', name ?? t('Tutte le spese'))}
-            style={({ pressed }) => [styles.categoryRow, pressed && { backgroundColor: color.surfaceRaised }]}
-            onPress={() => setBudgetForm({ category: budget.category_id, amount: amountInput(moneyFromMinorUnits(budget.limit_minor, budget.currency), language) })}>
-            <IconBadge icon={budget.category_id ? appearance.icon : 'target'} tint={budget.category_id ? appearance.color : color.text} size={38} />
-            <View style={styles.categoryBody}>
-              <View style={styles.categoryLine}>
-                <Text style={[type.bodyStrong, { flex: 1 }]} numberOfLines={1}>{name ?? t('Tutte le spese')}</Text>
-                <Text style={[type.bodyStrong, { color: exceeded ? color.negative : color.text }]}>
-                  {exceeded ? t('+{0} oltre', fmt(-remaining.minorUnits)) : t('{0} rimasti', fmt(remaining.minorUnits))}
-                </Text>
-              </View>
-              <NotchBar value={Number(spent.minorUnits) / budget.limit_minor} tint={budget.category_id ? appearance.color : color.text} />
-              <Text style={type.caption}>{t('{0} di {1} · ogni mese', fmt(spent.minorUnits), fmt(BigInt(budget.limit_minor)))}</Text>
-            </View>
-          </Pressable>
-        );
-      })}
-      {!editing && monthBudgets.length > 0 && (
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Nuovo budget')} style={styles.newBudget} onPress={() => setBudgetForm(true)}>
-          <View style={styles.newBudgetIcon}><Icon name="plus" size={18} tint={color.textSecondary} /></View>
-          <Text style={[type.body, { color: color.textSecondary }]}>{t('Nuovo budget')}</Text>
-        </Pressable>
-      )}
+    </Sheet>
+  );
+
+  // ---------- 5. At most three observations ----------
+  const notesCard = model.notes.length > 0 && (
+    <Card>
+      <CardHeader icon="help" title={t('Da sapere')} />
+      <View>
+        {model.notes.map((note, index) => <NoteRow key={index} first={index === 0} {...describeNote(note)} />)}
+      </View>
     </Card>
   );
 
-  let body: ReactNode;
-  if (view === 'budget') {
-    body = monthBudgets.length === 0 ? budgetList : desktop ? (
-      <View style={styles.columns}>
-        <View style={[styles.column, { flex: 1 }]}>{budgetHero}{paceCard}</View>
-        <View style={[styles.column, { flex: 1.2 }]}>{budgetList}</View>
-      </View>
-    ) : <View style={styles.stack}>{budgetHero}{paceCard}{budgetList}</View>;
-  } else if (desktop) {
-    body = (
-      <>
-        {kpiRow}
-        <View style={styles.columns}>
-          <View style={[styles.column, { flex: 1.5 }]}>{cumulativeCard}{notesCard}{trendCard}{planCard}</View>
-          <View style={[styles.column, { flex: 1 }]}>{categoriesCard}</View>
-        </View>
-      </>
-    );
-  } else {
-    body = <>{kpiRow}{cumulativeCard}{notesCard}{categoriesCard}{trendCard}{planCard}</>;
+  function describeNote(note: Note): { icon: IconName; tint: string; title: string; caption: string; right?: ReactNode } {
+    const category = (id: string | null) => ({ icon: look(id).icon, tint: look(id).color });
+    switch (note.kind) {
+      case 'pace':
+        return { icon: 'flow', tint: note.ratio > 0 ? color.warning : color.positive, title: t('A questo ritmo spenderai {0}', fmt(note.projected)),
+          caption: t('{0} in tutto il periodo prima', fmt(note.previous)), right: <Pill ratio={note.ratio} good="down" /> };
+      case 'up':
+        return { ...category(note.categoryId), title: t('{0} in aumento', categoryName(note.categoryId)),
+          caption: t('{0} invece di {1}', fmt(note.current), fmt(note.previous)), right: <Pill ratio={note.ratio} good="down" /> };
+      case 'down':
+        return { ...category(note.categoryId), title: t('{0} in calo', categoryName(note.categoryId)),
+          caption: t('{0} invece di {1}', fmt(note.current), fmt(note.previous)), right: <Pill ratio={note.ratio} good="down" /> };
+      case 'new':
+        return { ...category(note.categoryId), title: t('{0}: spesa nuova', categoryName(note.categoryId)),
+          caption: t('Niente nel periodo prima'), right: <Amount value={money(note.current)} /> };
+      case 'largest':
+        return { ...category(note.categoryId), title: t('Spesa più alta'),
+          caption: `${note.note || categoryName(note.categoryId)} · ${shortDate(note.date, language)}`, right: <Amount value={money(note.amount)} /> };
+    }
   }
+
+  // ---------- Tools: planning pages ----------
+  const shortcuts = (
+    <View style={styles.shortcuts}>
+      <Shortcut icon="calendar" tint={color.blue} title={t('Calendario e previsione')} caption={t('Saldo dei prossimi 30 giorni')} href="/forecast" />
+      <Shortcut icon="target" tint={color.positive} title={t('Obiettivi e valute')} caption={t('Risparmi, cambi e saldi convertiti')} href="/plan" />
+    </View>
+  );
 
   return (
     <>
       {header}
-      {body}
-      {picker}
+      {!desktop && currencyChip && <View style={styles.phoneChips}>{currencyChip}</View>}
+      {summary}
+      {desktop ? (
+        <Columns ratios={[1.6, 1]}>
+          {[
+            <View key="main" style={styles.column}>{chartCard}{categoriesCard}</View>,
+            <View key="side" style={styles.column}>{budgetCard}{notesCard}{shortcuts}</View>,
+          ]}
+        </Columns>
+      ) : (
+        <>
+          {chartCard}
+          {categoriesCard}
+          {budgetCard}
+          {notesCard}
+          {shortcuts}
+        </>
+      )}
+      {budgetSheet}
     </>
   );
 }
 
-function ChartLegend({ month, previous, budget }: { month: string; previous: string; budget: boolean }) {
-  const { t } = useLanguage();
-  return (
-    <View style={styles.legend}>
-      <View style={styles.legendItem}><View style={[styles.legendLine, { backgroundColor: color.text }]} /><Text style={type.caption}>{month}</Text></View>
-      <View style={styles.legendItem}><View style={[styles.legendLine, styles.legendDashed]} /><Text style={type.caption}>{previous}</Text></View>
-      {budget && <View style={styles.legendItem}><View style={[styles.legendLine, { backgroundColor: color.warning }]} /><Text style={type.caption}>{t('budget')}</Text></View>}
-    </View>
-  );
+function capitalize(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={{ gap: 2 }}>
+function monthLength(month: string) {
+  return new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+}
+
+/**
+ * One of the three headline figures: a coloured dot and label, the amount, the change and an optional note.
+ * A column on desktop (three side by side), a row on phones (label on the left, amount on the right) so long amounts are never cut.
+ */
+function Figure({ label, tint, value, delta, note, href, layout }: {
+  label: string;
+  tint: string;
+  value: ReactNode;
+  delta?: ReactNode;
+  note?: string;
+  href?: Href;
+  layout: 'column' | 'row';
+}) {
+  const row = layout === 'row';
+  const heading = (
+    <View style={styles.figureLabel}>
+      <View style={[styles.dot, { backgroundColor: tint }]} />
       <Text numberOfLines={1} style={type.label}>{label}</Text>
-      <Text numberOfLines={1} style={styles.statValue}>{value}</Text>
+      {href && <Icon name="forward" size={11} tint={color.textMuted} />}
+    </View>
+  );
+  const details = (
+    <>
+      {delta}
+      {!!note && <Text numberOfLines={2} style={type.caption}>{note}</Text>}
+    </>
+  );
+  const body = (hovered: boolean) => row ? (
+    <View style={[styles.figureRow, hovered && styles.figureHover]}>
+      <View style={styles.figureRowCopy}>{heading}{details}</View>
+      {value}
+    </View>
+  ) : (
+    <View style={[styles.figure, hovered && styles.figureHover]}>{heading}{value}{details}</View>
+  );
+  const style = row ? undefined : styles.figureDesktop;
+  if (!href) return <View style={style}>{body(false)}</View>;
+  return (
+    <Link href={href} asChild>
+      <Pressable accessibilityRole="link" accessibilityLabel={label} style={style}>{({ hovered }) => body(!!hovered)}</Pressable>
+    </Link>
+  );
+}
+
+/** "↑ 12 % vs novembre", green when the change is good (more income, less spending) and red otherwise. */
+function Delta({ ratio, good, versus }: { ratio: number | undefined; good: 'up' | 'down'; versus?: string }) {
+  const { t } = useLanguage();
+  if (ratio === undefined) return <Text numberOfLines={1} style={type.caption}>{t('Prima non c’era niente')}</Text>;
+  return (
+    <View style={styles.deltaRow}>
+      <Pill ratio={ratio} good={good} />
+      {!!versus && <Text numberOfLines={1} style={[type.caption, { flexShrink: 1 }]}>{t('vs {0}', versus)}</Text>}
     </View>
   );
 }
 
-function Legend({ tint, label, value }: { tint: string; label: string; value: string }) {
+function Pill({ ratio, good }: { ratio: number; good: 'up' | 'down' }) {
+  const flat = Math.round(Math.abs(ratio) * 100) === 0;
+  const better = good === 'up' ? ratio > 0 : ratio < 0;
+  const tint = flat ? color.textSecondary : better ? color.positive : color.negative;
+  return (
+    <View style={[styles.pill, { backgroundColor: withAlpha(tint, 0.14) }]}>
+      {!flat && <Icon name={ratio > 0 ? 'arrowUp' : 'arrowDown'} size={11} tint={tint} />}
+      <Text style={[styles.pillText, { color: tint }]}>{percent(ratio)}</Text>
+    </View>
+  );
+}
+
+function LegendLine({ label, dashed, tint = color.text }: { label: string; dashed?: boolean; tint?: string }) {
+  return (
+    <View style={styles.legendItem}>
+      <View style={[styles.legendLine, dashed ? styles.legendDashed : { backgroundColor: tint }]} />
+      <Text style={type.caption}>{label}</Text>
+    </View>
+  );
+}
+
+function LegendDot({ label, tint }: { label: string; tint: string }) {
   return (
     <View style={styles.legendItem}>
       <View style={[styles.dot, { backgroundColor: tint }]} />
-      <Text style={type.caption}>{label} <Text style={{ color: color.text, fontFamily: font.semibold }}>{value}</Text></Text>
+      <Text style={type.caption}>{label}</Text>
     </View>
   );
 }
 
-function NoteTile({ icon, tint, title, value, caption }: { icon: IconName; tint: string; title: string; value: string; caption: string }) {
+function NoteRow({ icon, tint, title, caption, right, first }: { icon: IconName; tint: string; title: string; caption: string; right?: ReactNode; first?: boolean }) {
   return (
-    <View style={styles.note}>
-      <IconBadge icon={icon} tint={tint} size={30} />
-      <Text numberOfLines={1} style={[type.label, { marginTop: 4 }]}>{title}</Text>
-      <Text numberOfLines={1} style={styles.noteValue}>{value}</Text>
-      <Text numberOfLines={2} style={styles.noteCaption}>{caption}</Text>
+    <View style={[styles.noteRow, !first && styles.divider]}>
+      <IconBadge icon={icon} tint={tint} size={34} />
+      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+        <Text numberOfLines={1} style={type.bodyStrong}>{title}</Text>
+        <Text numberOfLines={1} style={type.caption}>{caption}</Text>
+      </View>
+      {right}
     </View>
   );
 }
@@ -632,113 +519,124 @@ function NoteTile({ icon, tint, title, value, caption }: { icon: IconName; tint:
 function Shortcut({ icon, tint, title, caption, href }: { icon: IconName; tint: string; title: string; caption: string; href: Href }) {
   return (
     <Link href={href} asChild>
-      <Pressable accessibilityRole="link" accessibilityLabel={title} style={styles.shortcut}>
-        <IconBadge icon={icon} tint={tint} size={38} />
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text numberOfLines={1} style={type.bodyStrong}>{title}</Text>
-          <Text numberOfLines={1} style={type.caption}>{caption}</Text>
-        </View>
-        <Icon name="forward" size={14} tint={color.textMuted} />
+      <Pressable accessibilityRole="link" accessibilityLabel={title}>
+        {({ pressed, hovered }) => (
+          <View style={[styles.shortcut, (pressed || hovered) && { backgroundColor: color.surfaceRaised }]}>
+            <IconBadge icon={icon} tint={tint} size={36} />
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Text numberOfLines={1} style={type.bodyStrong}>{title}</Text>
+              <Text numberOfLines={1} style={type.caption}>{caption}</Text>
+            </View>
+            <Icon name="forward" size={14} tint={color.textMuted} />
+          </View>
+        )}
       </Pressable>
     </Link>
   );
 }
 
-function BudgetForm({ snapshot, currency, month, initial, busy: parentBusy, onSave, onCancel, onRemove }: {
+function BudgetForm({ snapshot, currency, month, initial, onSave, onRemove }: {
   snapshot: LedgerSnapshot;
   currency: CurrencyCode;
   month: string;
-  initial: { category: string | null; amount: string };
-  busy: boolean;
+  initial: { category: string | null; amount: string; editing: boolean };
   onSave: (limit: Money, category: string | null) => Promise<void>;
-  onCancel: () => void;
-  onRemove?: () => void;
+  onRemove?: () => Promise<void>;
 }) {
   const { t, language } = useLanguage();
   const [amount, setAmount] = useState(initial.amount);
   const [category, setCategory] = useState<string | null>(initial.category);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  async function run(work: () => Promise<void>, failure: string) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await work();
+    } catch {
+      setError(failure);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
   return (
     <View style={styles.form}>
-      <Text style={type.label}>{t('Categoria')}</Text>
-      <View style={styles.chips}>
-        <Chip label={t('Tutte le spese')} icon="target" selected={category === null} onPress={() => setCategory(null)} />
-        {snapshot.categories.filter(item => item.type === 'expense').map(item => {
-          const appearance = categoryLook(item);
-          return <Chip key={item.id} label={item.name} icon={appearance.icon} tint={appearance.color} selected={category === item.id} onPress={() => setCategory(item.id)} />;
-        })}
-      </View>
-      <Field label={t('Limite mensile · {0}', currency)} value={amount} onChangeText={setAmount} inputMode="decimal" placeholder="0" />
+      {initial.editing ? (
+        <Text style={type.bodyStrong}>{category ? snapshot.categories.find(item => item.id === category)?.name ?? '?' : t('Tutte le spese')}</Text>
+      ) : (
+        <SelectField label={t('Categoria')} value={category ?? ''} onChange={value => setCategory(value || null)}
+          options={categoryOptions(snapshot.categories, { kind: 'expense', all: t('Tutte le spese') })} />
+      )}
+      <Field label={t('Limite mensile · {0}', currency)} value={amount} onChangeText={setAmount} inputMode="decimal" placeholder="0" autoFocus={!initial.editing} />
       <Text style={type.caption}>{t('Vale da {0} in poi, finché non lo cambi.', monthLabel(month, language))}</Text>
-      {failed && <Text style={{ color: color.negative }}>{t('Inserisci un limite positivo.')}</Text>}
+      {!!error && <Text accessibilityRole="alert" style={{ color: color.negative }}>{error}</Text>}
       <View style={styles.formActions}>
-        {onRemove && <Button label={t('Rimuovi')} variant="ghost" compact disabled={parentBusy} onPress={onRemove} />}
-        <Button label={t('Annulla')} variant="ghost" compact onPress={onCancel} />
-        <Button label={t('Salva limite')} variant="light" compact disabled={busy || !amount.trim()} onPress={async () => {
-          setBusy(true);
-          setFailed(false);
+        {onRemove && <Button label={t('Rimuovi')} variant="danger" compact disabled={busy} onPress={() => void run(onRemove, t('Impossibile aggiornare i budget. Riprova.'))} />}
+        <View style={{ flex: 1 }} />
+        <Button label={t('Salva limite')} compact disabled={busy || !amount.trim()} onPress={() => void run(async () => {
+          let limit: Money;
           try {
-            await onSave(parseMoney(normalizeAmountInput(amount, language, currency), currency), category);
+            limit = parseMoney(normalizeAmountInput(amount, language, currency), currency);
+            if (limit.minorUnits <= 0) throw new Error('not positive');
           } catch {
-            setFailed(true);
-          } finally {
-            setBusy(false);
+            throw new Error('invalid');
           }
-        }} />
+          await onSave(limit, category);
+        }, t('Inserisci un limite positivo.'))} />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: space.lg },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   headerCopy: { flex: 1, minWidth: 0, gap: 2 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 0 },
-  titleButton: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'flex-start', minHeight: 44, maxWidth: '100%' },
-  titleCaret: { width: 26, height: 26, borderRadius: radius.round, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
-  controls: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  arrows: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  kpiRow: { flexDirection: 'row', gap: space.lg, alignItems: 'stretch' },
-  kpiDesktop: { flex: 1, minWidth: 0 },
-  kpiScroll: { marginHorizontal: -space.lg, flexGrow: 0 },
-  kpiScrollContent: { gap: space.md, paddingHorizontal: space.lg },
-  kpiText: { fontFamily: font.light, color: kpiInk.text },
-  columns: { flexDirection: 'row', gap: space.lg, alignItems: 'flex-start' },
-  column: { gap: space.lg, minWidth: 0 },
-  split: { flexDirection: 'row', height: 12, borderRadius: 6, overflow: 'hidden', gap: 3, backgroundColor: color.surfaceRaised },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 6, alignItems: 'center' },
+  phoneChips: { flexDirection: 'row', marginTop: -space.sm },
+  summary: { paddingVertical: space.lg },
+  figures: { flexDirection: 'row', alignItems: 'stretch' },
+  figuresPhone: { gap: space.sm },
+  figureRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.xs, paddingVertical: space.xs, borderRadius: radius.inset },
+  figureRowCopy: { flex: 1, minWidth: 0, gap: 4 },
+  figure: { gap: 6, paddingHorizontal: space.sm, paddingVertical: space.xs, borderRadius: radius.inset },
+  figureHover: { backgroundColor: color.surfaceRaised },
+  figureDesktop: { flex: 1, minWidth: 0, paddingHorizontal: space.sm },
+  figureDivider: { width: StyleSheet.hairlineWidth, backgroundColor: color.borderStrong, marginVertical: space.xs },
+  figureRule: { width: '100%', height: StyleSheet.hairlineWidth, backgroundColor: color.borderStrong },
+  figureLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  deltaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, paddingHorizontal: 8, borderRadius: radius.pill },
+  pillText: { fontFamily: font.semibold, fontSize: 12, fontVariant: ['tabular-nums'] },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6, alignItems: 'center' },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  legendLine: { width: 14, height: 3, borderRadius: 2 },
+  legendLine: { width: 16, height: 3, borderRadius: 2 },
   legendDashed: { backgroundColor: 'transparent', borderTopWidth: 2, borderStyle: 'dashed', borderColor: color.textMuted, height: 0 },
-  dot: { width: 8, height: 8, borderRadius: 2 },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xxl, rowGap: space.sm },
-  statValue: { fontFamily: font.regular, fontSize: 19, lineHeight: 24, color: color.text, fontVariant: ['tabular-nums'] },
   flowSwitch: { flexDirection: 'row', gap: 4, padding: 3, borderRadius: radius.pill, backgroundColor: color.surfaceRaised },
   flowOption: { minHeight: 28, paddingHorizontal: 12, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   flowOptionSelected: { backgroundColor: color.selected },
   flowText: { fontFamily: font.semibold, fontSize: 12.5, color: color.textSecondary },
-  categoryRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, paddingVertical: 10, paddingHorizontal: 6, marginHorizontal: -6,
+  categoryRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 9, paddingHorizontal: 8, marginHorizontal: -8,
     borderRadius: radius.row },
-  categoryBody: { flex: 1, minWidth: 0, gap: 7 },
-  categoryLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  changeText: { fontFamily: font.medium, fontSize: 12, color: color.textSecondary, fontVariant: ['tabular-nums'] },
-  notes: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  note: { flexGrow: 1, flexBasis: '45%', maxWidth: '48%', minWidth: 140, padding: space.md, borderRadius: radius.inset, backgroundColor: color.surfaceRaised, gap: 2 },
-  noteValue: { fontFamily: font.regular, fontSize: 19, lineHeight: 25, color: color.text, fontVariant: ['tabular-nums'] },
-  noteCaption: { fontFamily: font.regular, fontSize: 11.5, lineHeight: 15, color: color.textSecondary },
-  shortcuts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
-  shortcut: { flexGrow: 1, flexBasis: 280, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: 14, borderRadius: radius.card,
+  categoryBody: { flex: 1, minWidth: 0, gap: 6 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  shareTrack: { flex: 1, height: 6, borderRadius: 3, backgroundColor: color.surfacePressed, overflow: 'hidden' },
+  shareFill: { height: '100%', borderRadius: 3 },
+  shareText: { width: 40, textAlign: 'right', fontFamily: font.medium, fontSize: 12, color: color.textSecondary, fontVariant: ['tabular-nums'] },
+  more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, marginTop: space.xs },
+  flipped: { transform: [{ rotate: '180deg' }] },
+  moreText: { fontFamily: font.medium, fontSize: 13, color: color.textSecondary },
+  budgetEmpty: { gap: space.md, alignItems: 'flex-start' },
+  noteRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 10 },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.borderStrong },
+  column: { gap: space.lg },
+  shortcuts: { gap: space.md },
+  shortcut: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: 14, borderRadius: radius.card,
     backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
-  pill: { minHeight: 24, paddingHorizontal: 10, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  pillText: { fontFamily: font.semibold, fontSize: 12 },
-  paceBar: { height: 22, borderRadius: 8 },
-  projectedBar: { backgroundColor: withAlpha(color.warning, 0.16), borderWidth: 1.5, borderStyle: 'dashed', borderColor: color.warning },
-  limitBar: { backgroundColor: color.surfacePressed },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  form: { gap: 10, padding: 12, borderRadius: radius.inset, backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.border },
-  formActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
-  newBudget: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
-  newBudgetIcon: { width: 44, height: 44, borderRadius: radius.row, borderWidth: 1, borderStyle: 'dashed', borderColor: color.textMuted, alignItems: 'center', justifyContent: 'center' },
+  form: { gap: space.md },
+  formActions: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.xs },
 });

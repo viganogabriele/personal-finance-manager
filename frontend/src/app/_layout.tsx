@@ -6,6 +6,7 @@ import { Platform, View } from 'react-native';
 
 import '@/global.css';
 
+import { preloadRoutes } from '@/components/route-preload';
 import { Sidebar } from '@/components/sidebar';
 import { useProfile, useProfileRevision } from '@/features/demo/profile';
 import CalendarReminderBridge from '@/features/local-ledger/calendar-reminder-bridge';
@@ -45,6 +46,7 @@ export default function RootLayout() {
       if (archive && await archive.claimRateRefresh(today())) await archive.cacheReferenceQuotes(await fetchReferenceQuotes());
     }
     void refresh().catch(() => { /* Keep the last available rates offline. */ });
+    if (Platform.OS === 'web') preloadRoutes();
   }, []);
   if (!ready) return <View style={{ flex: 1 }} />;
   return (

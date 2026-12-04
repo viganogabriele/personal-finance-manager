@@ -49,6 +49,7 @@ test('the four totals match their lists and stay separate', () => {
   assert.equal(summary.lentTotals.get('EUR'), 15000);
   assert.deepEqual(summary.owed.map(loan => [loan.account.id, loan.remaining, loan.original]), [['mortgage', 315000, 420000]]);
   assert.equal(summary.owedTotals.get('EUR'), 315000);
+  assert.equal(summary.owedToYouTotals.get('EUR'), 32100 + 15000);
 });
 
 test('recurring costs divide yearly and quarterly rules, count plain recurrences and skip ended ones', () => {
@@ -67,6 +68,9 @@ test('recurring costs divide yearly and quarterly rules, count plain recurrences
   assert.deepEqual(summary.calendar.map(item => [item.rule.id, item.date]), [
     ['music', '2026-12-03'], ['gym', '2026-12-05'], ['gym', '2026-12-12'],
   ]);
+  // Next 30 days (2 December – 31 December): music once, gym four times.
+  assert.deepEqual(summary.upcoming.map(item => item.rule.id), ['music', 'gym', 'gym', 'gym', 'gym']);
+  assert.equal(summary.upcomingTotals.get('EUR'), 1099 + 4 * 1200);
 });
 
 test('people owe the sum of open shares and loans to them; settled shares drop out', () => {
