@@ -19,6 +19,7 @@ import { useLanguage } from '@/i18n/use-language';
 import {
   ArchiveStatus, Amount, Button, Card, Chip, ConfirmDialog, EmptyState, IconBadge, IconButton, ListRow, PageHeader, PersonAvatar, Screen, SearchField, Sheet, useLayout,
 } from '@/ui/components';
+import { Icon } from '@/ui/icon';
 import { PeriodControl } from '@/ui/period-picker';
 import { FilterChip } from '@/ui/picker';
 import { amountParts, dayLabel, formatAmount, monthLabel, numericDate, shiftDay } from '@/ui/format';
@@ -214,27 +215,35 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
   const dateLabel = (date: string) => numericDate(new Date(`${date}T00:00:00Z`), language);
   const dayText = (date: string) => {
     const base = dayLabel(date, language);
-    return date === today() ? `${t('Oggi')} · ${base}` : date === shiftDay(today(), -1) ? `${t('Ieri')} · ${base}` : base;
+    return date === today() ? t('Oggi, {0}', base) : date === shiftDay(today(), -1) ? t('Ieri, {0}', base) : base;
   };
 
   const periodControl = <PeriodControl value={selection} onChange={choosePeriod} variant="chip" firstYear={firstYear} />;
   const filterChips = (
     <>
-      <FilterChip placeholder={t('Tipo')} value={kind} onChange={chooseKind}
+      <FilterChip placeholder={t('Tipo')} value={kind} onChange={chooseKind} allLabel={t('Tutti i tipi')}
         options={kindLabels.map(([value, label]) => ({ value, label: t(label), icon: kindIcons[value] }))} />
-      <FilterChip placeholder={t('Conto')} value={accountId} onChange={chooseAccount} resetLabel={t('Tutti')}
+      <FilterChip placeholder={t('Conto')} value={accountId} onChange={chooseAccount} allLabel={t('Tutti i conti')}
         options={accountOptions(snapshot.accounts, { balances: snapshot.balances, keep: accountId })} />
-      {kind !== 'transfer' && <FilterChip placeholder={t('Categoria')} value={categoryId} onChange={setCategoryId} resetLabel={t('Tutte')}
+      {kind !== 'transfer' && <FilterChip placeholder={t('Categoria')} value={categoryId} onChange={setCategoryId} allLabel={t('Tutte le categorie')}
         options={categoryOptions(snapshot.categories, { kind, none: t('Senza categoria'), keep: categoryId,
           sections: { expense: t('Spese'), income: t('Entrate') } })} />}
-      {people.length > 0 && <FilterChip placeholder={t('Persona')} value={personId} onChange={setPersonId} resetLabel={t('Tutte')}
+      {people.length > 0 && <FilterChip placeholder={t('Persona')} value={personId} onChange={setPersonId} allLabel={t('Tutte le persone')}
         options={personOptions(people)} />}
-      {currencies.length > 1 && <FilterChip placeholder={t('Valuta')} value={currency} onChange={code => setCurrency(code as CurrencyCode | '')} resetLabel={t('Tutte')}
+      {currencies.length > 1 && <FilterChip placeholder={t('Valuta')} value={currency} onChange={code => setCurrency(code as CurrencyCode | '')} allLabel={t('Tutte le valute')}
         options={currencyOptions(language, { only: currencies.filter(code => !selectedAccount || selectedAccount.currency === code || currency === code) })} />}
       {!!day && <Chip label={dateLabel(day)} icon="close" selected onPress={() => setDay('')} />}
       {personal && <Chip label={t('Quota personale')} icon="close" selected onPress={() => router.setParams({ basis: undefined })} />}
-      {filtersActive && <Chip label={t('Azzera filtri')} icon="close" onPress={reset} />}
     </>
+  );
+  const activeCount = [kind, accountId, categoryId, personId, currency, term, personal ? 'p' : '', day].filter(Boolean).length;
+  const resetButton = filtersActive && (
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Azzera filtri')} onPress={reset} hitSlop={6}
+      style={({ hovered, pressed }) => [styles.reset, (hovered || pressed) && styles.resetHover]}>
+      <Icon name="close" size={13} tint={color.accent} />
+      <Text style={styles.resetText}>{t('Azzera filtri')}</Text>
+      <View style={styles.resetCount}><Text style={styles.resetCountText}>{activeCount}</Text></View>
+    </Pressable>
   );
 
   const search = (
@@ -280,7 +289,14 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
   const toolbar = desktop ? (
     <View style={styles.toolbar}>
       <View style={styles.toolbarSearch}>{search}</View>
-      <View style={styles.toolbarFilters}>{filterChips}</View>
+      <View style={styles.toolbarFilters}>
+        <View style={styles.filterLabel}>
+          <Icon name="filter" size={15} tint={color.textSecondary} />
+          <Text style={type.label}>{t('Filtra')}</Text>
+        </View>
+        {filterChips}
+      </View>
+      {resetButton}
     </View>
   ) : (
     <View style={{ gap: space.sm }}>
@@ -288,7 +304,7 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
       <View style={styles.periodRow}>{periodControl}</View>
       <View style={styles.scrollerWrap}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
-          style={styles.scroller} contentContainerStyle={styles.scrollerContent}>{filterChips}</ScrollView>
+          style={styles.scroller} contentContainerStyle={styles.scrollerContent}>{resetButton}{filterChips}</ScrollView>
         <LinearGradient pointerEvents="none" colors={[withAlpha(color.bg, 0), color.bg]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
           style={styles.fade} />
       </View>
@@ -529,14 +545,8 @@ function MovementDetail({ entry, lookup, snapshot, archive, peopleById, deposit,
   return (
     <Card>
       <View style={styles.detailTop}>
-        <Text style={type.label}>{kindText} · {dateText}</Text>
-        {!balanceEntry && (
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <IconButton icon="copy" label={t('Duplica')} disabled={busy}
-              onPress={() => router.push({ pathname: '/movement', params: { id: movement.id, duplicate: '1', origin: 'movements' } })} />
-            <IconButton icon="trash" label={t('Elimina')} disabled={busy || confirming} onPress={() => setConfirming(true)} />
-          </View>
-        )}
+        <View style={styles.kindPill}><Text style={styles.kindText}>{kindText}</Text></View>
+        {!balanceEntry && <IconButton icon="trash" label={t('Elimina')} disabled={busy || confirming} onPress={() => setConfirming(true)} />}
       </View>
       <View style={styles.detailHero}>
         <IconBadge icon={visual.icon} tint={visual.tint} size={52} />
@@ -572,7 +582,7 @@ function MovementDetail({ entry, lookup, snapshot, archive, peopleById, deposit,
               <View key={share.personId} style={styles.shareRow}>
                 <PersonAvatar name={person?.name ?? '?'} tint={person ? personColor(person) : color.warning} size={32} />
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text numberOfLines={1} style={type.bodyStrong}>{person?.name ?? '?'} · {money(share.promised)}</Text>
+                  <Text numberOfLines={1} style={type.bodyStrong}>{person?.name ?? '?'}  <Text style={{ color: color.textSecondary }}>{money(share.promised)}</Text></Text>
                   <Text style={type.caption}>{done ? t('restituito') : t('ancora da ricevere')}</Text>
                 </View>
                 <View style={[styles.pill, { backgroundColor: withAlpha(tint, 0.16) }]}>
@@ -604,7 +614,7 @@ function MovementDetail({ entry, lookup, snapshot, archive, peopleById, deposit,
             <PersonAvatar name={peopleById.get(deposit.personId)?.name ?? '?'}
               tint={peopleById.get(deposit.personId) ? personColor(peopleById.get(deposit.personId)!) : color.warning} size={32} />
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text numberOfLines={1} style={type.bodyStrong}>{peopleById.get(deposit.personId)?.name ?? '?'} · {money(deposit.amount)}</Text>
+              <Text numberOfLines={1} style={type.bodyStrong}>{peopleById.get(deposit.personId)?.name ?? '?'}  <Text style={{ color: color.textSecondary }}>{money(deposit.amount)}</Text></Text>
               <Text style={type.caption}>{t(covered.length === 1 ? 'copre 1 spesa' : 'copre {0} spese', deposit.expenses)}</Text>
             </View>
           </View>
@@ -618,8 +628,13 @@ function MovementDetail({ entry, lookup, snapshot, archive, peopleById, deposit,
         {balanceEntry ? (
           <Button label={t('Apri conto')} variant="secondary" href={{ pathname: '/account', params: { id: movement.accountId } }} />
         ) : (
-          <Button label={t('Modifica')} icon="edit" variant="light" compact style={{ flex: 1 }}
-            href={{ pathname: '/movement', params: { id: movement.id, origin: 'movements' } }} />
+          <>
+            <Button label={t('Modifica')} icon="edit" variant="light" compact style={{ flex: 1 }}
+              href={{ pathname: '/movement', params: { id: movement.id, origin: 'movements' } }} />
+            {/* "Duplica" opens a copy of this movement dated today: handy for the expenses that repeat. */}
+            <Button label={t('Duplica')} icon="copy" variant="secondary" compact style={{ flex: 1 }} disabled={busy}
+              onPress={() => router.push({ pathname: '/movement', params: { id: movement.id, duplicate: '1', origin: 'movements' } })} />
+          </>
         )}
         {movement.type === 'expense' && (
           <Button label={t('Rimborso')} icon="people" variant="secondary" compact style={{ flex: 1 }}
@@ -642,8 +657,16 @@ function DetailRow({ label, value, last }: { label: string; value: string; last?
 const styles = StyleSheet.create({
   emptyActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm, marginTop: space.sm },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  toolbar: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexWrap: 'wrap' },
-  toolbarSearch: { flexGrow: 1, flexBasis: 240, maxWidth: 360, minWidth: 220 },
+  toolbar: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexWrap: 'wrap', padding: space.sm, paddingRight: space.md, borderRadius: radius.card,
+    backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
+  filterLabel: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: space.xs, paddingRight: space.xs },
+  reset: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingLeft: 12, paddingRight: 8, borderRadius: radius.pill,
+    backgroundColor: withAlpha(color.accent, 0.12), marginLeft: 'auto' },
+  resetHover: { backgroundColor: withAlpha(color.accent, 0.2) },
+  resetText: { fontFamily: font.semibold, fontSize: 13.5, color: color.accent },
+  resetCount: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center' },
+  resetCountText: { fontFamily: font.bold, fontSize: 11, color: color.onAccent },
+  toolbarSearch: { flexGrow: 1, flexBasis: 240, maxWidth: 320, minWidth: 220 },
   toolbarFilters: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm, flexShrink: 1 },
   columns: { flex: 1, flexDirection: 'row', gap: space.xl },
   periodRow: { flexDirection: 'row', alignItems: 'center' },
@@ -672,6 +695,8 @@ const styles = StyleSheet.create({
   barLabels: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   barHint: { flexShrink: 1, textAlign: 'center', color: color.textMuted },
   detailTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  kindPill: { minHeight: 28, paddingHorizontal: 12, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: color.surfaceRaised },
+  kindText: { fontFamily: font.semibold, fontSize: 12.5, color: color.textSecondary },
   detailHero: { alignItems: 'center', gap: space.sm, paddingBottom: space.sm },
   detailGroup: { borderRadius: radius.inset, borderWidth: 1, borderColor: color.border, paddingHorizontal: 14 },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: 46 },

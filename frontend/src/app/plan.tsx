@@ -139,7 +139,7 @@ export default function PlanScreen() {
                     <View key={movement.id} style={styles.allocation}>
                       <View style={{ flex: 1 }}>
                         <Amount value={movement.toAmount} />
-                        <Text style={typography.caption}>{shortDate(movement.date, language)}{movement.note ? ` · ${movement.note}` : ''}</Text>
+                        <Text style={typography.caption}>{shortDate(movement.date, language)}{movement.note ? `, ${movement.note}` : ''}</Text>
                       </View>
                       <Button label={allocation ? t('Rimuovi accantonamento') : t('Accantona')} variant={allocation ? 'ghost' : 'secondary'} compact disabled={busy}
                         onPress={() => void run(async store => {
@@ -156,7 +156,7 @@ export default function PlanScreen() {
       <View style={styles.inner}>
         <Text style={typography.cardTitle}>{t('Nuovo obiettivo')}</Text>
         <Field label={t('Nome obiettivo')} value={goalName} onChangeText={setGoalName} placeholder={t('Es. Vacanza, Fondo emergenze')} />
-        <Field label={goalAccount ? t('Traguardo · {0}', goalAccount.currency) : t('Traguardo')} value={goalAmount}
+        <Field label={goalAccount ? t('Traguardo in {0}', goalAccount.currency) : t('Traguardo')} value={goalAmount}
           onChangeText={setGoalAmount} inputMode="decimal" placeholder="0" />
         <SelectField label={t('Conto di destinazione')} value={goalAccountId} placeholder={t('Scegli un conto')} onChange={setGoalAccountId}
           options={accountOptions(accounts)} />
@@ -200,8 +200,7 @@ export default function PlanScreen() {
       {!converted && <Text style={[typography.caption, { color: color.warning }]}>{t('Cambio mancante per almeno una valuta. I saldi restano nelle valute originali.')}</Text>}
       {quotes?.filter(quote => totals.some(total => total.currency === quote.currency)).map(quote => (
         <Link key={quote.currency} href={quote.source === 'ecb' ? ecbSource : frankfurterSource} style={styles.quote}>
-          {quote.source === 'ecb' ? 'BCE' : 'Frankfurter'} · {shortDate(quote.date, language)}
-          {` · 1 EUR = ${quote.unitsPerEuro.replace('.', decimalSeparator)} ${quote.currency}`}
+          {t('{0} del {1}: 1 EUR = {2} {3}', quote.source === 'ecb' ? 'BCE' : 'Frankfurter', shortDate(quote.date, language), quote.unitsPerEuro.replace('.', decimalSeparator), quote.currency)}
         </Link>
       ))}
       <Button label={t('Aggiorna cambi')} icon="sync" variant="secondary" compact fit disabled={busy} onPress={() => void run(async store => {

@@ -23,6 +23,9 @@ const rules: [RegExp, IconName][] = [
   [/telefon|cellular|mobile|phone/, 'phone'],
   [/internet|fibra|wifi/, 'wifi'],
   [/abbonam|subscri|netflix|spotify|streaming/, 'subscription'],
+  [/video|film|serie|\btv\b|cinema/, 'film'],
+  [/cloud|icloud|drive|archivio online|backup/, 'laptop'],
+  [/giornal|news|rivist|quotidian/, 'book'],
   [/salut|medic|farmac|health|dentist|ospedal/, 'health'],
   [/sport|palestr|gym|fitness/, 'sport'],
   [/abbigl|vestit|cloth|scarpe|moda/, 'shirt'],
@@ -69,7 +72,9 @@ export function categoryLook(category: { name: string; type: 'expense' | 'income
 
 /** Icons offered when choosing one by hand. */
 export const categoryIcons: IconName[] = [
-  'cart', 'food', 'coffee', 'car', 'fuel', 'bus', 'plane', 'house', 'bolt', 'phone', 'wifi', 'subscription', 'health', 'sport',
-  'shirt', 'bag', 'gift', 'ticket', 'game', 'music', 'book', 'school', 'pet', 'child', 'beauty', 'tools', 'tax', 'insurance',
-  'bank', 'salary', 'money', 'savings', 'chartUp', 'other',
+  'cart', 'basket', 'store', 'food', 'coffee', 'wine', 'beer', 'cake', 'car', 'fuel', 'parking', 'taxi', 'bus', 'train', 'bike', 'plane',
+  'house', 'building', 'bed', 'key', 'bolt', 'water', 'flame', 'lightbulb', 'phone', 'wifi', 'laptop', 'tv', 'subscription', 'headphones',
+  'health', 'pill', 'sport', 'dumbbell', 'shirt', 'bag', 'scissors', 'beauty', 'gift', 'ticket', 'ticketAlt', 'film', 'game', 'music', 'book',
+  'palette', 'school', 'pet', 'child', 'baby', 'flower', 'leaf', 'umbrella', 'tools', 'hammer', 'tax', 'insurance', 'mail', 'church', 'heart',
+  'bank', 'salary', 'money', 'coins', 'euro', 'savings', 'chartUp', 'trophy', 'globe', 'other',
 ];

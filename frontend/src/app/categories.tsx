@@ -53,7 +53,7 @@ export default function CategoriesScreen() {
     return (
       <ListRow key={category.id} flat icon={look.icon} tint={category.archived ? color.textMuted : look.color} title={category.name}
         subtitle={[count ? `${count} ${t(count === 1 ? 'movimento' : 'movimenti')}` : t('Non usata'),
-          interestIds.has(category.id) ? t('Rendimento') : ''].filter(Boolean).join(' · ')}
+          interestIds.has(category.id) ? t('Rendimento') : ''].filter(Boolean).join(', ')}
         onPress={() => setEditor({ mode: 'edit', id: category.id })}
         right={<Icon name="edit" size={15} tint={color.textSecondary} />} />
     );

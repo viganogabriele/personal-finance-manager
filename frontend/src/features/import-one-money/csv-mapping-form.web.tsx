@@ -42,7 +42,7 @@ export default function CsvMappingForm({ filename, header, busy, onApply }: CsvM
             border: `1px solid ${color.border}`, borderRadius: radius.button, padding: space.sm,
           }}>
           <option value="">{t('Scegli una colonna')}</option>
-          {header.map((name, index) => <option key={index} value={index}>{index + 1} · {name}</option>)}
+          {header.map((name, index) => <option key={index} value={index}>{index + 1}. {name}</option>)}
         </select>
       </div>
     );

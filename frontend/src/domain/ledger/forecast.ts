@@ -175,7 +175,7 @@ export function futureLedgerChanges(
   return movements.filter(movement => movement.date > after).flatMap(movement =>
     getMovementPostings(movement, accounts).filter(posting => posting.accountId === accountId).map(posting => ({
       id: movement.id, date: movement.date,
-      label: movement.type === 'transfer' ? [labels.transfer, movement.note].filter(Boolean).join(' · ') : movement.note || labels.movement,
+      label: movement.type === 'transfer' ? [labels.transfer, movement.note].filter(Boolean).join(', ') : movement.note || labels.movement,
       delta: posting.amount.minorUnits, estimated: false,
       registered: true,
     })),

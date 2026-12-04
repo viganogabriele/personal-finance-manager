@@ -1,39 +1,104 @@
+/**
+ * Synthetic 1Money export for the demo profile and the local screenshots: three years of an invented, ordinary life
+ * (salary, rent, bills, groceries, holidays, a freelance job paid in dollars, savings and two investments), always
+ * ending today so every chart has history. Deterministic: the same day gives the same file.
+ */
 export function demoCsv() {
-  const categories = [['Spesa alimentare', [18, 95]], ['Ristoranti', [12, 60]], ['Trasporti', [2, 40]], ['Casa', [30, 120]],
-    ['Bollette', [40, 110]], ['Svago', [8, 50]], ['Salute', [10, 70]], ['Abbigliamento', [20, 90]], ['Abbonamenti', [5, 18]]];
   let seed = 7;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const between = (low, high) => low + random() * (high - low);
+  const pick = list => list[Math.floor(random() * list.length)];
   const rows = ['"DATA","TIPOLOGIA","DAL CONTO","AL CONTO/ALLA CATEGORIA","IMPORTO","VALUTA","IMPORTO 2","VALUTA 2","TAG","NOTE"'];
   const now = new Date();
+  now.setHours(12, 0, 0, 0);
   const format = date => `${String(date.getDate()).padStart(2, '0')}.${String(date.getMonth() + 1).padStart(2, '0')}.${date.getFullYear()}`;
-  for (let back = 75; back >= 0; back--) {
+  const day = back => {
     const date = new Date(now);
     date.setDate(now.getDate() - back);
-    if (date.getDate() === 27) rows.push(`"${format(date)}","Entrata","Conto Corrente","Stipendio","2150.00","EUR","2150.00","EUR","",""`);
-    if (date.getDate() === 1) rows.push(`"${format(date)}","Trasferimento","Conto Corrente","Risparmi","300.00","EUR","300.00","EUR","",""`);
-    for (let index = Math.floor(random() * 3); index > 0; index--) {
-      const [category, [low, high]] = categories[Math.floor(random() * categories.length)];
-      const amount = (low + random() * (high - low)).toFixed(2);
-      rows.push(`"${format(date)}","Spesa","${random() < 0.7 ? 'Carta' : 'Contanti'}","${category}","${amount}","EUR","${amount}","EUR","",""`);
-    }
-  }
-  const add = (days, type, from, to, amount, currency, note) => {
-    const date = new Date(now);
-    date.setDate(now.getDate() - days);
-    rows.push(`"${format(date)}","${type}","${from}","${to}","${amount}","${currency}","${amount}","${currency}","","${note}"`);
+    return date;
   };
-  add(75, 'Entrata', 'Conto Corrente', 'Saldo iniziale', '5000.00', 'EUR', 'Risparmi iniziali');
-  add(74, 'Trasferimento', 'Conto Corrente', 'Carta', '4000.00', 'EUR', 'Ricarica carta');
-  add(73, 'Trasferimento', 'Conto Corrente', 'Contanti', '1500.00', 'EUR', 'Prelievo');
-  add(40, 'Spesa', 'Carta', 'Ristoranti', '90.00', 'EUR', 'Cena per amici');
-  add(37, 'Entrata', 'Conto Corrente', 'Rimborsi', '90.00', 'EUR', 'Rimborso cena');
-  add(30, 'Spesa', 'Carta', 'Viaggi', '240.00', 'EUR', 'Volo per Luca');
-  add(24, 'Entrata', 'Contanti', 'Rimborsi', '240.00', 'EUR', 'Rimborso volo');
-  add(20, 'Spesa', 'Carta', 'Tecnologia', '800.00', 'EUR', 'Telefono condiviso');
-  add(12, 'Entrata', 'Conto Corrente', 'Rimborsi', '300.00', 'EUR', 'Quota telefono');
-  add(6, 'Spesa', 'Carta', 'Viaggi', '120.00', 'EUR', 'Weekend con Luca');
-  add(10, 'Entrata', 'Dollari', 'Freelance', '500.00', 'USD', 'Lavoro freelance');
-  add(4, 'Spesa', 'Dollari', 'Svago', '35.00', 'USD', 'Libri');
-  return '﻿' + rows.join('\n') + '\n';
+  const push = (date, type, from, to, amount, currency = 'EUR', note = '', tag = '', amount2 = amount, currency2 = currency) => {
+    rows.push(`"${format(date)}","${type}","${from}","${to}","${Number(amount).toFixed(2)}","${currency}","${Number(amount2).toFixed(2)}","${currency2}","${tag}","${note}"`);
+  };
 
+  const years = 3;
+  const start = years * 365 + 20;
+  // Opening balances, the day before the history starts.
+  push(day(start + 1), 'Entrata', 'Conto Corrente', 'Saldo iniziale', 6200, 'EUR', 'Saldo di partenza');
+  push(day(start + 1), 'Entrata', 'Contanti', 'Saldo iniziale', 180, 'EUR', 'Saldo di partenza');
+  push(day(start + 1), 'Entrata', 'Risparmi', 'Saldo iniziale', 3500, 'EUR', 'Saldo di partenza');
+  push(day(start + 1), 'Entrata', 'Dollari', 'Saldo iniziale', 300, 'USD', 'Saldo di partenza');
+
+  let cardMonth = 0;
+  let cardPrevious = 600;
+  for (let back = start; back >= 0; back--) {
+    const date = day(back);
+    const dom = date.getDate();
+    const month = date.getMonth();
+    const yearIndex = years - Math.floor(back / 365);
+    const weekday = date.getDay();
+    const expense = (account, category, low, high, note = '') => {
+      const amount = between(low, high);
+      push(date, 'Spesa', account, category, amount, 'EUR', note);
+      if (account === 'Carta') cardMonth += amount;
+    };
+
+    if (dom === 1) {
+      cardPrevious = cardMonth || cardPrevious;
+      cardMonth = 0;
+      push(date, 'Spesa', 'Conto Corrente', 'Casa', 750 + 25 * yearIndex, 'EUR', 'Affitto');
+      push(date, 'Spesa', 'Carta', 'Sport', 39, 'EUR', 'Palestra');
+      cardMonth += 39;
+    }
+    // The card is topped up with what it spent last month, rounded up.
+    if (dom === 2) push(date, 'Trasferimento', 'Conto Corrente', 'Carta', Math.ceil(cardPrevious / 50) * 50 + 50, 'EUR', 'Ricarica carta');
+    if (dom === 3) push(date, 'Trasferimento', 'Conto Corrente', 'Risparmi', 250 + 50 * yearIndex, 'EUR', 'Risparmio del mese');
+    if (dom === 4 && back > 30) push(date, 'Trasferimento', 'Conto Corrente', 'ETF Mondo', 150, 'EUR', 'Piano di accumulo');
+    if (dom === 8) expense('Carta', 'Abbonamenti', 10.99, 10.99, 'Musica');
+    if (dom === 12) expense('Carta', 'Abbonamenti', 12.99, 12.99, 'Video');
+    if (dom === 18) expense('Carta', 'Abbonamenti', 2.99, 2.99, 'Cloud');
+    if (dom === 10) push(date, 'Spesa', 'Conto Corrente', 'Bollette', between(45, 80) * (month < 2 || month > 9 ? 1.25 : 1), 'EUR', 'Luce');
+    if (dom === 20 && month % 2 === 0) push(date, 'Spesa', 'Conto Corrente', 'Bollette', between(30, 70) * (month < 3 || month > 9 ? 2.2 : 1), 'EUR', 'Gas');
+    if (dom === 22) push(date, 'Spesa', 'Conto Corrente', 'Bollette', 26.9, 'EUR', 'Internet');
+    if (dom === 15) push(date, 'Trasferimento', 'Conto Corrente', 'Contanti', pick([150, 200, 250]), 'EUR', 'Prelievo');
+    if (dom === 27) push(date, 'Entrata', 'Conto Corrente', 'Stipendio', 2900 + 110 * yearIndex, 'EUR', 'Stipendio');
+    if (dom === 16 && month === 11) push(date, 'Entrata', 'Conto Corrente', 'Stipendio', 2900 + 110 * yearIndex, 'EUR', 'Tredicesima');
+    if (dom === 30 && month === 11) push(date, 'Entrata', 'Risparmi', 'Interessi', between(40, 90), 'EUR', 'Interessi annuali');
+    if (dom === 6 && month % 4 === 1) push(date, 'Spesa', 'Conto Corrente', 'Salute', between(60, 140), 'EUR', 'Dentista');
+    if (dom === 14 && month % 3 === 0) push(date, 'Entrata', 'Dollari', 'Freelance', between(150, 400), 'USD', 'Lavoro freelance');
+    if (dom === 21 && month % 3 === 1) push(date, 'Spesa', 'Dollari', 'Tecnologia', between(20, 80), 'USD', 'Software');
+    if (dom === 9 && month === 3) push(date, 'Spesa', 'Conto Corrente', 'Auto', between(380, 520), 'EUR', 'Assicurazione auto');
+
+    // Everyday spending.
+    if (weekday === 6 || weekday === 3) expense(random() < 0.75 ? 'Carta' : 'Contanti', 'Spesa alimentare', 22, 95);
+    if (random() < 0.16) expense('Carta', 'Ristoranti', 18, 65, pick(['', '', 'Pizza', 'Sushi', 'Cena fuori']));
+    if (random() < 0.35 && weekday > 0 && weekday < 6) push(date, 'Spesa', 'Contanti', 'Bar e caffè', between(1.2, 6), 'EUR');
+    if (random() < 0.22) expense(random() < 0.5 ? 'Carta' : 'Contanti', 'Trasporti', 1.9, 22, pick(['', 'Metro', 'Treno', 'Taxi']));
+    if (random() < 0.09) expense('Carta', 'Auto', 45, 75, 'Benzina');
+    if (random() < 0.12) expense('Carta', 'Svago', 8, 55, pick(['', 'Cinema', 'Concerto', 'Libri', 'Museo']));
+    if (random() < (month === 0 || month === 6 ? 0.12 : 0.04)) expense('Carta', 'Abbigliamento', 20, 120);
+    if (random() < 0.04) expense('Carta', 'Casa', 12, 90, pick(['', 'Detersivi', 'Arredamento', 'Ferramenta']));
+    if (random() < 0.025) expense('Contanti', 'Salute', 6, 35, 'Farmacia');
+    if (random() < 0.012) expense('Carta', 'Tecnologia', 25, 260);
+    if (month === 11 && dom > 5 && dom < 24 && random() < 0.3) expense('Carta', 'Regali', 15, 80, 'Regali di Natale');
+    if (month === 7 && dom === 8) expense('Carta', 'Viaggi', 380, 820, 'Vacanze estive');
+    if (month === 7 && dom > 8 && dom < 20 && random() < 0.5) expense('Carta', 'Viaggi', 25, 90, 'Vacanze');
+    if ((month === 3 || month === 9) && dom === 17) expense('Carta', 'Viaggi', 120, 320, 'Weekend fuori');
+  }
+
+  // Investments: the ETF is filled every month above; the savings bond was bought once.
+  push(day(start - 40), 'Trasferimento', 'Risparmi', 'Buono fruttifero', 2000, 'EUR', 'Acquisto buono');
+
+  // Shared expenses and refunds (the demo links them to Luca), a loan and the dollars.
+  const add = (days, type, from, to, amount, currency, note) => push(day(days), type, from, to, amount, currency, note);
+  add(40, 'Spesa', 'Carta', 'Ristoranti', 90, 'EUR', 'Cena per amici');
+  add(37, 'Entrata', 'Conto Corrente', 'Rimborsi', 90, 'EUR', 'Rimborso cena');
+  add(30, 'Spesa', 'Carta', 'Viaggi', 240, 'EUR', 'Volo per Luca');
+  add(24, 'Entrata', 'Contanti', 'Rimborsi', 240, 'EUR', 'Rimborso volo');
+  add(20, 'Spesa', 'Carta', 'Tecnologia', 800, 'EUR', 'Telefono condiviso');
+  add(12, 'Entrata', 'Conto Corrente', 'Rimborsi', 300, 'EUR', 'Quota telefono');
+  add(6, 'Spesa', 'Carta', 'Viaggi', 120, 'EUR', 'Weekend con Luca');
+  add(10, 'Entrata', 'Dollari', 'Freelance', 500, 'USD', 'Lavoro freelance');
+  add(4, 'Spesa', 'Dollari', 'Svago', 35, 'USD', 'Libri');
+  return '﻿' + rows.join('\n') + '\n';
 }

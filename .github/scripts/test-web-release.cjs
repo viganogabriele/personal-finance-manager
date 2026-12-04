@@ -124,17 +124,17 @@ async function verifyRelease(browser, url) {
   await tab('Mese').waitFor();
   await page.goto(url + '/archive');
   await field('Cerca movimenti').fill('Revolut USD');
-  await text('Movimenti visibili · 2').waitFor();
+  await text('Movimenti visibili: 2').waitFor();
   await button('Seleziona movimenti').click();
   await button('Seleziona tutti i visibili').click();
   await button('Cambia tag').click();
   await field('Nuovo tag').fill('collaudo-conti');
   await button('Anteprima modifiche').click();
-  await text('Movimenti da aggiornare · 2').waitFor();
+  await text('Movimenti da aggiornare: 2').waitFor();
   await button('Applica modifiche').click();
   await text('Movimenti aggiornati.').waitFor();
   await field('Cerca movimenti').fill('collaudo-conti');
-  await text('Movimenti visibili · 2').waitFor();
+  await text('Movimenti visibili: 2').waitFor();
   await page.goto(url + '/archive');
 
   const password = 'quadra-test-sintetico';
@@ -273,16 +273,19 @@ async function verifyRelease(browser, url) {
   assert.equal(await original.count(), 0);
   await cleanContext.setOffline(false);
   // The period is chosen in the shared picker: the previous month, then back with "Questo mese".
+  // Nothing changes until "Applica": a wrong tap in the panel is harmless.
   await button('Periodo', clean).click();
   if (previousMonthInLastYear()) await button('Anno precedente', clean).click();
   await button(previousMonthLabel(), clean).click();
+  await button('Applica', clean).click();
   await button('Entrate', clean).filter({ hasText: money('0,00 €') }).waitFor();
   await button('Periodo', clean).click();
   await button('Questo mese', clean).click();
+  await button('Applica', clean).click();
   await button('Entrate', clean).filter({ hasText: money('3,50 €') }).waitFor();
   await clean.goto(url + '/analysis');
   await button('Crea budget', clean).click();
-  await field('Limite mensile · EUR', clean).fill('20');
+  await field('Limite mensile in EUR', clean).fill('20');
   await button('Salva limite', clean).click();
   await clean.getByText(money('16,50 € rimasti')).first().waitFor();
   await clean.goto(url);
@@ -293,7 +296,7 @@ async function verifyRelease(browser, url) {
   await field('Importo del rinnovo', clean).fill('4,90');
   await tab('Annuale', clean).click();
   await button('Salva abbonamento', clean).click();
-  await text('Annuale · Conto sintetico', clean).waitFor();
+  await text('Annuale, Conto sintetico', clean).waitFor();
   await button('Modifica', clean).click();
   await field('Importo del rinnovo', clean).fill('5,90');
   await button('Salva abbonamento', clean).click();
@@ -316,7 +319,7 @@ async function verifyRelease(browser, url) {
   // Desktop: the account opens its own page (/account), left with "Indietro".
   await button('Conto sintetico', clean).filter({ hasText: money('21,90 €') }).click();
   await clean.waitForURL(target => target.pathname === '/account');
-  await text('Saldo · conta nel totale', clean).waitFor();
+  await text('Saldo attuale', clean).waitFor();
   const secondAccountsTab = await cleanContext.newPage();
   await secondAccountsTab.goto(url + '/accounts');
   await button('Conto sintetico', secondAccountsTab).waitFor();
@@ -352,7 +355,7 @@ async function verifyRelease(browser, url) {
   await firstBalance.waitFor();
   await field('Password del backup', clean).fill(password);
   await button('Sblocca anteprima', clean).click();
-  await text('Conti 7 · Movimenti 12 · Importazioni 1', clean).waitFor();
+  await text('Conti 7, movimenti 12, importazioni 1', clean).waitFor();
   await firstBalance.waitFor();
   await button('Sostituisci archivio', clean).click();
   await button('Sostituisci', clean.getByRole('alertdialog')).click();
@@ -360,7 +363,7 @@ async function verifyRelease(browser, url) {
   await clean.reload();
   await text('+83,51 USD', clean).waitFor();
   await button('Rivedi l’archivio precedente', clean).click();
-  await text('Conti 1 · Movimenti 2 · Importazioni 0', clean).waitFor();
+  await text('Conti 1, movimenti 2, importazioni 0', clean).waitFor();
 
   await clean.goto(url + '/accounts?create=1');
   await field('Nome conto', clean).fill('Conto yen');
@@ -374,7 +377,7 @@ async function verifyRelease(browser, url) {
   await field('Creditore', clean).fill('Persona di prova');
   await button(/^Valuta: /, clean).click();
   await button('JPY', clean).click();
-  await field('Importo · JPY', clean).fill('1000');
+  await field('Importo in JPY', clean).fill('1000');
   await button(/^Conto di accredito del prestito: /, clean).click();
   await button('Conto yen', clean).click();
   await button('Salva', clean).click();
@@ -382,12 +385,12 @@ async function verifyRelease(browser, url) {
   await button('Registra pagamento', clean).click();
   await button(/^Conto di addebito: /, clean).click();
   await button('Conto yen', clean).click();
-  await field('Importo · JPY', clean).fill('300');
+  await field('Importo in JPY', clean).fill('300');
   await button('Salva', clean).click();
   await text(money('700 ¥'), clean).first().waitFor();
   await clean.goto(url + '/accounts');
   await button('Conto yen', clean).filter({ hasText: money('700 ¥') }).click();
-  await link('Aggiungi movimento', clean).click();
+  await link('Aggiungi', clean).click();
   await tab('Entrata', clean).click();
   await typeAmount('1000', clean);
   await saveEntry(clean);

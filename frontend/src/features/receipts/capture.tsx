@@ -65,7 +65,7 @@ export function ReceiptCapture({ onPhoto, onClose }: ReceiptCaptureProps) {
           )}
         </View>
         <View style={styles.footer}>
-          <Text style={styles.caption}>{error ? t('Impossibile acquisire la foto. Riprova.') : t('Inquadra tutto lo scontrino · resta sul telefono')}</Text>
+          <Text style={styles.caption}>{error ? t('Impossibile acquisire la foto. Riprova.') : t('Inquadra tutto lo scontrino. La foto resta sul telefono.')}</Text>
           <View style={styles.actions}>
             <Button label={t('Galleria')} variant="secondary" disabled={busy} onPress={() => void acquire(false)} />
             <Pressable accessibilityRole="button" accessibilityLabel={t('Scatta la foto')} accessibilityState={{ disabled: !ready || busy }}

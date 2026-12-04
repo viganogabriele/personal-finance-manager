@@ -207,7 +207,7 @@ export default function ImportScreen() {
           <Card>
             <Text accessibilityRole="header" style={styles.heading}>{t('Esito dell’importazione')}</Text>
             <Text accessibilityLiveRegion="polite" style={styles.count}>{outcome.written} {t('salvati')}</Text>
-            <Text style={styles.body}>{outcome.skipped} {t('già registrati ·')} {outcome.invalid} {t('non validi ·')} {outcome.review} {t('da rivedere')}</Text>
+            <Text style={styles.body}>{t('{0} già registrati, {1} non validi, {2} da rivedere', outcome.skipped, outcome.invalid, outcome.review)}</Text>
             {outcome.review > 0 && (
               <Pressable accessibilityRole="button" disabled={busy} onPress={() => void reviewAgain()} style={styles.textButton}>
                 <Text style={styles.link}>{t('Torna all’anteprima')}</Text>
@@ -223,14 +223,14 @@ export default function ImportScreen() {
               <Text style={styles.secondary}>{file.name}</Text>
               {preview.period && (
                 <Text style={styles.secondary}>
-                  {dateFormat.format(new Date(preview.period.from))} – {dateFormat.format(new Date(preview.period.to))}
+                  {dateFormat.format(new Date(preview.period.from))} - {dateFormat.format(new Date(preview.period.to))}
                 </Text>
               )}
               <Text accessibilityLiveRegion="polite" style={styles.count}>
                 {count} {count === 1 ? t('movimento') : t('movimenti')}
               </Text>
               <Text style={styles.body}>
-                {preview.counts.expense} {t('spese ·')} {preview.counts.income} {t('entrate ·')} {preview.counts.transfer} {t('trasferimenti')}
+                {t('{0} spese, {1} entrate, {2} trasferimenti', preview.counts.expense, preview.counts.income, preview.counts.transfer)}
               </Text>
             </Card>
 
@@ -275,7 +275,7 @@ export default function ImportScreen() {
                   </Text>
                 </Pressable>
                 {showCategories && (
-                  <Text style={styles.body}>{preview.categories.map(({ name }) => name).join(' · ')}</Text>
+                  <Text style={styles.body}>{preview.categories.map(({ name }) => name).join(', ')}</Text>
                 )}
               </Card>
             )}
@@ -283,7 +283,7 @@ export default function ImportScreen() {
             <Card>
               <Text accessibilityRole="header" style={styles.heading}>{t('Righe da rivedere')}</Text>
               <Text style={styles.secondary}>
-                {invalidRows} {t('non valide ·')} {reviewRows.length - invalidRows} {t('da verificare')}
+                {t('{0} non valide, {1} da verificare', invalidRows, reviewRows.length - invalidRows)}
               </Text>
               {nativeImport && Object.keys(nativeImport.input.choices ?? {}).length > 0 && (
                 <Button label={t('Azzera scelte dei conti')} variant="ghost" compact disabled={busy}
@@ -291,7 +291,7 @@ export default function ImportScreen() {
               )}
               {reviewRows.map((row) => {
                 if (row.status === 'invalid') {
-                  const column = 'column' in row.issue ? ` · ${t(row.issue.column)}` : '';
+                  const column = 'column' in row.issue ? `, ${t(row.issue.column)}` : '';
                   return (
                     <Text key={row.source.line} style={styles.warning}>
                       {t('Riga')} {row.source.line}. {t(issueMessages[row.issue.code])}{column}
@@ -305,10 +305,10 @@ export default function ImportScreen() {
                         <Text style={type.bodyStrong}>{t('Riga {0}. Scegli il conto {1} ({2}).', row.source.line, name, currency)}</Text>
                         {candidates.map((candidate, index) => {
                           const balance = nativeImport?.accountBalances.get(candidate.id);
-                          const name = balance ? `${candidate.name} · ${formatDelta(balance)}` : candidate.name;
+                          const name = balance ? `${candidate.name} ${formatDelta(balance)}` : candidate.name;
                           return <Button key={candidate.id} variant="secondary" compact disabled={busy || !nativeImport}
-                            label={candidate.archived ? t('Usa conto archiviato {0} · {1}', name, index + 1)
-                              : t('Usa {0} · {1}', name, index + 1)}
+                            label={candidate.archived ? t('Usa conto archiviato {0} ({1})', name, index + 1)
+                              : t('Usa {0} ({1})', name, index + 1)}
                             onPress={() => {
                               if (!nativeImport) return;
                               const input = nativeImport.input;
@@ -341,11 +341,11 @@ export default function ImportScreen() {
                         ? current.filter(value => value !== line) : [...current, line])}
                       style={styles.row}>
                       <Text style={styles.accountName}>
-                        {checked ? '☑' : '☐'} {t('Riga')} {line} · {dateFormat.format(new Date(date))} · {accountName}
+                        {checked ? '☑' : '☐'} {t('Riga {0}, {1}, {2}', line, dateFormat.format(new Date(date)), accountName)}
                       </Text>
                       <Amount value={amount} signed />
                       <Text style={styles.secondary}>
-                        {t('Già presenti:')} {matches.map(match => t('{0}, riga {1}', match.filename, match.line)).join(' · ')}
+                        {t('Già presenti:')} {matches.map(match => t('{0}, riga {1}', match.filename, match.line)).join(', ')}
                       </Text>
                     </Pressable>
                   );

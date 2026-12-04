@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
@@ -15,6 +15,43 @@ AccessibilityInfo.addEventListener?.('reduceMotionChanged', value => { reduceMot
 /** Whether the system asks for reduced motion (read at start and kept up to date). */
 export function prefersReducedMotion() {
   return reduceMotion;
+}
+
+/**
+ * Esc closes the layer on top (Web, desktop keyboards). Every open layer pushes its close action; the newest one wins,
+ * so Esc inside a picker opened from a sheet closes the picker only.
+ */
+const escapeStack: { current: () => void }[] = [];
+let escapeListening = false;
+function listenForEscape() {
+  if (escapeListening || Platform.OS !== 'web' || typeof window === 'undefined') return;
+  escapeListening = true;
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !escapeStack.length) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    escapeStack[escapeStack.length - 1].current();
+  }, true);
+}
+
+/** Whether a layer (sheet, dialog, picker) is open: page-level shortcuts leave Esc and Enter to it. */
+export function hasOpenLayer() {
+  return escapeStack.length > 0;
+}
+
+/** Registers `onClose` as the Esc action while `active` is true (Web only). Used by every layer and by full-page cards. */
+export function useEscape(active: boolean, onClose: () => void) {
+  const close = useEffectEvent(onClose);
+  useEffect(() => {
+    if (!active) return;
+    listenForEscape();
+    const entry = { current: () => close() };
+    escapeStack.push(entry);
+    return () => {
+      const index = escapeStack.lastIndexOf(entry);
+      if (index >= 0) escapeStack.splice(index, 1);
+    };
+  }, [active]);
 }
 
 /** The iOS sheet curve: quick start, long soft landing. Used for every layer so they all move the same way. */
@@ -66,6 +103,7 @@ export function Overlay({ visible, onClose, variant, closeLabel, children, keybo
   const [held, setHeld] = useState(children);
   if (visible && held !== children) setHeld(children);
   const [height, setHeight] = useState(0);
+  useEscape(visible, onClose);
   if (!mounted) return null;
 
   const veil = { opacity: progress };

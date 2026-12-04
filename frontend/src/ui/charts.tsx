@@ -1,8 +1,38 @@
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 
+import { prefersReducedMotion } from './overlay';
 import { color, font, withAlpha } from './theme';
+
+const easeOut = (x: number) => 1 - (1 - x) ** 3;
+
+/**
+ * 0 → 1 over `duration` ms (ease-out) every time `key` changes: charts draw themselves in (the donut sweeps, bars
+ * grow). Jumps straight to 1 when the system asks for reduced motion.
+ */
+export function useTween(key: string, duration = 650) {
+  const [progress, setProgress] = useState(1);
+  const [seen, setSeen] = useState<string>();
+  if (seen !== key) {
+    setSeen(key);
+    if (!prefersReducedMotion() && typeof requestAnimationFrame !== 'undefined') setProgress(0);
+  }
+  useEffect(() => {
+    if (prefersReducedMotion() || typeof requestAnimationFrame === 'undefined') return;
+    let frame = 0;
+    const start = Date.now();
+    const tick = () => {
+      const ratio = Math.min(1, (Date.now() - start) / duration);
+      setProgress(easeOut(ratio));
+      if (ratio < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [key, duration]);
+  return progress;
+}
 
 /**
  * On the Web react-native-svg turns `onPress` into React Native responder props on the raw <path>/<circle>, which
@@ -38,6 +68,8 @@ export function Donut({ slices, size = 220, thickness = 22, selected, onSelect, 
   const r = (size - thickness) / 2;
   const c = size / 2;
   const gap = slices.length > 1 ? Math.min(0.06, 6 / r) : 0;
+  // The ring sweeps in clockwise whenever its data changes (a new period, expenses ↔ income).
+  const progress = useTween(slices.map(slice => `${slice.key}:${Math.round(slice.value * 1000)}`).join('|'), 700);
   let angle = -Math.PI / 2;
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={label} style={{ width: size, height: size }}>
@@ -45,19 +77,27 @@ export function Donut({ slices, size = 220, thickness = 22, selected, onSelect, 
         <Circle cx={c} cy={c} r={r} stroke={color.surfaceRaised} strokeWidth={thickness} fill="none" />
         <G>
           {total > 0 && slices.map(slice => {
-            const sweep = (slice.value / total) * Math.PI * 2;
-            const start = angle + gap / 2;
-            const end = angle + sweep - gap / 2;
+            const sweep = (slice.value / total) * Math.PI * 2 * progress;
+            // Round ends reach past the arc by half the thickness: pull them in so the gaps stay even.
+            const cap = slices.length > 1 ? thickness / 2 / r : 0;
+            const start = angle + gap / 2 + cap;
+            const end = angle + sweep - gap / 2 - cap;
+            const middle = angle + sweep / 2;
             angle += sweep;
             if (sweep >= Math.PI * 2 - 0.0001) {
               return <Circle key={slice.key} cx={c} cy={c} r={r} stroke={slice.color} strokeWidth={thickness} fill="none"
                 {...slicePress(onSelect ? () => onSelect(slice.key) : undefined)} />;
             }
-            if (end <= start) return null;
             const dim = selected && selected !== slice.key;
+            if (end <= start) {
+              // Too small for an arc: a dot of the ring's thickness keeps the category visible.
+              if (sweep < gap) return null;
+              return <Circle key={slice.key} cx={c + r * Math.cos(middle)} cy={c + r * Math.sin(middle)} r={Math.min(thickness / 2, (sweep * r) / 2)}
+                fill={dim ? withAlpha(slice.color, 0.25) : slice.color} {...slicePress(onSelect ? () => onSelect(slice.key) : undefined)} />;
+            }
             return (
               <Path key={slice.key} d={arcPath(c, c, r, start, end)} stroke={dim ? withAlpha(slice.color, 0.25) : slice.color}
-                strokeWidth={selected === slice.key ? thickness + 6 : thickness} strokeLinecap="butt" fill="none"
+                strokeWidth={selected === slice.key ? thickness + 6 : thickness} strokeLinecap="round" fill="none"
                 {...slicePress(onSelect ? () => onSelect(slice.key) : undefined)} />
             );
           })}
@@ -105,6 +145,7 @@ export function Bars({ points, height = 150, onSelect, selected, primaryColor = 
 }) {
   const max = Math.max(1, ...points.map(point => Math.max(point.primary, point.secondary ?? 0)));
   const dense = points.length > 16;
+  const grow = useTween(points.map(point => `${point.key}:${point.primary}:${point.secondary ?? ''}`).join('|'), 600);
   return (
     <View style={{ gap: 8 }}>
       <View style={[styles.bars, { height }]}>
@@ -126,10 +167,10 @@ export function Bars({ points, height = 150, onSelect, selected, primaryColor = 
               <Pressable key={point.key} disabled={!onSelect} onPress={() => onSelect?.(point.key)} accessibilityLabel={point.label}
                 style={[styles.barSlot, { gap: dense ? 1 : 3 }]}>
                 {point.secondary !== undefined && (
-                  <View style={[styles.bar, { height: Math.max(point.secondary > 0 ? 3 : 0, (point.secondary / max) * (height - 4)),
+                  <View style={[styles.bar, { height: Math.max(point.secondary > 0 ? 3 : 0, (point.secondary / max) * (height - 4) * grow),
                     backgroundColor: secondaryColor, opacity: dim ? 0.35 : 1 }]} />
                 )}
-                <View style={[styles.bar, { height: Math.max(point.primary > 0 ? 3 : 0, (point.primary / max) * (height - 4)),
+                <View style={[styles.bar, { height: Math.max(point.primary > 0 ? 3 : 0, (point.primary / max) * (height - 4) * grow),
                   backgroundColor: primaryColor, opacity: dim ? 0.35 : 1 }]} />
               </Pressable>
             );

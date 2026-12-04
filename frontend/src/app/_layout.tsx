@@ -1,5 +1,6 @@
 import { Inter_300Light, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, useFonts } from '@expo-google-fonts/inter';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import materialSymbols from 'expo-symbols/androidWeights/regular';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useSyncExternalStore } from 'react';
 import { Platform, View } from 'react-native';
@@ -34,7 +35,8 @@ const hydrated = () => true;
 const notHydrated = () => Platform.OS !== 'web';
 
 export default function RootLayout() {
-  useFonts({ Inter_300Light, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
+  useFonts({ Inter_300Light, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold,
+    ...(Platform.OS === 'web' ? { [materialSymbols.name]: materialSymbols.font } : {}) });
   useSystemAppearance();
   const ready = useSyncExternalStore(noop, hydrated, notHydrated);
   const { desktop } = useLayout();

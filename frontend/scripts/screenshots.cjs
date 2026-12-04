@@ -77,7 +77,7 @@ const server = createServer(async (request, response) => {
               await page.getByRole('button', { name: /^Categoria: / }).filter({ visible: true }).first().click();
               await page.getByRole('button', { name: category, exact: true }).filter({ visible: true }).last().click();
             }
-            await page.getByLabel('Limite mensile · EUR').fill(limit);
+            await page.getByLabel('Limite mensile in EUR').fill(limit);
             await page.getByRole('button', { name: 'Salva limite', exact: true }).click();
             await page.waitForTimeout(600);
             continue;

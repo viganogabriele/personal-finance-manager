@@ -212,7 +212,7 @@ export default function ReimbursementsScreen() {
 
   const paymentForm = !expense && selectedPerson && (
     <Card>
-      <CardHeader icon="arrowDown" title={t('Registra rimborso · {0}', selectedPerson.name)} />
+      <CardHeader icon="arrowDown" title={t('Registra il rimborso di {0}', selectedPerson.name)} />
       {paymentCurrencies.length > 1 && (
         <SelectField label={t('Valuta')} value={currency} disabled={busy} options={currencyOptions(language, { only: paymentCurrencies })}
           onChange={code => {
@@ -237,7 +237,7 @@ export default function ReimbursementsScreen() {
                 return (
                   <ListRow key={movement.id} icon={look?.icon} tint={look?.color}
                     title={movement.note?.trim() || account?.name || t('Entrata')}
-                    subtitle={[shortDate(movement.date, language), account?.name].filter(Boolean).join(' · ')}
+                    subtitle={[shortDate(movement.date, language), account?.name].filter(Boolean).join(', ')}
                     right={<Amount value={{ currency, minorUnits: available }} />}
                     selected={paymentId === movement.id} onPress={() => { if (!busy) setPaymentId(movement.id); }} />
                 );
@@ -261,7 +261,7 @@ export default function ReimbursementsScreen() {
             const label = source?.note?.trim() || (source && shortDate(source.date, language)) || t('Spesa');
             return (
               <Field key={share.id} inputMode="decimal" editable={!busy}
-                label={t('Quota {0} · {1} · da ricevere {2}', i + 1, label, formatAmount({ currency, minorUnits: share.remaining }, language))}
+                label={t('Quota {0}, {1}, da ricevere {2}', i + 1, label, formatAmount({ currency, minorUnits: share.remaining }, language))}
                 value={amounts[share.id] ?? ''}
                 onChangeText={value => setAmounts(values => ({ ...values, [share.id]: value }))} />
             );
@@ -337,7 +337,7 @@ export default function ReimbursementsScreen() {
           return (
             <CommitRow key={share.id} first={position === 0} title={visual.title} selected={open}
               leading={<IconBadge icon={visual.icon} tint={visual.tint} />}
-              subtitle={[person?.name, shortDate(source.date, language)].filter(Boolean).join(' · ')}
+              subtitle={[person?.name, shortDate(source.date, language)].filter(Boolean).join(', ')}
               progress={share.received > 0 && share.remaining > 0 ? share.received / share.minor_units : undefined}
               right={share.remaining > 0
                 ? <AwaitingAmount currency={source.amount.currency} minorUnits={share.remaining} />
@@ -415,7 +415,7 @@ export default function ReimbursementsScreen() {
           <Amount value={selectedExpense.amount} size={28} />
           {selectedPerson && (
             <>
-              <Field label={t('Quota di {0} · {1}', selectedPerson.name, selectedExpense.amount.currency)}
+              <Field label={t('Quota di {0} in {1}', selectedPerson.name, selectedExpense.amount.currency)}
                 inputMode="decimal" value={shareAmount} onChangeText={setShareAmount} editable={!busy} />
               <Text style={typography.label}>{t('Come conta nel riepilogo')}</Text>
               <View style={styles.chips}>

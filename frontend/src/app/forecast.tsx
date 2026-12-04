@@ -37,7 +37,7 @@ export default function ForecastScreen() {
   const currentYear = today().slice(0, 4);
   const dateLabel = (date: string) => shortDayLabel(date, language, currentYear);
   const periodLabel = (start: string, end: string) => [start, end]
-    .map(date => `${shortDate(date, language)}${date.slice(0, 4) === currentYear ? '' : ` ${date.slice(0, 4)}`}`).join(' – ');
+    .map(date => `${shortDate(date, language)}${date.slice(0, 4) === currentYear ? '' : ` ${date.slice(0, 4)}`}`).join(' - ');
   const route = useLocalSearchParams<{ account?: string; from?: string; occurrence?: string; new?: string }>();
   const [data, setData] = useState<Snapshot>();
   const [accountId, setAccountId] = useState(route.account ?? '');
@@ -296,7 +296,7 @@ export default function ForecastScreen() {
             }} signed tone="auto" />}
             onPress={() => { if (!busy) showOccurrence(item); }} />
           <Text style={typography.caption}>
-            {item.rule.subscription_months ? `${t('Abbonamento')} · ` : ''}
+            {item.rule.subscription_months ? `${t('Abbonamento')}, ` : ''}
             {item.status === 'linked' ? t('Collegata al registro') :
               item.status === 'skipped' ? t('Saltata') : item.rule.estimated ? t('Stimata') : t('Programmata')}
           </Text>
@@ -325,7 +325,7 @@ export default function ForecastScreen() {
                   : movement.date >= dayOffset(item.date, -7) && movement.date <= dayOffset(item.date, 7)),
               ).slice(0, 15).map(({ movement }) => (movement.type === 'expense' || movement.type === 'income') && (
                 <Button variant="secondary" compact key={movement.id} disabled={busy}
-                  label={t('Collega {0} · {1} · {2}', dateLabel(movement.date), formatDelta(movement.amount), movement.note || t('Movimento'))}
+                  label={t('Collega {0}, {1}, {2}', dateLabel(movement.date), formatDelta(movement.amount), movement.note || t('Movimento'))}
                   onPress={() => changeOccurrence(item, { movement_id: movement.id })} />
               ))}
             </>)}
@@ -395,14 +395,14 @@ export default function ForecastScreen() {
                   <View style={styles.chips}>
                     <Chip label={t('Aggiungi uscita simulata')} selected={!moveId} onPress={() => setMoveId('')} />
                     {occurrences.filter(item => item.status === 'pending' && item.rule.kind === 'expense').map(item =>
-                      <Chip key={item.id} label={t('Sposta {0} · {1}', item.rule.name, dateLabel(item.date))} selected={moveId === item.id} onPress={() => setMoveId(item.id)} />)}
+                      <Chip key={item.id} label={t('Sposta {0} del {1}', item.rule.name, dateLabel(item.date))} selected={moveId === item.id} onPress={() => setMoveId(item.id)} />)}
                   </View>
                   <Text style={typography.label}>{t('Data scenario')}</Text>
                   <DatePicker label={t('Data scenario')} value={scenarioDate} onChange={setScenarioDate} min={from} max={through} />
                   {!moveId && <Field label={t('Importo scenario')} value={scenarioAmount} onChangeText={setScenarioAmount} keyboardType="decimal-pad" />}
                   <Button label={t('Calcola scenario')} onPress={previewScenario} />
                   {variant && <Inset>
-                    <Text style={typography.caption}>{t('Minimo con scenario')} · {dateLabel(variant.minDate)}</Text>
+                    <Text style={typography.caption}>{t('Minimo con scenario il {0}', dateLabel(variant.minDate))}</Text>
                     <Amount value={variant.min} size={26} signed tone="auto" />
                   </Inset>}
                 </Card>}

@@ -82,7 +82,7 @@ export function DraftCard({ draft, snapshot, rules, preferences, busy, photo, on
 
   const title = details.merchant || details.note || t('Spesa');
   const meta = [details.date ? shortDate(details.date, language) : undefined, t(sourceLabels[draft.source]),
-    rule && !chosenCategory && !details.category.trim() ? t('come l’ultima volta') : undefined].filter(Boolean).join(' · ');
+    rule && !chosenCategory && !details.category.trim() ? t('come l’ultima volta') : undefined].filter(Boolean).join(', ');
   const refundModes: { value: RefundMode; label: string }[] = [{ value: 'all', label: t('Tutto') }, { value: 'half', label: t('Metà') }];
   const ready = !!amount && eligible.some(item => item.id === accountId) && !busy;
   const accountLook = account ? accountAppearance(account) : undefined;

@@ -80,7 +80,7 @@ export function previousPeriod(selection: PeriodSelection, today: string): Perio
 
 type Translate = (text: string, ...values: (string | number)[]) => string;
 
-/** "Dicembre", "Dicembre 2025", "Oggi", "Ieri", "1 – 7 dic", "2026", "3 nov – 4 dic", "Tutto il periodo". */
+/** "Dicembre", "Dicembre 2025", "Oggi", "Ieri", "1 dic - 7 dic", "2026", "3 nov - 4 dic", "Tutto il periodo". */
 export function periodLabel(selection: PeriodSelection, language: Language, today: string, t: Translate) {
   const period = resolvePeriod(selection);
   const year = today.slice(0, 4);
@@ -97,7 +97,7 @@ export function periodLabel(selection: PeriodSelection, language: Language, toda
       const { from, to } = period!;
       if (from === to) return shortDayLabel(from, language, year);
       const withYear = (date: string) => date.slice(0, 4) !== year ? `${shortDate(date, language)} ${date.slice(0, 4)}` : shortDate(date, language);
-      return `${withYear(from)} – ${withYear(to)}`;
+      return `${withYear(from)} - ${withYear(to)}`;
     }
   }
 }

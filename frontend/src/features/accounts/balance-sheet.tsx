@@ -10,19 +10,25 @@ import { today } from '@/features/local-ledger/presentation';
 import { categoryOptions } from '@/features/pickers/options';
 import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
-import { Amount, Button, Chip, ChoiceRow, IconBadge, Sheet } from '@/ui/components';
-import { formatAmount, normalizeAmountInput } from '@/ui/format';
+import { Amount, Button, IconBadge, Segmented, Sheet } from '@/ui/components';
+import { Icon } from '@/ui/icon';
+import { normalizeAmountInput } from '@/ui/format';
 import { SelectField } from '@/ui/picker';
 import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
 
 export type BalanceMode = 'expense' | 'income' | 'adjustment';
 
-/** Result of reading what the person typed: the real balance, or nothing while the text is not a valid amount. */
-export function readReportedBalance(text: string, language: 'it' | 'en', account: Pick<LedgerAccount, 'currency'>, negative: boolean) {
-  if (!text.trim()) return undefined;
+/**
+ * Result of reading what the person typed: the real balance, or nothing while the text is not a valid amount.
+ * A leading minus ("-120", "−120") means the account is in the red.
+ */
+export function readReportedBalance(text: string, language: 'it' | 'en', account: Pick<LedgerAccount, 'currency'>) {
+  const trimmed = text.trim();
+  if (!trimmed || /^[-−]$/.test(trimmed)) return undefined;
+  const negative = /^[-−]/.test(trimmed);
   try {
-    const value = parseMoney(normalizeAmountInput(text, language, account.currency), account.currency);
-    return moneyFromMinorUnits(negative && value.minorUnits > 0 ? -value.minorUnits : value.minorUnits, account.currency);
+    const value = parseMoney(normalizeAmountInput(trimmed.replace(/^[-−+]\s*/, ''), language, account.currency), account.currency);
+    return moneyFromMinorUnits(negative ? -value.minorUnits : value.minorUnits, account.currency);
   } catch {
     return undefined;
   }
@@ -55,13 +61,12 @@ export function BalanceSheet({ visible, onClose, account, snapshot, archive, onD
       .get(account.id) ?? moneyFromMinorUnits(0, account.currency);
   }, [snapshot, account.id, account.currency]);
   const [text, setText] = useState('');
-  const [negative, setNegative] = useState(current.minorUnits < 0);
   const [mode, setMode] = useState<BalanceMode>();
   const [categoryId, setCategoryId] = useState<string | null>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const reported = readReportedBalance(text, language, account, negative);
+  const reported = readReportedBalance(text, language, account);
   const difference = reported ? reported.minorUnits - current.minorUnits : 0;
   const allowed = allowedBalanceModes(difference);
   const choice = mode && allowed.includes(mode) ? mode : allowed[0];
@@ -70,7 +75,8 @@ export function BalanceSheet({ visible, onClose, account, snapshot, archive, onD
   const fallback = categories.find(item => item.name === t('Altro') || item.name === 'Altro' || item.name === 'Other')?.id ?? null;
   const category = categories.find(item => item.id === (categoryId === undefined ? fallback : categoryId));
   const decimals = currencyDecimals[account.currency];
-  const invalid = !!text.trim() && !reported;
+  const invalid = !!text.trim() && !/^[-−]$/.test(text.trim()) && !reported;
+  const tone = difference < 0 ? color.negative : color.positive;
 
   async function save() {
     if (!reported || !choice || busy) return;
@@ -91,61 +97,62 @@ export function BalanceSheet({ visible, onClose, account, snapshot, archive, onD
     }
   }
 
-  const options: { value: BalanceMode; title: string; subtitle: string }[] = [
-    { value: 'expense', title: t('Registra come spesa'),
-      subtitle: category ? t('Categoria {0} · appare nelle analisi', category.name) : t('Senza categoria · appare nelle analisi') },
-    { value: 'income', title: t('Registra come entrata'), subtitle: t('Solo se il saldo vero è più alto') },
-    { value: 'adjustment', title: t('Non registrare'), subtitle: t('Correggi il saldo senza toccare le analisi') },
+  // Only the two choices that fit the difference: record it (as an expense when money is missing, as an income when
+  // there is more) or just correct the balance.
+  const options: { value: BalanceMode; label: string; note: string }[] = [
+    ...(difference < 0 ? [{ value: 'expense' as const, label: t('Spesa'), note: t('La differenza entra nelle analisi come spesa.') }] : []),
+    ...(difference > 0 ? [{ value: 'income' as const, label: t('Entrata'), note: t('La differenza entra nelle analisi come entrata.') }] : []),
+    { value: 'adjustment', label: t('Solo correzione'), note: t('Il saldo cambia, le analisi no.') },
   ];
+  const chosen = options.find(option => option.value === choice);
 
   return (
     <Sheet visible={visible} onClose={onClose} title={t('Bilancio')}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space.md }} showsVerticalScrollIndicator={false}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space.lg }} showsVerticalScrollIndicator={false}>
         <View style={styles.head}>
-          <IconBadge icon={look.icon} tint={look.color} size={36} />
-          <Text style={[type.caption, { flex: 1 }]}>{t('Quanto c’è davvero su {0}?', account.name)}</Text>
+          <IconBadge icon={look.icon} tint={look.color} size={40} />
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text style={type.bodyStrong}>{t('Quanto c’è davvero su {0}?', account.name)}</Text>
+            <Text style={type.caption}>{t('Scrivi il saldo che vedi in banca o nel portafoglio.')}</Text>
+          </View>
         </View>
-        <Text style={[type.caption, { textAlign: 'center' }]}>{t('In Quadra: {0}', formatAmount(current, language))}</Text>
-        <View style={styles.entry}>
+        <View style={styles.compare}>
+          <View style={styles.compareCell}>
+            <Text style={type.caption}>{t('Saldo registrato')}</Text>
+            <Amount value={current} size={17} tone={current.minorUnits < 0 ? 'negative' : undefined} />
+          </View>
+          <Icon name="forward" size={14} tint={color.textMuted} />
+          <View style={[styles.compareCell, { alignItems: 'flex-end' }]}>
+            <Text style={type.caption}>{t('Differenza')}</Text>
+            {reported && difference !== 0
+              ? <Amount value={moneyFromMinorUnits(difference, account.currency)} signed size={17} tone={difference < 0 ? 'negative' : 'positive'} />
+              : <Text style={[styles.compareEmpty]}>{reported ? t('Nessuna') : ' '}</Text>}
+          </View>
+        </View>
+        <View style={[styles.entry, invalid && { borderColor: color.negative }, reported && difference !== 0 && { borderColor: withAlpha(tone, 0.6) }]}>
           <TextInput accessibilityLabel={t('Saldo vero')} value={text} onChangeText={setText} autoFocus inputMode="decimal"
-            keyboardType="decimal-pad" selectTextOnFocus placeholder={`0${decimals ? (language === 'it' ? ',' : '.') + '0'.repeat(decimals) : ''}`}
+            keyboardType="numbers-and-punctuation" selectTextOnFocus onSubmitEditing={() => void save()} placeholder={`0${decimals ? (language === 'it' ? ',' : '.') + '0'.repeat(decimals) : ''}`}
             placeholderTextColor={color.textMuted} style={styles.input} />
           <Text style={styles.currency}>{account.currency}</Text>
         </View>
-        <View style={styles.signRow}>
-          <Chip label={t('Saldo in negativo')} selected={negative} onPress={() => setNegative(!negative)} />
-        </View>
-        {invalid && <Text accessibilityRole="alert" style={[type.caption, { color: color.negative, textAlign: 'center' }]}>
-          {t('Scrivi un importo valido, per esempio {0}.', `1${language === 'it' ? '.234,50' : ',234.50'}`)}</Text>}
-        {reported && difference === 0 && <Text style={[type.caption, { textAlign: 'center' }]}>{t('Il saldo è già giusto: niente da registrare.')}</Text>}
+        <Text style={[type.caption, { marginTop: -space.sm }, invalid && { color: color.negative }]}>
+          {invalid ? t('Scrivi un importo valido, per esempio {0}.', `1${language === 'it' ? '.234,50' : ',234.50'}`)
+            : t('Se il conto è in rosso, scrivi il meno davanti: {0}.', `-120${language === 'it' ? ',00' : '.00'}`)}
+        </Text>
+        {reported && difference === 0 && <Text style={[type.bodyStrong, { color: color.positive }]}>{t('Il saldo è già giusto: niente da registrare.')}</Text>}
         {reported && difference !== 0 && (
-          <View style={[styles.pill, { backgroundColor: withAlpha(difference < 0 ? color.negative : color.positive, 0.16) }]}>
-            <Text style={[type.bodyStrong, { color: difference < 0 ? color.negative : color.positive }]}>{t('Differenza')} </Text>
-            <Amount value={moneyFromMinorUnits(difference, account.currency)} signed size={15} dim={false}
-              tone={difference < 0 ? 'negative' : 'positive'} />
-          </View>
-        )}
-        {reported && difference !== 0 && (
-          <>
-            <View style={styles.options}>
-              {options.map((option, index) => {
-                const enabled = allowed.includes(option.value);
-                return (
-                  <View key={option.value} style={[!enabled && { opacity: 0.4 }, index > 0 && styles.separator]}>
-                    <ChoiceRow title={option.title} subtitle={option.subtitle} selected={enabled && choice === option.value}
-                      onPress={() => enabled && setMode(option.value)} />
-                  </View>
-                );
-              })}
-            </View>
+          <View style={{ gap: space.sm }}>
+            <Text style={type.label}>{t('Come la registro?')}</Text>
+            <Segmented value={choice ?? 'adjustment'} onChange={setMode} options={options.map(option => ({ value: option.value, label: option.label }))} />
+            {!!chosen && <Text style={type.caption}>{chosen.note}</Text>}
             {choice === 'expense' && categories.length > 0 && (
               <SelectField label={t('Categoria')} value={category?.id} onChange={setCategoryId} options={categoryOptions(categories)} />
             )}
-          </>
+          </View>
         )}
         {failed && <Text accessibilityRole="alert" style={[type.caption, { color: color.negative }]}>
           {t('Il saldo non è stato aggiornato. Controlla l’importo e riprova.')}</Text>}
-        <Button label={t('Aggiorna saldo')} icon="check" disabled={busy || !reported || difference === 0} onPress={() => void save()} />
+        <Button label={t('Aggiorna saldo')} icon="check" disabled={busy || !reported || difference === 0} onPress={() => void save()} shortcut={t('Invio')} />
       </ScrollView>
     </Sheet>
   );
@@ -153,11 +160,14 @@ export function BalanceSheet({ visible, onClose, account, snapshot, archive, onD
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  entry: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: space.sm },
-  input: { fontFamily: font.semibold, fontSize: 40, letterSpacing: -1, color: color.text, textAlign: 'center', width: 190, paddingVertical: 4, borderWidth: 0, outlineStyle: 'none' as never },
-  currency: { fontFamily: font.semibold, fontSize: 22, color: color.textSecondary },
-  signRow: { flexDirection: 'row', justifyContent: 'center' },
-  pill: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 8 },
-  options: { backgroundColor: color.surfaceInset, borderRadius: radius.inset, borderWidth: 1, borderColor: color.border, overflow: 'hidden' },
-  separator: { borderTopWidth: 1, borderTopColor: color.border },
+  compare: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.inset, backgroundColor: color.surfaceInset,
+    borderWidth: 1, borderColor: color.border },
+  compareCell: { flex: 1, minWidth: 0, gap: 2 },
+  compareEmpty: { fontFamily: font.semibold, fontSize: 17, lineHeight: 23, color: color.textMuted },
+  entry: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 68, paddingHorizontal: space.lg, borderRadius: radius.inset,
+    backgroundColor: color.surfaceInset, borderWidth: 1.5, borderColor: color.border },
+  // Left-aligned: the cursor waits at the start of the field, where the first digit goes.
+  input: { flex: 1, minWidth: 0, fontFamily: font.semibold, fontSize: 32, letterSpacing: -0.8, color: color.text, textAlign: 'left', paddingVertical: 8,
+    borderWidth: 0, outlineStyle: 'none' as never, fontVariant: ['tabular-nums'] },
+  currency: { fontFamily: font.semibold, fontSize: 18, color: color.textSecondary },
 });

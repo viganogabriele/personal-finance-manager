@@ -248,7 +248,7 @@ function SubscriptionManager({ snapshot, save }: {
     <SummaryCard label={t('Costo medio al mese')} totals={sortedTotals(monthly, fallback)}
       icon={<IconBadge icon="repeat" tint={color.purple} size={28} />}
       caption={active.length === 0 ? t('Nessun abbonamento attivo.')
-        : t(active.length === 1 ? '1 attivo · gli annuali sono divisi per 12' : '{0} attivi · gli annuali sono divisi per 12', active.length)}
+        : t(active.length === 1 ? '1 attivo. Gli annuali sono divisi per 12.' : '{0} attivi. Gli annuali sono divisi per 12.', active.length)}
       footer={accounts.length === 0
         ? <Button label={t('Crea conto')} variant="secondary" compact href={{ pathname: '/accounts', params: { create: '1' } }} />
         : !form && <Button label={t('Aggiungi abbonamento')} icon="plus" variant="light" compact disabled={busy} onPress={startNew} />} />
@@ -266,7 +266,7 @@ function SubscriptionManager({ snapshot, save }: {
             ? (form?.existing?.id === rule.id ? <><Text style={typography.heading}>{formTitle}</Text>{formFields}</> : detail(rule, true))
             : undefined;
           return (
-            <CommitRow key={rule.id} first={index === 0} title={rule.name} subtitle={`${frequency(rule)} · ${account.name}`} leading={icon(rule)}
+            <CommitRow key={rule.id} first={index === 0} title={rule.name} subtitle={`${frequency(rule)}, ${account.name}`} leading={icon(rule)}
               right={<Amount value={{ currency: account.currency, minorUnits: rule.amount_minor }} size={16} />}
               rightSub={inactive(rule) ? t('Concluso') : next ? shortDate(next.date, language) : undefined}
               selected={selected} onPress={() => {

@@ -7,7 +7,7 @@ import { parseMoney, type CurrencyCode } from '@/domain/ledger/money';
 import { accountKind } from '@/features/accounts/totals';
 import { accountAppearance } from '@/features/insights/rows';
 import { currencyOptions } from '@/features/pickers/options';
-import { Button, Chip, Field, IconBadge, IconButton, SettingRow, Sheet } from '@/ui/components';
+import { Button, Chip, Field, IconBadge, SettingRow, Sheet } from '@/ui/components';
 import { setInvestmentsEnabled } from '@/features/preferences/use-investments';
 import { Picker } from '@/ui/picker';
 import { DatePicker } from '@/ui/date-picker';
@@ -32,21 +32,24 @@ export type Kind = keyof typeof kinds;
 const iconChoices: { icon: IconName; label: string }[] = [
   { icon: 'bank', label: 'Banca' }, { icon: 'money', label: 'Banconote' }, { icon: 'balance', label: 'Carta' }, { icon: 'savings', label: 'Salvadanaio' },
   { icon: 'chartUp', label: 'Grafico' }, { icon: 'wallet', label: 'Portafoglio' }, { icon: 'contactless', label: 'Contactless' },
-  { icon: 'house', label: 'Casa' }, { icon: 'car', label: 'Auto' }, { icon: 'plane', label: 'Viaggi' }, { icon: 'gift', label: 'Regali' },
-  { icon: 'bag', label: 'Shopping' }, { icon: 'health', label: 'Salute' }, { icon: 'school', label: 'Scuola' }, { icon: 'phone', label: 'Telefono' },
-  { icon: 'people', label: 'Persone' },
+  { icon: 'safe', label: 'Cassaforte' }, { icon: 'coins', label: 'Monete' }, { icon: 'euro', label: 'Euro' }, { icon: 'bitcoin', label: 'Cripto' },
+  { icon: 'building', label: 'Palazzo' }, { icon: 'store', label: 'Negozio' }, { icon: 'salary', label: 'Lavoro' }, { icon: 'gem', label: 'Gioiello' },
+  { icon: 'house', label: 'Casa' }, { icon: 'key', label: 'Chiave' }, { icon: 'car', label: 'Auto' }, { icon: 'plane', label: 'Viaggi' },
+  { icon: 'globe', label: 'Mondo' }, { icon: 'umbrella', label: 'Ombrello' }, { icon: 'gift', label: 'Regali' }, { icon: 'bag', label: 'Shopping' },
+  { icon: 'health', label: 'Salute' }, { icon: 'school', label: 'Scuola' }, { icon: 'child', label: 'Famiglia' }, { icon: 'pet', label: 'Animali' },
+  { icon: 'phone', label: 'Telefono' }, { icon: 'people', label: 'Persone' }, { icon: 'heart', label: 'Cuore' }, { icon: 'trophy', label: 'Obiettivo' },
+  { icon: 'leaf', label: 'Natura' },
 ];
 /** Colours offered for an account: the type colours, then the category palette (no duplicates). */
 const colorChoices = [...new Set([color.blue, color.positive, color.orange, color.purple, color.accent, ...categoryPalette])];
 
 /**
  * Account editor (new or existing) in a Sheet: a bottom sheet on the phone, a centred window on desktop, so the page
- * underneath stays where it was. `position` adds "move up / down" (the accessible alternative to drag and drop).
+ * underneath stays where it was. The order of the accounts is changed on Conti, in the edit mode (drag or move up / down).
  */
-export function AccountEditor({ account, snapshot, archive, visible = true, close, saved, preset, position }: {
+export function AccountEditor({ account, snapshot, archive, visible = true, close, saved, preset }: {
   account?: LedgerAccount; preset?: { kind: Kind; name: string }; snapshot: LedgerSnapshot; archive: LedgerArchive;
   visible?: boolean; close: () => void; saved: () => Promise<void>;
-  position?: { index: number; count: number; move: (delta: -1 | 1) => void };
 }) {
   const { t, amountInput, language } = useLedgerPresentation();
   const [id] = useState(() => account?.id ?? randomUUID());
@@ -97,6 +100,8 @@ export function AccountEditor({ account, snapshot, archive, visible = true, clos
     setSaving(true);
     setFailed(false);
     try {
+      // A new currency first relabels the movements, so the balance below is read in the currency it is written in.
+      if (account && currency !== account.currency) await archive.changeAccountCurrency(account.id, currency);
       await archive.saveAccountDetails({
         id, name, kind, icon: look.icon, color: look.color, description, favorite, include,
         balance: parseMoney(normalizeAmountInput(balance || '0', language, currency), currency),
@@ -180,37 +185,31 @@ export function AccountEditor({ account, snapshot, archive, visible = true, clos
       {kind === 'investment' && (
         <View style={[styles.group, styles.padded]}>
           <Text style={type.caption}>{t('Il saldo è quanto hai versato. Il valore di oggi e la scadenza sono facoltativi.')}</Text>
-          <Field label={t('Valore di oggi · {0}', currency)} placeholder={t('Se non lo scrivi, conta quanto hai versato')} value={valueToday} onChangeText={setValueToday} keyboardType="decimal-pad" />
+          <Field label={t('Valore di oggi in {0}', currency)} placeholder={t('Se non lo scrivi, conta quanto hai versato')} value={valueToday} onChangeText={setValueToday} keyboardType="decimal-pad" />
           <View style={{ gap: space.sm }}>
             <Text style={type.label}>{t('Data di scadenza')}</Text>
             <DatePicker value={maturesOn} onChange={setMaturesOn} min={today()} label={t('Data di scadenza')} />
             {!!maturesOn && <Button label={t('Nessuna scadenza')} variant="ghost" compact onPress={() => setMaturesOn('')} />}
           </View>
-          <Field label={t('Cifra a scadenza · {0}', currency)} placeholder={t('Facoltativa')} value={maturityText} onChangeText={setMaturityText} keyboardType="decimal-pad" />
+          <Field label={t('Cifra a scadenza in {0}', currency)} placeholder={t('Facoltativa')} value={maturityText} onChangeText={setMaturityText} keyboardType="decimal-pad" />
         </View>
       )}
 
       <View style={styles.group}>
-        <SettingRow icon="wallet" title={t('Valuta del conto')} value={currency} disabled={!!account} onPress={() => setSelecting(true)} />
+        <SettingRow icon="money" title={t('Valuta del conto')} value={currency} onPress={() => setSelecting(true)} />
         <SettingRow icon="bank" title={t('Conta nel saldo totale')} value={t(include ? 'Sì' : 'No')} onPress={() => setInclude(!include)} />
         <SettingRow icon="star" title={t('In evidenza')} value={t(favorite ? 'Sì' : 'No')} onPress={() => setFavorite(!favorite)} last />
       </View>
       <Field label={t('Descrizione')} placeholder={t('Facoltativa')} value={description} onChangeText={setDescription} />
       {currency !== 'EUR' && (!!manual || !snapshot.quotes.some(q => q.currency === currency)) && (
-        <Field label={t('Cambio manuale · 1 EUR in {0}', currency)} keyboardType="decimal-pad" value={manual} onChangeText={setManual} />
+        <Field label={t('Cambio manuale: 1 EUR in {0}', currency)} keyboardType="decimal-pad" value={manual} onChangeText={setManual} />
       )}
 
-      {position && position.count > 1 && (
-        <View style={[styles.group, styles.position]}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={type.bodyStrong}>{t('Posizione nella lista')}</Text>
-            <Text style={type.caption}>{t('{0} di {1}', String(position.index + 1), String(position.count))}</Text>
-          </View>
-          <IconButton icon="moveUp" label={t('Sposta in alto')} disabled={position.index === 0} onPress={() => position.move(-1)} />
-          <IconButton icon="moveDown" label={t('Sposta in basso')} disabled={position.index >= position.count - 1} onPress={() => position.move(1)} />
-        </View>
+      {!!account && currency !== account.currency && (
+        <Text style={[type.caption, { color: color.warning }]}>
+          {t('I movimenti di questo conto passeranno da {0} a {1}, con le stesse cifre.', account.currency, currency)}
+        </Text>
       )}
-
       {failed && <Text accessibilityRole="alert" style={[type.caption, { color: color.negative }]}>{t('Controlla i dati del conto e riprova.')}</Text>}
       <Button label={t(account ? 'Salva modifiche' : 'Crea conto')} disabled={saving || !name.trim()} onPress={save} />
       <Button label={t('Annulla')} variant="ghost" onPress={close} />
@@ -241,5 +240,4 @@ const styles = StyleSheet.create({
   group: { backgroundColor: color.surfaceRaised, borderRadius: radius.inset, overflow: 'hidden' },
   padded: { padding: space.md, gap: space.md },
   keypad: { padding: space.md, gap: space.sm },
-  position: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.xs, paddingLeft: space.md, paddingRight: space.xs },
 });

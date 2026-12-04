@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { currencyDecimals, moneyFromMinorUnits, parseMoney } from '@/domain/ledger/money';
+import { moneyFromMinorUnits, parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode, Money } from '@/domain/ledger/money';
 import type { Budget } from '@/domain/ledger/planning';
 import { categoryLook } from '@/features/categories/appearance';
@@ -20,7 +20,7 @@ import {
   ArchiveStatus, Amount, Button, Card, CardHeader, Columns, EmptyState, Field, HeaderIcons, IconBadge, IconButton, ProgressBar, Screen,
   Sheet, Skeleton, useLayout,
 } from '@/ui/components';
-import { formatAmount, formatCompact, monthLabel, normalizeAmountInput, shiftDay, shortDate } from '@/ui/format';
+import { axisAmount, formatAmount, monthLabel, normalizeAmountInput, shiftDay, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import type { IconName } from '@/ui/icon';
 import { PeriodControl } from '@/ui/period-picker';
@@ -138,9 +138,6 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
     <View style={styles.header}>
       <View style={styles.headerCopy}>
         <PeriodControl variant="title" value={selection} onChange={next => { setSelection(next); setAllCategories(false); }} firstYear={firstYear} />
-        <Text numberOfLines={1} style={type.caption}>
-          {before ? t('Analisi · confronto con {0}', previousName) : model.before ? t('Analisi · niente da confrontare con {0}', previousName) : t('Analisi · tutti i movimenti')}
-        </Text>
       </View>
       <View style={styles.headerActions}>
         {desktop && currencyChip}
@@ -154,7 +151,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
     t('hai pagato {0}', fmt(model.refunds.paid)),
     model.refunds.returned ? t('{0} restituiti', fmt(model.refunds.returned)) : undefined,
     model.refunds.pending ? t('{0} in attesa', fmt(model.refunds.pending)) : undefined,
-  ].filter(Boolean).join(' · ') : undefined;
+  ].filter(Boolean).join(', ') : undefined;
   const rate = model.earned > 0n ? Number(model.saved) / Number(model.earned) : undefined;
   const layout = desktop ? 'column' : 'row';
   const figureSize = desktop ? 34 : 24;
@@ -180,7 +177,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   );
 
   // ---------- 2. One chart ----------
-  const axis = (value: number) => formatCompact(value / 10 ** currencyDecimals[currency], language, 0);
+  const axis = (value: number) => axisAmount(value, currency, language);
   const chart = model.chart;
   let chartCard: ReactNode = null;
   if (chart?.kind === 'cumulative') {
@@ -320,7 +317,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
           })}
           {daysLeft !== undefined && (
             <Text style={[type.caption, { marginTop: space.sm }]}>
-              {t(daysLeft === 1 ? '1 giorno alla fine del mese' : '{0} giorni alla fine del mese', daysLeft)} · {t('basato su “di tasca tua”')}
+              {t(daysLeft === 1 ? '1 giorno alla fine del mese, conta solo la tua parte delle spese.' : '{0} giorni alla fine del mese, conta solo la tua parte delle spese.', daysLeft)}
             </Text>
           )}
         </View>
@@ -372,7 +369,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
           caption: t('Niente nel periodo prima'), right: <Amount value={money(note.current)} /> };
       case 'largest':
         return { ...category(note.categoryId), title: t('Spesa più alta'),
-          caption: `${note.note || categoryName(note.categoryId)} · ${shortDate(note.date, language)}`, right: <Amount value={money(note.amount)} /> };
+          caption: t('{0}, il {1}', note.note || categoryName(note.categoryId), shortDate(note.date, language)), right: <Amount value={money(note.amount)} /> };
     }
   }
 
@@ -572,7 +569,7 @@ function BudgetForm({ snapshot, currency, month, initial, onSave, onRemove }: {
         <SelectField label={t('Categoria')} value={category ?? ''} onChange={value => setCategory(value || null)}
           options={categoryOptions(snapshot.categories, { kind: 'expense', all: t('Tutte le spese') })} />
       )}
-      <Field label={t('Limite mensile · {0}', currency)} value={amount} onChangeText={setAmount} inputMode="decimal" placeholder="0" autoFocus={!initial.editing} />
+      <Field label={t('Limite mensile in {0}', currency)} value={amount} onChangeText={setAmount} inputMode="decimal" placeholder="0" autoFocus={!initial.editing} />
       <Text style={type.caption}>{t('Vale da {0} in poi, finché non lo cambi.', monthLabel(month, language))}</Text>
       {!!error && <Text accessibilityRole="alert" style={{ color: color.negative }}>{error}</Text>}
       <View style={styles.formActions}>
@@ -595,7 +592,7 @@ function BudgetForm({ snapshot, currency, month, initial, onSave, onRemove }: {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  headerCopy: { flex: 1, minWidth: 0, gap: 2 },
+  headerCopy: { flex: 1, minWidth: 0, flexDirection: 'row' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 0 },
   phoneChips: { flexDirection: 'row', marginTop: -space.sm },
   summary: { paddingVertical: space.lg },

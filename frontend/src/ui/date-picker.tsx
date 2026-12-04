@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
 
 import { useLanguage } from '@/i18n/use-language';
 
@@ -15,7 +16,7 @@ function localToday() {
 }
 
 /** Month grid starting on Monday. Dates are YYYY-MM-DD strings. */
-export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, showSelection = true, twoWeeks = false, highlight }: {
+export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, showSelection = true, twoWeeks = false, highlight, fixed = false, style }: {
   value: string;
   /** Days shaded as one band (a week or a custom range); its ends get the accent circle. */
   highlight?: { from: string; to: string };
@@ -26,6 +27,9 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
   showSelection?: boolean;
   /** Show only the two weeks that start on the Monday of the week of `min`, with no month navigation. */
   twoWeeks?: boolean;
+  /** Always six rows of slightly smaller days: the box keeps one height whatever the month (period panel). */
+  fixed?: boolean;
+  style?: StyleProp<ViewStyle>;
 }) {
   const { t, language } = useLanguage();
   const [month, setMonth] = useState((highlight?.from ?? value).slice(0, 7));
@@ -37,6 +41,7 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
   const cells: (string | null)[] = [...Array(offset).fill(null)];
   for (let day = 1; day <= days; day++) cells.push(`${month}-${String(day).padStart(2, '0')}`);
   while (cells.length % 7) cells.push(null);
+  if (fixed) while (cells.length < 42) cells.push(null);
   if (twoWeeks) {
     const start = new Date(`${min ?? value}T00:00:00Z`);
     start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
@@ -52,7 +57,7 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
   const nextDisabled = Boolean(lastMonth && month >= lastMonth);
   const weekdays = language === 'it' ? ['L', 'M', 'M', 'G', 'V', 'S', 'D'] : ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   return (
-    <View style={styles.calendar}>
+    <View style={[styles.calendar, style]}>
       {!twoWeeks && <View style={styles.calendarHeader}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('Mese precedente')} hitSlop={4}
           disabled={previousDisabled} onPress={() => setMonth(shiftMonth(month, -1))} style={styles.nav}>
@@ -69,7 +74,7 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
       </View>
       <View style={styles.grid}>
         {cells.map((date, index) => {
-          if (!date) return <View key={`empty-${index}`} style={styles.cell} />;
+          if (!date) return <View key={`empty-${index}`} style={[styles.cell, fixed && styles.cellFixed]} />;
           const inBand = !!highlight && date >= highlight.from && date <= highlight.to;
           const selected = highlight ? date === highlight.from || date === highlight.to : showSelection && date === value;
           const column = index % 7;
@@ -80,14 +85,14 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
             <Pressable key={date} accessibilityRole="button"
               accessibilityLabel={count ? t(count === 1 ? '{0}, {1} scadenza' : '{0}, {1} scadenze', label, count) : label}
               aria-selected={selected}
-              disabled={disabled} onPress={() => onChange(date)} style={styles.cell}>
+              disabled={disabled} onPress={() => onChange(date)} style={[styles.cell, fixed && styles.cellFixed]}>
               {inBand && highlight!.from !== highlight!.to && (
                 <View pointerEvents="none" style={[styles.band,
                   (date === highlight!.from || column === 0) && styles.bandStart,
                   (date === highlight!.to || column === 6) && styles.bandEnd,
                   date === highlight!.from && { left: '50%' }, date === highlight!.to && { right: '50%' }]} />
               )}
-              <View style={[styles.day, date === today && styles.today, selected && styles.selected]}>
+              <View style={[styles.day, fixed && styles.dayFixed, date === today && styles.today, selected && styles.selected]}>
                 <Text style={[styles.dayText, date > today && { color: color.textSecondary }, disabled && { color: color.textMuted }, selected && { color: color.onAccent, fontFamily: font.semibold }]}>{Number(date.slice(8))}</Text>
                 {count > 0 && <View style={[styles.marker, selected && styles.selectedMarker]} />}
               </View>
@@ -136,12 +141,14 @@ const styles = StyleSheet.create({
   calendar: { paddingVertical: 14, paddingHorizontal: 10, borderRadius: 22, backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.border, gap: 6 },
   calendarHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2, paddingBottom: 6 },
   calendarTitle: { fontFamily: font.semibold, fontSize: 17, lineHeight: 22, color: color.text },
-  nav: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  nav: { width: 36, height: 36, borderRadius: 18, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   week: { flexDirection: 'row' },
   weekday: { width: `${100 / 7}%`, textAlign: 'center', fontFamily: font.semibold, fontSize: 12, lineHeight: 16, paddingBottom: 4, color: color.textSecondary },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, height: 46, alignItems: 'center', justifyContent: 'center' },
   day: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  cellFixed: { height: 40 },
+  dayFixed: { width: 36, height: 36, borderRadius: 18 },
   today: { borderWidth: 1.5, borderColor: color.accent },
   selected: { backgroundColor: color.accent, borderColor: color.accent },
   band: { position: 'absolute', left: 0, right: 0, top: 2, bottom: 2, backgroundColor: withAlpha(color.accent, 0.18) },

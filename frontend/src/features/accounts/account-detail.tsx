@@ -1,6 +1,6 @@
 import { Link } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { investmentSummary, investmentValueSeries, isInvestmentAccount, paidOn } from '@/domain/ledger/investments';
 import type { LedgerAccount, Movement } from '@/domain/ledger/ledger';
@@ -16,19 +16,29 @@ import { useLanguage } from '@/i18n/use-language';
 import {
   ActionButton, Amount, Button, Card, CardHeader, ConfirmDialog, EmptyState, IconBadge, IconButton, ListRow, PageHeader, Screen, useLayout,
 } from '@/ui/components';
-import { dayLabel, formatAmount, shiftDay, shortDate } from '@/ui/format';
+import { axisAmount, dateWithYear, dayLabel, formatAmount, shiftDay, shortDate } from '@/ui/format';
+import { LineChart } from '@/ui/line-chart';
 import { Icon } from '@/ui/icon';
-import { color, font, kpiGradients, kpiInk, radius, space, type, withAlpha } from '@/ui/theme';
+import { color, elevation, font, kpiGradients, kpiInk, radius, space, type, withAlpha } from '@/ui/theme';
 
-import { axisLabels, BalanceChart, balancePeriods, type BalancePeriod } from './balance-chart';
 import { BalanceSheet } from './balance-sheet';
 import { percentLabel, remainingLabel } from './investment-format';
 import { accountKind, kindLabels } from './totals';
 import { ValuationSheet } from './valuation-sheet';
 
-const periodNames: Record<BalancePeriod, string> = {
-  '1S': 'Ultimi 7 giorni', '1M': 'Ultimi 30 giorni', '6M': 'Ultimi 6 mesi', '1A': 'Ultimo anno',
+type Range = '1M' | '3M' | '6M' | '1A' | '3A' | 'all';
+const ranges: { key: Range; label: string; days?: number }[] = [
+  { key: '1M', label: '1M', days: 30 }, { key: '3M', label: '3M', days: 91 }, { key: '6M', label: '6M', days: 182 },
+  { key: '1A', label: '1A', days: 365 }, { key: '3A', label: '3A', days: 1096 }, { key: 'all', label: 'Tutto' },
+];
+const rangeNames: Record<Range, string> = {
+  '1M': 'Ultimi 30 giorni', '3M': 'Ultimi 3 mesi', '6M': 'Ultimi 6 mesi', '1A': 'Ultimo anno', '3A': 'Ultimi 3 anni', all: 'Da sempre',
 };
+
+/** Days from `from` to `to`, both included. */
+function daysBetween(from: string, to: string) {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+}
 
 /**
  * Account page (iPhone and desktop): back, the balance with its change this month, the round actions, the balance
@@ -51,7 +61,7 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
   const [balancing, setBalancing] = useState(!!openBalance);
   const [valuing, setValuing] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
-  const [period, setPeriod] = useState<BalancePeriod>('1M');
+  const [period, setPeriod] = useState<Range>('6M');
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const investment = isInvestmentAccount(account);
@@ -65,7 +75,12 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
     .sort((a, b) => b.movement.date.localeCompare(a.movement.date)), [snapshot.entries, account.id]);
 
   const end = today();
-  const days = balancePeriods.find(item => item.key === period)!.days;
+  const first = entries[entries.length - 1]?.movement.date;
+  const allDays = Math.max(30, first ? daysBetween(first, end) : 30);
+  // Ranges longer than the account's history are not offered; "Tutto" always is.
+  const offered = ranges.filter(item => !item.days || item.days < allDays || item.key === '1M');
+  const range = offered.some(item => item.key === period) ? period : 'all';
+  const days = Math.min(allDays, ranges.find(item => item.key === range)?.days ?? allDays);
   const history = useMemo(() => {
     const points = accountBalanceHistory(snapshot, entries, [account.id], end, days).get(account.id) ?? [];
     if (!investment) return points;
@@ -102,14 +117,14 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
   // Transfers between accounts open the add card on "transfer": top up pulls from another account, withdraw sends to cash.
   const others = snapshot.accounts.filter(item => item.id !== account.id && !item.archived);
   const preferredSource = others.find(item => item.id === snapshot.preferences.default_account) ?? others[0];
-  const cash = others.find(item => item.kind === 'cash');
   const transfer = (params: { from?: string; to?: string }) => ({
     pathname: '/movement' as const, params: { kind: 'transfer', origin: 'account', ...params },
   });
   const money = (minorUnits: number) => moneyFromMinorUnits(minorUnits, account.currency);
   const kind = t(kindLabels[accountKind(account)]);
   // "nel totale" is already said above the balance ("Saldo · conta nel totale"): the subtitle does not repeat it.
-  const subtitle = [kind, account.currency, ...(account.archived ? [t('Archiviato')] : [])].join(' · ');
+  // The type under the name, unless the name already says it ("Carta", "Contanti").
+  const subtitle = account.archived ? t('{0}, archiviato', kind) : kind.toLowerCase() === account.name.trim().toLowerCase() ? undefined : kind;
   const openEditor = () => setEditor(current => ({ open: true, count: current.count + 1 }));
 
   // ── Hero: the balance (or the value of an investment) with its change.
@@ -120,7 +135,8 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
     <View style={[styles.hero, { alignItems: align }]}>
       <View style={[styles.heroLabel, !desktop && { flexDirection: 'column' }]}>
         <IconBadge icon={look.icon} tint={look.color} size={desktop ? 36 : 48} />
-        <Text style={type.label}>{summary ? t('Valore oggi') : t(account.includeInTotal === 0 ? 'Saldo · fuori dal totale' : 'Saldo · conta nel totale')}</Text>
+        <Text style={type.label}>{summary ? t('Valore oggi') : t('Saldo attuale')}</Text>
+        {!summary && account.includeInTotal === 0 && <View style={styles.outPill}><Text style={styles.outText}>{t('Fuori dal totale')}</Text></View>}
       </View>
       <Amount value={summary ? money(summary.value) : balance} size={desktop ? 52 : 46} tone={!summary && balance.minorUnits < 0 ? 'negative' : undefined}
         style={!desktop ? { textAlign: 'center' } : undefined} />
@@ -128,12 +144,12 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
         <>
           <Text style={[type.caption, !desktop && { textAlign: 'center' }]}>
             {t('Versato')} <Text style={styles.strong}>{formatAmount(money(summary.paid), language)}</Text>
-            {summary.valuedOn ? ` · ${t('valore del {0}', shortDate(summary.valuedOn, language))}` : ` · ${t('conta quanto hai versato')}`}
+            {summary.valuedOn ? `, ${t('valore del {0}', shortDate(summary.valuedOn, language))}` : `, ${t('conta quanto hai versato')}`}
           </Text>
           <View style={[styles.pill, { backgroundColor: withAlpha(gainTone, 0.14) }]}>
             <Icon name={summary.gain >= 0 ? 'arrowUp' : 'arrowDown'} size={12} tint={gainTone} />
             <Text style={[styles.pillText, { color: gainTone }]}>
-              {formatAmount(money(summary.gain), language, true)}{summary.gainBasisPoints === null ? '' : ` · ${percentLabel(summary.gainBasisPoints, language)}`} {t('lordo')}
+              {formatAmount(money(summary.gain), language, true)}{summary.gainBasisPoints === null ? '' : ` (${percentLabel(summary.gainBasisPoints, language)})`} {t('lordo')}
             </Text>
           </View>
         </>
@@ -151,13 +167,14 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
   const favorite = <ActionButton icon="star" label={t('Preferito')} active={!!account.favorite} disabled={busy}
     onPress={() => void update(() => archive.setAccountFavorite(account.id, !account.favorite))} />;
   const actionItems = investment ? [
-    <ActionButton key="in" icon="arrowDown" label={t('Versa')} disabled={disabledTransfer} href={transfer({ from: preferredSource?.id, to: account.id })} />,
-    <ActionButton key="out" icon="arrowUp" label={t('Preleva')} disabled={disabledTransfer} href={transfer({ from: account.id, to: preferredSource?.id })} />,
+    <ActionButton key="in" icon="plus" label={t('Versa')} disabled={disabledTransfer} href={transfer({ from: preferredSource?.id, to: account.id })} />,
+    <ActionButton key="out" icon="transfer" label={t('Preleva')} disabled={disabledTransfer} href={transfer({ from: account.id, to: preferredSource?.id })} />,
     <ActionButton key="value" icon="chartUp" label={t('Aggiorna valore')} disabled={account.archived} onPress={() => setValuing(true)} />,
     <View key="fav">{favorite}</View>,
   ] : [
-    <ActionButton key="in" icon="arrowDown" label={t('Ricarica')} disabled={disabledTransfer} href={transfer({ from: preferredSource?.id, to: account.id })} />,
-    <ActionButton key="out" icon="arrowUp" label={t('Preleva')} disabled={disabledTransfer} href={transfer({ from: account.id, to: cash?.id })} />,
+    // One way per job: + records an expense or income here, Trasferisci moves money to or from another account.
+    <ActionButton key="add" icon="plus" label={t('Aggiungi')} disabled={account.archived}
+      href={{ pathname: '/movement', params: { account: account.id, origin: 'account' } }} />,
     <ActionButton key="move" icon="transfer" label={t('Trasferisci')} disabled={disabledTransfer} href={transfer({ from: account.id })} />,
     <ActionButton key="balance" icon="balance" label={t('Bilancio')} onPress={() => setBalancing(true)} />,
     <View key="fav">{favorite}</View>,
@@ -168,12 +185,42 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
     </View>
   );
 
-  // ── Balance chart with the period choice.
+  // ── Balance chart with the period choice, its real values on the axes and the figures of the period under it.
   const values = history.map(point => point.value);
-  const axis = axisLabels(values, account.currency, language);
+  const money0 = (minorUnits: number) => moneyFromMinorUnits(Math.round(minorUnits), account.currency);
+  const year = end.slice(0, 4);
+  const stats = values.length ? {
+    high: Math.max(...values), low: Math.min(...values),
+    average: values.reduce((sum, value) => sum + value, 0) / values.length, change: values[values.length - 1] - values[0],
+  } : undefined;
   const chart = (
-    <BalanceChart values={values} period={period} onPeriod={setPeriod} tint={look.color} height={desktop ? 168 : 112}
-      high={axis.high} low={axis.low} from={history[0] ? shortDate(history[0].date, language) : undefined} to={t('Oggi')} />
+    <View style={{ gap: space.md }}>
+      <View style={styles.chartHead}>
+        <Text style={type.cardTitle}>{t(rangeNames[range])}</Text>
+        <View accessibilityRole="tablist" style={styles.periods}>
+          {offered.map(item => (
+            <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected: item.key === range }} onPress={() => setPeriod(item.key)}
+              style={({ hovered }) => [styles.period, hovered && item.key !== range && styles.periodHover, item.key === range && styles.periodSelected]}>
+              <Text style={[styles.periodText, item.key === range && { color: color.text }]}>{t(item.label)}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+      <LineChart values={values} dates={history.map(point => point.date)} tint={look.color} height={desktop ? 230 : 170}
+        formatValue={value => formatAmount(money0(value), language)}
+        formatAxis={value => axisAmount(value, account.currency, language)}
+        formatDate={(date, long) => long ? `${dayLabel(date, language)} ${date.slice(0, 4)}` : dateWithYear(date, language, days > 330 ? '' : year)}
+        accessibilityLabel={t('Grafico del saldo del conto')} />
+      {stats && (
+        <View style={styles.stats}>
+          <Stat label={t('Variazione')} value={formatAmount(money0(stats.change), language, true)}
+            tint={stats.change > 0 ? color.positive : stats.change < 0 ? color.negative : undefined} />
+          <Stat label={t('Massimo')} value={formatAmount(money0(stats.high), language)} />
+          <Stat label={t('Minimo')} value={formatAmount(money0(stats.low), language)} />
+          <Stat label={t('Media')} value={formatAmount(money0(stats.average), language)} />
+        </View>
+      )}
+    </View>
   );
 
   // ── Money in and out over the chart's period.
@@ -188,7 +235,7 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
   ]);
   const flowCard = (
     <Card>
-      <CardHeader title={t('Entrate e uscite')} right={<Text style={type.caption}>{t(periodNames[period])}</Text>} />
+      <CardHeader title={t('Entrate e uscite')} right={<Text style={type.caption}>{t(rangeNames[range])}</Text>} />
       <View style={desktop ? undefined : styles.flowTiles}>
         {flowRows.map(item => desktop ? (
           <View key={item.key} style={styles.flowRow}>
@@ -216,7 +263,7 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
     <>
       {maturity && (maturity.date || maturity.amount !== null) && (
         <View style={styles.maturity}>
-          <Text style={styles.maturityLabel}>{t('A scadenza')}{maturity.date ? ` · ${shortDate(maturity.date, language)}` : ''}</Text>
+          <Text style={styles.maturityLabel}>{maturity.date ? t('A scadenza il {0}', dateWithYear(maturity.date, language, end.slice(0, 4))) : t('A scadenza')}</Text>
           {maturity.amount !== null && <Amount value={money(maturity.amount)} size={30} dim={false} style={{ color: kpiInk.text }} />}
           {maturity.remaining && <Text style={styles.maturityNote}>{maturity.remaining.past ? t('scaduto') : t('tra {0}', remainingLabel(maturity.remaining, t))}</Text>}
           {maturity.gain !== null && (
@@ -265,8 +312,6 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
         <CardHeader title={t(investment ? 'Versamenti e prelievi' : 'Ultimi movimenti')} right={(
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             {entries.length > 0 && <Link href={{ pathname: '/movements', params: { account: account.id, period: 'all' } }} style={styles.all}>{t('Vedi tutti')}</Link>}
-            {!account.archived && <IconButton icon="plus" label={t('Aggiungi movimento')}
-              href={{ pathname: '/movement', params: { account: account.id, origin: 'account' } }} />}
           </View>
         )} />
       </View>
@@ -287,7 +332,6 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
   );
 
   // ── Details of the account and archive.
-  const first = entries[entries.length - 1]?.movement.date;
   const details = (
     <Card>
       <CardHeader title={t('Dettagli')} />
@@ -353,12 +397,10 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
     <Screen tabBar={false}>
       {header}
       <Card style={styles.top}>
-        <View style={styles.topFigure}>
-          {hero}
-          {actions}
-        </View>
-        <View style={styles.topChart}>{chart}</View>
+        {hero}
+        <View style={styles.topActions}>{actions}</View>
       </Card>
+      <Card style={styles.chartCard}>{chart}</Card>
       <View style={styles.columns}>
         <View style={styles.main}>{list}</View>
         <View style={styles.side}>
@@ -413,10 +455,32 @@ function AccountMovementRow({ movement, lookup, accountId }: { movement: Movemen
   );
 }
 
+/** One figure under the chart: a small label and the value. */
+function Stat({ label, value, tint }: { label: string; value: string; tint?: string }) {
+  return (
+    <View style={styles.stat}>
+      <Text numberOfLines={1} style={type.caption}>{label}</Text>
+      <Text numberOfLines={1} style={[styles.statValue, tint ? { color: tint } : null]}>{value}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  top: { flexDirection: 'row', gap: space.xxxl, padding: space.xxl, alignItems: 'stretch' },
-  topFigure: { width: 400, gap: space.xxl, justifyContent: 'space-between' },
-  topChart: { flex: 1, minWidth: 0, justifyContent: 'flex-end' },
+  chartHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, flexWrap: 'wrap' },
+  periods: { flexDirection: 'row', gap: 2, padding: 3, borderRadius: radius.pill, backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
+  period: { minWidth: 40, height: 30, paddingHorizontal: 10, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  periodHover: { backgroundColor: color.surfacePressed },
+  periodSelected: { backgroundColor: color.surfacePressed, boxShadow: elevation.card },
+  periodText: { fontFamily: font.semibold, fontSize: 12.5, color: color.textSecondary },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  stat: { flexGrow: 1, flexBasis: 120, gap: 2, paddingVertical: space.sm, paddingHorizontal: space.md, borderRadius: radius.inset, backgroundColor: color.surfaceInset,
+    borderWidth: 1, borderColor: color.border },
+  statValue: { fontFamily: font.semibold, fontSize: 14.5, color: color.text, fontVariant: ['tabular-nums'] },
+  top: { flexDirection: 'row', gap: space.xxxl, padding: space.xxl, alignItems: 'center', justifyContent: 'space-between' },
+  topActions: { flexShrink: 0 },
+  chartCard: { padding: space.xl },
+  outPill: { height: 22, paddingHorizontal: 8, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: color.surfaceRaised },
+  outText: { fontFamily: font.semibold, fontSize: 11.5, color: color.textSecondary },
   columns: { flexDirection: 'row', gap: space.xl, alignItems: 'flex-start' },
   main: { flex: 1, minWidth: 0, gap: space.lg },
   side: { width: 360, gap: space.lg },
@@ -426,7 +490,7 @@ const styles = StyleSheet.create({
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 24, paddingHorizontal: 9, borderRadius: radius.pill },
   pillText: { fontFamily: font.semibold, fontSize: 12 },
   actions: { flexDirection: 'row', justifyContent: 'space-between' },
-  actionsDesktop: { justifyContent: 'flex-start', gap: space.lg },
+  actionsDesktop: { justifyContent: 'flex-end', gap: space.xl },
   action: { flex: 1, alignItems: 'center' },
   actionDesktop: { alignItems: 'center', minWidth: 60 },
   flowTiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },

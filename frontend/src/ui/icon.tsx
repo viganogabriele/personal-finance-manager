@@ -1,5 +1,8 @@
+import { isLoaded } from 'expo-font';
 import { SymbolView } from 'expo-symbols';
 import type { SFSymbol, SymbolViewProps } from 'expo-symbols';
+import materialSymbols from 'expo-symbols/androidWeights/regular';
+import { Platform, Text, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 
 import { color } from './theme';
@@ -88,6 +91,46 @@ export const icons = {
   gift_in: { ios: 'giftcard.fill', android: 'card_giftcard' },
   subscription: { ios: 'play.rectangle.fill', android: 'subscriptions' },
   other: { ios: 'circle.grid.2x2.fill', android: 'category' },
+  // More choices for categories and accounts
+  euro: { ios: 'eurosign.circle.fill', android: 'euro' },
+  coins: { ios: 'dollarsign.circle.fill', android: 'paid' },
+  bitcoin: { ios: 'bitcoinsign.circle.fill', android: 'currency_bitcoin' },
+  safe: { ios: 'lock.fill', android: 'lock' },
+  building: { ios: 'building.2.fill', android: 'apartment' },
+  store: { ios: 'storefront.fill', android: 'storefront' },
+  basket: { ios: 'basket.fill', android: 'shopping_basket' },
+  globe: { ios: 'globe.europe.africa.fill', android: 'public' },
+  gem: { ios: 'diamond.fill', android: 'diamond' },
+  heart: { ios: 'heart.fill', android: 'favorite' },
+  leaf: { ios: 'leaf.fill', android: 'eco' },
+  umbrella: { ios: 'umbrella.fill', android: 'beach_access' },
+  key: { ios: 'key.fill', android: 'key' },
+  laptop: { ios: 'laptopcomputer', android: 'laptop' },
+  tv: { ios: 'tv.fill', android: 'tv' },
+  bike: { ios: 'bicycle', android: 'pedal_bike' },
+  train: { ios: 'tram.fill', android: 'train' },
+  taxi: { ios: 'car.side.fill', android: 'local_taxi' },
+  parking: { ios: 'parkingsign.circle.fill', android: 'local_parking' },
+  pill: { ios: 'pills.fill', android: 'medication' },
+  dumbbell: { ios: 'dumbbell.fill', android: 'fitness_center' },
+  film: { ios: 'film.fill', android: 'movie' },
+  palette: { ios: 'paintpalette.fill', android: 'palette' },
+  cake: { ios: 'birthday.cake.fill', android: 'cake' },
+  wine: { ios: 'wineglass.fill', android: 'wine_bar' },
+  beer: { ios: 'mug.fill', android: 'sports_bar' },
+  flower: { ios: 'camera.macro', android: 'local_florist' },
+  hammer: { ios: 'hammer.fill', android: 'handyman' },
+  water: { ios: 'drop.fill', android: 'water_drop' },
+  flame: { ios: 'flame.fill', android: 'local_fire_department' },
+  bed: { ios: 'bed.double.fill', android: 'hotel' },
+  headphones: { ios: 'headphones', android: 'headphones' },
+  scissors: { ios: 'scissors', android: 'content_cut' },
+  lightbulb: { ios: 'lightbulb.fill', android: 'lightbulb' },
+  trophy: { ios: 'trophy.fill', android: 'emoji_events' },
+  mail: { ios: 'envelope.fill', android: 'mail' },
+  ticketAlt: { ios: 'theatermasks.fill', android: 'theater_comedy' },
+  baby: { ios: 'stroller.fill', android: 'stroller' },
+  church: { ios: 'hands.sparkles.fill', android: 'volunteer_activism' },
 } as const satisfies Record<string, { ios: SFSymbol; android: string }>;
 
 export type IconName = keyof typeof icons;
@@ -100,6 +143,17 @@ export function Icon({ name, size = 20, tint = color.text, style }: {
 }) {
   // Icon names can come from the database (accounts, categories): draw a neutral symbol instead of crashing.
   const symbol = Object.hasOwn(icons, name) ? icons[name] : icons.other;
+  // Web: once the Material Symbols font is loaded (the root layout loads it at start), draw the glyph straight away.
+  // SymbolView waits one more frame on every mount, so icons popped in after the page when switching pages.
+  if (Platform.OS === 'web' && isLoaded(materialSymbols.name)) {
+    return (
+      <View aria-hidden style={[{ width: size, height: size, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, style]}>
+        <Text selectable={false} style={{ fontFamily: materialSymbols.name, fontSize: size, lineHeight: size, color: tint, fontFeatureSettings: '"liga"' } as object}>
+          {symbol.android}
+        </Text>
+      </View>
+    );
+  }
   const source = { ios: symbol.ios, android: symbol.android, web: symbol.android } as SymbolViewProps['name'];
   return <SymbolView name={source} size={size} tintColor={tint} style={style} aria-hidden />;
 }

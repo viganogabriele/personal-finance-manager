@@ -167,7 +167,7 @@ export function ReceiveSheet({ visible, onClose, snapshot, archive, personId: fi
                 {look && <IconBadge icon={look.icon} tint={look.color} size={34} />}
                 <View style={{ flex: 1 }}>
                   <Text style={type.caption}>{t('Sul conto')}</Text>
-                  <Text numberOfLines={1} style={type.bodyStrong}>{account?.name ?? '—'}</Text>
+                  <Text numberOfLines={1} style={type.bodyStrong}>{account?.name ?? '?'}</Text>
                 </View>
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={t('Data')} onPress={() => setPanel(panel === 'date' ? undefined : 'date')}
@@ -208,7 +208,7 @@ export function ReceiveSheet({ visible, onClose, snapshot, archive, personId: fi
                         <Text numberOfLines={1} style={type.bodyStrong}>{label}</Text>
                         <Text numberOfLines={1} style={type.caption}>
                           {shortDate(share.expense.date, language)}
-                          {partial ? ` · ${t('restano {0}', fmt(money(share.remaining - units), language))}` : ''}
+                          {partial ? `, ${t('restano {0}', fmt(money(share.remaining - units), language))}` : ''}
                         </Text>
                       </View>
                     </Pressable>

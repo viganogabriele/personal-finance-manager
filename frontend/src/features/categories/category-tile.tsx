@@ -6,7 +6,7 @@ import type { ExactMoney } from '@/domain/ledger/money';
 import { Amount } from '@/ui/components';
 import { Icon } from '@/ui/icon';
 import type { IconName } from '@/ui/icon';
-import { color, elevation, font, radius, withAlpha } from '@/ui/theme';
+import { color, elevation, font, kpiInk, radius, withAlpha } from '@/ui/theme';
 
 import type { CategoryAppearance } from './appearance';
 
@@ -41,8 +41,9 @@ export function CategoryTile({ label, look, amount, dashed, editing, muted, role
   const tint = muted ? color.textMuted : look.color;
   const body = (
     <>
-      <View style={[styles.circle, dashed ? styles.dashed : { backgroundColor: withAlpha(tint, 0.18) }]}>
-        <Icon name={look.icon} size={22} tint={tint} />
+      {/* Solid circle in the category's colour, the same colour as its slice of the donut: the two read as one legend. */}
+      <View style={[styles.circle, dashed ? styles.dashed : { backgroundColor: muted ? withAlpha(tint, 0.18) : tint }]}>
+        <Icon name={look.icon} size={22} tint={dashed || muted ? tint : kpiInk.text} />
         {editing && (
           <View style={styles.badge}>
             <Icon name="edit" size={10} tint={color.onSelected} />

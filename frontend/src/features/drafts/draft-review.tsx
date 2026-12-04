@@ -132,7 +132,7 @@ function ReviewForm({ draft, snapshot, rules, drafts, photo, busy, error, run, o
         {suggested && (
           <View style={styles.note}>
             <Icon name="repeat" size={14} tint={color.accent} />
-            <Text style={[type.caption, styles.grow]}>{t('Regola locale ·')} {suggested.label} → {suggested.categoryName}</Text>
+            <Text style={[type.caption, styles.grow]}>{t('Regola locale:')} {suggested.label} → {suggested.categoryName}</Text>
             <TextLink label={t('Ignora suggerimento')} disabled={busy} onPress={() => setSkipRule(true)} />
           </View>
         )}
@@ -160,7 +160,7 @@ function ReviewForm({ draft, snapshot, rules, drafts, photo, busy, error, run, o
           <View accessibilityRole="radiogroup" style={{ gap: 4 }}>
             {candidates.map(({ movement }) => movement.type === 'expense' && (
               <ChoiceRow key={movement.id} icon="receipt" selected={matchId === movement.id}
-                title={movement.note || t('Spesa')} subtitle={`${shortDate(movement.date, language)} · ${accountName(movement.accountId)}`}
+                title={movement.note || t('Spesa')} subtitle={`${shortDate(movement.date, language)}, ${accountName(movement.accountId)}`}
                 onPress={() => { if (!busy) setMatchId(movement.id === matchId ? '' : movement.id); }} />
             ))}
           </View>

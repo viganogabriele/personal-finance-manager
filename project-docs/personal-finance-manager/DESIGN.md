@@ -63,7 +63,7 @@ La tabella usa i nomi della proposta; in `frontend/src/ui/theme.ts` i nomi sono 
 | `chartGrid` | bianco 10 %, tratteggiata | nero 10 %, tratteggiata | Griglie e separatori dei grafici |
 | `chartMuted` / `chartHi` | `#3A3A3F` / `#F4F4F5` | `#D9D9DF` / `#141416` | Barre spente / periodo selezionato |
 
-**Palette categorie** (scuro → chiaro, in quest'ordine, nessun verde o rosso di stato): `#5B7CFA→#3F5FE0`, `#9B7BFF→#7A55F0`, `#E46BB0→#C4458E`, `#F2B33D→#C98A12`, `#2BB3C0→#138C99`, `#56A8F5→#2F7FCC`, `#C08CF0→#9A5FD0`, `#C9A27A→#9C7650`, `#8E9AAF→#66718A`, `#C7C35A→#8F8B23`. Icona su cerchio del suo colore al 16 %. Il colore è salvato nella categoria (non più calcolato dal nome).
+**Palette categorie** (scuro → chiaro, in quest'ordine, nessun verde o rosso di stato; aggiornata il 4 dicembre 2026): `#6F86FF→#4A5FE6`, `#A47BFF→#7C4DEB`, `#FF6FAE→#D6337F`, `#FFB443→#C77A06`, `#2CCFC0→#0E8F84`, `#4CB0FF→#1F7FCC`, `#FF8A5B→#D25A26`, `#D9A66E→#9A6B35`, `#8FA0BD→#5E6E8C`, `#E26CF0→#B032C2`. Nella griglia di Categorie il cerchio è **pieno** del colore della categoria con icona bianca: è lo stesso colore del suo spicchio nella ciambella, così griglia e grafico si leggono come una legenda. Nelle righe resta l'icona colorata su fondo al 16 %. Il colore è salvato nella categoria; i colori della palette precedente restano riconosciuti e vengono mostrati con il colore nella stessa posizione.
 
 **Saldi e uscite** sono sempre `text`, con `−` se negativi. Non si colorano di verde o di rosso.
 
@@ -202,4 +202,16 @@ Ogni schermata prevede: caricamento (`Skeleton`), vuoto (`EmptyState`), errore (
 
 ## Cose da evitare
 
-Colori scritti nelle schermate; più di un pulsante primario; più di una sfocatura; card a gradiente fuori da Analisi e Conti; verde per saldi o zeri; rosso per le uscite normali; testo sotto 11 pt; menu di sistema non stilizzati; campi data da digitare; pulsanti Oggi / Ieri; spinner al posto degli scheletri; emoji come icone; valuta scritta due volte; opacità come stato disabilitato; colonne vuote su desktop.
+Colori scritti nelle schermate; più di un pulsante primario; più di una sfocatura; card a gradiente fuori da Analisi e Conti; verde o rosso per i saldi dei conti (solo i saldi negativi sono rossi); "·" e trattini lunghi nei testi; testo sotto 11 pt; menu di sistema non stilizzati; campi data da digitare; pulsanti Oggi / Ieri; spinner al posto degli scheletri; emoji come icone; valuta scritta due volte; opacità come stato disabilitato; colonne vuote su desktop.
+
+## Regole aggiunte il 4 dicembre 2026 (revisione desktop del proprietario)
+
+- **Niente "·" né trattini lunghi nei testi.** Si separano le informazioni con una virgola, una frase o una riga a parte ("Ogni mese, Carta"; "Valore in USD"). Niente righe piccole di contorno che ripetono dati già visibili ("7 conti", "Venerdì 4 dicembre, 11 categorie").
+- **Decimali attenuati ma colorati.** Un importo rosso o verde ha i decimali dello stesso colore più tenue, mai grigi; uno zero che ha un significato (Entrate 0,00 €) resta del suo colore, come il pallino accanto. Solo gli zeri neutri (una categoria vuota) sono grigi.
+- **Periodo.** Una sola card cliccabile con icona calendario e nome del periodo, e accanto un selettore ‹ › della stessa altezza. Il pannello è agganciato alla card (con la punta che la indica), ha le sei modalità in una riga (due righe da tre su iPhone), un riquadro di scelta della stessa misura per ogni modalità, e non cambia niente finché non si preme **Applica**.
+- **Un'azione, un'icona.** Nelle intestazioni la modifica è solo la matita; ciò che si fa in modifica (nuovo conto, ordine, preferiti) sta dentro la modalità modifica. Nella pagina di un conto: Aggiungi, Trasferisci, Bilancio, Preferito.
+- **Grafici con valori veri.** Asse con cifre tonde in euro ("2.000 €"), date sotto, e la lettura di giorno e importo passando il mouse o il dito (`src/ui/line-chart.tsx`). La ciambella e le barre si disegnano con una breve animazione (ridotta se il sistema lo chiede).
+- **Tastiera su desktop.** Le scorciatoie si mostrano come tasti accanto al pulsante (Invio sul salvataggio, Esc accanto alla chiusura), non in una frase. Esc chiude sempre la card in cima (`useEscape` in `src/ui/overlay.tsx`).
+- **Card affiancate della stessa altezza.** Su desktop le card in coppia finiscono alla stessa riga; il contenuto si distribuisce, non lascia buchi.
+- **Profilo demo** in una card tratteggiata a parte, in fondo alle Impostazioni: è uno strumento temporaneo, non un'impostazione.
+

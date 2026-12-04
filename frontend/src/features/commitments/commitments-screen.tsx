@@ -20,7 +20,8 @@ import { formatAmount, shiftDay, shortDate } from '@/ui/format';
 import { haptic } from '@/ui/haptics';
 import type { IconName } from '@/ui/icon';
 import { Icon } from '@/ui/icon';
-import { color, radius, space, type as typography } from '@/ui/theme';
+import { categoryPalette, color, font, radius, space, type as typography } from '@/ui/theme';
+import { Donut } from '@/ui/charts';
 
 import { AwaitingAmount, CommitRow, awaitingTint, sortedTotals } from './parts';
 import { commitmentsSummary } from './summary';
@@ -207,7 +208,7 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
                 : <IconBadge icon={lent ? 'people' : 'bank'} tint={lent ? awaitingTint : color.blue} />}
               subtitle={[t(lent ? 'Hai prestato' : 'Devi'),
                 settled > 0 ? t(lent ? 'restituiti {0} di {1}' : 'pagati {0} di {1}', money(loan.currency, settled), money(loan.currency, loan.original))
-                  : lent && who ? loan.account.name : who].filter(Boolean).join(' · ')}
+                  : lent && who ? loan.account.name : who].filter(Boolean).join(', ')}
               progress={settled > 0 ? settled / loan.original : undefined} progressTint={lent ? color.positive : color.blue}
               right={lent ? <AwaitingAmount currency={loan.currency} minorUnits={loan.remaining} />
                 : <Amount value={{ currency: loan.currency, minorUnits: loan.remaining }} size={16} />} />
@@ -234,7 +235,7 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
           return (
             <CommitRow key={item.rule.id} first={index === 0} href={href} title={item.rule.name}
               leading={<IconBadge icon={look.icon as IconName} tint={look.color} />}
-              subtitle={[everyLabel(item.rule), item.account.name].join(' · ')}
+              subtitle={[everyLabel(item.rule), item.account.name].join(', ')}
               right={<Amount value={{ currency: item.currency, minorUnits: item.next?.amountMinor ?? item.rule.amount_minor }} size={16} />}
               rightSub={item.next ? (
                 <Text numberOfLines={1} style={[typography.caption, soon && { color: color.warning }]}>{when(item.next.date)}</Text>
@@ -254,12 +255,42 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
     </Card>
   );
 
+  // ---------- What the repeating payments cost: one slice each, per month and per year ----------
+  const costs = summary.recurring.filter(item => item.currency === fallback && item.monthly > 0).sort((a, b) => b.monthly - a.monthly);
+  const monthly = costs.reduce((sum, item) => sum + item.monthly, 0);
+  const tints = categoryPalette;
+  const costCard = costs.length > 1 && (
+    <Card>
+      <CardHeader icon="chart" title={t('Quanto costano ogni mese')} />
+      <View style={[styles.cost, !desktop && styles.costPhone]}>
+        <Donut size={desktop ? 168 : 148} thickness={18} label={t('Quanto costano ogni mese')}
+          slices={costs.map((item, index) => ({ key: item.rule.id, value: item.monthly, color: tints[index % tints.length] }))}>
+          <Text style={typography.caption}>{t('Al mese')}</Text>
+          <Amount value={{ currency: fallback, minorUnits: monthly }} size={18} />
+          <Text style={typography.caption}>{t('{0} all’anno', formatAmount({ currency: fallback, minorUnits: monthly * 12 }, language))}</Text>
+        </Donut>
+        <View style={styles.costList}>
+          {costs.slice(0, 7).map((item, index) => (
+            <View key={item.rule.id} style={styles.costRow}>
+              <View style={[styles.costDot, { backgroundColor: tints[index % tints.length] }]} />
+              <Text numberOfLines={1} style={[typography.body, { flex: 1 }]}>{item.rule.name}</Text>
+              <Text style={styles.costShare}>{Math.round((item.monthly / monthly) * 100)} %</Text>
+              <Text style={[typography.amount, styles.costAmount]}>{money(item.currency, item.monthly)}</Text>
+            </View>
+          ))}
+          {costs.length > 7 && <Text style={typography.caption}>{t('e altri {0}', String(costs.length - 7))}</Text>}
+        </View>
+      </View>
+    </Card>
+  );
+
   return (
     <>
       {summaryCard}
       {desktop && (peopleCard || loansCard) && recurringCard ? (
         <View style={styles.columns}>
           <View style={styles.column}>
+            {costCard}
             {peopleCard}
             {loansCard}
           </View>
@@ -267,6 +298,7 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
         </View>
       ) : (
         <>
+          {costCard}
           {peopleCard}
           {loansCard}
           {recurringCard}
@@ -351,6 +383,13 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.borderStrong },
   footerTotals: { alignItems: 'flex-end', gap: 2 },
   columns: { flexDirection: 'row', gap: space.lg, alignItems: 'flex-start' },
+  cost: { flexDirection: 'row', alignItems: 'center', gap: space.xl },
+  costPhone: { flexDirection: 'column', alignItems: 'stretch' },
+  costList: { flex: 1, minWidth: 0, gap: 10, alignSelf: 'stretch', justifyContent: 'center' },
+  costRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  costDot: { width: 10, height: 10, borderRadius: 5 },
+  costShare: { width: 44, textAlign: 'right', fontFamily: font.medium, fontSize: 12.5, color: color.textSecondary, fontVariant: ['tabular-nums'] },
+  costAmount: { minWidth: 76, textAlign: 'right' },
   column: { flex: 1, minWidth: 0, gap: space.lg },
   empty: { gap: space.xl, padding: space.xl },
   emptyHead: { alignItems: 'center', gap: space.md },
