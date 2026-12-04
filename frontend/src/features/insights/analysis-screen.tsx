@@ -99,7 +99,8 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   // Memoized by the React Compiler.
   const movements = snapshot.entries.map(entry => entry.movement);
   const model = analysisModel({ movements, reimbursements: snapshot.reimbursements, currency, selection, today: todayText });
-  const firstYear = Number(model.period.from.slice(0, 4)) || undefined;
+  const firstYear = movements.reduce((year, movement) => Math.min(year, Number(movement.date.slice(0, 4))),
+    Number(todayText.slice(0, 4)));
   // The previous period counts only when it had something in it: otherwise every figure would say "nothing to compare".
   const before = model.before && (model.before.spent > 0n || model.before.earned > 0n) ? model.before : undefined;
 

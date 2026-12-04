@@ -49,3 +49,21 @@ test('labels and route parameters', () => {
   }
   assert.equal(parsePeriodParam('nonsense', today), undefined);
 });
+
+test('links preserve weekly navigation even when the week spans two years', () => {
+  const week = { ...thisMonth(today), mode: 'week', anchor: '2026-01-01' };
+  const param = periodParam(week);
+  const linked = parsePeriodParam(param, today);
+  assert.equal(param, 'week:2026-01-01');
+  assert.equal(linked.mode, 'week');
+  assert.deepEqual(resolvePeriod(linked), { from: '2025-12-29', to: '2026-01-04' });
+  assert.deepEqual(resolvePeriod(shiftSelection(linked, -1)), { from: '2025-12-22', to: '2025-12-28' });
+});
+
+test('links reject impossible calendar dates and keep valid leap days', () => {
+  for (const value of ['0000', '2026-00', '2026-99', '2026-02-29', '2026-04-31', 'week:2026-13-01',
+    '2026-04-31..2026-05-10', '2026-01-01..2026-02-30']) {
+    assert.equal(parsePeriodParam(value, today), undefined, value);
+  }
+  assert.equal(parsePeriodParam('2024-02-29', today).anchor, '2024-02-29');
+});

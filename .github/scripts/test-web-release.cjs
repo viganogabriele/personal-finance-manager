@@ -119,6 +119,9 @@ async function verifyRelease(browser, url) {
   await text('2 movimenti').waitFor();
   await text('Cambio valuta per viaggio').waitFor();
   await text('Pagamento in valuta estera').waitFor();
+  await page.goto(url + '/movements?period=2026-99');
+  await button('Periodo').click();
+  await tab('Mese').waitFor();
   await page.goto(url + '/archive');
   await field('Cerca movimenti').fill('Revolut USD');
   await text('Movimenti visibili · 2').waitFor();
@@ -390,6 +393,9 @@ async function verifyRelease(browser, url) {
   await saveEntry(clean);
   await clean.waitForURL(target => target.pathname === '/account');
   await text(money('1.700 ¥'), clean).first().waitFor();
+  await link('Vedi tutti', clean).click();
+  await clean.waitForURL(target => target.pathname === '/movements' && target.searchParams.get('period') === 'all');
+  await button('Periodo', clean).filter({ hasText: 'Tutto il periodo' }).waitFor();
 
   await clean.goto(url + '/accounts?create=1');
   await field('Nome conto', clean).fill('Conto dinari');
