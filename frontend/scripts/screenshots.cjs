@@ -72,7 +72,11 @@ const server = createServer(async (request, response) => {
             const [category, limit] = step.slice(1).split('=');
             const open = page.getByRole('button', { name: /^(Crea budget|Nuovo budget)$/ }).filter({ visible: true }).first();
             await open.click();
-            if (category) await page.getByRole('button', { name: category, exact: true }).filter({ visible: true }).first().click();
+            if (category) {
+              // The category is a select field: open it, then pick the row.
+              await page.getByRole('button', { name: /^Categoria: / }).filter({ visible: true }).first().click();
+              await page.getByRole('button', { name: category, exact: true }).filter({ visible: true }).last().click();
+            }
             await page.getByLabel('Limite mensile · EUR').fill(limit);
             await page.getByRole('button', { name: 'Salva limite', exact: true }).click();
             await page.waitForTimeout(600);

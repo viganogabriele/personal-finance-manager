@@ -86,3 +86,19 @@ test('rows are grouped by day and a day has its net', () => {
   assert.deepEqual(groups.map(group => [group.date, group.entries.length]), [['2026-11-28', 1], ['2026-11-27', 3], ['2026-11-25', 1]]);
   assert.equal(dayNet(groups[1].entries.map(entry => entry.movement)).get('EUR'), 50000n - 86000n);
 });
+
+test('the summary bars are days up to two months and months beyond', async () => {
+  const { flowBars } = await import('../src/features/insights/movement-list.ts');
+  const month = flowBars(movements, { from: '2026-11-01', to: '2026-11-30' }, 'EUR');
+  assert.equal(month.unit, 'day');
+  assert.equal(month.bars.length, 30);
+  assert.equal(month.bars.find(bar => bar.key === '2026-11-27').expense, 86000n);
+  const year = flowBars(movements, { from: '2026-01-01', to: '2026-12-31' }, 'EUR');
+  assert.equal(year.unit, 'month');
+  assert.equal(year.bars.length, 12);
+  assert.equal(year.bars[10].key, '2026-11');
+  assert.equal(year.bars[10].expense, 90200n);
+  const all = flowBars(movements, null, 'EUR');
+  assert.deepEqual(all.bars.map(bar => bar.key), ['2026-11']);
+  assert.equal(flowBars([], null, 'EUR').bars.length, 0);
+});

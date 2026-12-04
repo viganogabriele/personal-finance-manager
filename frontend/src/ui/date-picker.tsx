@@ -6,7 +6,7 @@ import { useLanguage } from '@/i18n/use-language';
 import { Chip } from './components';
 import { dayLabel, monthLabel, shiftDay, shiftMonth, shortDayLabel } from './format';
 import { Icon } from './icon';
-import { color, font, radius } from './theme';
+import { color, font, radius, withAlpha } from './theme';
 
 function localToday() {
   const now = new Date();
@@ -15,8 +15,10 @@ function localToday() {
 }
 
 /** Month grid starting on Monday. Dates are YYYY-MM-DD strings. */
-export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, showSelection = true, twoWeeks = false }: {
+export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, showSelection = true, twoWeeks = false, highlight }: {
   value: string;
+  /** Days shaded as one band (a week or a custom range); its ends get the accent circle. */
+  highlight?: { from: string; to: string };
   onChange: (date: string) => void;
   min?: string;
   max?: string;
@@ -26,7 +28,7 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
   twoWeeks?: boolean;
 }) {
   const { t, language } = useLanguage();
-  const [month, setMonth] = useState(value.slice(0, 7));
+  const [month, setMonth] = useState((highlight?.from ?? value).slice(0, 7));
   const first = new Date(`${month}-01T00:00:00Z`);
   const offset = (first.getUTCDay() + 6) % 7;
   const end = new Date(first);
@@ -68,7 +70,9 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
       <View style={styles.grid}>
         {cells.map((date, index) => {
           if (!date) return <View key={`empty-${index}`} style={styles.cell} />;
-          const selected = showSelection && date === value;
+          const inBand = !!highlight && date >= highlight.from && date <= highlight.to;
+          const selected = highlight ? date === highlight.from || date === highlight.to : showSelection && date === value;
+          const column = index % 7;
           const disabled = Boolean((min && date < min) || (max && date > max));
           const count = occurrenceCounts?.get(date) ?? 0;
           const label = dayLabel(date, language);
@@ -77,6 +81,12 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
               accessibilityLabel={count ? t(count === 1 ? '{0}, {1} scadenza' : '{0}, {1} scadenze', label, count) : label}
               aria-selected={selected}
               disabled={disabled} onPress={() => onChange(date)} style={styles.cell}>
+              {inBand && highlight!.from !== highlight!.to && (
+                <View pointerEvents="none" style={[styles.band,
+                  (date === highlight!.from || column === 0) && styles.bandStart,
+                  (date === highlight!.to || column === 6) && styles.bandEnd,
+                  date === highlight!.from && { left: '50%' }, date === highlight!.to && { right: '50%' }]} />
+              )}
               <View style={[styles.day, date === today && styles.today, selected && styles.selected]}>
                 <Text style={[styles.dayText, date > today && { color: color.textSecondary }, disabled && { color: color.textMuted }, selected && { color: color.onAccent, fontFamily: font.semibold }]}>{Number(date.slice(8))}</Text>
                 {count > 0 && <View style={[styles.marker, selected && styles.selectedMarker]} />}
@@ -134,6 +144,9 @@ const styles = StyleSheet.create({
   day: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   today: { borderWidth: 1.5, borderColor: color.accent },
   selected: { backgroundColor: color.accent, borderColor: color.accent },
+  band: { position: 'absolute', left: 0, right: 0, top: 2, bottom: 2, backgroundColor: withAlpha(color.accent, 0.18) },
+  bandStart: { borderTopLeftRadius: 21, borderBottomLeftRadius: 21 },
+  bandEnd: { borderTopRightRadius: 21, borderBottomRightRadius: 21 },
   dayText: { fontFamily: font.medium, fontSize: 16, lineHeight: 20, color: color.text, fontVariant: ['tabular-nums'] },
   marker: { position: 'absolute', bottom: 4, width: 4, height: 4, borderRadius: 2, backgroundColor: color.orange },
   selectedMarker: { backgroundColor: color.onAccent },

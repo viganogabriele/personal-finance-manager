@@ -140,11 +140,6 @@ export function DetailHead({ leading, title, subtitle, right }: { leading: React
   );
 }
 
-/** Upper-case group title above a block that is not a card (e.g. the people strip). */
-export function GroupTitle({ children }: { children: string }) {
-  return <Text accessibilityRole="header" style={styles.groupTitle}>{children}</Text>;
-}
-
 const styles = StyleSheet.create({
   summary: { gap: space.sm },
   summaryTop: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
@@ -166,5 +161,4 @@ const styles = StyleSheet.create({
   groupDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border },
   groupValue: { flexShrink: 1, textAlign: 'right' },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  groupTitle: { ...type.label, textTransform: 'uppercase', letterSpacing: 0.5, marginLeft: 4 },
 });

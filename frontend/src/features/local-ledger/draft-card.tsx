@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { merchantKey } from '@/domain/ledger/merchant-rule';
@@ -6,6 +7,7 @@ import type { MerchantRule } from '@/domain/ledger/merchant-rule';
 import type { PaymentDraft } from '@/domain/ledger/payment-draft';
 import type { Preferences, ReimbursementShareChoice } from '@/domain/ledger/preferences';
 import { categoryLook } from '@/features/categories/appearance';
+import { accountAppearance } from '@/features/insights/rows';
 import { accountOptions, categoryOptions } from '@/features/pickers/options';
 import { defaultRefundEntry, resolveRefundShares } from '@/features/quick-add/refund-split';
 import type { RefundEntry, RefundMode } from '@/features/quick-add/refund-split';
@@ -15,8 +17,9 @@ import { useLanguage } from '@/i18n/use-language';
 import { Amount, Button, Card, IconBadge, PersonAvatar, Segmented } from '@/ui/components';
 import { formatAmount, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
-import { Picker, SelectField, usePickerAnchor } from '@/ui/picker';
-import { color, radius, space, type as typography } from '@/ui/theme';
+import type { IconName } from '@/ui/icon';
+import { Picker, usePickerAnchor } from '@/ui/picker';
+import { color, font, radius, space, type as typography, withAlpha } from '@/ui/theme';
 import type { LedgerArchive } from './archive';
 
 type ArchiveSnapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
@@ -29,14 +32,15 @@ export type DraftConfirmation = {
   refund?: { personId: string; minorUnits: number };
 };
 
+const sourceLabels: Record<PaymentDraft['source'], string> = { wallet: 'Wallet', receipt: 'Scontrino', manual: 'Bozza' };
+
 /**
- * Confirmation card for one pending payment draft: merchant, big amount, account, category proposed by
- * `merchant_rules`, "Qualcuno ti rimborsa?", then Scarta · Modifica · Conferma.
+ * Quick confirmation card for one pending payment draft (Movimenti and Da rivedere): merchant and amount on one line,
+ * then the account, the category proposed by `merchant_rules` and "Rimborso" as pills, then Scarta · Modifica · Conferma.
+ * Confirming takes one tap when the proposal is right; Modifica opens the full review.
  */
-export function DraftCard({ draft, position, total, snapshot, rules, preferences, busy, photo, onConfirm, onDiscard, onEdit }: {
+export function DraftCard({ draft, snapshot, rules, preferences, busy, photo, onConfirm, onDiscard, onEdit }: {
   draft: PaymentDraft;
-  position: number;
-  total: number;
   snapshot: ArchiveSnapshot;
   rules: MerchantRule[];
   preferences: Preferences;
@@ -60,7 +64,8 @@ export function DraftCard({ draft, position, total, snapshot, rules, preferences
   const [chosenAccount, setChosenAccount] = useState<string>();
   const accountId = chosenAccount ?? details.accountId ?? (eligible.length === 1 ? eligible[0].id : '');
   const account = snapshot.accounts.find(item => item.id === accountId);
-  const { ref: categoryRef, anchor: categoryAnchor, open: openCategory, close: closeCategory, visible: categoryOpen } = usePickerAnchor();
+  const categoryPicker = usePickerAnchor();
+  const accountPicker = usePickerAnchor();
   const [refund, setRefund] = useState<RefundEntry>();
   const [pickPerson, setPickPerson] = useState(false);
   const people = snapshot.reimbursements.people;
@@ -75,62 +80,58 @@ export function DraftCard({ draft, position, total, snapshot, rules, preferences
     else setPickPerson(true);
   }
 
-  const subtitle = [account?.name, rule && !chosenCategory && !details.category.trim() ? t('come l’ultima volta') : undefined]
-    .filter(Boolean).join(' · ');
+  const title = details.merchant || details.note || t('Spesa');
+  const meta = [details.date ? shortDate(details.date, language) : undefined, t(sourceLabels[draft.source]),
+    rule && !chosenCategory && !details.category.trim() ? t('come l’ultima volta') : undefined].filter(Boolean).join(' · ');
   const refundModes: { value: RefundMode; label: string }[] = [{ value: 'all', label: t('Tutto') }, { value: 'half', label: t('Metà') }];
   const ready = !!amount && eligible.some(item => item.id === accountId) && !busy;
+  const accountLook = account ? accountAppearance(account) : undefined;
+  // Narrow cards (phone) keep the three pills on one line: "Rimborso" becomes its icon.
+  const [width, setWidth] = useState(0);
+  const roomy = width >= 400;
 
   return (
-    <Card>
-      <Text style={typography.caption}>{t('Da confermare · {0} di {1}', String(position), String(total))}
-        {details.date ? ` · ${shortDate(details.date, language)}` : ''}
-        {draft.source === 'wallet' ? ' · Wallet' : ''}
-        {draft.source === 'receipt' ? ` · ${t('Scontrino')}` : ''}</Text>
-      {photo && <ReceiptImage uri={photo} height={160} />}
-      <View style={styles.hero}>
-        <IconBadge icon={look.icon} tint={look.color} size={72} />
-        <Text accessibilityRole="header" style={[typography.heading, styles.merchant]} numberOfLines={2}>
-          {details.merchant || details.note || t('Spesa')}
-        </Text>
-        {amount ? <Amount value={amount} size={40} /> : <Text style={typography.body}>{t('Importo da completare')}</Text>}
-        {!!subtitle && <Text style={typography.caption}>{subtitle}</Text>}
+    <Card style={styles.card}>
+      {photo && <ReceiptImage uri={photo} height={120} />}
+      <View style={styles.head} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+        <IconBadge icon={look.icon} tint={look.color} size={44} />
+        <View style={styles.copy}>
+          <Text accessibilityRole="header" style={typography.bodyStrong} numberOfLines={1}>{title}</Text>
+          <Text style={typography.caption} numberOfLines={1}>{meta}</Text>
+        </View>
+        {amount
+          ? <Amount value={{ ...amount, minorUnits: -amount.minorUnits }} signed size={20} dimDecimals />
+          : <Text style={styles.missing}>{t('Importo da completare')}</Text>}
       </View>
 
-      {!details.accountId && eligible.length > 1 && (
-        <SelectField label={t('Conto')} value={accountId} placeholder={t('Scegli un conto')} onChange={setChosenAccount}
-          options={accountOptions(eligible, { balances: snapshot.balances })} />
-      )}
-
-      <View style={styles.chips}>
-        <Pressable ref={categoryRef} accessibilityRole="button" accessibilityLabel={t('Categoria')} aria-haspopup="listbox" onPress={openCategory} style={styles.pill}>
-          <Icon name={look.icon} size={15} tint={look.color} />
-          <Text style={typography.bodyStrong} numberOfLines={1}>{categoryName || t('Categoria')}</Text>
-          <Icon name="chevronDown" size={12} tint={color.textSecondary} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Qualcuno ti rimborsa?')}
-          accessibilityState={{ selected: !!refund || pickPerson }} onPress={toggleRefund}
-          style={[styles.pill, !!refund && { backgroundColor: color.positive, borderColor: color.positive }]}>
-          <Icon name="people" size={15} tint={refund ? color.onSelected : color.textSecondary} />
-          <Text style={[typography.bodyStrong, !!refund && { color: color.onSelected }]} numberOfLines={1}>
-            {t('Qualcuno ti rimborsa?')}
-          </Text>
-        </Pressable>
+      <View style={styles.pills}>
+        {eligible.length > 0 && (
+          <Pill pickerRef={accountPicker.ref} label={`${t('Conto di addebito')}: ${account?.name ?? t('Scegli un conto')}`}
+            icon={accountLook?.icon ?? 'wallet'} tint={accountLook?.color} text={account?.name ?? t('Scegli un conto')}
+            warn={!account} onPress={accountPicker.open} disabled={busy} />
+        )}
+        <Pill pickerRef={categoryPicker.ref} label={t('Categoria')} icon={look.icon} tint={look.color}
+          text={categoryName || t('Categoria')} onPress={categoryPicker.open} disabled={busy} />
+        <Pill label={t('Qualcuno ti rimborsa?')} icon="people" text={roomy ? t('Rimborso') : ''} selected={!!refund || pickPerson}
+          onPress={toggleRefund} disabled={busy} />
       </View>
 
-      <Picker visible={categoryOpen} onClose={closeCategory} anchor={categoryAnchor} title={t('Categoria')}
-        value={expenseCategories.find(item => item.name === categoryName)?.id} options={categoryOptions(expenseCategories)}
+      <Picker visible={accountPicker.visible} onClose={accountPicker.close} anchor={accountPicker.anchor} title={t('Conto di addebito')}
+        value={accountId} options={accountOptions(eligible, { balances: snapshot.balances })} onChange={setChosenAccount} />
+      <Picker visible={categoryPicker.visible} onClose={categoryPicker.close} anchor={categoryPicker.anchor} title={t('Categoria')}
+        value={category?.id} options={categoryOptions(expenseCategories)}
         onChange={id => setChosenCategory(expenseCategories.find(item => item.id === id)?.name)} />
 
       {(pickPerson || refund) && (
         <View style={styles.refundBox}>
           {people.length === 0 && <Text style={typography.caption}>{t('Aggiungi una persona dal movimento per tenere traccia dei rimborsi.')}</Text>}
-          <View style={styles.chips}>
+          <View style={styles.pills}>
             {people.map(item => (
               <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.name}
                 accessibilityState={{ selected: refund?.personId === item.id }}
                 onPress={() => { setRefund(current => ({ ...(current ?? defaultRefundEntry(item.id, choice)), personId: item.id })); setPickPerson(false); }}
                 style={[styles.person, refund?.personId === item.id && styles.personOn]}>
-                <PersonAvatar name={item.name} tint={personColor(item)} size={26} />
+                <PersonAvatar name={item.name} tint={personColor(item)} size={24} />
                 <Text style={typography.bodyStrong}>{item.name}</Text>
               </Pressable>
             ))}
@@ -148,14 +149,16 @@ export function DraftCard({ draft, position, total, snapshot, rules, preferences
       )}
 
       <View style={styles.actions}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Scarta')} disabled={busy} onPress={onDiscard} style={styles.square}>
-          <Icon name="trash" size={20} tint={color.negative} />
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Scarta')} disabled={busy} onPress={onDiscard}
+          style={({ pressed, hovered }) => [styles.square, (pressed || hovered) && styles.squareHover]}>
+          <Icon name="trash" size={18} tint={color.negative} />
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Modifica')} disabled={busy} onPress={onEdit} style={styles.square}>
-          <Icon name="edit" size={20} tint={color.text} />
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Modifica')} disabled={busy} onPress={onEdit}
+          style={({ pressed, hovered }) => [styles.square, (pressed || hovered) && styles.squareHover]}>
+          <Icon name="edit" size={18} tint={color.text} />
         </Pressable>
         <View style={{ flex: 1 }}>
-          <Button label={t('Conferma')} icon="check" disabled={!ready} onPress={() => onConfirm({
+          <Button label={t('Conferma')} icon="check" compact disabled={!ready} onPress={() => onConfirm({
             accountId, category: categoryName, categoryId: category?.id,
             refund: refund && share > 0 ? { personId: refund.personId, minorUnits: share } : undefined,
           })} />
@@ -165,20 +168,44 @@ export function DraftCard({ draft, position, total, snapshot, rules, preferences
   );
 }
 
+/** Small pill that opens a choice: icon in its colour, the current value and ▾. */
+function Pill({ label, icon, tint, text, onPress, selected, warn, disabled, pickerRef }: {
+  label: string; icon: IconName; tint?: string; text: string; onPress: () => void; selected?: boolean; warn?: boolean; disabled?: boolean;
+  pickerRef?: Ref<ComponentRef<typeof View>>;
+}): ReactNode {
+  const ink = selected ? color.onSelected : warn ? color.warning : color.text;
+  return (
+    <Pressable ref={pickerRef} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected, disabled }}
+      disabled={disabled} onPress={onPress} hitSlop={2}
+      style={({ pressed, hovered }) => [styles.pill, (pressed || hovered) && !selected && styles.pillHover, selected && styles.pillOn,
+        warn && { borderColor: withAlpha(color.warning, 0.5) }]}>
+      <Icon name={icon} size={14} tint={selected ? color.onSelected : tint ?? color.textSecondary} />
+      {!!text && <Text style={[styles.pillText, { color: ink }]} numberOfLines={1}>{text}</Text>}
+      {!selected && !!text && <Icon name="chevronDown" size={11} tint={color.textSecondary} />}
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  hero: { alignItems: 'center', gap: space.sm, paddingVertical: space.md },
-  merchant: { textAlign: 'center' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, justifyContent: 'center' },
+  card: { gap: space.md },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  copy: { flex: 1, minWidth: 0, gap: 2 },
+  missing: { fontFamily: font.medium, fontSize: 13, color: color.warning },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   pill: {
-    flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, height: 44,
-    borderRadius: radius.pill, backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border,
+    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, height: 36, maxWidth: '100%',
+    borderRadius: radius.pill, backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: 'transparent',
   },
+  pillHover: { backgroundColor: color.surfacePressed },
+  pillOn: { backgroundColor: color.selected },
+  pillText: { fontFamily: font.semibold, fontSize: 13.5, flexShrink: 1 },
   refundBox: { gap: space.md, padding: space.md, borderRadius: radius.inset, backgroundColor: color.surfaceRaised },
   person: {
     flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, height: 40,
-    borderRadius: radius.pill, borderWidth: 1, borderColor: color.border,
+    borderRadius: radius.pill, borderWidth: 1, borderColor: color.border, backgroundColor: color.surface,
   },
   personOn: { borderColor: color.positive },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  square: { width: 52, height: 52, borderRadius: radius.inset, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  square: { width: 44, height: 44, borderRadius: radius.button, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  squareHover: { backgroundColor: color.surfacePressed },
 });

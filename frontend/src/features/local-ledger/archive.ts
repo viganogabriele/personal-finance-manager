@@ -113,7 +113,7 @@ function toCandidate(row: ReadyRow, matches: readonly Match[]): ImportCandidate 
 
 export class LedgerArchive {
   private queue: Promise<unknown> = Promise.resolve();
-  private cachedSnapshot?: { revision: number; snapshot: Awaited<ReturnType<LedgerArchive['readSnapshot']>> };
+  private cachedSnapshot?: { revision: number | string; snapshot: Awaited<ReturnType<LedgerArchive['readSnapshot']>> };
   private readonly db: LedgerDatabase;
   private readonly createId: () => string;
 
@@ -177,9 +177,25 @@ export class LedgerArchive {
     if (await this.archiveGeneration() !== expected) throw new Error('Archive changed since the movement was opened');
   }
 
+  /**
+   * Revision of a SQLite file without its own counter (iPhone): `data_version` changes when another connection writes
+   * (Wallet, App Intents), `total_changes()` when this one does. Equal values mean nothing changed since the last read,
+   * so the snapshot is reused instead of reading and recalculating the whole archive on every screen.
+   */
+  private async connectionRevision() {
+    try {
+      const [version] = await this.db.getAllAsync<{ data_version: number }>('PRAGMA data_version');
+      const [changes] = await this.db.getAllAsync<{ changes: number }>('SELECT total_changes() AS changes');
+      if (version?.data_version === undefined || changes?.changes === undefined) return undefined;
+      return `${version.data_version}:${changes.changes}`;
+    } catch {
+      return undefined;
+    }
+  }
+
   snapshot() {
     return this.serial(async () => {
-      const revision = this.db.archiveRevision;
+      const revision = this.db.archiveRevision ?? await this.connectionRevision();
       if (revision !== undefined && this.cachedSnapshot?.revision === revision) return this.cachedSnapshot.snapshot;
       const snapshot = await this.readSnapshot();
       if (revision !== undefined) this.cachedSnapshot = { revision, snapshot };
@@ -408,6 +424,23 @@ export class LedgerArchive {
       [rows[index], rows[next]] = [rows[next], rows[index]];
       for (const [position, row] of rows.entries()) {
         await this.db.runAsync('UPDATE categories SET sort_order = ? WHERE id = ?', position + 1, row.id);
+      }
+    });
+  }
+
+  /** Stores the order of the categories of one kind, as dragged on the Categorie page. Unknown or archived ids are ignored. */
+  saveCategoryOrder(ids: readonly string[]) {
+    return this.atomic(async () => {
+      if (!ids.length) return;
+      const [first] = await this.db.getAllAsync<{ type: string }>('SELECT type FROM categories WHERE id = ?', ids[0]);
+      if (!first) throw new Error('Category is no longer available');
+      const rows = await this.db.getAllAsync<{ id: string }>(
+        'SELECT id FROM categories WHERE archived = 0 AND type = ? ORDER BY sort_order, name, id', first.type,
+      );
+      const known = new Set(rows.map(row => row.id));
+      const ordered = [...ids.filter(id => known.has(id)), ...rows.map(row => row.id).filter(id => !ids.includes(id))];
+      for (const [position, id] of ordered.entries()) {
+        await this.db.runAsync('UPDATE categories SET sort_order = ? WHERE id = ?', position + 1, id);
       }
     });
   }

@@ -19,9 +19,8 @@ import { Icon } from '@/ui/icon';
 import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
 
 import { AssetsSwitch } from './assets-switch';
-import { BalanceArea } from './balance-chart';
+import { axisLabels, BalanceArea } from './balance-chart';
 import { GradientKpi, kpiText } from './gradient-kpi';
-import { axisLabels } from './accounts-screen';
 import { percentLabel, remainingLabel } from './investment-format';
 import { netWorth } from './totals';
 
@@ -213,10 +212,7 @@ export function InvestmentsScreen() {
     <GradientKpi kind="invest" icon="chartUp" label={t('Guadagno lordo')} compact
       value={<Amount value={money(investments.gain.minorUnits)} size={30} signed dim={false} style={kpiText.value} />}
       delta={t('{0} versati', formatAmount(investments.paid, language))}
-      tiles={series.length ? series.filter((_, index) => index % 7 === 0).map((point, _i, all) => {
-        const low = Math.min(...all); const span = Math.max(1, Math.max(...all) - low);
-        return (point - low) / span;
-      }) : [0.5]} />
+      footer={investments.basisPoints === null ? undefined : t('{0} sul versato, prima di tasse e commissioni', percentLabel(investments.basisPoints, language))} />
   );
 
   if (!desktop) {

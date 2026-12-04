@@ -1,9 +1,9 @@
 import { Link, useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { StyleProp, ViewStyle } from 'react-native';
+import type { ViewStyle } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import { dayOffset } from '@/domain/ledger/forecast';
@@ -15,32 +15,41 @@ import { totalsByCurrency } from '@/domain/ledger/planning';
 import { incomeWithoutRefunds, refundTotals } from '@/domain/ledger/reimbursements';
 import { categoryLook } from '@/features/categories/appearance';
 import type { CategoryAppearance } from '@/features/categories/appearance';
+import { CategoryEditor } from '@/features/categories/category-editor';
+import type { CategoryEditorTarget } from '@/features/categories/category-editor';
+import { actionLook, CategoryTile, tileHeight } from '@/features/categories/category-tile';
 import { ReceiveSheet } from '@/features/commitments/receive-sheet';
 import { commitmentsSummary } from '@/features/commitments/summary';
-import type { PersonOwing, RecurringItem } from '@/features/commitments/summary';
+import type { RecurringItem } from '@/features/commitments/summary';
 import { DemoControls } from '@/features/demo/controls';
 import { accountAppearance, lookups, MovementRow } from '@/features/insights/rows';
-import { comparisonPeriod, flowTotals, monthPeriod, primaryCurrency, totalsByCategory } from '@/features/insights/summary';
+import { flowTotals, primaryCurrency, totalsByCategory } from '@/features/insights/summary';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { today as todayText } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { usePendingDrafts } from '@/features/local-ledger/use-pending-drafts';
-import { accountOptions, monthOptions } from '@/features/pickers/options';
-import { personColor } from '@/features/preferences/person-appearance';
+import { comparisonLabel, periodPhrase, previousPeriod, resolvePeriod } from '@/features/period/period';
+import { useSharedPeriod } from '@/features/period/use-period';
+import { accountOptions } from '@/features/pickers/options';
 import { useLanguage } from '@/i18n/use-language';
 import { Donut, MiniBars } from '@/ui/charts';
 import {
-  ArchiveStatus, Amount, Button, Card, CardHeader, EmptyState, HeaderIcons, IconBadge, ListRow, PageHeader, PersonAvatar, Screen, useLayout,
+  ArchiveStatus, Amount, Button, Card, CardHeader, EmptyState, HeaderIcons, IconBadge, ListRow, PageHeader, Screen, Segmented, useLayout,
 } from '@/ui/components';
-import { dayLabel, monthLabel, shiftMonth, shortDate } from '@/ui/format';
+import { dayLabel, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
-import type { IconName } from '@/ui/icon';
-import { FilterChip, Picker, usePickerAnchor } from '@/ui/picker';
-import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
+import { PeriodControl } from '@/ui/period-picker';
+import { FilterChip } from '@/ui/picker';
+import { SortableGrid } from '@/ui/sortable';
+import { color, font, radius, space, type } from '@/ui/theme';
 
 const today = () => parseAccountingDate(todayText());
-/** Height of one row of category tiles: circle, a name on up to two lines and the amount. */
-const rowHeight = 112;
+/** "Everything" for the helpers that need explicit bounds. */
+const allTime = { from: '0000-01-01', to: '9999-12-31' };
+/** Desktop tiles are at least this wide: the grid gets as many columns as fit (four to eight). */
+const desktopTileWidth = 104;
+
+type Kind = 'expense' | 'income';
 
 export default function HomeScreen() {
   const { t } = useLanguage();
@@ -56,27 +65,35 @@ export default function HomeScreen() {
   );
 }
 
+type TileItem = {
+  id: string;
+  label: string;
+  look: CategoryAppearance;
+  amount?: ExactMoney;
+  dashed?: boolean;
+  muted?: boolean;
+  hint?: string;
+  onPress: () => void;
+};
+
 function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; archive: LedgerArchive; refresh: () => Promise<void> }) {
   const { t, language } = useLanguage();
   const { desktop } = useLayout();
+  const router = useRouter();
   const lookup = useMemo(() => lookups(snapshot), [snapshot]);
   const currency = primaryCurrency(snapshot.accounts, snapshot.preferences.primary_currency);
-  const router = useRouter();
-  const thisMonth = today().slice(0, 7);
-  const [month, setMonth] = useState(thisMonth);
+  const [period, setPeriod] = useSharedPeriod();
   const [account, setAccount] = useState('');
+  const [kind, setKind] = useState<Kind>('expense');
+  const [editing, setEditing] = useState(false);
+  const [editor, setEditor] = useState<CategoryEditorTarget>();
+  const [receive, setReceive] = useState(false);
+  const [error, setError] = useState(false);
   const pendingDrafts = usePendingDrafts('/');
   const pending = pendingDrafts.length;
-  const { ref: periodRef, anchor: periodAnchor, open: openPeriod, close: closePeriod, visible: periodOpen } = usePickerAnchor();
-  const [kind, setKind] = useState<'expense' | 'income'>('expense');
-  const [ordering, setOrdering] = useState(false);
-  const [receive, setReceive] = useState(false);
-  const [width, setWidth] = useState(0);
-  const [error, setError] = useState(false);
   const movements = useMemo(() => snapshot.entries.map(entry => entry.movement), [snapshot.entries]);
-  // The period picker lists every month from the first movement (at least the last twelve) to this month.
-  const firstMonth = useMemo(() => movements.reduce((first, movement) => movement.date.slice(0, 7) < first ? movement.date.slice(0, 7) : first,
-    shiftMonth(thisMonth, -11)), [movements, thisMonth]);
+  const firstYear = useMemo(() => movements.reduce((first, movement) => Math.min(first, Number(movement.date.slice(0, 4))),
+    Number(today().slice(0, 4))), [movements]);
   const commitments = useMemo(() => commitmentsSummary(snapshot, today()), [snapshot]);
 
   if (snapshot.accounts.length === 0) {
@@ -95,18 +112,23 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
     );
   }
 
+  const now = today();
   const selected = snapshot.accounts.find(item => item.id === account);
   const code = parseCurrencyCode(selected?.currency ?? snapshot.preferences.primary_currency ?? currency);
   const entries = movements.filter(m => !account || ('accountId' in m && m.accountId === account));
-  const shown = kind === 'income' ? incomeWithoutRefunds(entries, snapshot.reimbursements) : entries;
-  const period = monthPeriod(month);
-  const totals = totalsByCategory(shown, period, code, kind);
-  const total = flowTotals(shown, period, code)[kind];
-  const previous = flowTotals(shown, comparisonPeriod(month, today()), code)[kind];
-  const own = { currency: code, minorUnits: refundTotals(entries, snapshot.reimbursements, period, code).own };
+  const incomeEntries = incomeWithoutRefunds(entries, snapshot.reimbursements);
+  const shown = kind === 'income' ? incomeEntries : entries;
+  const range = resolvePeriod(period);
+  const before = previousPeriod(period, now);
+  const totals = totalsByCategory(shown, range ?? allTime, code, kind);
+  const total = flowTotals(shown, range, code)[kind];
+  const otherKind: Kind = kind === 'expense' ? 'income' : 'expense';
+  const otherTotal = flowTotals(kind === 'expense' ? incomeEntries : entries, range, code)[otherKind];
+  const previous = before ? flowTotals(shown, before, code)[kind] : undefined;
+  const own = { currency: code, minorUnits: refundTotals(entries, snapshot.reimbursements, range, code).own };
   const categories = snapshot.categories.filter(c => c.type === kind && !c.archived);
-  const lower = (text: string) => language === 'it' ? text.toLowerCase() : text;
-  const monthName = monthLabel(month, language, month.slice(0, 4) !== thisMonth.slice(0, 4));
+  const archived = snapshot.categories.filter(c => c.type === kind && c.archived);
+  const phrase = periodPhrase(period, language, now, t);
 
   // "Ti devono": what people owe, in this view's currency or, when nothing is owed in it, in the first currency that is (CAT-04).
   const owedTotals = new Map<CurrencyCode, number>();
@@ -116,27 +138,28 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
   const owedCurrency = (owedTotals.get(code) ?? 0) > 0 ? code : [...owedTotals.keys()].find(unit => (owedTotals.get(unit) ?? 0) > 0);
   const owed = owedCurrency ? { currency: owedCurrency, minorUnits: owedTotals.get(owedCurrency) ?? 0 } : undefined;
   // "In arrivo": recurring payments due in the next seven days.
-  const week = dayOffset(today(), 7);
+  const week = dayOffset(now, 7);
   const upcoming = commitments.recurring.filter(item => item.next && item.next.date <= week);
   const upcomingTotal = upcoming.filter(item => item.currency === code).reduce((sum, item) => sum + (item.next?.amountMinor ?? 0), 0);
 
-  async function pressCategory(id: string) {
-    if (!ordering) {
-      router.push({ pathname: '/movement', params: { categoryId: id, account } });
-      return;
-    }
-    try { await archive.moveCategory(id, -1); await refresh(); setError(false); } catch { setError(true); }
+  async function reorder(ids: string[]) {
+    try { await archive.saveCategoryOrder(ids); setError(false); } catch { setError(true); }
+    await refresh();
   }
 
-  const tiles: TileProps[] = [
-    ...categories.map(c => ({
-      id: c.id, label: c.name, look: categoryLook(c), onPress: () => void pressCategory(c.id),
-      amount: totals.find(row => row.categoryId === c.id)?.amount ?? { currency: code, minorUnits: 0n },
-    })),
-    ...(kind === 'income' ? [{ id: 'refund', label: t('Rimborso'), look: { icon: 'arrowDown' as IconName, color: color.positive }, dashed: true,
+  const categoryTiles: TileItem[] = categories.map(c => ({
+    id: c.id, label: c.name, look: categoryLook(c),
+    amount: totals.find(row => row.categoryId === c.id)?.amount ?? { currency: code, minorUnits: 0n },
+    hint: editing ? t('Modifica categoria') : t(kind === 'expense' ? 'Nuova spesa' : 'Nuova entrata'),
+    onPress: () => editing ? setEditor({ mode: 'edit', id: c.id })
+      : router.push({ pathname: '/movement', params: { categoryId: c.id, account } }),
+  }));
+  const tiles: TileItem[] = editing ? categoryTiles : [
+    ...categoryTiles,
+    ...(kind === 'income' ? [{ id: 'refund', label: t('Rimborso'), look: actionLook('arrowDown', color.positive), dashed: true,
       onPress: () => setReceive(true) }] : []),
-    { id: 'new', label: t('Nuova'), look: { icon: 'plus' as IconName, color: color.textSecondary }, dashed: true, link: true,
-      onPress: () => router.push({ pathname: '/categories', params: { kind } }) },
+    { id: 'new', label: t('Nuova'), look: actionLook('plus'), dashed: true, hint: t('Nuova categoria'),
+      onPress: () => setEditor({ mode: 'create', kind }) },
   ];
 
   const accountFilter = (
@@ -153,33 +176,25 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
       <Amount value={{ currency: code, minorUnits: -upcomingTotal }} size={13} />
     </InfoChip>
   );
-  const title = (
-    <Pressable ref={periodRef} accessibilityRole="button" accessibilityLabel={t('Periodo')} accessibilityHint={monthName}
-      aria-haspopup="listbox" onPress={openPeriod} hitSlop={8} style={styles.titleButton}>
-      <Text numberOfLines={1} style={[type.title, { flexShrink: 1 }]}>{monthName}</Text>
-      <View style={styles.titleCaret}><Icon name="chevronDown" size={14} tint={color.text} /></View>
-    </Pressable>
-  );
+  const periodControl = <PeriodControl value={period} onChange={setPeriod} variant="title" firstYear={firstYear} />;
 
   const header = desktop ? (
     <View style={styles.header}>
       <View style={styles.headerCopy}>
-        {title}
+        {periodControl}
         <Text numberOfLines={1} style={type.caption}>
-          {`${dayLabel(today(), language)} · ${categories.length === 1 ? t('1 categoria') : t('{0} categorie', String(categories.length))}`}
+          {`${dayLabel(now, language)} · ${categories.length === 1 ? t('1 categoria') : t('{0} categorie', String(categories.length))}`}
         </Text>
       </View>
       <View style={styles.headerActions}>
-        {accountFilter}
-        {upcomingChip}
         {owedChip}
-        <HeaderIcons />
+        {accountFilter}
       </View>
     </View>
   ) : (
     <View style={{ gap: space.sm }}>
       <View style={styles.header}>
-        <View style={styles.headerCopy}>{title}</View>
+        <View style={styles.headerCopy}>{periodControl}</View>
         <HeaderIcons />
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow} contentContainerStyle={styles.chips}>
@@ -190,92 +205,103 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
     </View>
   );
 
-  const summary = (
-    <View style={[styles.summary, desktop && styles.summaryDesktop]}>
-      <View style={{ gap: 2, flexShrink: 1 }}>
-        <Text style={type.label}>{t(kind === 'expense' ? 'Hai speso a {0}' : 'Hai incassato a {0}', lower(monthLabel(month, language, false)))}</Text>
-        <Amount value={total} size={40} />
+  const toolbar = (
+    <View style={styles.toolbar}>
+      <View style={styles.kindSwitch}>
+        <Segmented value={kind} onChange={value => setKind(value)}
+          options={[{ value: 'expense', label: t('Spese') }, { value: 'income', label: t('Entrate') }]} />
       </View>
-      <View style={[styles.summaryMeta, desktop && { justifyContent: 'flex-end' }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t(editing ? 'Fine' : 'Modifica categorie')} accessibilityState={{ selected: editing }}
+        onPress={() => { setEditing(!editing); setError(false); }} hitSlop={6}
+        style={({ hovered }) => [styles.editButton, hovered && !editing && styles.editButtonHover, editing && styles.editButtonActive]}>
+        <Icon name={editing ? 'check' : 'edit'} size={14} tint={editing ? color.onSelected : color.text} />
+        <Text style={[styles.editText, editing && { color: color.onSelected }]}>{t(editing ? 'Fine' : 'Modifica')}</Text>
+      </Pressable>
+    </View>
+  );
+
+  const summary = (
+    <View style={styles.summary}>
+      <Text style={type.label}>{t(kind === 'expense' ? 'Hai speso {0}' : 'Hai incassato {0}', phrase)}</Text>
+      <Amount value={total} size={desktop ? 46 : 40} />
+      <View style={styles.summaryMeta}>
+        {previous && <Change current={Number(total.minorUnits)} previous={Number(previous.minorUnits)} label={comparisonLabel(period, language, t)} />}
         {kind === 'expense' && own.minorUnits !== total.minorUnits && (
           <Text style={type.caption} numberOfLines={1}>
             {t('di tasca tua')} <Amount value={own} size={12.5} style={{ color: color.text }} />
           </Text>
         )}
-        <Change current={Number(total.minorUnits)} previous={Number(previous.minorUnits)} month={lower(monthLabel(shiftMonth(month, -1), language, false))} />
       </View>
     </View>
   );
 
-  const switchKind = () => setKind(kind === 'expense' ? 'income' : 'expense');
   const donut = (size: number) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={t(kind === 'expense' ? 'Entrate' : 'Spese')} onPress={switchKind}>
-      <Donut size={size} label={t(kind === 'expense' ? 'Spese' : 'Entrate')}
+    <Pressable accessibilityRole="button" accessibilityLabel={t(kind === 'expense' ? 'Entrate' : 'Spese')}
+      accessibilityHint={t(kind === 'expense' ? 'Mostra le entrate' : 'Mostra le spese')} onPress={() => setKind(otherKind)}
+      style={({ hovered }) => [styles.donut, hovered && { opacity: 0.9 }]}>
+      <Donut size={size} thickness={size > 170 ? 20 : 18} label={t(kind === 'expense' ? 'Spese' : 'Entrate')}
         slices={totals.map(row => ({ key: row.categoryId ?? '', value: row.share, color: categoryLook(snapshot.categories.find(c => c.id === row.categoryId)).color }))}>
         <Text style={type.label}>{t(kind === 'expense' ? 'Spese' : 'Entrate')}</Text>
-        <Amount value={total} size={size > 200 ? 24 : 18} />
+        <Amount value={total} size={size > 170 ? 20 : 17} />
         <View style={styles.switch}>
-          <Icon name="transfer" size={11} tint={color.textSecondary} />
-          <Text style={styles.switchText}>{t(kind === 'expense' ? 'Entrate' : 'Spese')}</Text>
+          <Icon name="transfer" size={11} tint={otherKind === 'income' ? color.positive : color.textSecondary} />
+          <Text numberOfLines={1} style={styles.switchText}>{t(otherKind === 'income' ? 'Entrate' : 'Spese')}</Text>
+          {size > 170 && <Amount value={otherTotal} size={11.5} style={{ color: color.textSecondary }} />}
         </View>
       </Donut>
     </Pressable>
   );
 
-  let grid: ReactNode;
-  if (desktop) {
-    grid = (
-      <View style={styles.desktopBody}>
-        {donut(208)}
-        <View style={styles.wrapGrid}>
-          {tiles.map(({ id, ...tile }) => <Tile key={id} {...tile} ordering={ordering} style={{ width: '25%', height: rowHeight }} />)}
-        </View>
-      </View>
-    );
-  } else {
-    // Phone: four columns with the donut over the middle two cells of the second and third row.
-    const cell = width / 4;
-    let slot = 0;
-    const place = (): ViewStyle => {
-      while ([1, 2].includes(Math.floor(slot / 4)) && [1, 2].includes(slot % 4)) slot++;
-      const current = slot++;
-      return { position: 'absolute', left: (current % 4) * cell, top: Math.floor(current / 4) * rowHeight, width: cell, height: rowHeight };
-    };
-    const placed = width > 0 ? tiles.map(({ id, ...tile }) => <Tile key={id} {...tile} ordering={ordering} style={place()} />) : null;
-    const rows = Math.max(4, Math.ceil(slot / 4));
-    const size = Math.min(cell * 2, rowHeight * 2) - 12;
-    grid = (
-      <View onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ height: rows * rowHeight }}>
-        {placed}
-        {width > 0 && <View style={{ position: 'absolute', top: rowHeight + (rowHeight * 2 - size) / 2, left: cell + (cell * 2 - size) / 2 }}>{donut(size)}</View>}
-      </View>
-    );
-  }
+  const renderTile = (item: TileItem, style?: ViewStyle) => (
+    <CategoryTile label={item.label} look={item.look} amount={item.amount} dashed={item.dashed} muted={item.muted}
+      editing={editing && !item.dashed} hint={item.hint} onPress={item.onPress} style={style} />
+  );
+
+  // Phone, outside the edit mode: four columns with the donut over the middle two cells of the second and third row
+  // (1Money's layout). Everywhere else the tiles sit in a plain grid that can be dragged while editing.
+  const grid = !desktop && !editing ? <DonutGrid tiles={tiles} renderTile={renderTile} donut={donut} /> : (
+    <TileGrid items={tiles} columns={desktop ? undefined : 4} editing={editing} renderTile={renderTile} onReorder={ids => void reorder(ids)} />
+  );
+
+  const archivedTiles: TileItem[] = archived.map(c => ({
+    id: c.id, label: c.name, look: categoryLook(c), muted: true, hint: t('Modifica categoria'), onPress: () => setEditor({ mode: 'edit', id: c.id }),
+  }));
 
   const categoriesCard = (
-    <Card>
-      {summary}
+    <Card style={desktop && styles.mainCard}>
+      {toolbar}
+      {desktop ? (
+        <View style={styles.hero}>
+          {summary}
+          {donut(184)}
+        </View>
+      ) : summary}
       <View style={styles.divider} />
-      <View style={styles.gridHeader}>
-        <Text accessibilityRole="header" style={type.cardTitle}>{t(kind === 'expense' ? 'Spese per categoria' : 'Entrate per categoria')}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={t(ordering ? 'Fine' : 'Riordina categorie')} accessibilityState={{ selected: ordering }}
-          onPress={() => setOrdering(!ordering)} hitSlop={8} style={[styles.orderButton, ordering && styles.orderButtonActive]}>
-          <Icon name={ordering ? 'check' : 'moveUp'} size={14} tint={ordering ? color.onSelected : color.textSecondary} />
-          <Text style={[styles.orderText, ordering && { color: color.onSelected }]}>{t(ordering ? 'Fine' : 'Riordina')}</Text>
-        </Pressable>
-      </View>
-      {ordering && <Text style={type.caption}>{t('Tocca una categoria per anticiparla')}</Text>}
+      {editing && (
+        <View style={styles.editHint}>
+          <Icon name="moveUp" size={14} tint={color.accent} />
+          <Text style={[type.caption, { flex: 1 }]}>
+            {t(desktop ? 'Trascina le categorie per riordinarle. Tocca una categoria per modificarla.' : 'Tieni premuto e trascina per riordinare. Tocca una categoria per modificarla.')}
+          </Text>
+        </View>
+      )}
       {grid}
       {error && <Text accessibilityRole="alert" style={[type.caption, { color: color.negative }]}>{t('Non sono riuscito a spostare la categoria. Riprova.')}</Text>}
+      {editing && archivedTiles.length > 0 && (
+        <View style={styles.archivedBlock}>
+          <Text accessibilityRole="header" style={type.label}>{t('Archiviate')}</Text>
+          <TileGrid items={archivedTiles} columns={desktop ? undefined : 4} editing={false} renderTile={renderTile} onReorder={() => undefined} />
+        </View>
+      )}
     </Card>
   );
 
-  const picker = (
-    <Picker visible={periodOpen} onClose={closePeriod} anchor={periodAnchor} title={t('Periodo')} value={month} onChange={setMonth}
-      searchable={false} options={monthOptions(firstMonth, thisMonth, thisMonth, language)}
-      onReset={month !== thisMonth ? () => setMonth(thisMonth) : undefined} resetLabel={t('Questo mese')} />
+  const overlays = (
+    <>
+      <ReceiveSheet visible={receive} onClose={() => setReceive(false)} snapshot={snapshot} archive={archive} onDone={refresh} />
+      <CategoryEditor target={editor} onClose={() => setEditor(undefined)} snapshot={snapshot} archive={archive} onChanged={refresh} />
+    </>
   );
-  const receiveSheet = <ReceiveSheet visible={receive} onClose={() => setReceive(false)} snapshot={snapshot} archive={archive} onDone={refresh} />;
 
   if (!desktop) {
     return (
@@ -294,8 +320,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
           </Link>
         )}
         {categoriesCard}
-        {picker}
-        {receiveSheet}
+        {overlays}
       </View>
     );
   }
@@ -307,8 +332,6 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
         <View style={styles.main}>{categoriesCard}</View>
         <View style={styles.side}>
           <BalanceCard snapshot={snapshot} currency={currency} />
-          <UpcomingCard items={commitments.recurring.filter(item => item.next).slice(0, 3)} />
-          <OwingCard people={commitments.peopleOwing.slice(0, 4)} />
           {pending > 0 && (
             <Card>
               <CardHeader icon="inbox" title={t('Da confermare')} action={t('Rivedi')} href="/drafts" />
@@ -317,6 +340,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
                 right={draft.details.amount ? <Amount value={draft.details.amount} /> : undefined} href={{ pathname: '/drafts', params: { id: draft.id } }} />)}
             </Card>
           )}
+          <UpcomingCard items={commitments.recurring.filter(item => item.next).slice(0, 3)} />
           <Card>
             <CardHeader icon="list" title={t('Ultimi movimenti')} action={t('Vedi tutti')} href="/movements" />
             <View style={styles.list}>
@@ -327,8 +351,52 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
           </Card>
         </View>
       </View>
-      {picker}
-      {receiveSheet}
+      {overlays}
+    </View>
+  );
+}
+
+/** Phone grid of 1Money: four columns, the donut over the middle cells of rows two and three. */
+function DonutGrid({ tiles, renderTile, donut }: {
+  tiles: TileItem[];
+  renderTile: (item: TileItem, style?: ViewStyle) => ReactNode;
+  donut: (size: number) => ReactNode;
+}) {
+  const [width, setWidth] = useState(0);
+  const cell = width / 4;
+  let slot = 0;
+  const place = (): ViewStyle => {
+    while ([1, 2].includes(Math.floor(slot / 4)) && [1, 2].includes(slot % 4)) slot++;
+    const current = slot++;
+    return { position: 'absolute', left: (current % 4) * cell, top: Math.floor(current / 4) * tileHeight, width: cell };
+  };
+  const placed = width > 0 ? tiles.map(item => <Fragment key={item.id}>{renderTile(item, place())}</Fragment>) : null;
+  const rows = Math.max(4, Math.ceil(slot / 4));
+  const size = Math.min(cell * 2, tileHeight * 2) - 12;
+  return (
+    <View onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ height: rows * tileHeight }}>
+      {placed}
+      {width > 0 && <View style={{ position: 'absolute', top: tileHeight + (tileHeight * 2 - size) / 2, left: cell + (cell * 2 - size) / 2 }}>{donut(size)}</View>}
+    </View>
+  );
+}
+
+/** Plain grid of tiles; while editing the categories can be dragged into a new order. Columns follow the width on desktop. */
+function TileGrid({ items, columns, editing, renderTile, onReorder }: {
+  items: TileItem[];
+  columns?: number;
+  editing: boolean;
+  renderTile: (item: TileItem, style?: ViewStyle) => ReactNode;
+  onReorder: (ids: string[]) => void;
+}) {
+  const [width, setWidth] = useState(0);
+  const count = columns ?? Math.max(4, Math.min(8, Math.floor(width / desktopTileWidth)));
+  return (
+    <View onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+      {width > 0 && (
+        <SortableGrid items={items} keyOf={item => item.id} columns={count} itemHeight={tileHeight} enabled={editing}
+          renderItem={item => renderTile(item, styles.fill)} onReorder={onReorder} />
+      )}
     </View>
   );
 }
@@ -346,8 +414,8 @@ function InfoChip({ href, label, hint, children }: { href: Href; label: string; 
 }
 
 /** "+6,0 % vs novembre": neutral, because spending more is not an error. */
-function Change({ current, previous, month }: { current: number; previous: number; month: string }) {
-  const { t, language } = useLanguage();
+function Change({ current, previous, label }: { current: number; previous: number; label: string }) {
+  const { language } = useLanguage();
   if (!previous) return null;
   const ratio = (current - previous) / Math.abs(previous) * 100;
   const digits = Math.abs(ratio).toFixed(1);
@@ -355,37 +423,8 @@ function Change({ current, previous, month }: { current: number; previous: numbe
   return (
     <View style={styles.change}>
       <Icon name={ratio >= 0 ? 'arrowUp' : 'arrowDown'} size={11} tint={color.textSecondary} />
-      <Text style={styles.changeText}>{t('{0} vs {1}', value, month)}</Text>
+      <Text style={styles.changeText}>{`${value} ${label}`}</Text>
     </View>
-  );
-}
-
-type TileProps = {
-  id: string;
-  label: string;
-  look: CategoryAppearance;
-  amount?: ExactMoney;
-  dashed?: boolean;
-  link?: boolean;
-  onPress: () => void;
-};
-
-/** One category: coloured circle, name on up to two lines (never cut, CAT-06) and the month's amount. */
-function Tile({ label, look, amount, dashed, link, onPress, style, ordering }: Omit<TileProps, 'id'> & { style: StyleProp<ViewStyle>; ordering: boolean }) {
-  const [width, setWidth] = useState(0);
-  // Long single words ("Abbigliamento") shrink a little instead of breaking in the middle.
-  const longest = Math.max(...label.split(/\s+/).map(word => word.length));
-  const fontSize = width ? Math.max(10, Math.min(12, Math.floor((width - 6) / (longest * 0.56) * 2) / 2)) : 12;
-  return (
-    <Pressable accessibilityRole={link ? 'link' : 'button'} accessibilityLabel={label} onPress={onPress}
-      onLayout={event => setWidth(event.nativeEvent.layout.width)}
-      style={({ pressed }) => [style, styles.tile, pressed && { opacity: 0.7 }]}>
-      <View style={[styles.circle, dashed ? styles.dashed : { backgroundColor: withAlpha(look.color, 0.18) }, ordering && !dashed && styles.ordering]}>
-        <Icon name={look.icon} size={22} tint={look.color} />
-      </View>
-      <Text numberOfLines={2} style={[styles.tileLabel, { fontSize, lineHeight: fontSize + 3 }]}>{label}</Text>
-      {amount && <Amount size={12.5} value={amount} />}
-    </Pressable>
   );
 }
 
@@ -458,71 +497,47 @@ function UpcomingCard({ items }: { items: RecurringItem[] }) {
   );
 }
 
-function OwingCard({ people }: { people: PersonOwing[] }) {
-  const { t } = useLanguage();
-  if (people.length === 0) return null;
-  return (
-    <Card>
-      <CardHeader icon="people" title={t('Ti devono')} action={t('Impegni')} href="/commitments" />
-      {people.map(({ person, totals }) => {
-        const first = [...totals].find(([, value]) => value > 0);
-        return (
-          <Link key={person.id} href={{ pathname: '/person', params: { id: person.id } }} asChild>
-            <Pressable accessibilityRole="link" accessibilityLabel={person.name} style={styles.personRow}>
-              <PersonAvatar name={person.name} tint={personColor(person)} size={36} />
-              <Text numberOfLines={1} style={[type.bodyStrong, { flex: 1 }]}>{person.name}</Text>
-              {first && <Amount value={{ currency: first[0], minorUnits: first[1] }} style={{ color: color.warning }} />}
-            </Pressable>
-          </Link>
-        );
-      })}
-    </Card>
-  );
-}
-
 const styles = StyleSheet.create({
   stack: { gap: space.lg },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   headerCopy: { flex: 1, minWidth: 0, gap: 2 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 0 },
-  titleButton: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'flex-start', minHeight: 44, maxWidth: '100%' },
-  titleCaret: { width: 26, height: 26, borderRadius: radius.round, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   chipsRow: { marginHorizontal: -space.lg, flexGrow: 0 },
   chips: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg },
   infoChip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, backgroundColor: color.surface,
     borderRadius: radius.pill, borderWidth: 1, borderColor: color.border },
   infoLabel: { fontFamily: font.medium, fontSize: 13, color: color.textSecondary },
-  summary: { gap: space.sm },
-  summaryDesktop: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
-  summaryMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm },
-  change: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 24, paddingHorizontal: 8, borderRadius: radius.pill,
+  mainCard: { padding: space.xxl, gap: space.lg },
+  toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
+  kindSwitch: { width: 224, flexShrink: 1 },
+  editButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: radius.pill,
+    backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
+  editButtonHover: { backgroundColor: color.surfacePressed },
+  editButtonActive: { backgroundColor: color.selected, borderColor: color.selected },
+  editText: { fontFamily: font.semibold, fontSize: 13.5, color: color.text },
+  hero: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.xxl },
+  summary: { gap: 4, flexShrink: 1, minWidth: 0 },
+  summaryMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm, marginTop: 2 },
+  change: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 26, paddingHorizontal: 10, borderRadius: radius.pill,
     backgroundColor: color.surfaceRaised },
   changeText: { fontFamily: font.medium, fontSize: 12, color: color.textSecondary },
+  donut: { borderRadius: radius.round },
   divider: { height: 1, backgroundColor: color.border },
-  gridHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
-  orderButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: 12, borderRadius: radius.pill,
-    backgroundColor: color.surfaceRaised },
-  orderButtonActive: { backgroundColor: color.selected },
-  orderText: { fontFamily: font.semibold, fontSize: 13, color: color.textSecondary },
-  desktopBody: { flexDirection: 'row', alignItems: 'center', gap: space.xl },
-  wrapGrid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap' },
-  tile: { alignItems: 'center', gap: 3, paddingTop: 4, paddingHorizontal: 2 },
-  circle: { width: 48, height: 48, borderRadius: radius.round, justifyContent: 'center', alignItems: 'center', marginBottom: 2 },
-  dashed: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: color.borderStrong },
-  ordering: { borderWidth: 2, borderColor: color.accent },
-  tileLabel: { fontFamily: font.medium, fontSize: 12, lineHeight: 15, color: color.text, textAlign: 'center', alignSelf: 'stretch' },
+  editHint: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm,
+    borderRadius: radius.inset, backgroundColor: color.surfaceRaised },
+  archivedBlock: { gap: space.sm, paddingTop: space.md, borderTopWidth: 1, borderTopColor: color.border },
+  fill: { flex: 1 },
   switch: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, paddingHorizontal: 10, minHeight: 24, borderRadius: radius.pill,
-    backgroundColor: color.surfaceRaised },
+    backgroundColor: color.surfaceRaised, maxWidth: '86%' },
   switchText: { fontFamily: font.semibold, fontSize: 11.5, color: color.textSecondary },
   banner: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.card, backgroundColor: color.surface,
     borderWidth: 1, borderColor: color.border },
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: space.lg },
   main: { flex: 1, minWidth: 0 },
-  side: { width: 340, gap: space.lg },
+  side: { width: 320, gap: space.lg },
   list: { gap: 6 },
   emptyActions: { gap: 8, alignSelf: 'stretch', marginTop: 8 },
   balanceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: space.sm },
   footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   delta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  personRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
 });
