@@ -1,5 +1,4 @@
-import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { interestReceived, investmentValueSeries, isInvestmentAccount, paidOn, type InvestmentSummary } from '@/domain/ledger/investments';
@@ -14,7 +13,7 @@ import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useValuationCurrency } from '@/features/local-ledger/use-valuation-currency';
 import { useLanguage } from '@/i18n/use-language';
 import { Amount, ArchiveStatus, Button, Card, CardHeader, EmptyState, ListRow, PageHeader, Screen, Skeleton, useLayout } from '@/ui/components';
-import { formatAmount, formatCompact, shiftDay, shortDate } from '@/ui/format';
+import { formatAmount, shiftDay, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
 
@@ -42,7 +41,6 @@ function GainPill({ gain, basisPoints }: { gain: Money; basisPoints: number | nu
 /** Investimenti: value today, what was paid in and the gross gain, the accounts, the maturities (I4). */
 export function InvestmentsScreen() {
   const { t, language } = useLanguage();
-  const router = useRouter();
   const { desktop } = useLayout();
   const { state, retry } = useLocalSnapshot();
   const [currency] = useValuationCurrency();

@@ -147,6 +147,15 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
     await refresh();
   }
 
+  function moveTile(id: string, delta: -1 | 1) {
+    const ids = tiles.map(tile => tile.id);
+    const from = ids.indexOf(id);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    ids.splice(to, 0, ...ids.splice(from, 1));
+    void reorder(ids);
+  }
+
   const categoryTiles: TileItem[] = categories.map(c => ({
     id: c.id, label: c.name, look: categoryLook(c),
     amount: totals.find(row => row.categoryId === c.id)?.amount ?? { currency: code, minorUnits: 0n },
@@ -254,7 +263,9 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
 
   const renderTile = (item: TileItem, style?: ViewStyle) => (
     <CategoryTile label={item.label} look={item.look} amount={item.amount} dashed={item.dashed} muted={item.muted}
-      editing={editing && !item.dashed} hint={item.hint} onPress={item.onPress} style={style} />
+      editing={editing && !item.dashed} hint={item.hint} onPress={item.onPress} style={style}
+      onMove={editing && !item.dashed && !item.muted ? delta => moveTile(item.id, delta) : undefined}
+      moveLabels={{ back: t('Sposta {0} prima', item.label), forward: t('Sposta {0} dopo', item.label) }} />
   );
 
   // Phone, outside the edit mode: four columns with the donut over the middle two cells of the second and third row

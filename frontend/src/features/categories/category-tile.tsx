@@ -18,7 +18,7 @@ export const tileHeight = 112;
  * cut, CAT-06) and the period's amount. `dashed` is for the action tiles (Nuova, Rimborso); `editing` adds the pencil
  * badge of the edit mode. Without `onPress` it is a static preview (the editor shows one while you type).
  */
-export function CategoryTile({ label, look, amount, dashed, editing, muted, role = 'button', hint, onPress, style }: {
+export function CategoryTile({ label, look, amount, dashed, editing, muted, role = 'button', hint, onPress, onMove, moveLabels, style }: {
   label: string;
   look: CategoryAppearance;
   amount?: ExactMoney;
@@ -29,6 +29,9 @@ export function CategoryTile({ label, look, amount, dashed, editing, muted, role
   role?: 'button' | 'link';
   hint?: string;
   onPress?: () => void;
+  /** Screen-reader alternative to dragging: moves the tile one place back (-1) or forward (1). */
+  onMove?: (delta: -1 | 1) => void;
+  moveLabels?: { back: string; forward: string };
   style?: StyleProp<ViewStyle>;
 }) {
   const [width, setWidth] = useState(0);
@@ -57,6 +60,8 @@ export function CategoryTile({ label, look, amount, dashed, editing, muted, role
   }
   return (
     <Pressable accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} onPress={onPress}
+      accessibilityActions={onMove && moveLabels ? [{ name: 'moveUp', label: moveLabels.back }, { name: 'moveDown', label: moveLabels.forward }] : undefined}
+      onAccessibilityAction={onMove ? event => onMove(event.nativeEvent.actionName === 'moveUp' ? -1 : 1) : undefined}
       onLayout={event => setWidth(event.nativeEvent.layout.width)}
       style={({ pressed, hovered }) => [styles.tile, (pressed || hovered) && styles.tileHover, pressed && styles.tilePressed, style]}>
       {body}

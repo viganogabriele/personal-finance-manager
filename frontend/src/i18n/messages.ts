@@ -486,6 +486,8 @@ const english: Readonly<Record<string, string>> = {
   "Usa le frecce per spostare i conti nel loro gruppo.": "Use the arrows to move accounts within their group.",
   "Sposta {0} in alto": "Move {0} up",
   "Sposta {0} in basso": "Move {0} down",
+  "Sposta {0} prima": "Move {0} earlier",
+  "Sposta {0} dopo": "Move {0} later",
   "Impossibile salvare l’ordine dei conti. Riprova.": "Could not save the account order. Try again.",
   "Pagamenti ricorrenti": "Recurring payments",
   "Panoramica": "Overview",
