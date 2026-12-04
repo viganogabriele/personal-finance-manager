@@ -95,6 +95,22 @@ jobs:
           retention-days: 7
 
       - name: Download the published Web release
+        id: download_web
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: quadra-web
+          path: ${{ runner.temp }}/quadra-web-download
+
+      # An upload can finish before the artifact is visible to the download action.
+      - name: Wait for the Web artifact and clear any partial download
+        if: steps.download_web.outcome == 'failure'
+        run: |
+          sleep 10
+          rm -rf -- "$RUNNER_TEMP/quadra-web-download"
+
+      - name: Retry downloading the published Web release
+        if: steps.download_web.outcome == 'failure'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: quadra-web
