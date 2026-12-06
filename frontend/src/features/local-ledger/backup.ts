@@ -296,8 +296,11 @@ function validateRows(tables: BackupTables) {
     const id = identifier(row.movement_id);
     assertUnique(comparedMovements, id);
     const movement = movements.get(id);
-    if (!movement || (movement.type !== 'opening' && movement.type !== 'adjustment') ||
-        movement.accountId !== account.id || movement.date !== date || movement.amount.minorUnits !== adjustment.minorUnits) fail();
+    if (!movement || movement.type === 'transfer' || movement.accountId !== account.id || movement.date !== date) fail();
+    // "Bilancio" can book the difference as an expense (a lower real balance) or an income (a higher one): both keep a
+    // positive amount, so the expense is the opposite of the adjustment.
+    const expected = movement.type === 'expense' ? -adjustment.minorUnits : adjustment.minorUnits;
+    if (movement.amount.minorUnits !== expected) fail();
   }
 
   const budgets = new Set<string>();

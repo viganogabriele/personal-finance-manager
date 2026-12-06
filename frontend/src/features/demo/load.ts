@@ -1,5 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
+import { calculateBalances } from '@/domain/ledger/ledger';
 import { moneyFromMinorUnits, parseCurrencyCode } from '@/domain/ledger/money';
 import { backupTables, serializeBackup } from '@/features/local-ledger/backup';
 import type { BackupTables } from '@/features/local-ledger/backup';
@@ -95,7 +96,9 @@ export async function loadDemo() {
       await archive.cacheReferenceQuotes(await fetchReferenceQuotes());
     } catch {
       const dollars = snapshot.accounts.find(item => item.name === 'Dollari');
-      const balance = dollars && snapshot.balances.get(dollars.id);
+      // The balance of today, the one saveAccountDetails compares with (movements dated later stay out).
+      const balance = dollars && calculateBalances(snapshot.accounts,
+        snapshot.entries.map(entry => entry.movement).filter(movement => movement.date <= date)).get(dollars.id);
       if (dollars && balance) {
         await archive.saveAccountDetails({ id: dollars.id, name: dollars.name, kind: dollars.kind ?? 'bank', description: '', favorite: false, include: true,
           icon: 'coins', color: '#4CB0FF', balance, expectedBalance: balance.minorUnits, date, manualRate: '1.08' });

@@ -2,7 +2,7 @@ import { randomUUID } from 'expo-crypto';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { LedgerAccount } from '@/domain/ledger/ledger';
+import { calculateBalances, type LedgerAccount } from '@/domain/ledger/ledger';
 import { parseMoney, type CurrencyCode } from '@/domain/ledger/money';
 import { accountKind } from '@/features/accounts/totals';
 import { accountAppearance } from '@/features/insights/rows';
@@ -58,7 +58,13 @@ export function AccountEditor({ account, snapshot, archive, visible = true, clos
   const [name, setName] = useState(account?.name ?? preset?.name ?? '');
   const [kind, setKind] = useState<Kind>(account ? accountKind(account) : preset?.kind ?? 'bank');
   const [look, setLook] = useState<{ icon: IconName; color: string }>(() => account ? accountAppearance(account) : kinds[kind]);
-  const [initialBalance] = useState(snapshot.balances.get(id)?.minorUnits ?? 0);
+  // The balance of today: movements already written for later days stay out, like in "Bilancio" (the adjustment is
+  // dated today, so a future expense must not be counted twice).
+  const [initialBalance] = useState(() => {
+    const day = today();
+    return calculateBalances(snapshot.accounts, snapshot.entries.map(entry => entry.movement).filter(movement => movement.date <= day))
+      .get(id)?.minorUnits ?? 0;
+  });
   const [balance, setBalance] = useState(amountInput({ currency, minorUnits: initialBalance }));
   const [include, setInclude] = useState(account?.includeInTotal !== 0);
   const [favorite, setFavorite] = useState(!!account?.favorite);
@@ -100,8 +106,8 @@ export function AccountEditor({ account, snapshot, archive, visible = true, clos
     setSaving(true);
     setFailed(false);
     try {
-      // A new currency first relabels the movements, so the balance below is read in the currency it is written in.
-      if (account && currency !== account.currency) await archive.changeAccountCurrency(account.id, currency);
+      // A new currency relabels the movements in the same transaction as the details, so the balance is read in the
+      // currency it is written in and a failure leaves the account as it was.
       await archive.saveAccountDetails({
         id, name, kind, icon: look.icon, color: look.color, description, favorite, include,
         balance: parseMoney(normalizeAmountInput(balance || '0', language, currency), currency),

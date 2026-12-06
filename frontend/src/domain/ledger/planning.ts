@@ -109,6 +109,14 @@ export function parseReferenceQuote(date: string, code: string, unitsPerEuro: st
   return { date: parseAccountingDate(date), currency, unitsPerEuro, source };
 }
 
+/**
+ * Quotes for one account: a rate written by hand for the account replaces the automatic quotes of its currency, even
+ * the ECB ones published after it (otherwise the next refresh would silently override it).
+ */
+export function withManualQuote(quotes: readonly ReferenceQuote[], manual: ReferenceQuote | undefined): readonly ReferenceQuote[] {
+  return manual ? [...quotes.filter(quote => quote.currency !== manual.currency), manual] : quotes;
+}
+
 export function referenceTotal(totals: readonly (Money | ExactMoney)[], quotes: readonly ReferenceQuote[] = [], target: CurrencyCode = 'EUR') {
   // The most recent quote wins for each currency, whatever the order of the list.
   const latest = new Map<string, ReferenceQuote>();

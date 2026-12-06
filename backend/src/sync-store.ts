@@ -361,6 +361,15 @@ export class SyncStore {
     return previous?.receipt;
   }
 
+  /**
+   * Cheap check, before the server reads a request body (up to 16 MB): the token belongs to a device that is not
+   * revoked. Every operation checks it again inside its own transaction.
+   */
+  async isActiveDevice(token: string) {
+    const { rows } = await this.pool.query('SELECT 1 FROM quadra_sync_devices WHERE token_digest = $1 AND NOT revoked', [digest(token)]);
+    return rows.length > 0;
+  }
+
   private withArchive<T>(token: string, run: (client: PoolClient, archive: Archive, device: Device) => Promise<T>) {
     return this.transaction(async client => {
       const key = digest(token);

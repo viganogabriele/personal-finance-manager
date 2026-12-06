@@ -51,7 +51,7 @@ async function setup(t, connectionString = databaseUrl) {
   const revoke = (token, id) => call('/sealed/devices/revoke', { method: 'POST', token, body: { id } });
   const rotate = (token, body) => call('/sealed/rotate', { method: 'POST', token, body });
   const remove = (token, expected) => call('/sealed/delete', { method: 'POST', token, body: { expected } });
-  return { pool, store, call, invite, claim, devices, revoke, rotate, remove };
+  return { pool, store, base, call, invite, claim, devices, revoke, rotate, remove };
 }
 
 test('PostgreSQL backup restores ciphertext, revocations and idempotent write receipts', {
@@ -307,4 +307,19 @@ test('only the current manager can delete a sealed archive and all its server re
   assert.equal(otherState.revision, 1);
   assert.equal((await claim(otherInvite.code, credential()))[1].archiveId, otherId);
   assert.equal((await pool.query('SELECT 1 FROM quadra_sync_operations WHERE device_id = $1', [other.id])).rowCount, 1);
+});
+
+test('an unknown or revoked token is refused before the server reads the request body', { skip: !databaseUrl }, async t => {
+  const { store, base, revoke, invite, claim } = await setup(t);
+  const manager = await store.provisionSealedArchive(randomUUID(), { envelope: envelope(), recovery: envelope() });
+  // A body that is not JSON: reading it would answer 400, refusing the token first answers 401.
+  const raw = token => fetch(`${base}/sealed`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: 'not json' })
+    .then(async response => [response.status, await response.json()]);
+  assert.deepEqual(await raw(credential()), [401, { code: 'invalid_device' }]);
+  assert.deepEqual(await raw(manager.token), [400, { code: 'invalid_operation' }]);
+  const [, pairing] = await invite(manager.token);
+  const pairedToken = credential();
+  const [, paired] = await claim(pairing.code, pairedToken);
+  assert.deepEqual(await revoke(manager.token, paired.id), [200, { id: paired.id, revoked: true }]);
+  assert.deepEqual(await raw(pairedToken), [401, { code: 'invalid_device' }]);
 });

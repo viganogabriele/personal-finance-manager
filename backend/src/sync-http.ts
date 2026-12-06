@@ -25,6 +25,8 @@ async function readObject(request: IncomingMessage, limit: number) {
 }
 
 function reply(response: ServerResponse, status: number, value: unknown) {
+  // A request refused before its body was read must not keep the connection open for the rest of that body.
+  if (!response.req.complete) response.shouldKeepAlive = false;
   response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   response.end(JSON.stringify(value));
 }
@@ -39,6 +41,8 @@ export function createSyncServer(store: SyncStore, { allowPlaintext = true } = {
       }
       const token = /^Bearer ([a-z0-9_-]{43})$/i.exec(request.headers.authorization ?? '')?.[1];
       if (!token) throw new SyncError(401, 'invalid_device');
+      // Without a valid token the body is never read: a stranger cannot make the server buffer and parse 16 MB.
+      if (request.method === 'POST' && !(await store.isActiveDevice(token))) throw new SyncError(401, 'invalid_device');
       if (allowPlaintext && request.method === 'GET' && request.url === '/snapshot') {
         reply(response, 200, await store.pull(token));
       } else if (allowPlaintext && request.method === 'POST' && request.url === '/operations') {

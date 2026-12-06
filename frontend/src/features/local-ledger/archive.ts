@@ -83,6 +83,12 @@ function readMovement({ payload }: Pick<StoredMovement, 'payload'>): Movement {
   return JSON.parse(payload) as Movement;
 }
 
+/** Type, day, accounts and amounts of a movement: what a balance check recorded against it depends on. */
+function bookedFigures(movement: Movement) {
+  const amounts = movement.type === 'transfer' ? [movement.fromAmount, movement.toAmount] : [movement.amount];
+  return JSON.stringify([movement.type, movement.date, movementAccounts(movement), amounts.map(money => [money.currency, money.minorUnits])]);
+}
+
 function movementAccounts(movement: Movement): [string, string | null] {
   return movement.type === 'transfer' ? [movement.fromAccountId, movement.toAccountId] : [movement.accountId, null];
 }
@@ -577,10 +583,16 @@ export class LedgerArchive {
       const date = parseAccountingDate(input.date);
       const { currency, minorUnits } = moneyFromMinorUnits(input.balance.minorUnits, parseCurrencyCode(input.balance.currency));
       const current = (await this.accounts()).find(account => account.id === input.id);
-      if (!input.name.trim() || Boolean(current) !== (input.expectedBalance !== undefined) || (current && current.currency !== currency)) {
+      if (!input.name.trim() || Boolean(current) !== (input.expectedBalance !== undefined)) {
         throw new Error('Invalid account details');
       }
-      const balance = current ? (await this.assertBalances()).get(input.id)!.minorUnits : 0;
+      // A new currency relabels the movements in the same transaction, so a failure below leaves the old one in place.
+      if (current && current.currency !== currency) await this.relabelAccountCurrency(input.id, currency);
+      // The adjustment is dated `date`: it is measured on the balance of that day, without movements written for later
+      // days, as "Bilancio" does (V2-13 B08).
+      const movements = (await this.movements()).map(entry => entry.movement);
+      const balance = current
+        ? calculateBalances(await this.accounts(), movements.filter(movement => movement.date <= date)).get(input.id)!.minorUnits : 0;
       if (current && balance !== input.expectedBalance) throw new Error('Account balance changed');
       await this.db.runAsync(`INSERT INTO accounts(id,name,type,currency,kind,description,favorite,include_in_total,icon,color)
         VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,type=excluded.type,kind=excluded.kind,
@@ -610,29 +622,34 @@ export class LedgerArchive {
    * number of decimals are refused when the account already has movements, because the figures would change meaning.
    */
   changeAccountCurrency(id: string, currency: string) {
-    return this.atomic(async () => {
-      const next = parseCurrencyCode(currency);
-      const account = (await this.accounts()).find(item => item.id === id);
-      if (!account) throw new Error('Unknown account');
-      if (account.currency === next) return;
-      const rows = await this.db.getAllAsync<{ id: string; payload: string }>(
-        'SELECT id, payload FROM movements WHERE account_id = ? OR other_account_id = ?', id, id);
-      if (rows.length && currencyDecimals[account.currency] !== currencyDecimals[next]) throw new Error('Different decimals');
-      const relabel = (money: Money) => moneyFromMinorUnits(money.minorUnits, next);
-      for (const row of rows) {
-        const movement = readMovement(row);
-        const changed: Movement = movement.type === 'transfer' ? {
-          ...movement,
-          fromAmount: movement.fromAccountId === id ? relabel(movement.fromAmount) : movement.fromAmount,
-          toAmount: movement.toAccountId === id ? relabel(movement.toAmount) : movement.toAmount,
-        } : { ...movement, amount: relabel(movement.amount) };
-        await this.db.runAsync('UPDATE movements SET payload = ? WHERE id = ?', JSON.stringify(changed), row.id);
-      }
-      await this.db.runAsync('UPDATE accounts SET currency = ? WHERE id = ?', next, id);
-      // A hand-written rate was for the old currency.
-      await this.db.runAsync('DELETE FROM reference_rates WHERE account_id = ?', id);
-      await this.assertBalances();
-    });
+    return this.atomic(() => this.relabelAccountCurrency(id, currency));
+  }
+
+  private async relabelAccountCurrency(id: string, currency: string) {
+    const next = parseCurrencyCode(currency);
+    const account = (await this.accounts()).find(item => item.id === id);
+    if (!account) throw new Error('Unknown account');
+    if (account.currency === next) return;
+    const rows = await this.db.getAllAsync<{ id: string; payload: string }>(
+      'SELECT id, payload FROM movements WHERE account_id = ? OR other_account_id = ?', id, id);
+    if (rows.length && currencyDecimals[account.currency] !== currencyDecimals[next]) throw new Error('Different decimals');
+    const relabel = (money: Money) => moneyFromMinorUnits(money.minorUnits, next);
+    for (const row of rows) {
+      const movement = readMovement(row);
+      const changed: Movement = movement.type === 'transfer' ? {
+        ...movement,
+        fromAmount: movement.fromAccountId === id ? relabel(movement.fromAmount) : movement.fromAmount,
+        toAmount: movement.toAccountId === id ? relabel(movement.toAmount) : movement.toAmount,
+      } : { ...movement, amount: relabel(movement.amount) };
+      await this.db.runAsync('UPDATE movements SET payload = ? WHERE id = ?', JSON.stringify(changed), row.id);
+    }
+    await this.db.runAsync('UPDATE accounts SET currency = ? WHERE id = ?', next, id);
+    // A hand-written rate was for the old currency.
+    await this.db.runAsync('DELETE FROM reference_rates WHERE account_id = ?', id);
+    await this.assertBalances();
+    // An expense of this account refunded on an account in another currency would leave the refund in a different
+    // currency from its expense, which no backup accepts.
+    await this.assertReimbursementIntegrity();
   }
 
   /** Writes the value of an investment account on a day (one number per account and day, replaced when it exists). */
@@ -761,6 +778,12 @@ export class LedgerArchive {
       if (!current) {
         await this.insertMovement(movement, tag);
       } else {
+        const stored = readMovement(current);
+        // A "Bilancio" record describes the movement as it was booked: once its type, account, day or amount change it
+        // no longer matches, so it is dropped (the movement stays an ordinary expense or income).
+        if (bookedFigures(stored) !== bookedFigures(movement)) {
+          await this.db.runAsync('DELETE FROM reconciliations WHERE movement_id = ?', movement.id);
+        }
         const [account, other] = movementAccounts(movement);
         await this.db.runAsync(
           'UPDATE movements SET account_id = ?, other_account_id = ?, category_id = ?, payload = ?, tag = ? WHERE id = ?',
@@ -799,6 +822,8 @@ export class LedgerArchive {
         'DELETE FROM reimbursement_shares WHERE expense_id = ? AND id NOT IN (SELECT share_id FROM reimbursement_receipts)', id,
       );
       await this.db.runAsync("UPDATE payment_drafts SET status = 'discarded', movement_id = NULL WHERE movement_id = ?", id);
+      // An expense or income booked by "Bilancio" carries the record of that check: it goes with the movement.
+      await this.db.runAsync('DELETE FROM reconciliations WHERE movement_id = ?', id);
       await this.db.runAsync('DELETE FROM movements WHERE id = ?', id);
       await this.db.runAsync("DELETE FROM local_receipt_photos WHERE owner_type = 'movement' AND owner_id = ?", id);
       const balances = await this.assertBalances();
@@ -1535,6 +1560,7 @@ export class LedgerArchive {
       `SELECT m.id, m.payload, m.revision, ir.line,
          (EXISTS(SELECT 1 FROM movement_links WHERE movement_id = m.id)
            OR EXISTS(SELECT 1 FROM savings_allocations WHERE movement_id = m.id)
+           OR EXISTS(SELECT 1 FROM reconciliations WHERE movement_id = m.id)
            OR EXISTS(SELECT 1 FROM reimbursement_shares WHERE expense_id = m.id)
            OR EXISTS(SELECT 1 FROM reimbursement_receipts WHERE payment_id = m.id)
            OR EXISTS(SELECT 1 FROM payment_drafts WHERE movement_id = m.id)

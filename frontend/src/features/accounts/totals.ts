@@ -1,8 +1,7 @@
 import { investmentValueSeries, isInvestmentAccount, paidOn } from '@/domain/ledger/investments';
 import type { LedgerAccount } from '@/domain/ledger/ledger';
 import type { CurrencyCode, Money } from '@/domain/ledger/money';
-import { parseReferenceQuote, referenceTotal } from '@/domain/ledger/planning';
-import type { ReferenceQuote } from '@/domain/ledger/planning';
+import { parseReferenceQuote, referenceTotal, withManualQuote } from '@/domain/ledger/planning';
 import { accountAppearance } from '@/features/insights/rows';
 import { accountBalanceHistory } from '@/features/local-ledger/account-balance-history';
 import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot';
@@ -42,10 +41,7 @@ export function netWorth(snapshot: LedgerSnapshot, currency: CurrencyCode, end: 
   const excluded = snapshot.accounts.filter(account => !account.archived && account.includeInTotal === 0).length;
   const manualQuotes = new Map(snapshot.manualRates.map(rate => [rate.account_id,
     parseReferenceQuote(rate.date, rate.currency, rate.units_per_eur, 'manual')]));
-  const quotesFor = (account: LedgerAccount): readonly ReferenceQuote[] => {
-    const manual = manualQuotes.get(account.id);
-    return manual ? [...snapshot.quotes, manual] : snapshot.quotes;
-  };
+  const quotesFor = (account: LedgerAccount) => withManualQuote(snapshot.quotes, manualQuotes.get(account.id));
   const convert = (account: LedgerAccount, minorUnits: number) =>
     referenceTotal([{ currency: account.currency, minorUnits }], quotesFor(account), currency)?.minorUnits ?? null;
   const convertible = included.filter(account => convert(account, 1_000_000) !== null || account.currency === currency);
@@ -114,7 +110,7 @@ export function convertedBalance(snapshot: LedgerSnapshot, account: LedgerAccoun
   if (account.currency === currency) return undefined;
   const balance = snapshot.balances.get(account.id)?.minorUnits ?? 0;
   const manual = snapshot.manualRates.find(rate => rate.account_id === account.id);
-  const quotes = manual ? [...snapshot.quotes, parseReferenceQuote(manual.date, manual.currency, manual.units_per_eur, 'manual')] : snapshot.quotes;
+  const quotes = withManualQuote(snapshot.quotes, manual && parseReferenceQuote(manual.date, manual.currency, manual.units_per_eur, 'manual'));
   const value = referenceTotal([{ currency: account.currency, minorUnits: balance }], quotes, currency);
   return value ? { currency, minorUnits: Number(value.minorUnits) } : undefined;
 }
