@@ -103,13 +103,14 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
     Number(todayText.slice(0, 4)));
   // The previous period counts only when it had something in it: otherwise every figure would say "nothing to compare".
   const before = model.before && (model.before.spent > 0n || model.before.earned > 0n) ? model.before : undefined;
+  const comparedThroughToday = model.compared.spent !== model.spent || model.compared.earned !== model.earned;
 
   const names = new Map(snapshot.categories.map(category => [category.id, category.name]));
   const byId = new Map(snapshot.categories.map(category => [category.id, category]));
   const categoryName = (id: string | null) => id ? names.get(id) ?? '?' : t('Senza categoria');
   const look = (id: string | null, kind: Flow = 'expense') => categoryLook(id ? byId.get(id) : undefined, kind);
   const money = (units: bigint) => ({ currency, minorUnits: units });
-  const fmt = (units: bigint) => formatAmount(moneyFromMinorUnits(Number(units), currency), language);
+  const fmt = (units: bigint) => formatAmount(money(units), language);
   const lower = (text: string) => language === 'it' ? text.toLowerCase() : text;
 
   // Budgets are monthly: the month chosen, or the current month when the period is not a month.
@@ -160,11 +161,11 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
       <View style={desktop ? styles.figures : styles.figuresPhone}>
         <Figure layout={layout} label={t('Entrate')} tint={color.positive} href={movementsOf('income')}
           value={<Amount value={money(model.earned)} size={figureSize} signed={model.earned > 0n} tone="positive" />}
-          delta={before && <Delta ratio={change(model.earned, before.earned)} good="up" versus={desktop ? previousName : undefined} />} />
+          delta={before && <Delta ratio={change(model.compared.earned, before.earned)} good="up" versus={desktop ? previousName : undefined} />} />
         <View style={desktop ? styles.figureDivider : styles.figureRule} />
         <Figure layout={layout} label={t('Uscite')} tint={color.negative} href={movementsOf('expense')}
           value={<Amount value={money(model.spent > 0n ? -model.spent : 0n)} size={figureSize} signed tone="negative" />}
-          delta={before && <Delta ratio={change(model.spent, before.spent)} good="down" versus={desktop ? previousName : undefined} />}
+          delta={before && <Delta ratio={change(model.compared.spent, before.spent)} good="down" versus={desktop ? previousName : undefined} />}
           note={refundNote} />
         <View style={desktop ? styles.figureDivider : styles.figureRule} />
         <Figure layout={layout} label={t('Risparmio')} tint={color.text}
@@ -173,6 +174,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
             ? t('Metti da parte il {0} % delle entrate', Math.round(rate * 100))
             : t('Hai speso più di quanto è entrato')} />
       </View>
+      {before && comparedThroughToday && <Text style={type.caption}>{t('Le variazioni percentuali considerano i movimenti fino a oggi.')}</Text>}
     </Card>
   );
 
@@ -191,7 +193,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
           <CumulativeChart current={chart.current} previous={chart.previous} days={chart.days} height={desktop ? 230 : 180}
             budget={showBudget ? Number(budget.limit) : undefined} axis={axis}
             labels={[chart.period.from, middle, chart.period.to].map(day => shortDate(day, language))}
-            accessibilityLabel={t('Andamento delle uscite: {0}', fmt(model.spent))} />
+            accessibilityLabel={t('Andamento delle uscite: {0}', fmt(model.compared.spent))} />
         )}
         <View style={styles.legend}>
           <LegendLine label={capitalize(periodName)} />

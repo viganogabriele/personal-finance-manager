@@ -40,6 +40,45 @@ async function ledgerWithInvestment(t) {
   return ledger;
 }
 
+test('invalid investment maturity rolls back the new account, opening balance and first valuation', async t => {
+  const { archive } = await openLedger(t);
+  const investment = { value: eur(480000), maturesOn: '2029-12-31', maturity: eur(500000) };
+  await assert.rejects(archive.saveAccountDetails(details({ investment: { ...investment, maturity: eur(-1) } })), /Invalid maturity amount/);
+  const empty = await archive.snapshot();
+  assert.equal(empty.accounts.length, 0);
+  assert.equal(empty.entries.length, 0);
+  assert.equal(empty.valuations.length, 0);
+  assert.equal(empty.preferences.investments_enabled, undefined);
+  await archive.saveAccountDetails(details({ investment }));
+  const saved = await archive.snapshot();
+  assert.equal(saved.accounts[0].maturityMinor, 500000);
+  assert.equal(saved.balances.get('titoli').minorUnits, 420000);
+  assert.equal(saved.valuations[0].value_minor, 480000);
+  assert.equal(saved.preferences.investments_enabled, '1');
+});
+
+test('a change in decimal precision rejects dependent amounts even on an empty account', async t => {
+  const { archive } = await openLedger(t);
+  const changeToYen = id => archive.changeAccountCurrency(id, 'JPY');
+  for (const id of ['recurring', 'valuation', 'maturity', 'empty']) await archive.saveAccountDetails(details({ id, balance: eur(0) }));
+  await archive.saveRecurrence({ id: 'renewal', account_id: 'recurring', name: 'Canone sintetico',
+    kind: 'expense', frequency: 'monthly', amount_minor: 1299, starts_on: '2026-12-03', estimated: 0 });
+  await archive.saveValuation('valuation', '2026-12-03', eur(1299));
+  await archive.saveAccountMaturity('maturity', null, eur(1299));
+  for (const id of ['recurring', 'valuation', 'maturity']) await assert.rejects(changeToYen(id), /Different decimals/);
+  await archive.changeAccountCurrency('recurring', 'USD');
+  await assert.rejects(archive.saveAccountDetails(details({
+    id: 'recurring', balance: eur(0), expectedBalance: 0, expectedCurrency: 'EUR',
+  })), /Account currency changed/);
+  await changeToYen('empty');
+  const saved = await archive.snapshot();
+  assert.deepEqual(new Map(saved.accounts.map(account => [account.id, account.currency])),
+    new Map([['recurring', 'USD'], ['valuation', 'EUR'], ['maturity', 'EUR'], ['empty', 'JPY']]));
+  assert.equal(saved.recurrences[0].amount_minor, 1299);
+  assert.equal(saved.valuations[0].value_minor, 1299);
+  assert.equal(saved.accounts.find(account => account.id === 'maturity').maturityMinor, 1299);
+});
+
 test('valuations and maturity are saved, read back and removed (I2)', async t => {
   const { archive } = await ledgerWithInvestment(t);
   await archive.saveValuation('titoli', '2026-11-01', eur(438000));
@@ -225,6 +264,7 @@ test('portfolio figures sum converted value, paid and gain, and leave out accoun
   assert.equal(figures.basisPoints, 877);
   assert.deepEqual(figures.missing.map(account => account.id), ['chf']);
   assert.equal(figures.perAccount.get('eur').gain, 41200);
+  assert.equal(figures.perAccount.get('chf').value, 5000);
 });
 
 test('the 30-day forecast total leaves out investment accounts (I3)', () => {
@@ -244,17 +284,19 @@ test('the 30-day forecast total leaves out investment accounts (I3)', () => {
 import { interestReceived } from '../src/domain/ledger/investments.ts';
 import { parseInterestCategories, parsePreference } from '../src/domain/ledger/preferences.ts';
 
-test('interest counts only income in the chosen categories and year (I7)', async t => {
+test('interest counts only received income in the chosen categories and year (I7)', () => {
   const movements = [
     { id: 'a', type: 'income', accountId: 'banca', amount: eur(120), categoryId: 'interessi', date: '2026-03-31' },
     { id: 'b', type: 'income', accountId: 'banca', amount: eur(80), categoryId: 'interessi', date: '2026-11-30' },
     { id: 'c', type: 'income', accountId: 'banca', amount: eur(5000), categoryId: 'stipendio', date: '2026-11-27' },
     { id: 'd', type: 'income', accountId: 'banca', amount: eur(70), categoryId: 'interessi', date: '2025-12-31' },
     { id: 'e', type: 'expense', accountId: 'banca', amount: eur(10), categoryId: 'interessi', date: '2026-05-01' },
+    { id: 'f', type: 'income', accountId: 'banca', amount: eur(40), categoryId: 'interessi', date: '2026-12-31' },
+    { id: 'g', type: 'income', accountId: 'usd', amount: moneyFromMinorUnits(100, 'USD'), categoryId: 'interessi', date: '2026-05-01' },
   ];
-  const totals = interestReceived(movements, new Set(['interessi']), '2026');
-  assert.deepEqual([...totals], [['EUR', 200]]);
-  assert.equal(interestReceived(movements, new Set(), '2026').size, 0);
+  const totals = interestReceived(movements, new Set(['interessi']), '2026-12-07');
+  assert.deepEqual([...totals], [['EUR', 200n], ['USD', 100n]]);
+  assert.equal(interestReceived(movements, new Set(), '2026-12-07').size, 0);
 });
 
 test('the interest categories preference is a comma list of ids and survives backup (I7)', async t => {

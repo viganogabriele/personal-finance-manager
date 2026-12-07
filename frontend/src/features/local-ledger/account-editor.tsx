@@ -53,6 +53,7 @@ export function AccountEditor({ account, snapshot, archive, visible = true, clos
 }) {
   const { t, amountInput, language } = useLedgerPresentation();
   const [id] = useState(() => account?.id ?? randomUUID());
+  const [openedVersion] = useState(() => ({ currency: account?.currency, generation: snapshot.generation }));
   const primary = (snapshot.preferences.primary_currency ?? 'EUR') as CurrencyCode;
   const [currency, setCurrency] = useState(account?.currency ?? primary);
   const [name, setName] = useState(account?.name ?? preset?.name ?? '');
@@ -106,24 +107,21 @@ export function AccountEditor({ account, snapshot, archive, visible = true, clos
     setSaving(true);
     setFailed(false);
     try {
-      // A new currency relabels the movements in the same transaction as the details, so the balance is read in the
-      // currency it is written in and a failure leaves the account as it was.
+      const read = (text: string) => parseMoney(normalizeAmountInput(text, language, currency), currency);
+      const initialValue = lastValuation ? amountInput({ currency, minorUnits: lastValuation.value_minor }) : '';
       await archive.saveAccountDetails({
         id, name, kind, icon: look.icon, color: look.color, description, favorite, include,
-        balance: parseMoney(normalizeAmountInput(balance || '0', language, currency), currency),
+        balance: read(balance || '0'),
         expectedBalance: account ? initialBalance : undefined, date: today(),
+        expectedCurrency: openedVersion.currency, expectedGeneration: openedVersion.generation,
         manualRate: manual.trim() ? normalizeAmountInput(manual, language, 'EUR', 10) : '',
+        investment: kind === 'investment' ? {
+          value: valueToday.trim() && valueToday !== initialValue ? read(valueToday) : undefined,
+          maturesOn: maturesOn || null,
+          maturity: maturityText.trim() ? read(maturityText) : null,
+        } : undefined,
       });
-      if (kind === 'investment') {
-        const read = (text: string) => parseMoney(normalizeAmountInput(text, language, currency), currency);
-        const initialValue = lastValuation ? amountInput({ currency, minorUnits: lastValuation.value_minor }) : '';
-        if (valueToday.trim() && valueToday !== initialValue) await archive.saveValuation(id, today(), read(valueToday));
-        await archive.saveAccountMaturity(id, maturesOn || null, maturityText.trim() ? read(maturityText) : null);
-        // The first investment account turns the Investimenti section on (it is off by default, see Impostazioni).
-        const preferences = await archive.loadPreferences();
-        if (preferences.investments_enabled !== '1') await archive.savePreference('investments_enabled', '1');
-        setInvestmentsEnabled(true);
-      }
+      if (kind === 'investment') setInvestmentsEnabled(true);
       await saved();
     } catch { setFailed(true); } finally { setSaving(false); }
   }

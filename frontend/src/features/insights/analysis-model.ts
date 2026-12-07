@@ -2,8 +2,9 @@ import type { Movement } from '../../domain/ledger/ledger.ts';
 import type { CurrencyCode } from '../../domain/ledger/money.ts';
 import { budgetsForMonth, budgetStatus, cashFlow } from '../../domain/ledger/planning.ts';
 import type { Budget } from '../../domain/ledger/planning.ts';
-import { incomeWithoutRefunds, ownShareMovements, refundTotals, refundTotalsByCategory } from '../../domain/ledger/reimbursements.ts';
+import { ownShareMovements, refundTotals, refundTotalsByCategory } from '../../domain/ledger/reimbursements.ts';
 import type { Reimbursements } from '../../domain/ledger/reimbursements.ts';
+import { shiftDay } from '../../ui/format.ts';
 import { previousPeriod, resolvePeriod, shiftSelection } from '../period/period.ts';
 import type { PeriodSelection } from '../period/period.ts';
 
@@ -36,7 +37,8 @@ const maxMonthBars = 24;
 function monthsBetween(from: string, to: string) {
   const months: string[] = [];
   const date = new Date(`${from.slice(0, 7)}-01T00:00:00Z`);
-  while (date.toISOString().slice(0, 7) <= to.slice(0, 7)) {
+  const end = Date.parse(`${to.slice(0, 7)}-01T00:00:00Z`);
+  while (date.getTime() <= end) {
     months.push(date.toISOString().slice(0, 7));
     date.setUTCMonth(date.getUTCMonth() + 1);
   }
@@ -45,7 +47,8 @@ function monthsBetween(from: string, to: string) {
 
 function buckets(personal: readonly Movement[], income: readonly Movement[], span: Period, currency: CurrencyCode, unit: 'month' | 'year'): ChartBucket[] {
   const keys = unit === 'month' ? monthsBetween(span.from, span.to)
-    : Array.from({ length: Number(span.to.slice(0, 4)) - Number(span.from.slice(0, 4)) + 1 }, (_, index) => String(Number(span.from.slice(0, 4)) + index));
+    : Array.from({ length: Number(span.to.slice(0, 4)) - Number(span.from.slice(0, 4)) + 1 },
+      (_, index) => String(Number(span.from.slice(0, 4)) + index).padStart(4, '0'));
   const map = new Map(keys.map(key => [key, { key, income: 0n, expense: 0n }]));
   const length = unit === 'month' ? 7 : 4;
   const add = (movement: Movement, kind: Flow) => {
@@ -66,38 +69,49 @@ export function analysisModel({ movements, reimbursements, currency, selection, 
   today: string;
 }) {
   const personal = ownShareMovements(movements, reimbursements);
-  const income = incomeWithoutRefunds(movements, reimbursements);
+  const income = personal.filter(movement => movement.type === 'income');
   const period = resolvePeriod(selection);
-  const previous = previousPeriod(selection, today);
-  // The previous span as a whole (not cut at today), for the chart and the pace.
-  const previousFull = selection.mode === 'range' ? previous : selection.mode === 'all' ? null : resolvePeriod(shiftSelection(selection, -1));
 
-  // "Tutto" covers the days that have movements in this currency (today at least).
   let first = today;
   let last = today;
-  for (const movement of movements) {
-    if (movement.date < first) first = movement.date;
-    if (movement.date > last) last = movement.date;
+  if (!period) {
+    for (const movement of movements) {
+      if ((movement.type !== 'income' && movement.type !== 'expense') || movement.amount.currency !== currency) continue;
+      if (movement.date < first) first = movement.date;
+      if (movement.date > last) last = movement.date;
+    }
   }
   const span: Period = period ?? { from: first, to: last };
+  const { days, elapsed } = periodDays(span, today);
 
+  // Keep the entire selection for totals and use elapsed days for like-for-like comparisons.
+  const previousFull = selection.mode === 'range' ? previousPeriod(selection, today)
+    : selection.mode === 'all' ? null : resolvePeriod(shiftSelection(selection, -1));
+  const previous = selection.mode === 'range' && previousFull && elapsed > 0 && elapsed < days
+    ? { from: previousFull.from, to: shiftDay(previousFull.from, elapsed - 1) }
+    : previousPeriod(selection, today);
   const refunds = refundTotals(movements, reimbursements, period, currency);
   const earned = flowTotals(income, period, currency).income.minorUnits;
   const spent = refunds.own;
-  const before = previous ? {
-    spent: refundTotals(movements, reimbursements, previous, currency).own,
+  const actual = period && elapsed < days
+    ? flowTotals(personal, { from: span.from, to: today }, currency)
+    : undefined;
+  const compared = actual ? { spent: actual.expense.minorUnits, earned: actual.income.minorUnits } : { spent, earned };
+  const before = previous && elapsed > 0 ? {
+    spent: flowTotals(personal, previous, currency).expense.minorUnits,
     earned: flowTotals(income, previous, currency).income.minorUnits,
   } : undefined;
 
-  const { days, elapsed } = periodDays(span, today);
   let chart: AnalysisChart | null = null;
   if (selection.mode === 'year' || selection.mode === 'all' || (selection.mode === 'range' && days > longRangeDays)) {
-    const unit = selection.mode === 'all' && monthsBetween(span.from, span.to).length > maxMonthBars ? 'year' : 'month';
+    const monthCount = (Number(span.to.slice(0, 4)) - Number(span.from.slice(0, 4))) * 12
+      + Number(span.to.slice(5, 7)) - Number(span.from.slice(5, 7)) + 1;
+    const unit = selection.mode !== 'year' && monthCount > maxMonthBars ? 'year' : 'month';
     chart = { kind: 'buckets', unit, buckets: buckets(personal, income, span, currency, unit) };
   } else if (selection.mode !== 'day') {
     chart = {
       kind: 'cumulative', period: span, days, elapsed,
-      current: periodCurve(personal, span, currency).slice(0, Math.max(0, elapsed)),
+      current: elapsed > 0 ? periodCurve(personal, { from: span.from, to: elapsed < days ? today : span.to }, currency) : [],
       previous: previousFull ? periodCurve(personal, previousFull, currency) : [],
     };
   }
@@ -111,7 +125,7 @@ export function analysisModel({ movements, reimbursements, currency, selection, 
 
   const notes: Note[] = periodNotes({ movements: personal, period: span, previous, previousFull, currency, today });
 
-  return { period: span, previous, spent, earned, saved: earned - spent, refunds, before, chart, categories, notes, personal };
+  return { period: span, previous, spent, earned, saved: earned - spent, refunds, compared, before, chart, categories, notes, personal };
 }
 
 export type AnalysisModel = ReturnType<typeof analysisModel>;

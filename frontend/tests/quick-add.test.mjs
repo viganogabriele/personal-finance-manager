@@ -43,13 +43,16 @@ test('keypad keys build the expression one operand at a time', () => {
   assert.equal(type(['5', '+', 'sep', '5', 'sep']), '5+0,5');
   assert.equal(type(['1', '2', 'back', 'back', 'back']), '');
   assert.equal(type(['1', 'sep', '5'], 0), '15');
+  assert.equal(pressCalculatorKey('1234', '+', ',', 2, 4), '1234');
+  assert.equal(pressCalculatorKey('1234', 'sep', ',', 2, 4), '1234');
 });
 
 test('what a keyboard types is mapped to calculator operators', () => {
   assert.equal(normalizeTypedExpression('12,5*3'), '12,5×3');
-  assert.equal(normalizeTypedExpression('-5'), '5');
-  assert.equal(normalizeTypedExpression('4//2'), '4÷2');
-  assert.equal(normalizeTypedExpression('ab1 2'), '12');
+  assert.equal(evaluate(normalizeTypedExpression('10 + 5 * 2')), 2000);
+  for (const invalid of ['-5', '4//2', '4//', '(10+5)*2', '12e3', '1a2', '1 2', '1+'.repeat(12) + '1']) {
+    assert.equal(evaluate(normalizeTypedExpression(invalid)), undefined, invalid);
+  }
 });
 
 test('minor units go back to the canonical decimal accepted by parseMoney', () => {

@@ -46,13 +46,14 @@ export function isScheduledDate(rule: Recurrence, date: AccountingDate) {
 
 /** Average monthly cost in minor units: weekly x52/12, quarterly /3, yearly /12. One-off rules cost nothing per month. */
 export function monthlyCostMinor(rule: Recurrence) {
-  if (rule.frequency === 'once') return 0;
-  if (rule.subscription_months) return Math.round(rule.amount_minor / rule.subscription_months);
-  if (rule.cadence === 'weekly') {
-    const rounded = (BigInt(rule.amount_minor) * 52n + 6n) / 12n;
-    return Number(rounded);
-  }
-  return Math.round(rule.amount_minor / monthStep(rule));
+  return Number((annualCostMinor(rule) + 6n) / 12n);
+}
+
+/** Annualized contract cost before rounding the monthly average. */
+export function annualCostMinor(rule: Recurrence) {
+  if (rule.frequency === 'once') return 0n;
+  const charges = rule.cadence === 'weekly' ? 52 : 12 / (rule.subscription_months ?? monthStep(rule));
+  return BigInt(rule.amount_minor) * BigInt(charges);
 }
 
 export type OccurrenceException = {

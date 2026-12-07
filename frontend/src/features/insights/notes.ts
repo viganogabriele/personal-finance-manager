@@ -1,4 +1,5 @@
 import type { Movement } from '../../domain/ledger/ledger.ts';
+import { currencyDecimals } from '../../domain/ledger/money.ts';
 import type { CurrencyCode } from '../../domain/ledger/money.ts';
 
 import { dailyFlow, totalsByCategory } from './summary.ts';
@@ -62,13 +63,16 @@ export function periodNotes({ movements, period, previous, previousFull, currenc
   limit?: number;
 }): Note[] {
   const totals = (span: Period) => new Map(totalsByCategory(movements, span, currency, 'expense').map(row => [row.categoryId, row.amount.minorUnits]));
-  const now = totals(period);
+  const { days, elapsed } = periodDays(period, today);
+  if (elapsed === 0) return [];
+  const through = elapsed < days ? today : period.to;
+  const now = totals({ from: period.from, to: through });
   const spent = [...now.values()].reduce((sum, value) => sum + value, 0n);
   if (spent === 0n) return [];
-  const floor = spent / 20n > 100n ? spent / 20n : 100n;
+  const unit = 10n ** BigInt(currencyDecimals[currency]);
+  const floor = spent / 20n > unit ? spent / 20n : unit;
   const notes: Note[] = [];
 
-  const { days, elapsed } = periodDays(period, today);
   if (previousFull && elapsed >= 5 && elapsed < days) {
     const before = [...totals(previousFull).values()].reduce((sum, value) => sum + value, 0n);
     if (before > 0n) {
@@ -106,7 +110,7 @@ export function periodNotes({ movements, period, previous, previousFull, currenc
 
   let largest: Extract<Note, { kind: 'largest' }> | undefined;
   for (const movement of movements) {
-    if (movement.type !== 'expense' || movement.amount.currency !== currency || movement.date < period.from || movement.date > period.to) continue;
+    if (movement.type !== 'expense' || movement.amount.currency !== currency || movement.date < period.from || movement.date > through) continue;
     const amount = BigInt(movement.amount.minorUnits);
     if (!largest || amount > largest.amount) {
       largest = { kind: 'largest', movementId: movement.id, categoryId: movement.categoryId ?? null, amount, date: movement.date, note: movement.note };

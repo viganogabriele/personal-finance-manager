@@ -35,6 +35,7 @@ import {
 import { axisAmount, dateWithYear, formatAmount, formatCompact, monthLabel, shiftDay, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import { LineChart } from '@/ui/line-chart';
+import { sections } from '@/ui/navigation/sections';
 import { PeriodControl } from '@/ui/period-picker';
 import { FilterChip } from '@/ui/picker';
 import { SortableGrid } from '@/ui/sortable';
@@ -45,16 +46,22 @@ const today = () => parseAccountingDate(todayText());
 const allTime = { from: '0000-01-01', to: '9999-12-31' };
 /** Desktop tiles are at least this wide. */
 const desktopTileWidth = 104;
+const commitments = sections.find(section => section.id === 'commitments')!;
 
 type Kind = 'expense' | 'income';
 
 export default function HomeScreen() {
   const { t } = useLanguage();
+  const { desktop } = useLayout();
   const { state, retry, setState } = useLocalSnapshot();
 
   return (
     <Screen>
-      {(state.status !== 'ready' || !state.snapshot.accounts.length) && <PageHeader title={t('Categorie')} />}
+      {(state.status !== 'ready' || !state.snapshot.accounts.length) && (
+        <PageHeader title={t('Categorie')} actions={!desktop && (
+          <IconButton icon={commitments.icon} label={t(commitments.label)} href="/commitments" />
+        )} />
+      )}
       {state.status === 'ready' ? <Overview snapshot={state.snapshot} archive={state.archive} refresh={async () => setState({ ...state, snapshot: await state.archive.snapshot() })} /> : (
         <ArchiveStatus status={state.status} onRetry={retry} />
       )}
@@ -171,9 +178,12 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
         <View style={styles.headerCopy}>{periodControl}</View>
         <HeaderIcons />
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow} contentContainerStyle={styles.chips}>
-        {accountFilter}
-      </ScrollView>
+      <View style={styles.header}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.accountChip}>
+          {accountFilter}
+        </ScrollView>
+        <Button label={t(commitments.label)} icon={commitments.icon} href="/commitments" variant="secondary" compact />
+      </View>
     </View>
   );
 
@@ -545,8 +555,7 @@ const styles = StyleSheet.create({
   stack: { gap: space.lg },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   headerCopy: { flex: 1, minWidth: 0, flexDirection: 'row' },
-  chipsRow: { marginHorizontal: -space.lg, flexGrow: 0 },
-  chips: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg },
+  accountChip: { flex: 1 },
   mainCard: { gap: space.lg },
   mainCardDesktop: { paddingHorizontal: space.xxl, paddingTop: space.xxl + 4, paddingBottom: space.xl },
   toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },

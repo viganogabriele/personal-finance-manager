@@ -5,7 +5,7 @@ import { interestReceived, investmentValueSeries, isInvestmentAccount, paidOn, t
 import type { LedgerAccount } from '@/domain/ledger/ledger';
 import { referenceTotal } from '@/domain/ledger/planning';
 import { parseInterestCategories } from '@/domain/ledger/preferences';
-import type { CurrencyCode, Money } from '@/domain/ledger/money';
+import type { Money } from '@/domain/ledger/money';
 import { accountAppearance } from '@/features/insights/rows';
 import { accountBalanceHistory } from '@/features/local-ledger/account-balance-history';
 import { today } from '@/features/local-ledger/presentation';
@@ -50,10 +50,12 @@ export function InvestmentsScreen() {
 
   const accounts = useMemo(() => (snapshot?.accounts ?? []).filter(account => !account.archived && isInvestmentAccount(account)), [snapshot]);
   const totals = useMemo(() => snapshot && netWorth(snapshot, currency, end), [snapshot, currency, end]);
-  // Value day by day of the accounts kept in the reference currency (the others have no rate history).
+  const portfolioAccounts = useMemo(() => accounts.filter(account => account.includeInTotal !== 0), [accounts]);
+  const hasForeignPortfolioAccounts = portfolioAccounts.some(account => account.currency !== currency);
+  // Only accounts included in the portfolio and kept in the reference currency have a comparable daily history.
   const series = useMemo(() => {
     if (!snapshot) return [];
-    const own = accounts.filter(account => account.currency === currency);
+    const own = portfolioAccounts.filter(account => account.currency === currency);
     if (!own.length) return [];
     const movements = snapshot.entries.map(entry => entry.movement);
     const refs = new Map(snapshot.accounts.map(account => [account.id, account]));
@@ -61,7 +63,7 @@ export function InvestmentsScreen() {
     const lines = own.map(account => investmentValueSeries(snapshot.valuations.filter(item => item.account_id === account.id),
       balances.get(account.id) ?? [], date => paidOn(account.id, movements, refs, date)));
     return Array.from({ length: DAYS }, (_, index) => lines.reduce((sum, line) => sum + (line[index]?.value ?? 0), 0));
-  }, [snapshot, accounts, currency, end]);
+  }, [snapshot, portfolioAccounts, currency, end]);
 
   const header = <PageHeader title={t('Investimenti')} />;
   if (!snapshot || !totals) {
@@ -107,6 +109,7 @@ export function InvestmentsScreen() {
             formatAxis={value => axisAmount(value, currency, language)}
             formatDate={(date, long) => long ? dayLabel(date, language) : shortDate(date, language)}
             accessibilityLabel={t('Grafico del valore degli investimenti negli ultimi 6 mesi')} />
+          {hasForeignPortfolioAccounts && <Text style={type.caption}>{t('Storico dei conti in {0}', currency)}</Text>}
         </View>
       )}
     </View>
@@ -143,8 +146,9 @@ export function InvestmentsScreen() {
   );
 
   const interestIds = parseInterestCategories(snapshot.preferences.interest_categories);
-  const interest = referenceTotal([...interestReceived(snapshot.entries.map(entry => entry.movement), interestIds, end.slice(0, 4))]
-    .map(([code, minorUnits]) => ({ currency: code as CurrencyCode, minorUnits })), snapshot.quotes, currency);
+  const interestTotals = [...interestReceived(snapshot.entries.map(entry => entry.movement), interestIds, end)]
+    .map(([code, minorUnits]) => ({ currency: code, minorUnits }));
+  const interest = referenceTotal(interestTotals, snapshot.quotes, currency);
   const interestCard = (
     <Card>
       <CardHeader icon="chartUp" title={t('Interessi ricevuti quest’anno')} />
@@ -155,7 +159,10 @@ export function InvestmentsScreen() {
         </>
       ) : (
         <>
-          <Amount value={interest ? { currency, minorUnits: Number(interest.minorUnits) } : { currency, minorUnits: 0 }} size={30} tone="positive" />
+          {(interest ? [interest] : interestTotals).map(value => (
+            <Amount key={value.currency} value={value} size={30} tone="positive" />
+          ))}
+          {!interest && <Text style={type.caption}>{t('Cambio mancante per almeno una valuta. Gli interessi restano nelle valute originali.')}</Text>}
           <Text style={type.caption}>{interestIds.size === 1 ? t('da 1 categoria di entrata') : t('da {0} categorie di entrata', String(interestIds.size))}</Text>
         </>
       )}

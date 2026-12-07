@@ -9,6 +9,7 @@ export type CalculatorOperator = (typeof calculatorOperators)[number];
 
 const operatorPattern = /[+−×÷]/;
 const typedOperators: Record<string, CalculatorOperator> = { '+': '+', '-': '−', '−': '−', '*': '×', x: '×', X: '×', '×': '×', '/': '÷', ':': '÷', '÷': '÷' };
+const maxExpressionLength = 24;
 
 export function isOperator(char: string): char is CalculatorOperator {
   return char.length === 1 && operatorPattern.test(char);
@@ -16,31 +17,22 @@ export function isOperator(char: string): char is CalculatorOperator {
 
 /** Converts what a keyboard types (`-`, `*`, `/`, `x`) into the calculator's operators, so the desktop field works like the keypad. */
 export function normalizeTypedExpression(text: string) {
-  let result = '';
-  for (const char of text) {
-    const operator = typedOperators[char];
-    // A leading sign or a doubled operator is dropped: the amount is always positive.
-    if (operator) {
-      if (result && !isOperator(result.at(-1)!)) result += operator;
-      else if (result) result = result.slice(0, -1) + operator;
-      continue;
-    }
-    if (/[\d.,]/.test(char)) result += char;
-  }
-  return result;
+  return text.replace(/[-−+*xX×/:÷]/g, char => typedOperators[char]!);
 }
 
 /** Applies one keypad key to the expression. `decimals` is the currency precision and `separator` the decimal mark shown. */
-export function pressCalculatorKey(expression: string, key: string, separator: string, decimals: number, maxLength = 24) {
+export function pressCalculatorKey(expression: string, key: string, separator: string, decimals: number, maxLength = maxExpressionLength) {
   if (key === 'back') return expression.slice(0, -1);
   if (isOperator(key)) {
     if (!expression) return expression;
-    return isOperator(expression.at(-1)!) ? expression.slice(0, -1) + key : expression + key;
+    if (isOperator(expression.at(-1)!)) return expression.slice(0, -1) + key;
+    return expression.length < maxLength ? expression + key : expression;
   }
   const operand = expression.split(operatorPattern).at(-1) ?? '';
   if (key === 'sep') {
     if (decimals === 0 || operand.includes(separator)) return expression;
-    return expression + (operand ? '' : '0') + separator;
+    const next = expression + (operand ? '' : '0') + separator;
+    return next.length <= maxLength ? next : expression;
   }
   const fraction = operand.split(separator)[1];
   if (fraction !== undefined && fraction.length >= decimals) return expression;
@@ -74,7 +66,8 @@ export function evaluateAmountExpression(expression: string, language: Language,
   const decimals = currencyDecimals[currency];
   const unit = 10n ** BigInt(decimals);
   let text = expression.trim();
-  while (text && isOperator(text.at(-1)!)) text = text.slice(0, -1);
+  if (text.length > maxExpressionLength) return undefined;
+  if (text && isOperator(text.at(-1)!)) text = text.slice(0, -1).trimEnd();
   if (!text) return undefined;
   const operands: bigint[] = [];
   const operators: CalculatorOperator[] = [];

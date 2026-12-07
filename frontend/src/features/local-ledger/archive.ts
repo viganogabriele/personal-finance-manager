@@ -5,7 +5,7 @@ import type { AccountingDate } from '../../domain/ledger/accounting-date.ts';
 import { parseMaturity, parseValuation } from '../../domain/ledger/investments.ts';
 import type { AccountValuation } from '../../domain/ledger/investments.ts';
 import { currencyDecimals, moneyFromMinorUnits, parseCurrencyCode } from '../../domain/ledger/money.ts';
-import type { Money } from '../../domain/ledger/money.ts';
+import type { CurrencyCode, Money } from '../../domain/ledger/money.ts';
 import { parseMonth, parseReferenceQuote } from '../../domain/ledger/planning.ts';
 import type { Budget, ReferenceQuote, SavingsAllocation, SavingsGoal } from '../../domain/ledger/planning.ts';
 import { normalizeTag } from '../quick-add/note-tags.ts';
@@ -578,14 +578,20 @@ export class LedgerArchive {
   saveAccountDetails(input: {
     id: string; name: string; kind: NonNullable<LedgerAccount['kind']>; description: string; favorite: boolean;
     include: boolean; icon: string; color: string; balance: Money; expectedBalance?: number; date: string; manualRate: string;
+    investment?: { value?: Money; maturesOn: string | null; maturity: Money | null };
+    expectedCurrency?: CurrencyCode; expectedGeneration?: number;
   }) {
     return this.atomic(async () => {
+      if (input.expectedGeneration !== undefined) await this.assertArchiveGeneration(input.expectedGeneration);
       const date = parseAccountingDate(input.date);
       const { currency, minorUnits } = moneyFromMinorUnits(input.balance.minorUnits, parseCurrencyCode(input.balance.currency));
+      const investment = input.investment;
+      if (investment && input.kind !== 'investment') throw new Error('Not an investment account');
       const current = (await this.accounts()).find(account => account.id === input.id);
       if (!input.name.trim() || Boolean(current) !== (input.expectedBalance !== undefined)) {
         throw new Error('Invalid account details');
       }
+      if (input.expectedCurrency !== undefined && current?.currency !== input.expectedCurrency) throw new Error('Account currency changed');
       // A new currency relabels the movements in the same transaction, so a failure below leaves the old one in place.
       if (current && current.currency !== currency) await this.relabelAccountCurrency(input.id, currency);
       // The adjustment is dated `date`: it is measured on the balance of that day, without movements written for later
@@ -612,6 +618,11 @@ export class LedgerArchive {
             input.id,date,currency,quote.unitsPerEuro);
         }
       }
+      if (investment) {
+        if (investment.value) await this.writeValuation(input.id, currency, date, investment.value);
+        await this.writeMaturity(input.id, currency, investment.maturesOn, investment.maturity);
+        await this.writePreference('investments_enabled', '1');
+      }
       await this.assertBalances();
     });
   }
@@ -619,7 +630,7 @@ export class LedgerArchive {
   /**
    * Changes the currency of an account, for an account created or imported with the wrong one: every movement of the
    * account keeps its figures and takes the new currency (transfers change only their side). Currencies with a different
-   * number of decimals are refused when the account already has movements, because the figures would change meaning.
+   * number of decimals are refused when the archive already stores amounts in the account's currency for that account.
    */
   changeAccountCurrency(id: string, currency: string) {
     return this.atomic(() => this.relabelAccountCurrency(id, currency));
@@ -632,7 +643,16 @@ export class LedgerArchive {
     if (account.currency === next) return;
     const rows = await this.db.getAllAsync<{ id: string; payload: string }>(
       'SELECT id, payload FROM movements WHERE account_id = ? OR other_account_id = ?', id, id);
-    if (rows.length && currencyDecimals[account.currency] !== currencyDecimals[next]) throw new Error('Different decimals');
+    if (currencyDecimals[account.currency] !== currencyDecimals[next]) {
+      const [dependentAmount] = await this.db.getAllAsync(
+        `SELECT 1 FROM recurrences WHERE account_id = ?
+         UNION ALL SELECT 1 FROM account_valuations WHERE account_id = ?
+         UNION ALL SELECT 1 FROM savings_goals WHERE account_id = ?
+         UNION ALL SELECT 1 FROM reconciliations WHERE account_id = ?
+         LIMIT 1`, id, id, id, id,
+      );
+      if (rows.length || account.maturityMinor != null || dependentAmount) throw new Error('Different decimals');
+    }
     const relabel = (money: Money) => moneyFromMinorUnits(money.minorUnits, next);
     for (const row of rows) {
       const movement = readMovement(row);
@@ -656,11 +676,15 @@ export class LedgerArchive {
   saveValuation(accountId: string, date: string, value: Money) {
     return this.atomic(async () => {
       const account = await this.investmentAccount(accountId);
-      const valuation = parseValuation(accountId, date, value.minorUnits);
-      if (value.currency !== account.currency) throw new Error('Valuation currency must match the account');
-      await this.db.runAsync(`INSERT INTO account_valuations (account_id, date, value_minor) VALUES (?, ?, ?)
-        ON CONFLICT(account_id, date) DO UPDATE SET value_minor = excluded.value_minor`, accountId, valuation.date, valuation.value_minor);
+      await this.writeValuation(accountId, account.currency, date, value);
     });
+  }
+
+  private async writeValuation(accountId: string, currency: CurrencyCode, date: string, value: Money) {
+    const valuation = parseValuation(accountId, date, value.minorUnits);
+    if (value.currency !== currency) throw new Error('Valuation currency must match the account');
+    await this.db.runAsync(`INSERT INTO account_valuations (account_id, date, value_minor) VALUES (?, ?, ?)
+      ON CONFLICT(account_id, date) DO UPDATE SET value_minor = excluded.value_minor`, accountId, valuation.date, valuation.value_minor);
   }
 
   deleteValuation(accountId: string, date: string) {
@@ -674,10 +698,14 @@ export class LedgerArchive {
   saveAccountMaturity(accountId: string, maturesOn: string | null, maturity: Money | null) {
     return this.atomic(async () => {
       const account = await this.investmentAccount(accountId);
-      if (maturity && maturity.currency !== account.currency) throw new Error('Maturity currency must match the account');
-      const parsed = parseMaturity(maturesOn, maturity?.minorUnits ?? null);
-      await this.db.runAsync('UPDATE accounts SET matures_on = ?, maturity_minor = ? WHERE id = ?', parsed.maturesOn, parsed.maturityMinor, accountId);
+      await this.writeMaturity(accountId, account.currency, maturesOn, maturity);
     });
+  }
+
+  private async writeMaturity(accountId: string, currency: CurrencyCode, maturesOn: string | null, maturity: Money | null) {
+    if (maturity && maturity.currency !== currency) throw new Error('Maturity currency must match the account');
+    const parsed = parseMaturity(maturesOn, maturity?.minorUnits ?? null);
+    await this.db.runAsync('UPDATE accounts SET matures_on = ?, maturity_minor = ? WHERE id = ?', parsed.maturesOn, parsed.maturityMinor, accountId);
   }
 
   private async investmentAccount(id: string) {
@@ -721,7 +749,11 @@ export class LedgerArchive {
     });
   }
 
-  saveMovement(input: ManualMovement, tag: string, categoryName: string, expectedRevision?: number, generation = 0, receipt?: { photo?: string; rememberMerchant?: boolean }) {
+  saveMovement(input: ManualMovement, tag: string, categoryName: string, expectedRevision?: number, generation = 0, options?: {
+    photo?: string;
+    rememberMerchant?: boolean;
+    shares?: readonly { personId: string; amount: Money }[];
+  }) {
     return this.atomic(async () => {
       if (expectedRevision !== undefined) await this.assertArchiveGeneration(generation);
       const [current] = await this.db.getAllAsync<StoredMovement>(
@@ -790,12 +822,18 @@ export class LedgerArchive {
           account, other, categoryId(movement), payload, tag, movement.id,
         );
       }
+      if (options?.shares?.length) {
+        if (current || movement.type !== 'expense' || new Set(options.shares.map(share => share.personId)).size !== options.shares.length) {
+          throw new Error('Choose distinct people on a new expense');
+        }
+        for (const share of options.shares) await this.writeReimbursementShare(movement, share.personId, share.amount);
+      }
       const movements = (await this.movements()).map(entry => entry.movement);
       const balances = calculateBalances([...accounts.values()], movements);
       this.assertLoanBalances(balances, previousLoanBalances);
       assertReimbursements(movements, await this.readReimbursements());
-      if (receipt?.photo) await this.putReceiptPhoto('movement', movement.id, receipt.photo);
-      if (receipt?.rememberMerchant && movement.type === 'expense' && movement.merchant && movement.categoryId) {
+      if (options?.photo) await this.putReceiptPhoto('movement', movement.id, options.photo);
+      if (options?.rememberMerchant && movement.type === 'expense' && movement.merchant && movement.categoryId) {
         await this.putMerchantRule(movement.merchant, movement.categoryId);
       }
     });
@@ -1213,31 +1251,39 @@ export class LedgerArchive {
         const [found] = await this.db.getAllAsync(target, stored);
         if (!found) throw new Error('The preference points to something that does not exist');
       }
-      await this.db.runAsync('INSERT INTO preferences (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, stored);
+      await this.writePreference(key, stored);
     });
+  }
+
+  private async writePreference(key: PreferenceKey, value: string) {
+    await this.db.runAsync('INSERT INTO preferences (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, value);
   }
 
   saveReimbursementShare(expenseId: string, personId: string, money: Money, treatment?: ReimbursementTreatment) {
     return this.atomic(async () => {
-      moneyFromMinorUnits(money.minorUnits, money.currency);
       const entries = await this.movements();
       const expense = entries.find(entry => entry.movement.id === expenseId)?.movement;
-      if (expense?.type !== 'expense' || expense.amount.currency !== money.currency) throw new Error('Choose an expense in this currency');
-      const id = JSON.stringify([expenseId, personId]);
-      const [person] = await this.db.getAllAsync<Person>('SELECT * FROM people WHERE id = ?', personId);
-      if (!person) throw new Error('Choose a person');
-      const [existing] = await this.db.getAllAsync<ReimbursementShare>('SELECT * FROM reimbursement_shares WHERE id = ?', id);
-      const chosen = parseReimbursementTreatment(treatment ?? existing?.treatment ?? person.preferred_treatment);
-      await this.db.runAsync(
-        `INSERT INTO reimbursement_shares (id, expense_id, person_id, minor_units, treatment) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET minor_units = excluded.minor_units, treatment = excluded.treatment`,
-        id, expenseId, personId, money.minorUnits, chosen,
-      );
+      await this.writeReimbursementShare(expense, personId, money, treatment);
       await this.assertReimbursementIntegrity();
-      if (treatment !== undefined) {
-        await this.db.runAsync('UPDATE people SET preferred_treatment = ? WHERE id = ?', chosen, personId);
-      }
     });
+  }
+
+  private async writeReimbursementShare(expense: Movement | undefined, personId: string, money: Money, treatment?: ReimbursementTreatment) {
+    moneyFromMinorUnits(money.minorUnits, money.currency);
+    if (expense?.type !== 'expense' || expense.amount.currency !== money.currency) throw new Error('Choose an expense in this currency');
+    const id = JSON.stringify([expense.id, personId]);
+    const [person] = await this.db.getAllAsync<Person>('SELECT * FROM people WHERE id = ?', personId);
+    if (!person) throw new Error('Choose a person');
+    const [existing] = await this.db.getAllAsync<ReimbursementShare>('SELECT * FROM reimbursement_shares WHERE id = ?', id);
+    const chosen = parseReimbursementTreatment(treatment ?? existing?.treatment ?? person.preferred_treatment);
+    await this.db.runAsync(
+      `INSERT INTO reimbursement_shares (id, expense_id, person_id, minor_units, treatment) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET minor_units = excluded.minor_units, treatment = excluded.treatment`,
+      id, expense.id, personId, money.minorUnits, chosen,
+    );
+    if (treatment !== undefined) {
+      await this.db.runAsync('UPDATE people SET preferred_treatment = ? WHERE id = ?', chosen, personId);
+    }
   }
 
   removeReimbursementShare(id: string) {

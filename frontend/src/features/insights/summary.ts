@@ -69,7 +69,8 @@ export function flowTotals(movements: readonly Movement[], period: Period | null
 export function dailyFlow(movements: readonly Movement[], period: Period, currency: CurrencyCode) {
   const days: { date: string; income: bigint; expense: bigint }[] = [];
   const index = new Map<string, number>();
-  for (let day = new Date(`${period.from}T00:00:00Z`); day.toISOString().slice(0, 10) <= period.to; day.setUTCDate(day.getUTCDate() + 1)) {
+  const end = Date.parse(`${period.to}T00:00:00Z`);
+  for (let day = new Date(`${period.from}T00:00:00Z`); day.getTime() <= end; day.setUTCDate(day.getUTCDate() + 1)) {
     const date = day.toISOString().slice(0, 10);
     index.set(date, days.length);
     days.push({ date, income: 0n, expense: 0n });
