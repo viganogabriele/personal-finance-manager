@@ -97,6 +97,26 @@ test('the category change floor is one whole unit in JPY, EUR and KWD', () => {
   }
 });
 
+test('a shorter previous month limits the percentage and category comparisons to equal days', () => {
+  const today = '2026-03-30';
+  const selection = { mode: 'month', anchor: today, range: { from: '2026-03-01', to: '2026-03-31' } };
+  const movements = [
+    expense(1000, '2026-02-02', 'food'), expense(1000, '2026-03-02', 'food'),
+    expense(1500, today, 'food'), income(10000, '2026-02-28'), income(10000, '2026-03-28'),
+    income(20000, today),
+  ];
+  const model = analysisModel({ movements, reimbursements: noRefunds, currency: 'EUR', selection, today });
+  assert.equal(model.limitedComparisonDays, 28);
+  assert.deepEqual(model.compared, model.before);
+  assert.deepEqual(model.compared, { spent: 1000n, earned: 10000n });
+  assert.equal(model.notes.some(note => note.kind === 'up'), false);
+  assert.equal(model.notes.find(note => note.kind === 'largest').date, today);
+  assert.equal(model.notes.find(note => note.kind === 'pace').projected, 2583n);
+  assert.equal(model.spent, 2500n);
+  assert.equal(model.actualSpent, 2500n);
+  assert.equal(model.chart.current.at(-1), 2500);
+});
+
 test('all-time charts use the dates of the selected currency and stop at the last supported month', () => {
   const today = '2026-12-07';
   const selection = { mode: 'all', anchor: today, range: november };

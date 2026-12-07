@@ -103,7 +103,10 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
     Number(todayText.slice(0, 4)));
   // The previous period counts only when it had something in it: otherwise every figure would say "nothing to compare".
   const before = model.before && (model.before.spent > 0n || model.before.earned > 0n) ? model.before : undefined;
-  const comparedThroughToday = model.compared.spent !== model.spent || model.compared.earned !== model.earned;
+  const partialComparison = model.compared.spent !== model.spent || model.compared.earned !== model.earned;
+  const comparisonCaption = model.limitedComparisonDays !== undefined
+    ? t('Le variazioni percentuali confrontano i primi {0} giorni di ogni periodo.', model.limitedComparisonDays)
+    : partialComparison ? t('Le variazioni percentuali considerano i movimenti fino a oggi.') : undefined;
 
   const names = new Map(snapshot.categories.map(category => [category.id, category.name]));
   const byId = new Map(snapshot.categories.map(category => [category.id, category]));
@@ -174,7 +177,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
             ? t('Metti da parte il {0} % delle entrate', Math.round(rate * 100))
             : t('Hai speso più di quanto è entrato')} />
       </View>
-      {before && comparedThroughToday && <Text style={type.caption}>{t('Le variazioni percentuali considerano i movimenti fino a oggi.')}</Text>}
+      {before && comparisonCaption && <Text style={type.caption}>{comparisonCaption}</Text>}
     </Card>
   );
 
@@ -193,7 +196,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
           <CumulativeChart current={chart.current} previous={chart.previous} days={chart.days} height={desktop ? 230 : 180}
             budget={showBudget ? Number(budget.limit) : undefined} axis={axis}
             labels={[chart.period.from, middle, chart.period.to].map(day => shortDate(day, language))}
-            accessibilityLabel={t('Andamento delle uscite: {0}', fmt(model.compared.spent))} />
+            accessibilityLabel={t('Andamento delle uscite: {0}', fmt(model.actualSpent))} />
         )}
         <View style={styles.legend}>
           <LegendLine label={capitalize(periodName)} />

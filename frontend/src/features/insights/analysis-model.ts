@@ -84,19 +84,24 @@ export function analysisModel({ movements, reimbursements, currency, selection, 
   const span: Period = period ?? { from: first, to: last };
   const { days, elapsed } = periodDays(span, today);
 
-  // Keep the entire selection for totals and use elapsed days for like-for-like comparisons.
+  // Compare the same number of elapsed days when the selection includes today.
   const previousFull = selection.mode === 'range' ? previousPeriod(selection, today)
     : selection.mode === 'all' ? null : resolvePeriod(shiftSelection(selection, -1));
-  const previous = selection.mode === 'range' && previousFull && elapsed > 0 && elapsed < days
-    ? { from: previousFull.from, to: shiftDay(previousFull.from, elapsed - 1) }
-    : previousPeriod(selection, today);
+  const matchingDays = previousFull && elapsed > 0 && today <= span.to
+    ? Math.min(elapsed, periodDays(previousFull, today).days) : undefined;
+  const previous = previousFull && matchingDays !== undefined
+    ? { from: previousFull.from, to: shiftDay(previousFull.from, matchingDays - 1) } : previousFull;
+  const limitedComparisonDays = matchingDays !== undefined && matchingDays < elapsed ? matchingDays : undefined;
+  const comparisonThrough = limitedComparisonDays === undefined ? undefined : shiftDay(span.from, limitedComparisonDays - 1);
   const refunds = refundTotals(movements, reimbursements, period, currency);
   const earned = flowTotals(income, period, currency).income.minorUnits;
   const spent = refunds.own;
   const actual = period && elapsed < days
     ? flowTotals(personal, { from: span.from, to: today }, currency)
     : undefined;
-  const compared = actual ? { spent: actual.expense.minorUnits, earned: actual.income.minorUnits } : { spent, earned };
+  const comparison = comparisonThrough
+    ? flowTotals(personal, { from: span.from, to: comparisonThrough }, currency) : actual;
+  const compared = comparison ? { spent: comparison.expense.minorUnits, earned: comparison.income.minorUnits } : { spent, earned };
   const before = previous && elapsed > 0 ? {
     spent: flowTotals(personal, previous, currency).expense.minorUnits,
     earned: flowTotals(income, previous, currency).income.minorUnits,
@@ -123,9 +128,12 @@ export function analysisModel({ movements, reimbursements, currency, selection, 
     income: totalsByCategory(income, span, currency, 'income').map(row => ({ categoryId: row.categoryId, amount: row.amount.minorUnits, count: row.count, share: row.share })),
   };
 
-  const notes: Note[] = periodNotes({ movements: personal, period: span, previous, previousFull, currency, today });
+  const notes: Note[] = periodNotes({ movements: personal, period: span, previous, previousFull, comparisonThrough, currency, today });
 
-  return { period: span, previous, spent, earned, saved: earned - spent, refunds, compared, before, chart, categories, notes, personal };
+  return {
+    period: span, previous, spent, earned, saved: earned - spent, refunds, compared, before, limitedComparisonDays,
+    actualSpent: actual?.expense.minorUnits ?? spent, chart, categories, notes, personal,
+  };
 }
 
 export type AnalysisModel = ReturnType<typeof analysisModel>;

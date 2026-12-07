@@ -4,11 +4,12 @@ import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
-import { calendarOccurrences, dayOffset } from '@/domain/ledger/forecast';
+import { annualCostMinor, calendarOccurrences, dayOffset } from '@/domain/ledger/forecast';
 import type { Recurrence } from '@/domain/ledger/forecast';
 import { parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
 import { CommitRow, DetailGroup, DetailHead, StatusPill, SummaryCard, sortedTotals } from '@/features/commitments/parts';
+import { monthlyRecurringTotals } from '@/features/commitments/summary';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { refreshReminders } from '@/features/local-ledger/calendar-reminders';
 import { categoryAppearance } from '@/features/categories/appearance';
@@ -205,12 +206,10 @@ function SubscriptionManager({ snapshot, save }: {
     );
   };
 
-  const monthly = new Map<CurrencyCode, number>();
-  for (const rule of active) {
+  const monthly = monthlyRecurringTotals(active.flatMap(rule => {
     const account = byId.get(rule.account_id);
-    if (!account) continue;
-    monthly.set(account.currency, (monthly.get(account.currency) ?? 0) + Math.round(rule.amount_minor / (rule.subscription_months ?? 1)));
-  }
+    return account ? [{ currency: account.currency, annual: annualCostMinor(rule) }] : [];
+  }));
   const fallback = (snapshot.preferences.primary_currency ?? accounts[0]?.currency ?? 'EUR') as CurrencyCode;
   const formCurrency = form && byId.get(form.accountId)?.currency;
 

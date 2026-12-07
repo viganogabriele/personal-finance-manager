@@ -268,6 +268,7 @@ const english: Readonly<Record<string, string>> = {
   "Storico dei conti in {0}": "{0} account history",
   "Cambio mancante per almeno una valuta. Gli interessi restano nelle valute originali.": "An exchange rate is missing. Interest is shown in its original currencies.",
   "Le variazioni percentuali considerano i movimenti fino a oggi.": "Percentage changes use transactions up to today.",
+  "Le variazioni percentuali confrontano i primi {0} giorni di ogni periodo.": "Percentage changes compare the first {0} days of each period.",
   "Controlla l’importo o il calcolo.": "Check the amount or calculation.",
   "Scegli quali entrate sono interessi o rendimenti: le somme che registri come entrata restano entrate, qui le vedi anche insieme.": "Choose which income is interest or returns: what you record as income stays income, here you also see it together.",
   "Scegli le categorie": "Choose categories",

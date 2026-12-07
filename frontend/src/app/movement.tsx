@@ -147,6 +147,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   const [refund, setRefund] = useState<RefundEntry[]>([]);
   const [newPerson, setNewPerson] = useState<string>();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [amountFocused, setAmountFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [pendingDelete, setPendingDelete] = useState(false);
@@ -455,6 +456,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   const expression = hasOperator(amount.replace(/^[+−×÷]/, ''));
   const placeholder = `0${decimals ? decimalSeparator + '0'.repeat(decimals) : ''}`;
   const [whole, fraction] = (amount || '0').split(decimalSeparator);
+  const showAmountOverlay = !amountFocused && !expression && !invalidTypedAmount && fraction !== undefined;
   const standardAmountSize = amount.length <= 8 ? 54 : amount.length <= 11 ? 44 : amount.length <= 15 ? 36 : 30;
   const amountSize = receipt ? Math.round(standardAmountSize * 0.74) : standardAmountSize;
   const sourceLook = source ? accountAppearance(source) : undefined;
@@ -538,16 +540,16 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
         {receipt && !!amount && <Text style={[styles.amountText, styles.currency, styles.receiptUnit]}>−</Text>}
         {desktop || receipt ? (
           <View style={[styles.amountField, { maxWidth: receipt && !desktop ? '66%' : '84%' }]}>
-            {/* The typed text is drawn again on top with the decimals in text2 (AGG-10): the field keeps the caret, the selection and the keyboard. */}
+            {/* Dim the decimals at rest. The real input renders the text while editing so scrolling follows the caret. */}
             <TextInput value={amount} onChangeText={text => changeAmount(normalizeTypedExpression(text))} inputMode="decimal" autoFocus={!receipt}
+              onFocus={() => setAmountFocused(true)} onBlur={() => setAmountFocused(false)}
               placeholder={placeholder} placeholderTextColor={color.textMuted} accessibilityLabel={t('Importo')}
               onSubmitEditing={save}
-              style={[styles.amountText, styles.amountInput, !!amount && styles.amountInputGhost,
+              style={[styles.amountText, styles.amountInput, showAmountOverlay && styles.amountInputGhost,
                 { fontSize: amountSize, width: amountFieldWidth(amount || placeholder, amountSize), maxWidth: '100%' }]} />
-            {!!amount && (
-              <Text pointerEvents="none" aria-hidden style={[styles.amountText, styles.amountOverlay, { fontSize: amountSize }]}>
-                {expression || invalidTypedAmount || fraction === undefined ? amount : whole}
-                {!expression && !invalidTypedAmount && fraction !== undefined && <Text style={{ color: color.textSecondary }}>{decimalSeparator}{fraction}</Text>}
+            {showAmountOverlay && (
+              <Text pointerEvents="none" aria-hidden numberOfLines={1} style={[styles.amountText, styles.amountOverlay, { fontSize: amountSize }]}>
+                {whole}<Text style={{ color: color.textSecondary }}>{decimalSeparator}{fraction}</Text>
               </Text>
             )}
           </View>
@@ -952,9 +954,9 @@ const styles = StyleSheet.create({
   amountText: { fontFamily: font.semibold, fontSize: 54, color: color.text, letterSpacing: -2, fontVariant: ['tabular-nums'] },
   amountInput: { textAlign: 'right', padding: 0, borderWidth: 0, outlineStyle: 'none' } as object,
   amountField: { position: 'relative' },
-  // Web only: the text of the field is invisible but the caret stays visible, the overlay shows the digits.
+  // Hide the input text while the overlay draws the amount at rest.
   amountInputGhost: { color: 'transparent', caretColor: color.text } as object,
-  amountOverlay: { position: 'absolute', right: 0, top: 0, bottom: 0, textAlign: 'right', ...(Platform.OS === 'web' ? { whiteSpace: 'nowrap' } : {}) } as object,
+  amountOverlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, textAlign: 'right' },
   currency: { color: color.textSecondary, fontSize: 34 },
   receiptUnit: { fontSize: 23 },
   preview: { fontFamily: font.medium, fontSize: 13, color: color.textSecondary, minHeight: 16 },

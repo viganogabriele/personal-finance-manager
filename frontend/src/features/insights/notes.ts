@@ -51,13 +51,15 @@ export type Note =
  * - the largest single expense.
  * Changes smaller than 5 % of the spending (or one unit of currency) are noise and are left out.
  */
-export function periodNotes({ movements, period, previous, previousFull, currency, today, limit = 3 }: {
+export function periodNotes({ movements, period, previous, previousFull, comparisonThrough, currency, today, limit = 3 }: {
   movements: readonly Movement[];
   period: Period;
   /** The previous span to compare with (cut to the same days for a period in progress); none for "everything". */
   previous?: Period | null;
   /** The whole previous span, for the pace of a period in progress. */
   previousFull?: Period | null;
+  /** Last comparable date when the previous period ran out of days. */
+  comparisonThrough?: string;
   currency: CurrencyCode;
   today: string;
   limit?: number;
@@ -69,8 +71,6 @@ export function periodNotes({ movements, period, previous, previousFull, currenc
   const now = totals({ from: period.from, to: through });
   const spent = [...now.values()].reduce((sum, value) => sum + value, 0n);
   if (spent === 0n) return [];
-  const unit = 10n ** BigInt(currencyDecimals[currency]);
-  const floor = spent / 20n > unit ? spent / 20n : unit;
   const notes: Note[] = [];
 
   if (previousFull && elapsed >= 5 && elapsed < days) {
@@ -85,10 +85,14 @@ export function periodNotes({ movements, period, previous, previousFull, currenc
   const last = previous && days >= 7 && elapsed >= 7 ? totals(previous) : undefined;
   // Nothing at all before (a new ledger): every category would be "new", so nothing is compared.
   if (last && [...last.values()].some(value => value > 0n)) {
+    const comparable = comparisonThrough ? totals({ from: period.from, to: comparisonThrough }) : now;
+    const comparableSpent = comparisonThrough ? [...comparable.values()].reduce((sum, value) => sum + value, 0n) : spent;
+    const unit = 10n ** BigInt(currencyDecimals[currency]);
+    const floor = comparableSpent / 20n > unit ? comparableSpent / 20n : unit;
     let up: Extract<Note, { kind: 'up' }> | undefined;
     let down: Extract<Note, { kind: 'down' }> | undefined;
     let fresh: Extract<Note, { kind: 'new' }> | undefined;
-    for (const [categoryId, current] of now) {
+    for (const [categoryId, current] of comparable) {
       const before = last.get(categoryId) ?? 0n;
       const ratio = change(current, before);
       if (ratio !== undefined && ratio >= 0.2 && current - before >= floor && (!up || current - before > up.current - up.previous)) {
@@ -97,7 +101,7 @@ export function periodNotes({ movements, period, previous, previousFull, currenc
       if (before === 0n && current >= floor && (!fresh || current > fresh.current)) fresh = { kind: 'new', categoryId, current };
     }
     for (const [categoryId, before] of last) {
-      const current = now.get(categoryId) ?? 0n;
+      const current = comparable.get(categoryId) ?? 0n;
       const ratio = change(current, before);
       if (ratio !== undefined && ratio <= -0.2 && before - current >= floor && (!down || before - current > down.previous - down.current)) {
         down = { kind: 'down', categoryId, current, previous: before, ratio };

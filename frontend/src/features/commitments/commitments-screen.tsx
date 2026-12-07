@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
+import { monthlyAverageMinor } from '@/domain/ledger/forecast';
 import type { Recurrence } from '@/domain/ledger/forecast';
 import { parseCurrencyCode } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
@@ -259,7 +260,7 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
   const costs = summary.recurring.filter(item => item.currency === fallback && item.annual > 0n)
     .sort((a, b) => a.annual === b.annual ? 0 : a.annual > b.annual ? -1 : 1);
   const annual = costs.reduce((sum, item) => sum + item.annual, 0n);
-  const monthly = (annual + 6n) / 12n;
+  const monthly = monthlyAverageMinor(annual);
   const tints = categoryPalette;
   const costCard = costs.length > 1 && (
     <Card>

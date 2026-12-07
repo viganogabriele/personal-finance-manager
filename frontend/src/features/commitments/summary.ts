@@ -1,5 +1,5 @@
 import type { AccountingDate } from '../../domain/ledger/accounting-date.ts';
-import { annualCostMinor, calendarOccurrences, dayOffset, monthlyCostMinor } from '../../domain/ledger/forecast.ts';
+import { annualCostMinor, calendarOccurrences, dayOffset, monthlyAverageMinor } from '../../domain/ledger/forecast.ts';
 import type { OccurrenceException, Recurrence } from '../../domain/ledger/forecast.ts';
 import type { LedgerAccount, Movement } from '../../domain/ledger/ledger.ts';
 import type { CurrencyCode, Money } from '../../domain/ledger/money.ts';
@@ -33,6 +33,14 @@ export type PersonOwing = { person: Person; totals: CurrencyTotals };
 
 function add(totals: CurrencyTotals, currency: CurrencyCode, units: number) {
   totals.set(currency, (totals.get(currency) ?? 0) + units);
+}
+
+export function monthlyRecurringTotals(items: readonly Pick<RecurringItem, 'currency' | 'annual'>[]): CurrencyTotals {
+  const annualTotals = new Map<CurrencyCode, bigint>();
+  for (const { currency, annual } of items) {
+    annualTotals.set(currency, (annualTotals.get(currency) ?? 0n) + annual);
+  }
+  return new Map([...annualTotals].map(([currency, annual]) => [currency, Number(monthlyAverageMinor(annual))]));
 }
 
 /** Amount lent or borrowed at the start: the opening balance or the transfer that created the loan account. */
@@ -86,15 +94,13 @@ export function commitmentsSummary(data: CommitmentsInput, today: AccountingDate
     if (item.status === 'pending' && !nextCharge.has(item.rule.id)) nextCharge.set(item.rule.id, { date: item.date, amountMinor: item.amountMinor });
   }
   const recurring: RecurringItem[] = [];
-  const annualTotals = new Map<CurrencyCode, bigint>();
   for (const rule of subscriptions) {
     const account = accounts.get(rule.account_id);
     if (!account) continue;
     const annual = annualCostMinor(rule);
-    recurring.push({ rule, account, currency: account.currency, monthly: monthlyCostMinor(rule), annual, next: nextCharge.get(rule.id) });
-    annualTotals.set(account.currency, (annualTotals.get(account.currency) ?? 0n) + annual);
+    recurring.push({ rule, account, currency: account.currency, monthly: Number(monthlyAverageMinor(annual)), annual, next: nextCharge.get(rule.id) });
   }
-  const monthlyTotals: CurrencyTotals = new Map([...annualTotals].map(([currency, annual]) => [currency, Number((annual + 6n) / 12n)]));
+  const monthlyTotals = monthlyRecurringTotals(recurring);
   recurring.sort((a, b) => (a.next?.date ?? '9999').localeCompare(b.next?.date ?? '9999') || a.rule.name.localeCompare(b.rule.name));
 
   // People: what each one owes you, from open reimbursement shares and from loans made to them.

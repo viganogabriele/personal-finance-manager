@@ -46,7 +46,12 @@ export function isScheduledDate(rule: Recurrence, date: AccountingDate) {
 
 /** Average monthly cost in minor units: weekly x52/12, quarterly /3, yearly /12. One-off rules cost nothing per month. */
 export function monthlyCostMinor(rule: Recurrence) {
-  return Number((annualCostMinor(rule) + 6n) / 12n);
+  return Number(monthlyAverageMinor(annualCostMinor(rule)));
+}
+
+/** Round the monthly average of an annual cost to the nearest minor unit. */
+export function monthlyAverageMinor(annual: bigint) {
+  return (annual + 6n) / 12n;
 }
 
 /** Annualized contract cost before rounding the monthly average. */
