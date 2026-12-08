@@ -112,6 +112,10 @@ async function verifyRelease(browser, url) {
     await text('−100,00 EUR', target).waitFor();
   }));
   await concurrentTab.close();
+  await page.goto(url);
+  await link('Impegni').click();
+  await page.waitForURL(target => target.pathname === '/commitments');
+  await page.getByRole('heading', { name: 'Impegni', exact: true }).waitFor();
   await page.goto(url + '/movements?period=all');
   await text('12 movimenti').waitFor();
   await button('Conto').click();

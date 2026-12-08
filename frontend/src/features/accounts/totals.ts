@@ -81,8 +81,13 @@ export function netWorth(snapshot: LedgerSnapshot, currency: CurrencyCode, end: 
     byKind.set(kind, (byKind.get(kind) ?? 0) + Number(convert(account, todayValue(account)) ?? 0n));
   }
   const investments = portfolioFigures({
-    accounts: convertible.filter(isInvestmentAccount), valuations: snapshot.valuations, movements, accountRefs, asOf: end,
-    convert: (account, minorUnits) => { const value = convert(account, minorUnits); return value === null ? null : Number(value); },
+    accounts: snapshot.accounts.filter(account => !account.archived && isInvestmentAccount(account)),
+    valuations: snapshot.valuations, movements, accountRefs, asOf: end,
+    convert: (account, minorUnits) => {
+      if (account.includeInTotal === 0) return null;
+      const value = convert(account, minorUnits);
+      return value === null ? null : Number(value);
+    },
   });
 
   return {

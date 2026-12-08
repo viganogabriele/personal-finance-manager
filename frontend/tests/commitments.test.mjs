@@ -78,6 +78,14 @@ test('people owe the sum of open shares and loans to them; settled shares drop o
   assert.deepEqual(peopleOwing.map(({ person, totals }) => [person.name, totals.get('EUR')]), [['Giulia', 15000], ['Luca', 32100]]);
 });
 
+test('monthly recurring costs round after summing exact annual amounts', () => {
+  const annualRule = { ...data.recurrences[1], amount_minor: 10000 };
+  const recurrences = [annualRule, { ...annualRule, id: 'second' }];
+  const summary = commitmentsSummary({ ...data, recurrences }, date('2026-12-07'));
+  assert.deepEqual(summary.recurring.map(item => [item.monthly, item.annual]), [[833, 10000n], [833, 10000n]]);
+  assert.equal(summary.monthlyTotals.get('EUR'), 1667);
+});
+
 test('an archive with nothing open is empty', () => {
   const summary = commitmentsSummary({ ...data, reimbursements: { people: [], shares: [], receipts: [] }, personalLoans: [], recurrences: [] }, date('2026-12-02'));
   assert.equal(summary.empty, true);

@@ -19,6 +19,24 @@ async function ledgerWithAccount(t) {
 }
 const backupIsValid = async archive => parseBackup(await archive.exportBackup());
 
+test('saving a split expense rolls back the movement and all shares together', async t => {
+  const { archive } = await ledgerWithAccount(t);
+  await archive.savePerson({ id: 'p', name: 'Prima persona' });
+  const expense = { id: 'split', type: 'expense', date: day, accountId: 'cash', amount: eur('20') };
+  const shares = [{ personId: 'p', amount: eur('5') }, { personId: 'q', amount: eur('5') }];
+  await assert.rejects(archive.saveMovement(expense, '', 'Cena', undefined, undefined, { shares }), /Choose a person/);
+  const before = await archive.snapshot();
+  assert.equal(before.entries.length, 1);
+  assert.equal(before.reimbursements.shares.length, 0);
+  assert.equal(before.balances.get('cash').minorUnits, 100000);
+  await archive.savePerson({ id: 'q', name: 'Seconda persona' });
+  await archive.saveMovement(expense, '', 'Cena', undefined, undefined, { shares });
+  const after = await archive.snapshot();
+  assert.equal(after.entries.length, 2);
+  assert.equal(after.reimbursements.shares.length, 2);
+  assert.equal(after.balances.get('cash').minorUnits, 98000);
+});
+
 for (const [mode, reported, amount] of [['expense', '950', 5000], ['income', '1020', 2000], ['adjustment', '990', -1000]]) {
   test(`A1: after "Bilancio" as ${mode} the backup is still valid`, async t => {
     const { archive } = await ledgerWithAccount(t);

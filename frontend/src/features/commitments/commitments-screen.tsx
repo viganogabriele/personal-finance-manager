@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
+import { monthlyAverageMinor } from '@/domain/ledger/forecast';
 import type { Recurrence } from '@/domain/ledger/forecast';
 import { parseCurrencyCode } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
@@ -256,25 +257,27 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
   );
 
   // ---------- What the repeating payments cost: one slice each, per month and per year ----------
-  const costs = summary.recurring.filter(item => item.currency === fallback && item.monthly > 0).sort((a, b) => b.monthly - a.monthly);
-  const monthly = costs.reduce((sum, item) => sum + item.monthly, 0);
+  const costs = summary.recurring.filter(item => item.currency === fallback && item.annual > 0n)
+    .sort((a, b) => a.annual === b.annual ? 0 : a.annual > b.annual ? -1 : 1);
+  const annual = costs.reduce((sum, item) => sum + item.annual, 0n);
+  const monthly = monthlyAverageMinor(annual);
   const tints = categoryPalette;
   const costCard = costs.length > 1 && (
     <Card>
       <CardHeader icon="chart" title={t('Quanto costano ogni mese')} />
       <View style={[styles.cost, !desktop && styles.costPhone]}>
         <Donut size={desktop ? 168 : 148} thickness={18} label={t('Quanto costano ogni mese')}
-          slices={costs.map((item, index) => ({ key: item.rule.id, value: item.monthly, color: tints[index % tints.length] }))}>
+          slices={costs.map((item, index) => ({ key: item.rule.id, value: Number(item.annual), color: tints[index % tints.length] }))}>
           <Text style={typography.caption}>{t('Al mese')}</Text>
           <Amount value={{ currency: fallback, minorUnits: monthly }} size={18} />
-          <Text style={typography.caption}>{t('{0} all’anno', formatAmount({ currency: fallback, minorUnits: monthly * 12 }, language))}</Text>
+          <Text style={typography.caption}>{t('{0} all’anno', formatAmount({ currency: fallback, minorUnits: annual }, language))}</Text>
         </Donut>
         <View style={styles.costList}>
           {costs.slice(0, 7).map((item, index) => (
             <View key={item.rule.id} style={styles.costRow}>
               <View style={[styles.costDot, { backgroundColor: tints[index % tints.length] }]} />
               <Text numberOfLines={1} style={[typography.body, { flex: 1 }]}>{item.rule.name}</Text>
-              <Text style={styles.costShare}>{Math.round((item.monthly / monthly) * 100)} %</Text>
+              <Text style={styles.costShare}>{Math.round((Number(item.annual) / Number(annual)) * 100)} %</Text>
               <Text style={[typography.amount, styles.costAmount]}>{money(item.currency, item.monthly)}</Text>
             </View>
           ))}

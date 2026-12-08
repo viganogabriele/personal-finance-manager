@@ -62,7 +62,7 @@ export function amountParts(money: Money | ExactMoney, language: Language = 'it'
   return { sign, main: `${prefix}${number}${fraction ? decimal : ''}`, fraction };
 }
 
-export function formatAmount(money: Money, language: Language = 'it', signed = false) {
+export function formatAmount(money: Money | ExactMoney, language: Language = 'it', signed = false) {
   const { sign, main, fraction } = amountParts(money, language, signed);
   return `${sign}${main}${fraction}`;
 }

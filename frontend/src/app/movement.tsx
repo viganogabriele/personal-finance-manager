@@ -147,6 +147,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   const [refund, setRefund] = useState<RefundEntry[]>([]);
   const [newPerson, setNewPerson] = useState<string>();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [amountFocused, setAmountFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [pendingDelete, setPendingDelete] = useState(false);
@@ -312,6 +313,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   }
 
   const total = evaluateAmountExpression(amount, language, currency);
+  const invalidTypedAmount = Boolean((desktop || receipt) && amount.trim() && (total === undefined || total < 0));
   const people = data?.reimbursements.people ?? [];
   const refundAllowed = !editing && type === 'expense';
   const refundOn = refundAllowed && refund.length > 0;
@@ -364,24 +366,16 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
       }
       const photo = receipt && attach ? await retainPhoto(receipt.photo) : undefined;
       try {
-        await store.saveMovement(movement, tag, category, editing ? version?.revision : undefined, version?.generation,
-          receipt && { photo, rememberMerchant: true });
+        await store.saveMovement(movement, tag, category, editing ? version?.revision : undefined, version?.generation, {
+          photo,
+          rememberMerchant: Boolean(receipt),
+          shares: shares.map((share, index) => ({ personId: refund[index].personId, amount: moneyFromMinorUnits(share, source.currency) })),
+        });
       } catch (error) {
         if (photo) releasePhoto(photo);
         throw error;
       }
-      let refundFailed = false;
-      if (!editing && type === 'expense') {
-        try {
-          for (const [index, share] of shares.entries()) {
-            if (share > 0) await store.saveReimbursementShare(movement.id, refund[index].personId, moneyFromMinorUnits(share, source.currency));
-          }
-        } catch {
-          refundFailed = true;
-        }
-      }
-      if (refundFailed) showToast(t('Spesa salvata, ma il rimborso no. Aggiungilo dal movimento.'));
-      else if (!editing) await announceSaved(store, movement.id, photo);
+      if (!editing) await announceSaved(store, movement.id, photo);
       close();
     }, t('Salvataggio non riuscito. Controlla data, importi positivi e conti. Se il movimento è cambiato, riaprilo e riprova.'));
   }
@@ -409,6 +403,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   }
 
   function saveAsDraft() {
+    if (invalidTypedAmount) return;
     void run(async store => {
       newMovementId.current ??= randomUUID();
       if (!source && !receipt) throw new Error('Choose a currency account');
@@ -461,6 +456,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   const expression = hasOperator(amount.replace(/^[+−×÷]/, ''));
   const placeholder = `0${decimals ? decimalSeparator + '0'.repeat(decimals) : ''}`;
   const [whole, fraction] = (amount || '0').split(decimalSeparator);
+  const showAmountOverlay = !amountFocused && !expression && !invalidTypedAmount && fraction !== undefined;
   const standardAmountSize = amount.length <= 8 ? 54 : amount.length <= 11 ? 44 : amount.length <= 15 ? 36 : 30;
   const amountSize = receipt ? Math.round(standardAmountSize * 0.74) : standardAmountSize;
   const sourceLook = source ? accountAppearance(source) : undefined;
@@ -505,7 +501,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
     <View style={styles.header}>
       <Text accessibilityRole="header" numberOfLines={1} style={[typography.heading, { flex: 1 }]}>{title}</Text>
       {!receipt && !editing && !duplicateMode && type === 'expense' && (
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Salva come bozza')} disabled={busy} onPress={saveAsDraft} hitSlop={6}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Salva come bozza')} disabled={busy || invalidTypedAmount} onPress={saveAsDraft} hitSlop={6}>
           <Text style={styles.headerLink}>{t('Bozza')}</Text>
         </Pressable>
       )}
@@ -544,16 +540,16 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
         {receipt && !!amount && <Text style={[styles.amountText, styles.currency, styles.receiptUnit]}>−</Text>}
         {desktop || receipt ? (
           <View style={[styles.amountField, { maxWidth: receipt && !desktop ? '66%' : '84%' }]}>
-            {/* The typed text is drawn again on top with the decimals in text2 (AGG-10): the field keeps the caret, the selection and the keyboard. */}
-            <TextInput value={amount} onChangeText={text => changeAmount(normalizeTypedExpression(text).slice(0, 24))} inputMode="decimal" autoFocus={!receipt}
+            {/* Dim the decimals at rest. The real input renders the text while editing so scrolling follows the caret. */}
+            <TextInput value={amount} onChangeText={text => changeAmount(normalizeTypedExpression(text))} inputMode="decimal" autoFocus={!receipt}
+              onFocus={() => setAmountFocused(true)} onBlur={() => setAmountFocused(false)}
               placeholder={placeholder} placeholderTextColor={color.textMuted} accessibilityLabel={t('Importo')}
               onSubmitEditing={save}
-              style={[styles.amountText, styles.amountInput, !!amount && styles.amountInputGhost,
+              style={[styles.amountText, styles.amountInput, showAmountOverlay && styles.amountInputGhost,
                 { fontSize: amountSize, width: amountFieldWidth(amount || placeholder, amountSize), maxWidth: '100%' }]} />
-            {!!amount && (
-              <Text pointerEvents="none" aria-hidden style={[styles.amountText, styles.amountOverlay, { fontSize: amountSize }]}>
-                {expression || fraction === undefined ? amount : whole}
-                {!expression && fraction !== undefined && <Text style={{ color: color.textSecondary }}>{decimalSeparator}{fraction}</Text>}
+            {showAmountOverlay && (
+              <Text pointerEvents="none" aria-hidden numberOfLines={1} style={[styles.amountText, styles.amountOverlay, { fontSize: amountSize }]}>
+                {whole}<Text style={{ color: color.textSecondary }}>{decimalSeparator}{fraction}</Text>
               </Text>
             )}
           </View>
@@ -567,8 +563,9 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
         )}
         <Text style={[styles.amountText, styles.currency, receipt && styles.receiptUnit]}>{symbol}</Text>
       </View>
-      <Text style={styles.preview} numberOfLines={1}>
-        {expression && total !== undefined ? `= ${amountInput({ currency, minorUnits: total })} ${symbol}` : ' '}
+      <Text style={[styles.preview, invalidTypedAmount && { color: color.negative }]} numberOfLines={1} accessibilityLiveRegion="polite">
+        {invalidTypedAmount ? t('Controlla l’importo o il calcolo.')
+          : expression && total !== undefined ? `= ${amountInput({ currency, minorUnits: total })} ${symbol}` : ' '}
       </Text>
     </View>
   );
@@ -727,7 +724,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
             <Switch value={attach} onValueChange={setAttach} disabled={busy} accessibilityLabel={t('Allega la foto')} />
           </View>
           {duplicateCandidate && <Button label={t('È già questo?')} variant="secondary" disabled={busy} onPress={saveAsDraft} />}
-          <Button label={t('Salva per dopo')} variant="secondary" disabled={busy} onPress={saveAsDraft} />
+          <Button label={t('Salva per dopo')} variant="secondary" disabled={busy || invalidTypedAmount} onPress={saveAsDraft} />
         </>
       )}
       {!receipt && !keyboardOpen && <Keypad onKey={press} onClear={() => changeAmount('')} separator={decimalSeparator} backLabel={t('Cancella')}
@@ -957,9 +954,9 @@ const styles = StyleSheet.create({
   amountText: { fontFamily: font.semibold, fontSize: 54, color: color.text, letterSpacing: -2, fontVariant: ['tabular-nums'] },
   amountInput: { textAlign: 'right', padding: 0, borderWidth: 0, outlineStyle: 'none' } as object,
   amountField: { position: 'relative' },
-  // Web only: the text of the field is invisible but the caret stays visible, the overlay shows the digits.
+  // Hide the input text while the overlay draws the amount at rest.
   amountInputGhost: { color: 'transparent', caretColor: color.text } as object,
-  amountOverlay: { position: 'absolute', right: 0, top: 0, bottom: 0, textAlign: 'right', ...(Platform.OS === 'web' ? { whiteSpace: 'nowrap' } : {}) } as object,
+  amountOverlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, textAlign: 'right' },
   currency: { color: color.textSecondary, fontSize: 34 },
   receiptUnit: { fontSize: 23 },
   preview: { fontFamily: font.medium, fontSize: 13, color: color.textSecondary, minHeight: 16 },

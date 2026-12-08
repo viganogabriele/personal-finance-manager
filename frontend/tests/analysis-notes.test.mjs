@@ -66,6 +66,68 @@ test('a period in progress gets a pace against the whole previous one; an empty 
   assert.deepEqual(periodNotes({ movements: [], period: december, currency: 'EUR', today: '2026-12-03' }), []);
 });
 
+test('spending planned after today stays in the period total but out of pace, comparisons and observations', () => {
+  const today = '2026-12-07';
+  const selection = { mode: 'month', anchor: today, range: { from: '2026-12-01', to: '2026-12-31' } };
+  const movements = [
+    expense(1000, '2026-11-02', 'food'), expense(1000, '2026-12-02', 'food'),
+    expense(10000, '2026-12-20', 'food'), income(50000, '2026-12-25'),
+  ];
+  const model = analysisModel({ movements, reimbursements: noRefunds, currency: 'EUR', selection, today });
+  assert.deepEqual([model.spent, model.earned], [11000n, 50000n]);
+  assert.deepEqual(model.compared, { spent: 1000n, earned: 0n });
+  assert.equal(model.chart.current.at(-1), 1000);
+  assert.equal(model.notes.find(note => note.kind === 'pace').projected, 4428n);
+  assert.equal(model.notes.find(note => note.kind === 'largest').date, '2026-12-02');
+  assert.equal(model.notes.some(note => note.kind === 'up'), false);
+
+  const custom = analysisModel({ movements, reimbursements: noRefunds, currency: 'EUR', today,
+    selection: { ...selection, mode: 'range', range: { from: '2026-12-01', to: '2026-12-20' } } });
+  assert.deepEqual(custom.previous, { from: '2026-11-11', to: '2026-11-17' });
+});
+
+test('the category change floor is one whole unit in JPY, EUR and KWD', () => {
+  for (const [currency, unit] of [['JPY', 1], ['EUR', 100], ['KWD', 1000]]) {
+    const make = (minorUnits, date) => ({ ...expense(minorUnits, date, 'food'), amount: { minorUnits, currency } });
+    const before = make(unit, '2026-10-01');
+    const notes = minor => periodNotes({ movements: [before, make(minor, '2026-11-01')], period: november,
+      previous: october, currency, today: '2026-12-07' });
+    assert.ok(notes(2 * unit).some(note => note.kind === 'up'), currency);
+    assert.ok(!notes(2 * unit - 1).some(note => note.kind === 'up'), currency);
+  }
+});
+
+test('a shorter previous month limits the percentage and category comparisons to equal days', () => {
+  const today = '2026-03-30';
+  const selection = { mode: 'month', anchor: today, range: { from: '2026-03-01', to: '2026-03-31' } };
+  const movements = [
+    expense(1000, '2026-02-02', 'food'), expense(1000, '2026-03-02', 'food'),
+    expense(1500, today, 'food'), income(10000, '2026-02-28'), income(10000, '2026-03-28'),
+    income(20000, today),
+  ];
+  const model = analysisModel({ movements, reimbursements: noRefunds, currency: 'EUR', selection, today });
+  assert.equal(model.limitedComparisonDays, 28);
+  assert.deepEqual(model.compared, model.before);
+  assert.deepEqual(model.compared, { spent: 1000n, earned: 10000n });
+  assert.equal(model.notes.some(note => note.kind === 'up'), false);
+  assert.equal(model.notes.find(note => note.kind === 'largest').date, today);
+  assert.equal(model.notes.find(note => note.kind === 'pace').projected, 2583n);
+  assert.equal(model.spent, 2500n);
+  assert.equal(model.actualSpent, 2500n);
+  assert.equal(model.chart.current.at(-1), 2500);
+});
+
+test('all-time charts use the dates of the selected currency and stop at the last supported month', () => {
+  const today = '2026-12-07';
+  const selection = { mode: 'all', anchor: today, range: november };
+  const usd = { ...expense(500, '2011-01-01', 'food'), amount: moneyFromMinorUnits(500, 'USD') };
+  const accountOpening = { ...expense(200, '2015-01-01', 'food'), type: 'opening' };
+  const model = analysisModel({ movements: [expense(300, today, 'food'), usd, accountOpening],
+    reimbursements: noRefunds, currency: 'EUR', selection, today });
+  assert.deepEqual(model.chart.buckets, [{ key: '2026-12', income: 0n, expense: 300n }]);
+  assert.equal(periodCurve([], { from: '9999-12-30', to: '9999-12-31' }, 'EUR').length, 2);
+});
+
 test('the analysis model answers income, spending and what is left, with the previous period cut at today', () => {
   const movements = [
     income(200000, '2026-11-27'), expense(5000, '2026-11-02', 'food'), expense(9000, '2026-11-20', 'food'),

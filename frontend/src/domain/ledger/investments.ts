@@ -1,6 +1,7 @@
 import { type AccountingDate, parseAccountingDate } from './accounting-date.ts';
 import { getMovementPostings } from './ledger.ts';
 import type { AccountRef, LedgerAccount, Movement } from './ledger.ts';
+import type { CurrencyCode } from './money.ts';
 
 /** Value a person wrote for an investment account on a day (one number per account, copied from the broker or from Poste). */
 export type AccountValuation = Readonly<{ account_id: string; date: string; value_minor: number }>;
@@ -154,11 +155,13 @@ export function investmentValueSeries(
  * Income received in a calendar year in the categories the person marked as returns (interest), as minor units per currency.
  * Only income counts: nothing is calculated, the person records the interest they actually receive.
  */
-export function interestReceived(movements: readonly Movement[], categoryIds: ReadonlySet<string>, year: string) {
-  const totals = new Map<string, number>();
+export function interestReceived(movements: readonly Movement[], categoryIds: ReadonlySet<string>, through: string) {
+  const year = through.slice(0, 4);
+  const totals = new Map<CurrencyCode, bigint>();
   for (const movement of movements) {
-    if (movement.type !== 'income' || !movement.categoryId || !categoryIds.has(movement.categoryId) || !movement.date.startsWith(`${year}-`)) continue;
-    totals.set(movement.amount.currency, (totals.get(movement.amount.currency) ?? 0) + movement.amount.minorUnits);
+    if (movement.type !== 'income' || !movement.categoryId || !categoryIds.has(movement.categoryId)
+      || !movement.date.startsWith(`${year}-`) || movement.date > through) continue;
+    totals.set(movement.amount.currency, (totals.get(movement.amount.currency) ?? 0n) + BigInt(movement.amount.minorUnits));
   }
   return totals;
 }
