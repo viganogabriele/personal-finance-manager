@@ -2,11 +2,14 @@ type CsvRow =
   | { line: number; fields: string[] }
   | { line: number; error: 'malformed_csv' | 'unclosed_quote' };
 
-export function* readCsvRows(text: string): Generator<CsvRow, void> {
-  const input = text.replace(/^\uFEFF/, '');
+export function detectCsvDelimiter(text: string) {
   // Spreadsheets saved with an Italian locale use ";" between fields: read the delimiter from the header line.
-  const header = input.slice(0, input.search(/\r|\n|$/));
-  const delimiter = header.includes(';') && !header.includes(',') ? ';' : ',';
+  const header = text.slice(0, text.search(/\r|\n|$/));
+  return header.includes(';') && !header.includes(',') ? ';' : ',';
+}
+
+export function* readCsvRows(text: string, delimiter = detectCsvDelimiter(text)): Generator<CsvRow, void> {
+  const input = text.replace(/^\uFEFF/, '');
   let line = 1;
   let rowLine = line;
   let fields: string[] = [];

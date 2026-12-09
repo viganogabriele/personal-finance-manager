@@ -229,7 +229,7 @@ export default function ArchiveScreen() {
         key={accountId ?? 'archive'}
         data={entries}
         keyExtractor={({ movement }) => movement.id}
-        contentContainerStyle={[styles.content, { alignSelf: desktop ? 'flex-start' : 'center', paddingHorizontal: desktop ? space.xxxl : space.lg }]}
+        contentContainerStyle={[styles.content, desktop ? { paddingHorizontal: 40, paddingTop: space.xxl } : { paddingHorizontal: space.lg }]}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={styles.header}>
@@ -615,7 +615,7 @@ export default function ArchiveScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.bg },
-  content: { alignSelf: 'center', width: '100%', maxWidth: 1180, paddingVertical: space.md, gap: space.sm },
+  content: { alignSelf: 'center', width: '100%', maxWidth: 1240, paddingVertical: space.md, gap: space.sm },
   header: { gap: space.lg, marginBottom: space.sm },
   heading: type.heading,
   body: type.body,

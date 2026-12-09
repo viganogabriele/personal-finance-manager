@@ -168,7 +168,9 @@ export default function ImportScreen() {
   }
 
   function goBack() {
-    router.dismissTo('/');
+    // Back to where the import was opened from (Impostazioni, Backup); the home only when there is no history.
+    if (router.canGoBack()) router.back();
+    else router.dismissTo('/');
   }
 
   const preview = file?.preview;

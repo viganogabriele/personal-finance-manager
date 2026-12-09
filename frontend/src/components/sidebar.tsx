@@ -4,6 +4,7 @@ import type { Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { hasOpenLayer } from '@/ui/overlay';
 
 import { SourceMenu } from '@/components/source-menu';
 import type { MenuAnchor } from '@/components/source-menu';
@@ -39,6 +40,8 @@ export function Sidebar() {
       const target = event.target as HTMLElement | null;
       if (event.key.toLowerCase() !== 'n' || event.metaKey || event.ctrlKey || event.altKey) return;
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      // A card or the add form is already open: a second one on top would only confuse.
+      if (hasOpenLayer() || window.location.pathname === '/movement') return;
       event.preventDefault();
       router.push(newMovement);
     }

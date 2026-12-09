@@ -126,7 +126,7 @@ export default function ForecastScreen() {
       const movements = data.entries.map(item => item.movement);
       balance = calculateBalances(data.accounts, movements.filter(item => item.date <= from)).get(account.id)!;
       const registered = futureLedgerChanges(new Map(data.accounts.map(item => [item.id, item])), account.id, movements, from, {
-        transfer: t('Giroconto'), movement: t('Movimento registrato'),
+        transfer: t('Trasferimento'), movement: t('Movimento registrato'),
       });
       base = projectBalance(account.id, balance, occurrences, from, through, undefined, registered);
       if (scenarioOpen && scenario) {

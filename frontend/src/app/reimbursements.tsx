@@ -18,7 +18,7 @@ import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presen
 import { AwaitingAmount, CommitRow, DetailGroup, StatusPill, SummaryCard, sortedTotals } from '@/features/commitments/parts';
 import { personColor } from '@/features/preferences/person-appearance';
 import {
-  Amount, ArchiveStatus, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, IconBadge, IconButton, ListRow, PageHeader, LoadingState, PersonAvatar, Screen, useLayout,
+  Amount, ArchiveStatus, Button, Card, CardHeader, Chip, Columns, EmptyState, Field, IconBadge, IconButton, ListRow, PageHeader, LoadingState, PersonAvatar, Screen, useLayout, Confirmed,
 } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
 import { SelectField } from '@/ui/picker';
@@ -372,9 +372,12 @@ export default function ReimbursementsScreen() {
                   })}
                   <View style={styles.actions}>
                     {selectedExpense && share.received === 0 && (
-                      <Button label={t('Rimuovi quota')} variant="danger" compact disabled={busy} onPress={() => void perform(async archive => {
-                        await archive.removeReimbursementShare(share.id);
-                      }, t('Impossibile rimuovere una quota già rimborsata.'))} />
+                      <Confirmed title={t('Rimuovere questa quota?')} body={t('La spesa resta nel registro, tutta a carico tuo.')} confirmLabel={t('Rimuovi')}
+                        onConfirm={() => void perform(async archive => {
+                          await archive.removeReimbursementShare(share.id);
+                        }, t('Impossibile rimuovere una quota già rimborsata.'))}>
+                        {ask => <Button label={t('Rimuovi quota')} variant="danger" compact disabled={busy} onPress={ask} />}
+                      </Confirmed>
                     )}
                     <Button label={t('Apri la spesa')} variant="secondary" compact href={{ pathname: '/movement', params: { id: source.id } }} />
                   </View>

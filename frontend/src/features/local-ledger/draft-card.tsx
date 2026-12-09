@@ -14,7 +14,7 @@ import type { RefundEntry, RefundMode } from '@/features/quick-add/refund-split'
 import { personColor } from '@/features/preferences/person-appearance';
 import { ReceiptImage } from '@/features/receipts/review';
 import { useLanguage } from '@/i18n/use-language';
-import { Amount, Button, Card, IconBadge, PersonAvatar, Segmented } from '@/ui/components';
+import { Amount, Button, Card, IconBadge, PersonAvatar, Segmented, Confirmed } from '@/ui/components';
 import { formatAmount, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import type { IconName } from '@/ui/icon';
@@ -149,10 +149,14 @@ export function DraftCard({ draft, snapshot, rules, preferences, busy, photo, on
       )}
 
       <View style={styles.actions}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Scarta')} disabled={busy} onPress={onDiscard}
-          style={({ pressed, hovered }) => [styles.square, (pressed || hovered) && styles.squareHover]}>
-          <Icon name="trash" size={18} tint={color.negative} />
-        </Pressable>
+        <Confirmed title={t('Scartare questa bozza?')} body={t('Il pagamento non viene registrato e sparisce da qui.')} confirmLabel={t('Scarta')} onConfirm={onDiscard}>
+          {ask => (
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Scarta')} disabled={busy} onPress={ask}
+              style={({ pressed, hovered }) => [styles.square, (pressed || hovered) && styles.squareHover]}>
+              <Icon name="trash" size={18} tint={color.negative} />
+            </Pressable>
+          )}
+        </Confirmed>
         <Pressable accessibilityRole="button" accessibilityLabel={t('Modifica')} disabled={busy} onPress={onEdit}
           style={({ pressed, hovered }) => [styles.square, (pressed || hovered) && styles.squareHover]}>
           <Icon name="edit" size={18} tint={color.text} />
