@@ -388,7 +388,6 @@ test('budgets, savings allocations and reference currency are separate from reco
   await archive.setSavingsAllocation('goal', 'transfer-demo', true);
   await archive.setSavingsAllocation('goal', 'transfer-demo', true);
   await assert.rejects(archive.setSavingsAllocation('another-goal', 'transfer-demo', true), /already allocated/);
-  await assert.rejects(archive.deleteMovement('transfer-demo', 0), /constraint/i);
   const { accounts, balances, entries } = await archive.snapshot();
   const movements = entries.map(entry => entry.movement);
   const planning = await archive.planning();
@@ -409,6 +408,9 @@ test('budgets, savings allocations and reference currency are separate from reco
   assert.deepEqual(copied.budgets, planning.budgets);
   assert.deepEqual(copied.allocations, planning.allocations);
   assert.deepEqual(copied.goals, planning.goals);
+  await archive.deleteMovement('transfer-demo', 0);
+  assert.deepEqual((await archive.planning()).allocations, []);
+  assert.equal((await archive.snapshot()).entries.some(entry => entry.movement.id === 'transfer-demo'), false);
   archiveCopy.db.close();
   db.close();
 });
@@ -713,7 +715,6 @@ test('calendar exceptions and unique links are atomic, portable and leave record
   await archive.saveOccurrence(linked, skipped);
   await assert.rejects(archive.saveOccurrence({ ...linked, recurrence_id: 'insurance' }), /UNIQUE/);
   await assert.rejects(archive.saveOccurrence({ ...price, date: parseAccountingDate('2026-08-30') }), /Invalid occurrence/);
-  await assert.rejects(archive.deleteMovement('actual', 0), /FOREIGN KEY/);
   const snapshot = await archive.snapshot();
   assert.equal(snapshot.balances.get('cash').minorUnits, -4200);
   assert.equal(snapshot.entries.length, 1);
@@ -729,6 +730,13 @@ test('calendar exceptions and unique links are atomic, portable and leave record
   corrupt.tables.occurrence_exceptions[0].date = '2026-08-30';
   await assert.rejects(restored.archive.restoreBackup(JSON.stringify(corrupt)), /Invalid occurrence/);
   assert.equal(await restored.archive.exportBackup(), backup);
+
+  await archive.deleteMovement('actual', 0);
+  const reopened = await archive.snapshot();
+  assert.equal(reopened.balances.get('cash').minorUnits, 0);
+  assert.deepEqual(reopened.occurrenceExceptions.map(exception => ({ ...exception })), [price]);
+  assert.equal(calendarOccurrences(reopened.recurrences, reopened.occurrenceExceptions, date, date)
+    .find(item => item.rule.id === 'bill').status, 'pending');
 
   const legacy = JSON.parse(backup);
   legacy.version = 6;

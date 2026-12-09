@@ -59,7 +59,7 @@ export default function SettingsScreen() {
 
   const quick = (
     <SettingsGroup title={t('Inserimento rapido')} fill={desktop}>
-      <SettingRow icon="balance" title={t('Conto predefinito')} value={account?.name ?? t('Scelgo ogni volta')} onPress={() => setEditing('account')} />
+      <SettingRow icon="balance" title={t('Conto predefinito')} value={account?.name ?? t('Ogni volta')} onPress={() => setEditing('account')} />
       <SettingRow icon="people" title={t('Chi ti rimborsa di solito')}
         value={person ? `${person.name}, ${shareLabel}` : t('Nessuno')} onPress={() => setEditing('person')} />
       <SettingRow icon="money" title={t('Valuta principale')} value={preferences.primary_currency ?? 'EUR'} onPress={() => setEditing('currency')} />

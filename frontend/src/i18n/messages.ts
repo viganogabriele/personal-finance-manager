@@ -727,6 +727,8 @@ const english: Readonly<Record<string, string>> = {
   "Inserimento rapido": "Quick entry",
   "Conto predefinito": "Default account",
   "Scelgo ogni volta": "I choose each time",
+  "Ogni volta": "Each time",
+  "Il conto contiene già importi. Scegli una valuta con lo stesso numero di decimali.": "The account already has amounts. Choose a currency with the same number of decimal places.",
   "Quadra propone l’ultimo conto usato": "Quadra suggests the last account you used",
   "Chi ti rimborsa di solito": "Who usually pays you back",
   "Nessuno": "Nobody",

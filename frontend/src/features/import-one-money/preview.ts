@@ -2,7 +2,7 @@ import { type AccountingDate, parseAccountingDate } from '../../domain/ledger/ac
 import { calculateBalances, getMovementPostings, type LedgerAccount, type Movement } from '../../domain/ledger/ledger.ts';
 import { type CurrencyCode, type Money, currencyDecimals, parseCurrencyCode, parseMoney } from '../../domain/ledger/money.ts';
 import { normalizeAmountInput } from '../../ui/format.ts';
-import { readCsvRows } from './csv.ts';
+import { detectCsvDelimiter, readCsvRows } from './csv.ts';
 
 import { columns, mappedValues, validMapping } from './column-mapping.ts';
 import type { CsvMapping } from './column-mapping.ts';
@@ -120,13 +120,15 @@ function readAmount(
   amountColumn: 'IMPORTO' | 'IMPORTO 2',
   currencyColumn: 'VALUTA' | 'VALUTA 2',
   requirePositive: boolean,
+  spreadsheet: boolean,
 ): Money {
   const currency = readField(rawCurrency, currencyColumn, 'unsupported_currency', parseCurrencyCode);
   return readField(rawAmount, amountColumn, 'invalid_amount', text => {
     const precision = currencyDecimals[currency];
-    // 1Money writes point decimals. A file saved again from an Italian spreadsheet has comma decimals ("12,50"): read
-    // them when the comma can only be the decimal mark (no point, at most as many digits as the currency has).
-    const commaDecimal = precision > 0 && new RegExp(`^-?\\d+,\\d{1,${precision}}$`).test(text);
+    // Semicolon-delimited spreadsheets use comma decimals. Keep the existing support for quoted
+    // three-decimal amounts in 1Money files, where other decimal amounts use a point.
+    const fraction = /^-?\d+,(\d+)$/.exec(text)?.[1];
+    const commaDecimal = fraction && (spreadsheet ? fraction.length <= precision : precision === 3 && fraction.length === 3);
     const value = commaDecimal ? normalizeAmountInput(text, 'it', currency) : text;
     const parts = value.split('.');
     const padded = parts.length === 2 && /^-?\d+$/.test(parts[0]) && parts[1].length > precision && /^0+$/.test(parts[1].slice(precision));
@@ -140,7 +142,7 @@ function readAmount(
   });
 }
 
-function parseRow(source: Source): ImportRow {
+function parseRow(source: Source, spreadsheet: boolean): ImportRow {
   const [
     dateValue, typeValue, accountValue, targetValue, amountValue, currencyValue,
     secondaryValue, secondaryCurrency, tag, note,
@@ -149,16 +151,16 @@ function parseRow(source: Source): ImportRow {
   const type = readField(typeValue, 'TIPOLOGIA', 'invalid_movement_type', parseMovementType);
   const accountName = readField(accountValue, 'DAL CONTO', 'required_value', value => value);
   const targetName = readField(targetValue, 'AL CONTO/ALLA CATEGORIA', 'required_value', value => value);
-  const amount = readAmount(amountValue, currencyValue, 'IMPORTO', 'VALUTA', true);
+  const amount = readAmount(amountValue, currencyValue, 'IMPORTO', 'VALUTA', true, spreadsheet);
   const common = { ...source, date, accountName, amount, tag, note };
 
   if (type === 'transfer') {
-    const secondaryAmount = readAmount(secondaryValue, secondaryCurrency, 'IMPORTO 2', 'VALUTA 2', true);
+    const secondaryAmount = readAmount(secondaryValue, secondaryCurrency, 'IMPORTO 2', 'VALUTA 2', true, spreadsheet);
     return { ...common, type, destinationName: targetName, secondaryAmount };
   }
 
   const secondaryAmount = secondaryValue.trim() || secondaryCurrency.trim()
-    ? readAmount(secondaryValue, secondaryCurrency, 'IMPORTO 2', 'VALUTA 2', false)
+    ? readAmount(secondaryValue, secondaryCurrency, 'IMPORTO 2', 'VALUTA 2', false, spreadsheet)
     : undefined;
   return { ...common, type, categoryName: targetName, secondaryAmount };
 }
@@ -263,7 +265,9 @@ function extendPeriod(period: { from: AccountingDate; to: AccountingDate } | nul
 
 /** Reads a decoded UTF-8 CSV and prepares a preview without changing the ledger. */
 export function previewOneMoneyImport(text: string, existingAccounts: readonly ExistingAccount[] = [], mapping?: CsvMapping, choices?: ImportAccountChoices): OneMoneyPreview {
-  const csvRows = readCsvRows(text);
+  const delimiter = detectCsvDelimiter(text);
+  const spreadsheet = delimiter === ';';
+  const csvRows = readCsvRows(text, delimiter);
   const header = csvRows.next().value;
   if (!header) {
     return { status: 'invalid_header', issue: 'missing_header', line: 1 };
@@ -299,8 +303,8 @@ export function previewOneMoneyImport(text: string, existingAccounts: readonly E
     let source: ImportRow;
     try {
       source = mapping
-        ? { ...parseRow({ ...csvRow, fields: mappedValues(csvRow.fields, mapping) }), fields: csvRow.fields }
-        : parseRow(csvRow);
+        ? { ...parseRow({ ...csvRow, fields: mappedValues(csvRow.fields, mapping) }, spreadsheet), fields: csvRow.fields }
+        : parseRow(csvRow, spreadsheet);
     } catch (error) {
       if (!(error instanceof FieldError)) throw error;
       rows.push({ status: 'invalid', source: csvRow, issue: { code: error.code, column: error.column } });

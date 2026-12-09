@@ -79,13 +79,14 @@ export function AccountEditor({ account, snapshot, archive, visible = true, clos
   const [selecting, setSelecting] = useState(false);
   const [balanceOpen, setBalanceOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState('');
   const title = t(account ? 'Modifica conto' : 'Nuovo conto');
   const recent = [...new Set(snapshot.accounts.map(a => a.currency))].filter(code => code !== primary);
   const choose = (code: CurrencyCode) => {
     setCurrency(code);
     if (/^[-+]?0*([.,]0*)?$/.test(balance)) setBalance('0');
     setManual('');
+    setError('');
   };
   // A new type brings its own icon and colour, unless the user already picked different ones.
   const chooseKind = (next: Kind) => {
@@ -105,7 +106,7 @@ export function AccountEditor({ account, snapshot, archive, visible = true, clos
   }
   async function save() {
     setSaving(true);
-    setFailed(false);
+    setError('');
     try {
       const read = (text: string) => parseMoney(normalizeAmountInput(text, language, currency), currency);
       const initialValue = lastValuation ? amountInput({ currency, minorUnits: lastValuation.value_minor }) : '';
@@ -123,7 +124,13 @@ export function AccountEditor({ account, snapshot, archive, visible = true, clos
       });
       if (kind === 'investment') setInvestmentsEnabled(true);
       await saved();
-    } catch { setFailed(true); } finally { setSaving(false); }
+    } catch (reason) {
+      setError(reason instanceof Error && reason.message === 'Different decimals'
+        ? t('Il conto contiene già importi. Scegli una valuta con lo stesso numero di decimali.')
+        : t('Controlla i dati del conto e riprova.'));
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -209,12 +216,12 @@ export function AccountEditor({ account, snapshot, archive, visible = true, clos
         <Field label={t('Cambio manuale: 1 EUR in {0}', currency)} keyboardType="decimal-pad" value={manual} onChangeText={setManual} />
       )}
 
-      {!!account && currency !== account.currency && (
+      {!error && !!account && currency !== account.currency && (
         <Text style={[type.caption, { color: color.warning }]}>
           {t('I movimenti di questo conto passeranno da {0} a {1}, con le stesse cifre.', account.currency, currency)}
         </Text>
       )}
-      {failed && <Text accessibilityRole="alert" style={[type.caption, { color: color.negative }]}>{t('Controlla i dati del conto e riprova.')}</Text>}
+      {!!error && <Text accessibilityRole="alert" style={[type.caption, { color: color.negative }]}>{error}</Text>}
       <Button label={t(account ? 'Salva modifiche' : 'Crea conto')} disabled={saving || !name.trim()} onPress={save} />
       <Button label={t('Annulla')} variant="ghost" onPress={close} />
       <Picker visible={selecting} onClose={() => setSelecting(false)} title={t('Valuta del conto')} value={currency}

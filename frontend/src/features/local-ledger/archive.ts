@@ -630,7 +630,8 @@ export class LedgerArchive {
   /**
    * Changes the currency of an account, for an account created or imported with the wrong one: every movement of the
    * account keeps its figures and takes the new currency (transfers change only their side). Currencies with a different
-   * number of decimals are refused when the archive already stores amounts in the account's currency for that account.
+   * number of decimals are refused when the archive already stores amounts in the account's currency for that account,
+   * including pending drafts.
    */
   changeAccountCurrency(id: string, currency: string) {
     return this.atomic(() => this.relabelAccountCurrency(id, currency));
@@ -654,6 +655,16 @@ export class LedgerArchive {
       if (rows.length || account.maturityMinor != null || dependentAmount) throw new Error('Different decimals');
     }
     const relabel = (money: Money) => moneyFromMinorUnits(money.minorUnits, next);
+    const drafts = await this.db.getAllAsync<Pick<DraftRow, 'id' | 'details'>>(
+      "SELECT id, details FROM payment_drafts WHERE status = 'pending'",
+    );
+    for (const draft of drafts) {
+      const details = JSON.parse(draft.details) as DraftDetails;
+      if (details.accountId !== id || details.amount?.currency !== account.currency) continue;
+      if (currencyDecimals[account.currency] !== currencyDecimals[next]) throw new Error('Different decimals');
+      await this.db.runAsync('UPDATE payment_drafts SET details = ? WHERE id = ?',
+        JSON.stringify({ ...details, amount: relabel(details.amount) }), draft.id);
+    }
     for (const row of rows) {
       const movement = readMovement(row);
       const changed: Movement = movement.type === 'transfer' ? {
@@ -664,14 +675,6 @@ export class LedgerArchive {
       await this.db.runAsync('UPDATE movements SET payload = ? WHERE id = ?', JSON.stringify(changed), row.id);
     }
     await this.db.runAsync('UPDATE accounts SET currency = ? WHERE id = ?', next, id);
-    // A payment still to review on this account follows it, or confirming it would be refused for the wrong currency.
-    const drafts = await this.db.getAllAsync<{ id: string; details: string }>("SELECT id, details FROM payment_drafts WHERE status = 'pending'");
-    for (const draft of drafts) {
-      const details = JSON.parse(draft.details);
-      if (details.accountId !== id || !details.amount || details.amount.currency === next) continue;
-      await this.db.runAsync('UPDATE payment_drafts SET details = ? WHERE id = ?',
-        JSON.stringify({ ...details, amount: { ...details.amount, currency: next } }), draft.id);
-    }
     // A hand-written rate was for the old currency.
     await this.db.runAsync('DELETE FROM reference_rates WHERE account_id = ?', id);
     await this.assertBalances();

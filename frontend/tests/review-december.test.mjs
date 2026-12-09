@@ -60,10 +60,16 @@ test('an income that settled a refund can be deleted: the share is awaited again
 test('changing the currency of an account moves its payments still to review', async t => {
   const archive = await ledger(t);
   await archive.saveAccount({ id: 'usd', name: 'Dollari sintetici', type: 'asset', currency: 'USD' });
-  await archive.captureDraft({ source: 'manual', externalId: 'd1', details: { date: day, amount: parseMoney('10', 'USD'), accountId: 'usd', merchant: 'Negozio', category: '', note: '' } });
+  const amount = parseMoney('10.25', 'USD');
+  await archive.captureDraft({ source: 'manual', externalId: 'd1', details: { date: day, amount, accountId: 'usd', merchant: 'Negozio', category: '', note: '' } });
+  await assert.rejects(archive.changeAccountCurrency('usd', 'JPY'), /Different decimals/);
+  assert.equal((await archive.snapshot()).accounts.find(account => account.id === 'usd').currency, 'USD');
+  assert.deepEqual((await archive.listDrafts())[0].details.amount, amount);
+
   await archive.changeAccountCurrency('usd', 'EUR');
   const [draft] = await archive.listDrafts();
-  assert.equal(draft.details.amount.currency, 'EUR');
+  assert.deepEqual(draft.details.amount, eur('10.25'));
+  assert.deepEqual(draft.original.amount, amount);
 });
 
 test('the backup text does not change when it goes through a merge with a hand-written rate', async t => {
@@ -94,7 +100,8 @@ test('two devices that record expenses in different categories still merge', asy
 });
 
 test('a CSV saved from an Italian spreadsheet keeps its comma decimals', () => {
-  const row = amount => previewOneMoneyImport(`${csvHeader}\n01/12/2026;Spesa;Conto;Bar;${amount};EUR;;;;`.replaceAll(',', ';').replace('12;50', '12,50').replace('1;250', '1,250'));
+  const header = csvHeader.replaceAll(',', ';');
+  const row = amount => previewOneMoneyImport(`${header}\n01/12/2026;Spesa;Conto;Bar;${amount};EUR;;;;`);
   const ready = row('12,50');
   assert.equal(ready.rows[0].status, 'ready');
   assert.equal(ready.rows[0].movement.amount.minorUnits, 1250);
