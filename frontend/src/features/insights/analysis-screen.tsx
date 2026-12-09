@@ -18,7 +18,7 @@ import { useLanguage } from '@/i18n/use-language';
 import { Bars } from '@/ui/charts';
 import {
   ArchiveStatus, Amount, Button, Card, CardHeader, Columns, EmptyState, Field, HeaderIcons, IconBadge, IconButton, ProgressBar, Screen,
-  Sheet, Skeleton, useLayout,
+  Sheet, Skeleton, useLayout, Confirmed,
 } from '@/ui/components';
 import { axisAmount, formatAmount, monthLabel, normalizeAmountInput, shiftDay, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
@@ -511,8 +511,8 @@ function NoteRow({ icon, tint, title, caption, right, first }: { icon: IconName;
     <View style={[styles.noteRow, !first && styles.divider]}>
       <IconBadge icon={icon} tint={tint} size={34} />
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-        <Text numberOfLines={1} style={type.bodyStrong}>{title}</Text>
-        <Text numberOfLines={1} style={type.caption}>{caption}</Text>
+        <Text numberOfLines={2} style={type.bodyStrong}>{title}</Text>
+        <Text numberOfLines={2} style={type.caption}>{caption}</Text>
       </View>
       {right}
     </View>
@@ -527,8 +527,8 @@ function Shortcut({ icon, tint, title, caption, href }: { icon: IconName; tint: 
           <View style={[styles.shortcut, (pressed || hovered) && { backgroundColor: color.surfaceRaised }]}>
             <IconBadge icon={icon} tint={tint} size={36} />
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Text numberOfLines={1} style={type.bodyStrong}>{title}</Text>
-              <Text numberOfLines={1} style={type.caption}>{caption}</Text>
+              <Text numberOfLines={2} style={type.bodyStrong}>{title}</Text>
+              <Text numberOfLines={2} style={type.caption}>{caption}</Text>
             </View>
             <Icon name="forward" size={14} tint={color.textMuted} />
           </View>
@@ -559,8 +559,9 @@ function BudgetForm({ snapshot, currency, month, initial, onSave, onRemove }: {
     setError('');
     try {
       await work();
-    } catch {
-      setError(failure);
+    } catch (failed) {
+      // A limit that cannot be read is the user's to fix; anything else is the archive.
+      setError(failed instanceof Error && failed.message === 'invalid' ? t('Inserisci un limite positivo.') : failure);
     } finally {
       running.current = false;
       setBusy(false);
@@ -578,7 +579,12 @@ function BudgetForm({ snapshot, currency, month, initial, onSave, onRemove }: {
       <Text style={type.caption}>{t('Vale da {0} in poi, finché non lo cambi.', monthLabel(month, language))}</Text>
       {!!error && <Text accessibilityRole="alert" style={{ color: color.negative }}>{error}</Text>}
       <View style={styles.formActions}>
-        {onRemove && <Button label={t('Rimuovi')} variant="danger" compact disabled={busy} onPress={() => void run(onRemove, t('Impossibile aggiornare i budget. Riprova.'))} />}
+        {onRemove && (
+          <Confirmed title={t('Rimuovere questo budget?')} body={t('Il limite finisce da questo mese. I mesi passati restano come sono.')} confirmLabel={t('Rimuovi')}
+            onConfirm={() => void run(onRemove, t('Impossibile aggiornare i budget. Riprova.'))}>
+            {ask => <Button label={t('Rimuovi')} variant="danger" compact disabled={busy} onPress={ask} />}
+          </Confirmed>
+        )}
         <View style={{ flex: 1 }} />
         <Button label={t('Salva limite')} compact disabled={busy || !amount.trim()} onPress={() => void run(async () => {
           let limit: Money;
@@ -589,7 +595,7 @@ function BudgetForm({ snapshot, currency, month, initial, onSave, onRemove }: {
             throw new Error('invalid');
           }
           await onSave(limit, category);
-        }, t('Inserisci un limite positivo.'))} />
+        }, t('Impossibile aggiornare i budget. Riprova.'))} />
       </View>
     </View>
   );

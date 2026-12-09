@@ -14,7 +14,7 @@ import { today } from '@/features/local-ledger/presentation';
 import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
 import {
-  ActionButton, Amount, Button, Card, CardHeader, ConfirmDialog, EmptyState, IconBadge, IconButton, ListRow, PageHeader, Screen, useLayout,
+  ActionButton, Amount, Button, Card, CardHeader, ConfirmDialog, EmptyState, IconBadge, IconButton, ListRow, PageHeader, Screen, useLayout, Confirmed,
 } from '@/ui/components';
 import { axisAmount, dateWithYear, dayLabel, formatAmount, shiftDay, shortDate } from '@/ui/format';
 import { LineChart } from '@/ui/line-chart';
@@ -282,8 +282,11 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
             right={(
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
                 <Amount value={money(item.value_minor)} />
-                <IconButton icon="close" label={t('Elimina il valore del {0}', shortDate(item.date, language))} disabled={busy}
-                  onPress={() => void update(() => archive.deleteValuation(account.id, item.date))} />
+                <Confirmed title={t('Eliminare il valore del {0}?', shortDate(item.date, language))} confirmLabel={t('Elimina')}
+                  body={t('L’investimento torna a contare il valore scritto prima.')}
+                  onConfirm={() => void update(() => archive.deleteValuation(account.id, item.date))}>
+                  {ask => <IconButton icon="close" label={t('Elimina il valore del {0}', shortDate(item.date, language))} disabled={busy} onPress={ask} />}
+                </Confirmed>
               </View>
             )} />
         ))}

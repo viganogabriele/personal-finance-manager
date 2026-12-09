@@ -279,7 +279,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
         {header}
         {pending > 0 && (
           <Link href="/drafts" asChild>
-            <Pressable accessibilityRole="link" accessibilityLabel={t('Da confermare')} style={styles.banner}>
+            <Pressable accessibilityRole="link" accessibilityLabel={t('Da rivedere')} style={styles.banner}>
               <IconBadge icon="inbox" tint={color.accent} size={36} />
               <View style={{ flex: 1 }}>
                 <Text style={type.bodyStrong}>{pending === 1 ? t('1 pagamento da confermare') : t('{0} pagamenti da confermare', String(pending))}</Text>
@@ -306,7 +306,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
           <PaceCard movements={movements} currency={code} />
           {pending > 0 && (
             <Card>
-              <CardHeader icon="inbox" title={t('Da confermare')} action={t('Rivedi')} href="/drafts" />
+              <CardHeader icon="inbox" title={t('Da rivedere')} action={t('Rivedi')} href="/drafts" />
               <View style={styles.flush}>
                 {pendingDrafts.slice(0, 3).map(draft => <ListRow key={draft.id} flat icon="inbox" tint={color.accent} title={draft.details.merchant || draft.details.note || t('Spesa')}
                   subtitle={draft.details.date ? shortDate(draft.details.date, language) : undefined}

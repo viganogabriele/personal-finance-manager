@@ -14,7 +14,7 @@ import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot'
 import { useLedgerPresentation } from '@/features/local-ledger/use-ledger-presentation';
 import { accountOptions, categoryOptions } from '@/features/pickers/options';
 import { ReceiptImage } from '@/features/receipts/review';
-import { Button, ChoiceRow, Field, Sheet } from '@/ui/components';
+import { Button, ChoiceRow, Field, Sheet, Confirmed } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
 import { normalizeAmountInput, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
@@ -120,7 +120,7 @@ function ReviewForm({ draft, snapshot, rules, drafts, photo, busy, error, run, o
         {eligibleAccounts.length > 0 ? (
           <SelectField label={t('Conto di addebito')} value={accountId} placeholder={t('Scegli un conto')} disabled={busy}
             onChange={id => { setAccountId(id); setMatchId(''); }} options={accountOptions(eligibleAccounts, { balances: snapshot.balances })} />
-        ) : <Button href="/movement" variant="secondary" compact label={t('Apri Nuovo movimento per creare un conto')} />}
+        ) : <Button href="/accounts" variant="secondary" compact label={t('Crea prima un conto')} />}
       </Group>
 
       <Group title={t('Classificazione')}>
@@ -180,11 +180,14 @@ function ReviewForm({ draft, snapshot, rules, drafts, photo, busy, error, run, o
             }, t('Controlla la data e l’importo.'))} />
           </View>
           <View style={styles.grow}>
-            <Button variant="danger" compact icon="trash" label={t('Scarta bozza')} disabled={busy} onPress={() => void run(async store => {
-              await discardDraft(store, draft.id);
-              onClose();
-              return t('Bozza scartata.');
-            }, t('Impossibile scartare la bozza.'))} />
+            <Confirmed title={t('Scartare questa bozza?')} body={t('Il pagamento non viene registrato e sparisce da qui.')} confirmLabel={t('Scarta')}
+              onConfirm={() => void run(async store => {
+                await discardDraft(store, draft.id);
+                onClose();
+                return t('Bozza scartata.');
+              }, t('Impossibile scartare la bozza.'))}>
+              {ask => <Button variant="danger" compact icon="trash" label={t('Scarta bozza')} disabled={busy} onPress={ask} />}
+            </Confirmed>
           </View>
         </View>
       </View>

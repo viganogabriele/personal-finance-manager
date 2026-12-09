@@ -124,8 +124,9 @@ function readAmount(
   const currency = readField(rawCurrency, currencyColumn, 'unsupported_currency', parseCurrencyCode);
   return readField(rawAmount, amountColumn, 'invalid_amount', text => {
     const precision = currencyDecimals[currency];
-    // 1Money writes point decimals. Only three-decimal currencies (KWD, OMR…) may quote a comma decimal ("1,250").
-    const commaDecimal = precision === 3 && /^-?\d+,\d{3}$/.test(text);
+    // 1Money writes point decimals. A file saved again from an Italian spreadsheet has comma decimals ("12,50"): read
+    // them when the comma can only be the decimal mark (no point, at most as many digits as the currency has).
+    const commaDecimal = precision > 0 && new RegExp(`^-?\\d+,\\d{1,${precision}}$`).test(text);
     const value = commaDecimal ? normalizeAmountInput(text, 'it', currency) : text;
     const parts = value.split('.');
     const padded = parts.length === 2 && /^-?\d+$/.test(parts[0]) && parts[1].length > precision && /^0+$/.test(parts[1].slice(precision));

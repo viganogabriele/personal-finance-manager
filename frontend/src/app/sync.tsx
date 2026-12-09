@@ -21,7 +21,7 @@ import { readConnection, readPendingClaim, savedAutomaticSync, savedConnectionOr
   stageRotationCredential, unlockSavedToken } from '@/features/sync/session';
 import type { SyncConnection } from '@/features/sync/session';
 import { useLanguage } from '@/i18n/use-language';
-import { Button, Card, CardHeader, Field, Inset, ListRow, LoadingState, PageHeader, Screen, Segmented, useLayout } from '@/ui/components';
+import { Button, Card, CardHeader, Field, Inset, ListRow, LoadingState, PageHeader, Screen, Segmented, useLayout, Confirmed } from '@/ui/components';
 import { Icon } from '@/ui/icon';
 import { color, space, type as typography } from '@/ui/theme';
 
@@ -390,7 +390,11 @@ function PersonalSyncScreen() {
               ) : <Button label={t('Revoca dispositivo')} variant="secondary" compact disabled={busy} onPress={() => setConfirmRevoke(device.id)} />)}
             </Inset>
           ))}
-          <Button label={t('Scollega da questa copia')} variant="danger" compact fit disabled={busy || !!rotation?.started} onPress={() => void perform(disconnect)} />
+          <Confirmed title={t('Scollegare questo dispositivo?')} confirmLabel={t('Scollega')}
+            body={t('I dati restano qui, ma non si aggiornano più con gli altri dispositivi. Per ricollegarlo serve la chiave di recupero.')}
+            onConfirm={() => void perform(disconnect)}>
+            {ask => <Button label={t('Scollega da questa copia')} variant="danger" compact fit disabled={busy || !!rotation?.started} onPress={ask} />}
+          </Confirmed>
         </Card>
       ) : (
         <Card>

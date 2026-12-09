@@ -48,7 +48,7 @@ export default function PeopleScreen() {
   }
 
   return (
-    <Screen tabBar={false} maxWidth={760}>
+    <Screen tabBar={false} maxWidth={900}>
       <PageHeader title={t('Persone')} subtitle={t('Chi ti rimborsa o a chi presti dei soldi')} back={back}
         // With no people the empty state has the one "Aggiungi persona" button: no second white button (AUDIT PEO-01).
         actions={state.status !== 'ready' || people.length === 0 ? undefined : desktop

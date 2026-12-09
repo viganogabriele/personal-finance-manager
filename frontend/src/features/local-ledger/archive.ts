@@ -664,6 +664,14 @@ export class LedgerArchive {
       await this.db.runAsync('UPDATE movements SET payload = ? WHERE id = ?', JSON.stringify(changed), row.id);
     }
     await this.db.runAsync('UPDATE accounts SET currency = ? WHERE id = ?', next, id);
+    // A payment still to review on this account follows it, or confirming it would be refused for the wrong currency.
+    const drafts = await this.db.getAllAsync<{ id: string; details: string }>("SELECT id, details FROM payment_drafts WHERE status = 'pending'");
+    for (const draft of drafts) {
+      const details = JSON.parse(draft.details);
+      if (details.accountId !== id || !details.amount || details.amount.currency === next) continue;
+      await this.db.runAsync('UPDATE payment_drafts SET details = ? WHERE id = ?',
+        JSON.stringify({ ...details, amount: { ...details.amount, currency: next } }), draft.id);
+    }
     // A hand-written rate was for the old currency.
     await this.db.runAsync('DELETE FROM reference_rates WHERE account_id = ?', id);
     await this.assertBalances();
@@ -862,6 +870,12 @@ export class LedgerArchive {
       await this.db.runAsync("UPDATE payment_drafts SET status = 'discarded', movement_id = NULL WHERE movement_id = ?", id);
       // An expense or income booked by "Bilancio" carries the record of that check: it goes with the movement.
       await this.db.runAsync('DELETE FROM reconciliations WHERE movement_id = ?', id);
+      // A due date paid with this movement goes back to "to pay"; money set aside for a goal with this transfer is no
+      // longer set aside; a refund received with this income is awaited again. Without this the foreign keys refuse.
+      await this.db.runAsync('DELETE FROM occurrence_exceptions WHERE movement_id = ? AND amount_minor IS NULL', id);
+      await this.db.runAsync('UPDATE occurrence_exceptions SET movement_id = NULL WHERE movement_id = ?', id);
+      await this.db.runAsync('DELETE FROM savings_allocations WHERE movement_id = ?', id);
+      await this.db.runAsync('DELETE FROM reimbursement_receipts WHERE payment_id = ?', id);
       await this.db.runAsync('DELETE FROM movements WHERE id = ?', id);
       await this.db.runAsync("DELETE FROM local_receipt_photos WHERE owner_type = 'movement' AND owner_id = ?", id);
       const balances = await this.assertBalances();
@@ -1520,7 +1534,10 @@ export class LedgerArchive {
   private async buildBackup() {
     const tables = {} as BackupTables;
     for (const table of backupTables) {
-      tables[table] = await this.db.getAllAsync<BackupRow>(`SELECT * FROM ${table}${table === 'reference_rates' ? " WHERE source='manual'" : ''}`);
+      // Columns in the backup order, not the table order: the text must be identical to a backup that went through a
+      // merge, or every sync would look like a change and replace the whole archive (reference_rates differs).
+      tables[table] = await this.db.getAllAsync<BackupRow>(
+        `SELECT ${backupColumns[table].join(', ')} FROM ${table}${table === 'reference_rates' ? " WHERE source='manual'" : ''}`);
     }
     return serializeBackup(tables);
   }

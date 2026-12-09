@@ -83,11 +83,50 @@ function deduplicateDraftConfirmations(base: BackupTables, local: BackupTables, 
   }
 }
 
+/**
+ * Two devices that create the same category (or person) while apart give it two ids, and names must be unique: the
+ * merged archive would be refused. The copy that already reached the server keeps its id and its look; what this
+ * device recorded with its own copy moves onto it.
+ */
+function adoptRemoteNames(base: BackupTables, local: BackupTables, remote: BackupTables) {
+  const renamed = (table: 'categories' | 'people', identity: (row: BackupRow) => string) => {
+    const known = new Set(base[table].map(row => row.id));
+    const fresh = new Map(remote[table].filter(row => !known.has(row.id)).map(row => [identity(row), row]));
+    const ids = new Map<unknown, BackupRow>();
+    local[table] = local[table].map(row => {
+      const twin = known.has(row.id) ? undefined : fresh.get(identity(row));
+      if (!twin || twin.id === row.id || local[table].some(other => other.id === twin.id)) return row;
+      ids.set(row.id, twin);
+      return { ...twin };
+    });
+    return ids;
+  };
+  const categories = renamed('categories', row => JSON.stringify([row.type, row.name]));
+  const people = renamed('people', row => String(row.name));
+  const move = (rows: BackupRow[], column: string, ids: Map<unknown, BackupRow>) => rows.map(row =>
+    ids.has(row[column]) ? { ...row, [column]: ids.get(row[column])!.id } : row);
+  if (categories.size) {
+    local.movements = local.movements.map(row => {
+      const twin = categories.get(row.category_id);
+      if (!twin || typeof row.payload !== 'string') return row;
+      return { ...row, category_id: twin.id, payload: JSON.stringify({ ...JSON.parse(row.payload), categoryId: twin.id }) };
+    });
+    local.budgets = move(local.budgets, 'category_id', categories);
+    local.merchant_rules = move(local.merchant_rules, 'category_id', categories);
+  }
+  if (people.size) {
+    local.reimbursement_shares = move(local.reimbursement_shares, 'person_id', people);
+    local.personal_loans = move(local.personal_loans, 'person_id', people);
+  }
+  local.preferences = move(local.preferences, 'value', new Map([...categories, ...people]));
+}
+
 export function mergeArchives(common: string, device: string, server: string) {
   const base = parseBackup(common);
   const local = parseBackup(device);
   const remote = parseBackup(server);
   deduplicateDraftConfirmations(base, local, remote);
+  adoptRemoteNames(base, local, remote);
   const merged = {} as BackupTables;
   const conflicts: BackupTable[] = [];
   for (const table of backupTables) {
@@ -100,7 +139,9 @@ export function mergeArchives(common: string, device: string, server: string) {
       const was = rowValue(table, original.get(key));
       const here = rowValue(table, current.get(key));
       const there = rowValue(table, received.get(key));
-      if (here !== there && here !== was && there !== was) {
+      // A setting changed on both sides is not worth stopping the sync (every new expense rewrites "last category"):
+      // this device keeps its own value.
+      if (here !== there && here !== was && there !== was && table !== 'preferences') {
         conflicts.push(table);
         break;
       }

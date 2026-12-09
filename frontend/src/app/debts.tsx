@@ -42,7 +42,7 @@ export default function DebtsScreen() {
   const { t, language } = useLedgerPresentation();
   const router = useRouter();
   const { state, setState, retry } = useLocalSnapshot();
-  const newForm = (): Form => ({ id: randomUUID(), kind: 'new', name: '', person: personParam ?? '', currency: 'EUR', amount: '', date: today() });
+  const newForm = (): Form => ({ id: randomUUID(), kind: 'new', name: '', person: personParam ?? '', currency: ((state.status === 'ready' && state.snapshot.preferences.primary_currency) || 'EUR') as CurrencyCode, amount: '', date: today() });
   const [form, setForm] = useState<Form | undefined>(() => (openNew === '1' ? newForm() : undefined));
   const [selectedId, setSelectedId] = useState(idParam);
   const [busy, setBusy] = useState(false);

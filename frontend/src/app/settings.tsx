@@ -58,7 +58,7 @@ export default function SettingsScreen() {
   }
 
   const quick = (
-    <SettingsGroup title={t('Inserimento rapido')} fill>
+    <SettingsGroup title={t('Inserimento rapido')} fill={desktop}>
       <SettingRow icon="balance" title={t('Conto predefinito')} value={account?.name ?? t('Scelgo ogni volta')} onPress={() => setEditing('account')} />
       <SettingRow icon="people" title={t('Chi ti rimborsa di solito')}
         value={person ? `${person.name}, ${shareLabel}` : t('Nessuno')} onPress={() => setEditing('person')} />
@@ -67,7 +67,7 @@ export default function SettingsScreen() {
     </SettingsGroup>
   );
   const organize = (
-    <SettingsGroup title={t('Organizza')} fill>
+    <SettingsGroup title={t('Organizza')} fill={desktop}>
       <SettingRow icon="grid" title={t('Categorie')} value={snapshot ? t('{0} spese, {1} entrate', expenseCategories, incomeCategories) : undefined} href="/categories" />
       <SettingRow icon="people" title={t('Persone')} value={snapshot ? String(people.length) : undefined} href="/people" />
       <SettingRow icon="chartUp" title={t('Investimenti')} value={preferences.investments_enabled === '1' ? t('Visibili') : t('Nascosti')}
@@ -75,20 +75,20 @@ export default function SettingsScreen() {
     </SettingsGroup>
   );
   const data = (
-    <SettingsGroup title={t('Dati')} fill>
+    <SettingsGroup title={t('Dati')} fill={desktop}>
       <SettingRow icon="download" title={t('Importa da 1Money')} href="/import" />
       <SettingRow icon="upload" title={t('Backup ed export')} href="/archive" last={profile !== 'personal'} />
       {profile === 'personal' && <SettingRow icon="sync" title={t('Sincronizzazione cifrata')} href="/sync" last />}
     </SettingsGroup>
   );
   const app = (
-    <SettingsGroup title={t('App')} fill>
+    <SettingsGroup title={t('App')} fill={desktop}>
       <View style={{ padding: 14, gap: 10 }}>
         <Text style={type.label}>{t('Lingua')}</Text>
         <Segmented value={language} onChange={changeLanguage}
           options={[{ value: 'it', label: 'Italiano' }, { value: 'en', label: 'English' }]} />
       </View>
-      <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 10, flex: 1, justifyContent: 'flex-end' }}>
+      <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 10, flex: desktop ? 1 : undefined, justifyContent: 'flex-end' }}>
         <Text style={type.label}>{t('Aspetto')}</Text>
         <Segmented<ThemePreference> value={themePreference} onChange={saveThemePreference}
           options={[{ value: 'auto', label: t('Automatico') }, { value: 'dark', label: t('Scuro') }, { value: 'light', label: t('Chiaro') }]} />

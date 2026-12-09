@@ -56,8 +56,10 @@ const glowOpacity = scheme === 'light' ? 0.1 : 0.2;
 /** Room below the content for the floating tab bar (Web/Android) or the system tab bar and the + above it (iPhone). */
 const tabBarClearance = Platform.OS === 'ios' ? 150 : 120;
 
+const pageWidth = 1240;
+
 /** Scrollable page with the warm header glow, safe areas and room for the floating tab bar. */
-export function Screen({ children, scroll = true, maxWidth = 1240, tabBar = true }: {
+export function Screen({ children, scroll = true, maxWidth = pageWidth, tabBar = true }: {
   children: ReactNode;
   scroll?: boolean;
   maxWidth?: number;
@@ -73,10 +75,14 @@ export function Screen({ children, scroll = true, maxWidth = 1240, tabBar = true
     enter.setValue(0);
     Animated.timing(enter, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
   }, [enter]));
+  // Desktop: every page starts at the same distance from the sidebar (AUDIT T-08). A page that asks for a narrower
+  // column keeps it on the left of the same 1240 frame instead of floating in the middle of the window.
+  const narrow = desktop && maxWidth < pageWidth;
+  const gap = desktop ? space.xl : space.lg;
   const content = (
     <Animated.View style={[styles.content, { opacity: enter.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] }),
-      transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }, { maxWidth, flex: scroll ? undefined : 1, paddingHorizontal: desktop ? 40 : 16, paddingTop: desktop ? space.xxl : space.md, gap: desktop ? space.xl : space.lg, paddingBottom: scroll ? (tabBar && !desktop ? tabBarClearance : 48) : 0 }]}>
-      {children}
+      transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }, { maxWidth: desktop ? pageWidth : maxWidth, flex: scroll ? undefined : 1, paddingHorizontal: desktop ? 40 : 16, paddingTop: desktop ? space.xxl : space.md, gap, paddingBottom: scroll ? (tabBar && !desktop ? tabBarClearance : 48) : 0 }]}>
+      {narrow ? <View style={{ width: '100%', maxWidth: maxWidth - 80, gap, flex: scroll ? undefined : 1 }}>{children}</View> : children}
     </Animated.View>
   );
   return (
@@ -240,8 +246,10 @@ export function Kbd({ label, tone = 'neutral' }: { label: string; tone?: 'neutra
   );
 }
 
-export function Button({ label, onPress, variant = 'primary', icon, disabled, href, style, compact, fit, shortcut }: {
+export function Button({ label, onPress, variant = 'primary', icon, disabled, href, style, compact, fit, shortcut, spoken }: {
   label: string;
+  /** What a screen reader says when the visible label is a symbol ("," on a keypad). */
+  spoken?: string;
   onPress?: () => void;
   variant?: 'primary' | 'light' | 'secondary' | 'ghost' | 'danger';
   icon?: IconName;
@@ -273,12 +281,12 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, hr
   if (href) {
     return (
       <Link href={href} asChild>
-        <Tap accessibilityRole="link" accessibilityLabel={label} disabled={disabled} style={outer} scale={0.97}>{inner(false)}</Tap>
+        <Tap accessibilityRole="link" accessibilityLabel={spoken ?? label} disabled={disabled} style={outer} scale={0.97}>{inner(false)}</Tap>
       </Link>
     );
   }
   return (
-    <Tap accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} onPress={onPress} disabled={disabled} style={outer} scale={0.97}>
+    <Tap accessibilityRole="button" accessibilityLabel={spoken ?? label} accessibilityState={{ disabled }} onPress={onPress} disabled={disabled} style={outer} scale={0.97}>
       {inner(false)}
     </Tap>
   );
@@ -692,6 +700,24 @@ export function ArchiveStatus({ status, onRetry, summary, rows }: {
  * Asks before something that cannot be undone. The title names the object, the body says the effect,
  * the buttons are short words (no truncated labels, AUDIT MOV-02). `destructive` paints the action red.
  */
+/** Asks before a destructive action: wrap the button, call `ask` from it, and `onConfirm` runs only after "yes". */
+export function Confirmed({ title, body, confirmLabel, onConfirm, children }: {
+  title: string;
+  body?: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+  children: (ask: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {children(() => setOpen(true))}
+      <ConfirmDialog visible={open} onClose={() => setOpen(false)} onConfirm={() => { setOpen(false); onConfirm(); }}
+        title={title} body={body} confirmLabel={confirmLabel} />
+    </>
+  );
+}
+
 export function ConfirmDialog({ visible, onClose, onConfirm, title, body, confirmLabel, icon = 'trash', destructive = true, busy }: {
   visible: boolean;
   onClose: () => void;

@@ -63,7 +63,7 @@ export function ValuationSheet({ account, snapshot, archive, onClose, onSaved }:
         <Field label={t('Valore in {0}', account.currency)} value={value} onChangeText={setValue} keyboardType="decimal-pad" selectTextOnFocus autoFocus />
         {['123', '456', '789', `${decimal}0⌫`].map(keys => (
           <View key={keys} style={{ flexDirection: 'row', gap: space.sm }}>
-            {[...keys].map(key => <Button key={key} label={key === decimal ? t('Virgola') : key} compact variant="secondary" style={{ flex: 1 }} onPress={() => press(key)} />)}
+            {[...keys].map(key => <Button key={key} label={key} spoken={key === decimal ? t('Virgola') : key === '⌫' ? t('Cancella') : undefined} compact variant="secondary" style={{ flex: 1 }} onPress={() => press(key)} />)}
           </View>
         ))}
         <DatePicker value={date} onChange={setDate} max={today()} label={t('Data del valore')} />

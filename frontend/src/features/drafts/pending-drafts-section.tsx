@@ -34,10 +34,10 @@ export function PendingDraftsSection({ snapshot, archive, onChanged }: {
   const failure = t('Controlla importo, data, conto e categoria. La spesa da abbinare deve corrispondere alla bozza.');
 
   return (
-    <View style={[styles.section, !desktop && styles.sectionPhone]} accessibilityRole="summary" aria-label={t('Da confermare')}>
+    <View style={[styles.section, !desktop && styles.sectionPhone]} accessibilityRole="summary" aria-label={t('Da rivedere')}>
       <View style={styles.header}>
         <View style={styles.dot} />
-        <Text accessibilityRole="header" style={styles.title}>{t('Da confermare')}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{t('Da rivedere')}</Text>
         <View style={styles.count}><Text style={styles.countText}>{pending.length}</Text></View>
         <Text numberOfLines={1} style={[type.caption, styles.hint]}>{desktop ? t('non ancora nei saldi') : ''}</Text>
         <Link href="/drafts" asChild>

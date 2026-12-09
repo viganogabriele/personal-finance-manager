@@ -615,7 +615,7 @@ function MovementDetail({ entry, lookup, snapshot, archive, peopleById, deposit,
               tint={peopleById.get(deposit.personId) ? personColor(peopleById.get(deposit.personId)!) : color.warning} size={32} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text numberOfLines={1} style={type.bodyStrong}>{peopleById.get(deposit.personId)?.name ?? '?'}  <Text style={{ color: color.textSecondary }}>{money(deposit.amount)}</Text></Text>
-              <Text style={type.caption}>{t(covered.length === 1 ? 'copre 1 spesa' : 'copre {0} spese', deposit.expenses)}</Text>
+              <Text style={type.caption}>{t(deposit.expenses === 1 ? 'copre 1 spesa' : 'copre {0} spese', deposit.expenses)}</Text>
             </View>
           </View>
         </View>
@@ -629,15 +629,15 @@ function MovementDetail({ entry, lookup, snapshot, archive, peopleById, deposit,
           <Button label={t('Apri conto')} variant="secondary" href={{ pathname: '/account', params: { id: movement.accountId } }} />
         ) : (
           <>
-            <Button label={t('Modifica')} icon="edit" variant="light" compact style={{ flex: 1 }}
+            <Button label={t('Modifica')} icon="edit" variant="light" compact style={styles.detailAction}
               href={{ pathname: '/movement', params: { id: movement.id, origin: 'movements' } }} />
             {/* "Duplica" opens a copy of this movement dated today: handy for the expenses that repeat. */}
-            <Button label={t('Duplica')} icon="copy" variant="secondary" compact style={{ flex: 1 }} disabled={busy}
+            <Button label={t('Duplica')} icon="copy" variant="secondary" compact style={styles.detailAction} disabled={busy}
               onPress={() => router.push({ pathname: '/movement', params: { id: movement.id, duplicate: '1', origin: 'movements' } })} />
           </>
         )}
         {movement.type === 'expense' && (
-          <Button label={t('Rimborso')} icon="people" variant="secondary" compact style={{ flex: 1 }}
+          <Button label={t('Rimborso')} icon="people" variant="secondary" compact style={styles.detailAction}
             href={{ pathname: '/reimbursements', params: { expense: movement.id } }} />
         )}
       </View>
@@ -700,7 +700,9 @@ const styles = StyleSheet.create({
   detailHero: { alignItems: 'center', gap: space.sm, paddingBottom: space.sm },
   detailGroup: { borderRadius: radius.inset, borderWidth: 1, borderColor: color.border, paddingHorizontal: 14 },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: 46 },
-  detailActions: { flexDirection: 'row', gap: space.sm },
+  detailActions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  // Natural width and wrapping: three actions never cut their label ("Rimbor…").
+  detailAction: { flexGrow: 1 },
   shareRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: radius.inset, backgroundColor: color.surfaceRaised },
   splitBar: { flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', gap: 2 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
