@@ -1,12 +1,13 @@
 import { parseAccountingDate } from '../../domain/ledger/accounting-date.ts';
 import type { AccountingDate } from '../../domain/ledger/accounting-date.ts';
-import { parseMoney } from '../../domain/ledger/money.ts';
+import { currencyDecimals, parseMoney } from '../../domain/ledger/money.ts';
 import { normalizeAmountInput } from '../../ui/format.ts';
 
 type Confidence = 'high' | 'low' | 'missing';
 type Field<T> = { value: T | null; confidence: Confidence };
 export type ReceiptLine = { label: string; minorUnits: number; confidence: 'high' | 'low' };
 export type ParsedReceipt = {
+  checkCurrency?: boolean;
   merchant: Field<string>;
   date: Field<AccountingDate>;
   total: Field<number>;
@@ -40,6 +41,16 @@ function readDate(line: string) {
   } catch { /* Leave unreadable dates for the user. */ }
 }
 
+// Look for currency context, not arbitrary three-letter words in the merchant name.
+function hasForeignCurrency(row: string) {
+  if (/[$£¥₹₩₺₽₫₴₪฿]/u.test(row)) return true;
+  const code = row.match(/\b(?:currency|valuta)\s*[:=]?\s*([a-z]{3})\b/i)?.[1]
+    ?? row.match(/\b([A-Z]{3})\s*\d+[.,]\d+\b/)?.[1]
+    ?? row.match(/\d+[.,]\d+\s*([A-Z]{3})\b/)?.[1]
+    ?? row.match(/^([A-Z]{3})$/)?.[1];
+  return !!code && code.toUpperCase() !== 'EUR' && Object.hasOwn(currencyDecimals, code.toUpperCase());
+}
+
 export function parseReceipt(text: string, readingConfidence = 100): ParsedReceipt {
   const rows = text.split(/\r?\n/).map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const reliable = readingConfidence >= 75;
@@ -66,9 +77,11 @@ export function parseReceipt(text: string, readingConfidence = 100): ParsedRecei
   });
   const sum = lines.reduce((amount, row) => amount + row.minorUnits, 0);
   const reconciled = lines.length > 0 && totals.includes(sum);
-  const total = reconciled ? sum : totals[0] ?? (sum > 0 ? sum : null);
-  const verified = reliable && reconciled && totals.every(value => value === total);
+  const checkCurrency = rows.some(hasForeignCurrency);
+  const total = checkCurrency ? null : reconciled ? sum : totals[0] ?? (sum > 0 ? sum : null);
+  const verified = !checkCurrency && reliable && reconciled && totals.every(value => value === total);
   return {
+    ...(checkCurrency ? { checkCurrency: true } : {}),
     merchant: { value: merchant, confidence: !merchant ? 'missing' : reliable && merchant === rows[0] ? 'high' : 'low' },
     date: { value: date, confidence: !date ? 'missing' : reliable && dates.length === 1 ? 'high' : 'low' },
     total: { value: total, confidence: total === null ? 'missing' : verified ? 'high' : 'low' },

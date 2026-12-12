@@ -1,6 +1,6 @@
-# Quadra review — Phase 1
+# Quadra review
 
-## Summary
+## Summary at the Phase 1 baseline
 
 The Web build, type check, 264 frontend tests and Chromium release journey passed at `2ce6d42`.<br>
 The largest risk is a silent currency change across devices. A €12.99 charge became ¥1,299.<br>
@@ -29,7 +29,7 @@ Paths start at `frontend/src/`. Abbreviations in the table are **L** for `featur
 | N-03 | Medium | Accounts breakdown | A/accounts-screen.tsx:445 | Create Titoli demo with zero paid and a €175 valuation. The desktop headline includes €175 but the allocation card omits the account entirely. It reads ledger balances, including future postings. | Share dated, converted per-account values with the headline. Use them for slices, debt rows and shares. | M | yes: [desktop](08-screenshot/desktop-light__accounts.png) | fixed in #83 |
 | N-04 | Medium | Investment history | A/account-detail.tsx:78 | Record valuations in January and December without any cash postings. In December All covers only 30 days. January’s value becomes the initial level and its date cannot be reached in the chart. | Include the account’s earliest valuation when deriving the range, and distinguish dates before any observation from observed zeroes. | S | yes: range expression and investmentValueSeries repro | fixed in #83 |
 | N-05 | Medium | Analysis | I/analysis-screen.tsx:43, L/use-local-snapshot.ts:49 | Open Analysis in two tabs. Create a €2,400 overall budget in B and return to A. A still offers Create budget. Reloading A reveals €2,400. The separate budget read depends only on archive identity and navigation focus. | Refresh planning on archive revision changes, guard stale results and show a retry state when planning fails. | M | yes: Chromium [A](08-screenshot/desktop_budget_stale.png) and [B](08-screenshot/desktop_budget_saved.png) | fixed in #83 |
-| R-01 | Medium | Receipt review | features/receipts/parser.ts:43, app/movement.tsx:219 | Parse four lines Bar, Currency USD, Coffee 4.00, TOTAL 4.00. The parser rates 400 as high confidence. With a EUR account available the form treats that as €4 and considers the total checked. | Detect explicit foreign currency evidence before assigning EUR. Require currency and amount confirmation if unsupported or ambiguous. | M | yes: parser repro and form trace, OCR engine bypassed | open |
+| R-01 | Medium | Receipt review | features/receipts/parser.ts:43, app/movement.tsx:219 | Parse four lines Bar, Currency USD, Coffee 4.00, TOTAL 4.00. The parser rates 400 as high confidence. With a EUR account available the form treats that as €4 and considers the total checked. | Detect explicit foreign currency evidence before assigning EUR. Require currency and amount confirmation if unsupported or ambiguous. | M | yes: parser repro and form trace, OCR engine bypassed | fixed in #83 |
 | N-06 | Medium | Investment allocation | A/investments-screen.tsx:194 | With €100 invested and −€50 liquidity the center reads 200% while the ring renders only positive assets. At −€100 liquidity the same full ring reads 0%. | Use a single denominator for the ring and label, show liabilities separately and omit an undefined net percentage. | S | yes: formula repro | fixed in #83 |
 | N-07 | Low | Accounts | A/accounts-screen.tsx:317 | Start the month at zero and add €100. The nonzero change displays +0% because the zero denominator falls back to zero. | Display the absolute change or a new-balance label when the opening balance is zero. | S | yes: formula repro | fixed in #83 |
 | N-08 | Low | Movement chart | I/movement-list.ts:204 | Use a January 1926 to December 2026 range with a December 2026 expense. The final bucket is December 2025. The 1,200-month loop stops before the requested end, then takes the last 24 of that prefix. | Walk backward from the requested end for at most 24 months and reverse once. | S | yes: flowBars repro | fixed in #83 |
@@ -142,3 +142,9 @@ The [capture directory](08-screenshot/) contains 108 PNGs. The base matrix cover
 | Sync | [View](08-screenshot/mobile_sync.png) | [View](08-screenshot/mobile-light_sync.png) | [View](08-screenshot/desktop_sync.png) | [View](08-screenshot/desktop-light_sync.png) |
 | Budget saved | — | — | [View](08-screenshot/desktop_budget_saved.png) | [View](08-screenshot/desktop-light_budget_saved.png) |
 | Budget stale | — | — | [View](08-screenshot/desktop_budget_stale.png) | [View](08-screenshot/desktop-light_budget_stale.png) |
+
+## Phase 2 verification
+
+[PR A evidence](08-after-a/) includes 52 synthetic Web captures. The two desktop budget views show the writing tab and the other open tab after saving €2,400. The category merge views show the explicit choice when the two income categories disagree. The €175 portfolio is a separate synthetic scenario. The receipt captures show entry to the flow. Foreign currency handling is covered by parser tests.
+
+The fixes preserve incompatible offline changes for review. In particular, overlapping imports and competing adjustments can require manual reconciliation. The budget merge regression now expects €110 in December because the €60 recurring limit continues alongside €50. No SQLite migration or backup format change was needed. TypeScript, Web export and the Chromium release journey passed locally. Device checks below remain outstanding.
