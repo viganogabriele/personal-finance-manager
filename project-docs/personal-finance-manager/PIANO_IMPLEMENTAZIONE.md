@@ -218,7 +218,8 @@ P2 è in pausa durante il ridisegno. Le fasi successive restano in attesa della 
 
    | # | Consegna | Stato |
    | --- | --- | --- |
-   | P2-01 | **Prossime scadenze in Home**: card con le scadenze dei prossimi 30 giorni (conti di liquidità aperti, senza saltate e collegate), totale in uscita per valuta; ogni riga apre la singola scadenza nel calendario. Colonna destra su desktop, sotto le categorie su iPhone. | Fatta · PR di questo ramo |
+   | P2-01 | **Prossime scadenze in Home**: card con le scadenze dei prossimi 30 giorni (conti di liquidità aperti, senza saltate e collegate), totale in uscita per valuta; ogni riga apre la singola scadenza nel calendario. Colonna destra su desktop, sotto le categorie su iPhone. | Fatta · #85 |
+   | P2-02 | **Calendario più chiaro**: "Tutti i conti" nel calendario (la previsione usa il conto predefinito), conto scelto nella nuova scadenza; segno corretto sui movimenti da collegare, mostrati come righe con importo e ordinati per somiglianza; scheda della scadenza con un compito principale (collegare), importo e Salta dopo. | Fatta · PR di questo ramo |
 2. **P3 — Wallet su TestFlight**: build EAS e prova dell'App Intent su iPhone reale.
 3. **P4 — Sync tra iPhone e Web del proprietario** sul backend già pronto, con stato visibile e recupero.
 4. **P5 — Android** con la stessa suite e gli stessi dati sintetici.
