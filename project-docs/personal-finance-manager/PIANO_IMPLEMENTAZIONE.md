@@ -228,6 +228,11 @@ P2 è in pausa durante il ridisegno. Le fasi successive restano in attesa della 
    | P4-02 | Collaudo tra iPhone (Expo Go) e Web del proprietario con il suo server. | Spetta al proprietario |
 4. **P5 — Android** con la stessa suite e gli stessi dati sintetici.
 5. **P6 — Rilascio alla famiglia** (onboarding, accessibilità, guida backup) secondo [RILASCIO.md](./RILASCIO.md).
+   Parte dell'app avviata il 12 dicembre 2026 (le build e la distribuzione restano congelate).
+
+   | # | Consegna | Stato |
+   | --- | --- | --- |
+   | P6-01 | **Categorie per chi parte da zero**: in un archivio nuovo con un conto e nessuna categoria, Categorie propone le categorie più comuni (già selezionate, con icona e colore, nella lingua dell'app) e le crea con un tocco nell'ordine proposto; "Crea le mie categorie" porta alla gestione. Risolve la nota di E1 ("da decidere"). | Fatta · PR di questo ramo |
 
 Le idee di backlog (OCR, banche italiane, condivisione, e degli investimenti: titoli con quantità, prezzi da internet, dividendi) restano nella [roadmap](./PRODUCT_ROADMAP.md#idee-da-conservare-nel-backlog).
 
