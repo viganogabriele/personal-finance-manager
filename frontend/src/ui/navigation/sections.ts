@@ -44,7 +44,7 @@ export const sections: readonly Section[] = [
     mobile: { kind: 'home-link' }, desktop: { group: 'main', order: 5 } },
   { id: 'review', label: 'Da rivedere', icon: 'inbox', href: '/drafts', paths: ['/drafts'],
     mobile: { kind: 'header' }, desktop: { group: 'tools', order: 1 }, badge: 'pendingDrafts', hideWhenEmpty: true },
-  { id: 'settings', label: 'Impostazioni', icon: 'settings', href: '/settings', paths: ['/settings', '/categories', '/import', '/archive', '/sync'],
+  { id: 'settings', label: 'Impostazioni', icon: 'settings', href: '/settings', paths: ['/settings', '/categories', '/import', '/archive', '/backup-guide', '/sync'],
     mobile: { kind: 'header' }, desktop: { group: 'footer', order: 1 } },
 ];
 

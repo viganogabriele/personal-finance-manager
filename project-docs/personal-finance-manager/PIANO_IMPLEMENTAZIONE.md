@@ -232,7 +232,8 @@ P2 è in pausa durante il ridisegno. Le fasi successive restano in attesa della 
 
    | # | Consegna | Stato |
    | --- | --- | --- |
-   | P6-01 | **Categorie per chi parte da zero**: in un archivio nuovo con un conto e nessuna categoria, Categorie propone le categorie più comuni (già selezionate, con icona e colore, nella lingua dell'app) e le crea con un tocco nell'ordine proposto; "Crea le mie categorie" porta alla gestione. Risolve la nota di E1 ("da decidere"). | Fatta · PR di questo ramo |
+   | P6-01 | **Categorie per chi parte da zero**: in un archivio nuovo con un conto e nessuna categoria, Categorie propone le categorie più comuni (già selezionate, con icona e colore, nella lingua dell'app) e le crea con un tocco nell'ordine proposto; "Crea le mie categorie" porta alla gestione. Risolve la nota di E1 ("da decidere"). | Fatta · #88 |
+   | P6-02 | **Guida "Come proteggere i tuoi dati"**: dove stanno i dati, backup cifrato passo per passo, quando farlo, ripristino su un dispositivo nuovo, differenza tra sync e backup, privacy; da Impostazioni e dalla scheda Backup cifrato. | Fatta · PR di questo ramo |
 
 Le idee di backlog (OCR, banche italiane, condivisione, e degli investimenti: titoli con quantità, prezzi da internet, dividendi) restano nella [roadmap](./PRODUCT_ROADMAP.md#idee-da-conservare-nel-backlog).
 
