@@ -1,5 +1,5 @@
-import { getMovementPostings } from '@/domain/ledger/ledger';
-import { shiftDay } from '@/ui/format';
+import { getMovementPostings } from '../../domain/ledger/ledger.ts';
+import { shiftDay } from '../../ui/format.ts';
 
 import type { LedgerSnapshot } from './use-local-snapshot';
 

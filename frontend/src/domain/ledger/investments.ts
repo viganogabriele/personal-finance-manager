@@ -147,7 +147,7 @@ export function investmentValueSeries(
       if (valuation.date > point.date) break;
       latest = valuation;
     }
-    return { date: point.date, value: latest ? Math.max(0, latest.value_minor + point.value - anchor(latest.date)) : point.value };
+    return { date: point.date, value: latest ? Math.max(0, latest.value_minor + point.value - anchor(latest.date)) : Math.max(0, point.value) };
   });
 }
 

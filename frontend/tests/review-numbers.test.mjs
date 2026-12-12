@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { investmentValue, investmentValueSeries } from '../src/domain/ledger/investments.ts';
+
+test('N-01: an unvalued investment fee never leaks into liquidity', () => {
+  const date = '2026-12-03';
+  const paid = () => -500;
+  assert.equal(investmentValueSeries([], [{ date, value: paid() }], paid)[0].value, investmentValue([], paid, date).value);
+});
+
+import { netWorth } from '../src/features/accounts/net-worth.ts';
+
+function portfolio(currency, minorUnits, value) {
+  const amount = { currency, minorUnits: Math.abs(minorUnits) };
+  const movement = { id: 'm', date: '2026-11-30', accountId: 'a', type: minorUnits < 0 ? 'expense' : 'opening', amount };
+  return {
+    accounts: [{ id: 'a', kind: 'investment', currency }], manualRates: [], quotes: [],
+    entries: minorUnits ? [{ movement }] : [], balances: new Map([['a', { currency, minorUnits }]]),
+    valuations: value === undefined ? [] : [{ account_id: 'a', date: '2026-12-01', value_minor: value }],
+  };
+}
+
+test('N-01: an investment-only account cannot create a liquid debt', () => {
+  const result = netWorth(portfolio('EUR', -500), 'EUR', '2026-12-03');
+  assert.equal(result.liquidity.minorUnits, 0);
+  assert.equal(result.total.minorUnits, result.investments.value.minorUnits);
+});
