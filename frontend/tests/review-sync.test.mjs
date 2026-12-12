@@ -58,3 +58,10 @@ test('I-01: an optional secondary value cannot mask a repeated debit', async t =
   assert.equal((await archive.confirmImport(simplified)).written, 0);
   assert.equal((await archive.confirmImport(simplified, [2])).written, 1);
 });
+
+test('S-03: independently imported copies of a debit require review across batches', async t => {
+  const devices = await pair(t);
+  await devices.left.confirmImport(importFile(csv));
+  await devices.right.confirmImport(importFile(csv + '\n'));
+  await expectConflict(devices, 'import_rows');
+});

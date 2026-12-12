@@ -1,3 +1,4 @@
+import { postingFingerprint } from '../import-one-money/overlap.ts';
 import { backupColumns, backupTables, parseBackup, serializeBackup } from '../local-ledger/backup.ts';
 import type { BackupRow, BackupTable, BackupTables } from '../local-ledger/backup.ts';
 
@@ -173,10 +174,28 @@ function checkReconciliations(base: BackupTables, local: BackupTables, remote: B
   }
 }
 
+function checkImportedPostings(base: BackupTables, local: BackupTables, remote: BackupTables) {
+  const known = new Set(base.movements.map(row => row.id));
+  const additions = (tables: BackupTables) => tables.import_rows.filter(row =>
+    row.state === 'recorded' && row.movement_id !== null && !known.has(row.movement_id));
+  const posted = new Map<string, Set<BackupRow['movement_id']>>();
+  for (const row of additions(remote)) {
+    const key = postingFingerprint(String(row.fingerprint));
+    const ids = posted.get(key) ?? new Set();
+    ids.add(row.movement_id);
+    posted.set(key, ids);
+  }
+  for (const row of additions(local)) {
+    const ids = posted.get(postingFingerprint(String(row.fingerprint)));
+    if (ids && !ids.has(row.movement_id)) throw new ArchiveMergeConflict(['import_rows']);
+  }
+}
+
 export function mergeArchives(common: string, device: string, server: string) {
   const base = parseBackup(common);
   const local = parseBackup(device);
   const remote = parseBackup(server);
+  checkImportedPostings(base, local, remote);
   checkReconciliations(base, local, remote);
   checkCurrencyChanges(base, local, remote);
   checkCurrencyChanges(base, remote, local);
