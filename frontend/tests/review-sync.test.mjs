@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ArchiveMergeConflict, mergeArchives } from '../src/features/sync/merge.ts';
+import { parseBackup } from '../src/features/local-ledger/backup.ts';
+import { openLedger, importFile, csvHeader } from './audit-ledger-helpers.mjs';
+
+const eur = minorUnits => ({ currency: 'EUR', minorUnits });
+const date = '2026-12-03';
+
+async function pair(t, setup) {
+  const { archive: left } = await openLedger(t);
+  const { archive: right } = await openLedger(t);
+  await left.saveAccountDetails({
+    id: 'a', name: 'Conto Corrente', kind: 'investment', description: '', favorite: false, include: true,
+    icon: 'chartUp', color: '#A99BFF', balance: eur(0), date, manualRate: '',
+  });
+  await setup?.(left);
+  const base = await left.exportBackup();
+  await right.restoreBackup(base);
+  return { left, right, base };
+}
+
+async function expectConflict({ base, left, right }, table) {
+  const a = await left.exportBackup();
+  const b = await right.exportBackup();
+  for (const [device, server] of [[a, b], [b, a]]) {
+    assert.throws(() => mergeArchives(base, device, server),
+      error => error instanceof ArchiveMergeConflict && error.tables.includes(table));
+  }
+}
+
+test('S-01: an offline currency change cannot reinterpret new account amounts', async t => {
+  const devices = await pair(t);
+  await devices.left.changeAccountCurrency('a', 'JPY');
+  await devices.right.saveValuation('a', date, eur(1299));
+  await expectConflict(devices, 'account_valuations');
+  await devices.right.deleteValuation('a', date);
+  await devices.right.saveRecurrence({ id: 'r', account_id: 'a', name: 'Canone', kind: 'expense',
+    frequency: 'monthly', amount_minor: 1299, starts_on: date, estimated: 0 });
+  await expectConflict(devices, 'recurrences');
+});

@@ -121,10 +121,45 @@ function adoptRemoteNames(base: BackupTables, local: BackupTables, remote: Backu
   local.preferences = move(local.preferences, 'value', new Map([...categories, ...people]));
 }
 
+// These amounts inherit the account currency instead of storing their own code.
+function checkCurrencyChanges(base: BackupTables, changed: BackupTables, other: BackupTables) {
+  const prior = byKey('accounts', base.accounts);
+  const opposite = byKey('accounts', other.accounts);
+  const affected = new Set(changed.accounts.filter(row => {
+    const key = rowKey('accounts', row);
+    return prior.has(key) && prior.get(key)?.currency !== row.currency && opposite.get(key)?.currency !== row.currency;
+  }).map(row => row.id));
+  if (!affected.size) return;
+  for (const table of ['account_valuations', 'recurrences', 'savings_goals', 'reconciliations'] as const) {
+    const original = byKey(table, base[table]);
+    for (const row of other[table]) {
+      if (affected.has(row.account_id) && rowValue(table, row) !== rowValue(table, original.get(rowKey(table, row)))) {
+        throw new ArchiveMergeConflict([table]);
+      }
+    }
+  }
+  const rules = new Set(other.recurrences.filter(row => affected.has(row.account_id)).map(row => row.id));
+  const exceptions = byKey('occurrence_exceptions', base.occurrence_exceptions);
+  for (const row of other.occurrence_exceptions) {
+    const old = exceptions.get(rowKey('occurrence_exceptions', row));
+    if (rules.has(row.recurrence_id) && row.amount_minor != null && old?.amount_minor !== row.amount_minor) {
+      throw new ArchiveMergeConflict(['occurrence_exceptions']);
+    }
+  }
+  const drafts = byKey('payment_drafts', base.payment_drafts);
+  for (const row of other.payment_drafts) {
+    if (row.status !== 'pending' || drafts.get(rowKey('payment_drafts', row))?.details === row.details) continue;
+    const details = JSON.parse(String(row.details));
+    if (details.amount && affected.has(details.accountId)) throw new ArchiveMergeConflict(['payment_drafts']);
+  }
+}
+
 export function mergeArchives(common: string, device: string, server: string) {
   const base = parseBackup(common);
   const local = parseBackup(device);
   const remote = parseBackup(server);
+  checkCurrencyChanges(base, local, remote);
+  checkCurrencyChanges(base, remote, local);
   deduplicateDraftConfirmations(base, local, remote);
   adoptRemoteNames(base, local, remote);
   const merged = {} as BackupTables;
