@@ -7,7 +7,7 @@ import { parseMaturity, parseValuation } from '../../domain/ledger/investments.t
 import type { AccountValuation } from '../../domain/ledger/investments.ts';
 import { currencyDecimals, moneyFromMinorUnits, parseCurrencyCode } from '../../domain/ledger/money.ts';
 import type { CurrencyCode, Money } from '../../domain/ledger/money.ts';
-import { parseMonth, parseReferenceQuote } from '../../domain/ledger/planning.ts';
+import { budgetsForMonth, parseMonth, parseReferenceQuote } from '../../domain/ledger/planning.ts';
 import type { Budget, ReferenceQuote, SavingsAllocation, SavingsGoal } from '../../domain/ledger/planning.ts';
 import { normalizeTag } from '../quick-add/note-tags.ts';
 import { merchantKey } from '../../domain/ledger/merchant-rule.ts';
@@ -479,19 +479,30 @@ export class LedgerArchive {
         await this.db.runAsync('UPDATE movements SET category_id = ?, payload = ? WHERE id = ?', targetId, payload, movement.id);
       }
 
-      const budgets = await this.db.getAllAsync<Budget>('SELECT * FROM budgets WHERE category_id = ?', sourceId);
-      for (const budget of budgets) {
-        const id = JSON.stringify([budget.month, budget.currency, targetId]);
-        const [existing] = await this.db.getAllAsync<Budget>('SELECT * FROM budgets WHERE id = ?', id);
-        const { minorUnits } = moneyFromMinorUnits(budget.limit_minor + (existing?.limit_minor ?? 0), budget.currency);
-        const ends = existing ? (existing.ends_month === null || budget.ends_month === null ? null
-          : existing.ends_month > budget.ends_month ? existing.ends_month : budget.ends_month) : budget.ends_month;
-        await this.db.runAsync(
-          `INSERT INTO budgets (id, month, currency, category_id, limit_minor, ends_month) VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET limit_minor = excluded.limit_minor, ends_month = excluded.ends_month`,
-          id, budget.month, budget.currency, targetId, minorUnits, ends,
-        );
-        await this.db.runAsync('DELETE FROM budgets WHERE id = ?', budget.id);
+      const budgets = await this.db.getAllAsync<Budget>(
+        'SELECT * FROM budgets WHERE category_id IN (?, ?)', sourceId, targetId,
+      );
+      // A limit continues across months. Rebuild only affected currencies at each change boundary.
+      const currencies = new Set(budgets.filter(row => row.category_id === sourceId).map(row => row.currency));
+      for (const currency of currencies) {
+        const rows = budgets.filter(row => row.currency === currency);
+        const months = [...new Set(rows.flatMap(row => row.ends_month ? [row.month, row.ends_month] : [row.month]))].sort();
+        const combined: Budget[] = [];
+        for (const [index, month] of months.entries()) {
+          const active = budgetsForMonth(rows, month);
+          if (!active.length) continue;
+          const amount = moneyFromMinorUnits(active.reduce((sum, row) => sum + row.limit_minor, 0), currency);
+          const ends = months[index + 1] ?? null;
+          const previous = combined.at(-1);
+          if (previous?.ends_month === month && previous.limit_minor === amount.minorUnits) previous.ends_month = ends;
+          else combined.push({ id: JSON.stringify([month, currency, targetId]), month, currency,
+            category_id: targetId, limit_minor: amount.minorUnits, ends_month: ends });
+        }
+        await this.db.runAsync('DELETE FROM budgets WHERE category_id IN (?, ?) AND currency = ?', sourceId, targetId, currency);
+        for (const row of combined) {
+          await this.db.runAsync('INSERT INTO budgets (id, month, currency, category_id, limit_minor, ends_month) VALUES (?, ?, ?, ?, ?, ?)',
+            row.id, row.month, row.currency, row.category_id, row.limit_minor, row.ends_month);
+        }
       }
       await this.db.runAsync('UPDATE merchant_rules SET category_id = ? WHERE category_id = ?', targetId, sourceId);
       if (source.type === 'expense') {

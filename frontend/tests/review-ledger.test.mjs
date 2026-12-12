@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { openLedger } from './audit-ledger-helpers.mjs';
+import { budgetsForMonth } from '../src/domain/ledger/planning.ts';
+
+test('D-01: merging overlapping limits preserves starts, gaps, currency and end months', async t => {
+  const { archive } = await openLedger(t);
+  const a = await archive.createCategory('Cibo', 'expense');
+  const b = await archive.createCategory('Bar', 'expense');
+  await archive.saveBudget('2026-01', { currency: 'EUR', minorUnits: 10000 }, a);
+  await archive.endBudget('2026-03', 'EUR', a);
+  await archive.saveBudget('2026-02', { currency: 'EUR', minorUnits: 5000 }, b);
+  await archive.endBudget('2026-04', 'EUR', b);
+  await archive.saveBudget('2026-05', { currency: 'EUR', minorUnits: 2000 }, b);
+  await archive.saveBudget('2026-02', { currency: 'USD', minorUnits: 3000 }, a);
+  await archive.mergeCategories(a, b);
+  await archive.restoreBackup(await archive.exportBackup());
+  const { budgets } = await archive.planning();
+  assert.ok(budgets.every(row => row.category_id === b));
+  const amount = (month, currency) => budgetsForMonth(budgets, '2026-0' + month).find(row => row.currency === currency)?.limit_minor;
+  assert.deepEqual([1, 2, 3, 4, 5].map(m => amount(m, 'EUR')), [10000, 15000, 5000, undefined, 2000]);
+  assert.equal(amount(2, 'USD'), 3000);
+});
