@@ -29,6 +29,7 @@ import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
 import { AssetsSwitch } from './assets-switch';
 import { Sparkline } from './balance-chart';
 import { GradientKpi, KpiBars, KpiTrend, kpiText } from './gradient-kpi';
+import { monthChangeLabel } from './investment-format';
 import { accountKind, convertedBalance, kindGroups, kindLabels, netWorth, type AccountKind } from './totals';
 
 const starters: { kind: Kind; name: string; icon: IconName; tint: string }[] = [
@@ -314,7 +315,6 @@ type Totals = ReturnType<typeof netWorth>;
 function NetWorthHero({ totals, snapshot, currency, desktop }: { totals: Totals; snapshot: LedgerSnapshot; currency: CurrencyCode; desktop: boolean }) {
   const { t, language } = useLanguage();
   const change = totals.total.minorUnits - totals.monthStart;
-  const percent = totals.monthStart !== 0 ? (change / Math.abs(totals.monthStart)) * 100 : 0;
   const tone = change > 0 ? color.positive : change < 0 ? color.negative : color.textSecondary;
   const end = today();
   const manual = totals.included.filter(account => account.currency !== currency && totals.manualQuotes.has(account.id));
@@ -328,7 +328,7 @@ function NetWorthHero({ totals, snapshot, currency, desktop }: { totals: Totals;
           <View style={[styles.pill, { backgroundColor: withAlpha(tone, 0.14) }]}>
             <Icon name={change > 0 ? 'arrowUp' : 'arrowDown'} size={12} tint={tone} />
             <Text style={[styles.pillText, { color: tone }]}>
-              {t('{0} da inizio mese', `${change > 0 ? '+' : '−'}${formatCompact(Math.abs(percent), language, 1)} %`)}
+              {t('{0} da inizio mese', monthChangeLabel(totals.monthStart, totals.total, language))}
             </Text>
           </View>
         )}

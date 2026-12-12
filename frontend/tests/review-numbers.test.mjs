@@ -57,3 +57,9 @@ test('N-06: use positive assets for both the investment ring and its label', asy
   assert.equal(allocationPercent(-100, 0), null);
   assert.equal(allocationPercent(300, 100), 25);
 });
+
+test('N-07: show an absolute change for a zero opening balance', async () => {
+  const { monthChangeLabel } = await import('../src/features/accounts/investment-format.ts');
+  assert.match(monthChangeLabel(0, { currency: 'EUR', minorUnits: 10000 }, 'it'), /^\+100,00\s*€/);
+  assert.equal(monthChangeLabel(10000, { currency: 'EUR', minorUnits: 12500 }, 'it'), '+25 %');
+});
