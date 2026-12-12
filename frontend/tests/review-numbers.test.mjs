@@ -75,7 +75,7 @@ test('N-08: movement bars end at the requested month even after a century', asyn
 
 test('R-01: an explicit foreign currency requires manual account and amount selection', async () => {
   const { parseReceipt } = await import('../src/features/receipts/parser.ts');
-  for (const marker of ['Currency USD', 'Valuta: CHF', '£4.00', 'USD 4.00', '4.00 CAD']) {
+  for (const marker of ['Currency USD', 'Valuta: CHF', '£4.00', 'USD 4.00', '4.00 CAD', 'IVA 4.00 USD', 'JPY 400', '4.00 chf', 'EUR 4.00 USD 4.25']) {
     const result = parseReceipt('Bar\n' + marker + '\nCoffee 4.00\nTOTAL 4.00');
     assert.equal(result.checkCurrency, true);
     assert.equal(result.total.value, null);

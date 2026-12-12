@@ -44,11 +44,13 @@ function readDate(line: string) {
 // Look for currency context, not arbitrary three-letter words in the merchant name.
 function hasForeignCurrency(row: string) {
   if (/[$£¥₹₩₺₽₫₴₪฿]/u.test(row)) return true;
-  const code = row.match(/\b(?:currency|valuta)\s*[:=]?\s*([a-z]{3})\b/i)?.[1]
-    ?? row.match(/\b([A-Z]{3})\s*\d+[.,]\d+\b/)?.[1]
-    ?? row.match(/\d+[.,]\d+\s*([A-Z]{3})\b/)?.[1]
-    ?? row.match(/^([A-Z]{3})$/)?.[1];
-  return !!code && code.toUpperCase() !== 'EUR' && Object.hasOwn(currencyDecimals, code.toUpperCase());
+  const codes = [
+    row.match(/\b(?:currency|valuta)\s*[:=]?\s*([a-z]{3})\b/i)?.[1],
+    row.match(/^([A-Z]{3})$/)?.[1],
+    ...Array.from(row.matchAll(/\b([A-Z]{3})\s*\d+(?:[.,]\d+)*\b/gi), match => match[1]),
+    ...Array.from(row.matchAll(/\d+(?:[.,]\d+)*\s*([A-Z]{3})\b/gi), match => match[1]),
+  ];
+  return codes.some(code => code && code.toUpperCase() !== 'EUR' && Object.hasOwn(currencyDecimals, code.toUpperCase()));
 }
 
 export function parseReceipt(text: string, readingConfidence = 100): ParsedReceipt {
