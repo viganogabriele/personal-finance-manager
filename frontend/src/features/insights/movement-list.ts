@@ -1,5 +1,6 @@
 import type { Movement } from '../../domain/ledger/ledger.ts';
 import type { CurrencyCode } from '../../domain/ledger/money.ts';
+import { shiftMonth } from '../../ui/format.ts';
 import { expenseOutcomes, shareProgress } from '../../domain/ledger/reimbursements.ts';
 import type { Reimbursements } from '../../domain/ledger/reimbursements.ts';
 
@@ -167,11 +168,6 @@ export type FlowBars = { unit: 'day' | 'month'; bars: FlowBar[] };
 
 const maxMonthBars = 24;
 
-function nextMonth(month: string) {
-  const [year, value] = month.split('-').map(Number);
-  return value === 12 ? `${String(year + 1).padStart(4, '0')}-01` : `${String(year).padStart(4, '0')}-${String(value + 1).padStart(2, '0')}`;
-}
-
 /**
  * Bars of the Movimenti summary. Up to two months: one bar per calendar day (key YYYY-MM-DD). Longer periods (a year,
  * a long range, everything): one bar per month (key YYYY-MM), every month of the period or, for "everything", from the
@@ -200,9 +196,10 @@ export function flowBars(movements: readonly Movement[], period: { from: string;
     const to = period ? period.to.slice(0, 7) : last;
     if (from && to) {
       // Walk back from the end, so a very long range never builds more than the bars it shows.
-      const all: string[] = [];
-      for (let month = from; month <= to && all.length < 1200; month = nextMonth(month)) all.push(month);
-      keys.push(...all.slice(-maxMonthBars));
+      for (let month = to; month >= from && keys.length < maxMonthBars; month = shiftMonth(month, -1)) {
+        keys.unshift(month);
+        if (month === from) break;
+      }
     }
   }
   return { unit, bars: keys.map(key => totals.get(key) ?? { key, expense: 0n, income: 0n }) };

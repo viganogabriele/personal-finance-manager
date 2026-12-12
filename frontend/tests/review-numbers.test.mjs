@@ -63,3 +63,12 @@ test('N-07: show an absolute change for a zero opening balance', async () => {
   assert.match(monthChangeLabel(0, { currency: 'EUR', minorUnits: 10000 }, 'it'), /^\+100,00\s*€/);
   assert.equal(monthChangeLabel(10000, { currency: 'EUR', minorUnits: 12500 }, 'it'), '+25 %');
 });
+
+test('N-08: movement bars end at the requested month even after a century', async () => {
+  const { flowBars } = await import('../src/features/insights/movement-list.ts');
+  const movement = { date: '2026-12-01', type: 'expense', amount: { currency: 'EUR', minorUnits: 100 } };
+  const { bars } = flowBars([movement], { from: '1926-01-01', to: '2026-12-31' }, 'EUR');
+  assert.equal(bars.length, 24);
+  assert.equal(bars[0].key, '2025-01');
+  assert.equal(bars.at(-1).expense, 100n);
+});
