@@ -121,7 +121,16 @@ function adoptRemoteNames(base: BackupTables, local: BackupTables, remote: Backu
     local.reimbursement_shares = move(local.reimbursement_shares, 'person_id', people);
     local.personal_loans = move(local.personal_loans, 'person_id', people);
   }
-  local.preferences = move(local.preferences, 'value', new Map([...categories, ...people]));
+  for (const row of local.preferences) {
+    if (row.key === 'interest_categories') {
+      const ids = String(row.value).split(',').map(id => categories.get(id)?.id ?? id);
+      row.value = [...new Set(ids)].join(',');
+    } else if (row.key === 'last_category_expense' || row.key === 'last_category_income') {
+      row.value = categories.get(row.value)?.id ?? row.value;
+    } else if (row.key === 'reimbursement_person') {
+      row.value = people.get(row.value)?.id ?? row.value;
+    }
+  }
 }
 
 // These amounts inherit the account currency instead of storing their own code.

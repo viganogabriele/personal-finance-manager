@@ -103,3 +103,13 @@ test('S-06: identical draft confirmations with independently created categories 
   assert.deepEqual(result.movements.map(row => row.id), [winner]);
   assert.equal(result.payment_drafts[0].movement_id, winner);
 });
+
+test('S-07: adoption maps each selected interest category separately', async t => {
+  let existing;
+  const { base, left, right } = await pair(t, async a => { existing = await a.createCategory('Cedole', 'income'); });
+  const old = await left.createCategory('Interessi', 'income');
+  const current = await right.createCategory('Interessi', 'income');
+  await left.savePreference('interest_categories', [old, existing].join(','));
+  const result = parseBackup(mergeArchives(base, await left.exportBackup(), await right.exportBackup()));
+  assert.equal(result.preferences.find(row => row.key === 'interest_categories').value, [current, existing].join(','));
+});
