@@ -154,10 +154,30 @@ function checkCurrencyChanges(base: BackupTables, changed: BackupTables, other: 
   }
 }
 
+// A reconciliation sets a balance. Its adjustment is not an independent deposit.
+function checkReconciliations(base: BackupTables, local: BackupTables, remote: BackupTables) {
+  const known = new Set(base.reconciliations.map(row => row.id));
+  const day = (row: BackupRow) => JSON.stringify([row.account_id, row.date]);
+  const additions = new Map<string, Set<BackupRow['id']>>();
+  for (const row of remote.reconciliations) {
+    if (known.has(row.id) || !row.adjustment_minor) continue;
+    const ids = additions.get(day(row)) ?? new Set();
+    ids.add(row.id);
+    additions.set(day(row), ids);
+  }
+  for (const row of local.reconciliations) {
+    const ids = additions.get(day(row));
+    if (ids && !known.has(row.id) && row.adjustment_minor && !ids.has(row.id)) {
+      throw new ArchiveMergeConflict(['reconciliations']);
+    }
+  }
+}
+
 export function mergeArchives(common: string, device: string, server: string) {
   const base = parseBackup(common);
   const local = parseBackup(device);
   const remote = parseBackup(server);
+  checkReconciliations(base, local, remote);
   checkCurrencyChanges(base, local, remote);
   checkCurrencyChanges(base, remote, local);
   deduplicateDraftConfirmations(base, local, remote);

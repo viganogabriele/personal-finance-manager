@@ -39,3 +39,11 @@ test('S-01: an offline currency change cannot reinterpret new account amounts', 
     frequency: 'monthly', amount_minor: 1299, starts_on: date, estimated: 0 });
   await expectConflict(devices, 'recurrences');
 });
+
+test('S-02: concurrent balance checks cannot add two adjustments to the same book balance', async t => {
+  const devices = await pair(t);
+  for (const archive of [devices.left, devices.right]) {
+    await archive.balanceAccount({ accountId: 'a', reported: eur(10000), expectedBalance: 0, date, mode: 'adjustment' });
+  }
+  await expectConflict(devices, 'reconciliations');
+});
