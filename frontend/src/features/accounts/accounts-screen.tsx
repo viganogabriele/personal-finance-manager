@@ -281,7 +281,7 @@ export function AccountsScreen() {
         {hasAccounts && (
           <View style={styles.side}>
             <AccountKpis totals={totals} snapshot={snapshot} currency={preferredCurrency} end={end} layout="stack" />
-            <WhereMoneyIs totals={totals} snapshot={snapshot} currency={preferredCurrency} />
+            <WhereMoneyIs totals={totals} currency={preferredCurrency} />
           </View>
         )}
       </View>
@@ -442,12 +442,9 @@ function AccountKpis({ totals, snapshot, currency, end, layout }: {
  * Side card: where the money of the total is, account by account. A donut of the accounts with money (each in its own
  * colour) and the list with amount and share; accounts in the red (cards, loans) are listed apart, under "Debiti".
  */
-function WhereMoneyIs({ totals, snapshot, currency }: { totals: Totals; snapshot: LedgerSnapshot; currency: CurrencyCode }) {
+function WhereMoneyIs({ totals, currency }: { totals: Totals; currency: CurrencyCode }) {
   const { t, language } = useLanguage();
-  const value = (account: LedgerAccount) => account.currency === currency
-    ? snapshot.balances.get(account.id)?.minorUnits ?? 0
-    : convertedBalance(snapshot, account, currency)?.minorUnits;
-  const parts = totals.included.map(account => ({ account, look: accountAppearance(account), value: value(account) }))
+  const parts = totals.included.map(account => ({ account, look: accountAppearance(account), value: totals.accountValues.get(account.id) }))
     .filter((part): part is { account: LedgerAccount; look: ReturnType<typeof accountAppearance>; value: number } => part.value !== undefined && part.value !== 0)
     .sort((a, b) => b.value - a.value);
   const assets = parts.filter(part => part.value > 0);

@@ -55,8 +55,10 @@ export function netWorth(snapshot: LedgerSnapshot, currency: CurrencyCode, end: 
     }
     return [...totals].map(([currency, minorUnits]) => ({ currency, minorUnits }));
   }
+  const accountValues = new Map(convertible.map(account =>
+    [account.id, Number(convert(account, todayValue(account)))] as const));
   const liquidity = convertible.filter(account => !isInvestmentAccount(account))
-    .reduce((sum, account) => sum + Number(convert(account, todayValue(account)) ?? 0n), 0);
+    .reduce((sum, account) => sum + accountValues.get(account.id)!, 0);
   const investments = portfolioFigures({
     accounts: snapshot.accounts.filter(account => !account.archived && isInvestmentAccount(account)),
     valuations: snapshot.valuations, movements, accountRefs, asOf: end,
@@ -81,6 +83,7 @@ export function netWorth(snapshot: LedgerSnapshot, currency: CurrencyCode, end: 
     monthStart,
     previousMonthStart,
     missing: missingAmounts(unpriced),
+    accountValues,
     included,
     excluded,
     manualQuotes,

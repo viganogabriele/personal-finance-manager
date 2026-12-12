@@ -33,3 +33,11 @@ test('N-02: missing quotes disclose the investment valuation, even without depos
     assert.deepEqual(result.investments.missing, result.missing);
   }
 });
+
+test('N-03: allocation uses the same dated value as the headline', () => {
+  const snapshot = portfolio('EUR', 0, 17500);
+  const result = netWorth(snapshot, 'EUR', '2026-12-03');
+  assert.equal(result.accountValues.get('a'), result.total.minorUnits);
+  assert.equal(result.accountValues.get('a'), 17500);
+  assert.equal(netWorth(snapshot, 'EUR', '2026-11-30').accountValues.get('a'), 0);
+});
