@@ -47,3 +47,14 @@ test('S-02: concurrent balance checks cannot add two adjustments to the same boo
   }
   await expectConflict(devices, 'reconciliations');
 });
+
+const csv = csvHeader + '\n03.12.2026,Spesa,Conto Corrente,Cibo,10.00,EUR,10.00,EUR,,Pane';
+
+test('I-01: an optional secondary value cannot mask a repeated debit', async t => {
+  const { archive } = await openLedger(t);
+  await archive.confirmImport(importFile(csv));
+  const simplified = importFile(csv.replace('EUR,10.00,EUR', 'EUR,,'));
+  assert.equal((await archive.prepareImport(simplified)).candidates.length, 1);
+  assert.equal((await archive.confirmImport(simplified)).written, 0);
+  assert.equal((await archive.confirmImport(simplified, [2])).written, 1);
+});

@@ -1,3 +1,4 @@
+import { postingFingerprint } from '../import-one-money/overlap.ts';
 import { calculateBalances, getMovementPostings } from '../../domain/ledger/ledger.ts';
 import type { LedgerAccount, Movement } from '../../domain/ledger/ledger.ts';
 import { parseAccountingDate } from '../../domain/ledger/accounting-date.ts';
@@ -330,9 +331,10 @@ export class LedgerArchive {
       file.id,
     );
     for (const match of matches) {
-      const group = overlaps.get(match.fingerprint);
+      const key = postingFingerprint(match.fingerprint);
+      const group = overlaps.get(key);
       if (group) group.push(match);
-      else overlaps.set(match.fingerprint, [match]);
+      else overlaps.set(key, [match]);
     }
     return { accounts, preview, existing, overlaps };
   }
@@ -350,7 +352,7 @@ export class LedgerArchive {
         ? preview.rows.flatMap(row => {
           if (row.status !== 'ready') return [];
           const state = existing.get(row.source.line)?.state;
-          const matches = overlaps.get(fingerprint(row));
+          const matches = overlaps.get(postingFingerprint(fingerprint(row)));
           return state !== 'recorded' && state !== 'undone' && matches ? [toCandidate(row, matches)] : [];
         })
         : [];
@@ -954,7 +956,7 @@ export class LedgerArchive {
           continue;
         }
         const key = fingerprint(row);
-        if (previous?.state !== 'undone' && overlaps.has(key) && !accepted.has(row.source.line)) {
+        if (previous?.state !== 'undone' && overlaps.has(postingFingerprint(key)) && !accepted.has(row.source.line)) {
           await this.putSource(file, row, 'review', key, null);
           outcome.review++;
           continue;
