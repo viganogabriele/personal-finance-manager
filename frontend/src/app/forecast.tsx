@@ -216,6 +216,10 @@ export default function ForecastScreen() {
     }
   }
 
+  const addInSchedule = desktop && !visibleOccurrences.length;
+  const addDueDate = !rule && <Button label={t('Aggiungi scadenza')} icon="plus" variant="light" fit disabled={busy} onPress={() => {
+    setRule({ id: randomUUID(), name: '', kind: 'expense', repeat: 'monthly', estimated: 0, date: calendarDay ?? calendarFrom, amount: '' });
+  }} />;
   const calendarColumns = account && tab === 'calendar' ? [
     <View key="calendar-controls" style={styles.stack}>
       <Card>
@@ -245,9 +249,7 @@ export default function ForecastScreen() {
             setNotify(enabled);
             if (!notify && !enabled) setError(t('Consenti le notifiche nelle impostazioni del dispositivo.'));
           }, t('Impossibile aggiornare i promemoria.'))} />}
-        {!rule && <Button label={t('Aggiungi scadenza')} icon="plus" variant="light" fit disabled={busy} onPress={() => {
-          setRule({ id: randomUUID(), name: '', kind: 'expense', repeat: 'monthly', estimated: 0, date: calendarDay ?? calendarFrom, amount: '' });
-        }} />}
+        {!addInSchedule && addDueDate}
       </Card>
       {rule && <Card>
         <CardHeader icon="calendar" title={t('Nuova scadenza')} />
@@ -286,6 +288,7 @@ export default function ForecastScreen() {
       <Card>
         <CardHeader icon="list" title={calendarDay ? dateLabel(calendarDay) : t('Tutte le scadenze')} />
         {!visibleOccurrences.length && <Text style={typography.caption}>{t('Nessuna scadenza in questo periodo.')}</Text>}
+        {addInSchedule && addDueDate}
       </Card>
       {visibleOccurrences.map(item => (
         <Card key={item.id} style={selected?.id === item.id && styles.selected}>

@@ -63,7 +63,7 @@ export function LineChart({ values, dates, tint = color.text, height = 200, form
   const line = values.length > 1 ? `M ${values.slice(0, shown).map((value, index) => `${x(index).toFixed(1)} ${y(value).toFixed(1)}`).join(' L ')}` : '';
   const area = line ? `${line} L ${x(shown - 1).toFixed(1)} ${height} L ${x(0).toFixed(1)} ${height} Z` : '';
   const current = active ?? values.length - 1;
-  const labelCount = Math.max(2, Math.min(6, Math.floor(plot / 90)));
+  const labelCount = Math.max(2, Math.min(values.length, 6, Math.floor(plot / 90)));
   const dateIndexes = values.length > 1 ? Array.from({ length: labelCount }, (_, step) => Math.round((step * (values.length - 1)) / (labelCount - 1))) : [];
 
   function pick(locationX: number) {

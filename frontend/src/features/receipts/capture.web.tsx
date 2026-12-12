@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useLanguage } from '@/i18n/use-language';
-import { Button, IconBadge, Skeleton } from '@/ui/components';
+import { Button, IconBadge, Skeleton, useLayout } from '@/ui/components';
 import { color, radius, space, type as typography } from '@/ui/theme';
 
 import type { ReceiptCaptureProps } from './capture.types';
 import { loadReceiptFile } from './decode.web';
 
 export function ReceiptCapture({ onPhoto }: ReceiptCaptureProps) {
+  const { desktop } = useLayout();
   const { t } = useLanguage();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -55,7 +56,7 @@ export function ReceiptCapture({ onPhoto }: ReceiptCaptureProps) {
       <View style={[styles.dropZone, dragging && { borderColor: color.accent }]}>
         <IconBadge icon="receipt" tint={color.accent} size={64} />
         <View style={{ gap: space.sm }}>
-          <Text style={styles.title}>{t('Trascina qui la foto di uno scontrino')}</Text>
+          <Text style={styles.title}>{desktop ? t('Trascina qui la foto di uno scontrino') : t('Scegli una foto o un PDF')}</Text>
           <Text style={styles.caption}>{t('JPG, PNG, HEIC, WebP o la prima pagina di un PDF, fino a 25 MB')}</Text>
         </View>
         {busy ? <Skeleton width={160} height={44} round={radius.button} /> : (

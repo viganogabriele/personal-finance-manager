@@ -2,6 +2,10 @@ export type Language = 'it' | 'en';
 
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
+  "1 giorno osservato": "1 day observed",
+  "{0} giorni osservati": "{0} days observed",
+  "Scegli una foto o un PDF": "Choose a photo or PDF",
+  "Usa questa opzione se hai già una copia sul server.": "Choose this option if you already have a copy on the server.",
   "Tutte le entrate delle due categorie conteranno come rendimento?": "Count all income from both categories as investment returns?",
   "Valuta estera rilevata. Scegli il conto e inserisci il totale nella valuta del conto.": "Foreign currency detected. Choose an account and enter the total in its currency.",
   "Aspetto": "Appearance",
@@ -315,7 +319,7 @@ const english: Readonly<Record<string, string>> = {
   "{0} mesi": "{0} months",
   "{0} e {1}": "{0} and {1}",
   "meno di un mese": "less than a month",
-  "Grafico del valore degli investimenti negli ultimi 6 mesi": "Chart of the value of the investments over the last 6 months",
+  "Grafico del valore degli investimenti": "Investment value chart",
   "Conti di investimento": "Investment accounts",
   "Aggiungi valore": "Add value",
   "Scadenze": "Maturities",

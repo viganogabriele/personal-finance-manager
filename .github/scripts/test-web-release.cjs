@@ -116,6 +116,8 @@ async function verifyRelease(browser, url) {
   await link('Impegni').click();
   await page.waitForURL(target => target.pathname === '/commitments');
   await page.getByRole('heading', { name: 'Impegni', exact: true }).waitFor();
+  await page.goto(url + '/receipt');
+  await text('Scegli una foto o un PDF').waitFor();
   await page.goto(url + '/movements?period=all');
   await text('12 movimenti').waitFor();
   await button('Conto').click();
