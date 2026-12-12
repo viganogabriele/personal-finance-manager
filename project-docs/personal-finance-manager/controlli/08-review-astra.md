@@ -31,6 +31,7 @@ Paths start at `frontend/src/`. Abbreviations in the table are **L** for `featur
 | N-05 | Medium | Analysis | I/analysis-screen.tsx:43, L/use-local-snapshot.ts:49 | Open Analysis in two tabs. Create a €2,400 overall budget in B and return to A. A still offers Create budget. Reloading A reveals €2,400. The separate budget read depends only on archive identity and navigation focus. | Refresh planning on archive revision changes, guard stale results and show a retry state when planning fails. | M | yes: Chromium [A](08-screenshot/desktop_budget_stale.png) and [B](08-screenshot/desktop_budget_saved.png) | fixed in #83 |
 | R-01 | Medium | Receipt review | features/receipts/parser.ts:43, app/movement.tsx:219 | Parse four lines Bar, Currency USD, Coffee 4.00, TOTAL 4.00. The parser rates 400 as high confidence. With a EUR account available the form treats that as €4 and considers the total checked. | Detect explicit foreign currency evidence before assigning EUR. Require currency and amount confirmation if unsupported or ambiguous. | M | yes: parser repro and form trace, OCR engine bypassed | fixed in #83 |
 | N-06 | Medium | Investment allocation | A/investments-screen.tsx:194 | With €100 invested and −€50 liquidity the center reads 200% while the ring renders only positive assets. At −€100 liquidity the same full ring reads 0%. | Use a single denominator for the ring and label, show liabilities separately and omit an undefined net percentage. | S | yes: formula repro | fixed in #83 |
+| CI-01 | Medium | Dependency validation | frontend/package.json:7–41 | After a frozen install, pnpm exec expo install --check rejects eight versions. Both Linux runs stop before backend and sync checks. | With owner approval, align SDK dependencies and lockfile together, including frozen App Intents. Revalidate Web and sync. | M | yes: [A](https://github.com/viganogabriele/personal-finance-manager/actions/runs/48992633511) and [B](https://github.com/viganogabriele/personal-finance-manager/actions/runs/48993147194) | open |
 | N-07 | Low | Accounts | A/accounts-screen.tsx:317 | Start the month at zero and add €100. The nonzero change displays +0% because the zero denominator falls back to zero. | Display the absolute change or a new-balance label when the opening balance is zero. | S | yes: formula repro | fixed in #83 |
 | N-08 | Low | Movement chart | I/movement-list.ts:204 | Use a January 1926 to December 2026 range with a December 2026 expense. The final bucket is December 2025. The 1,200-month loop stops before the requested end, then takes the last 24 of that prefix. | Walk backward from the requested end for at most 24 months and reverse once. | S | yes: flowBars repro | fixed in #83 |
 | U-01 | Low | Accessibility | A/account-detail.tsx:202,474 | Open an account at 390 px. The chart range controls have a 30-point hit height and no extra hit area. DESIGN requires 44. | Keep the visual pill, enlarge the surrounding press target and check that adjacent targets do not overlap. | S | yes: [phone](08-screenshot/mobile__accounts__Conto_Corrente.png) and style trace | fixed in #84 |
@@ -150,3 +151,18 @@ The [capture directory](08-screenshot/) contains 108 PNGs. The base matrix cover
 The fixes preserve incompatible offline changes for review. In particular, overlapping imports and competing adjustments can require manual reconciliation. The budget merge regression now expects €110 in December because the €60 recurring limit continues alongside €50. No SQLite migration or backup format change was needed. TypeScript, Web export and the Chromium release journey passed locally. The real-iPhone checklist above remains outstanding.
 
 [PR B evidence](08-after-b/) covers seven views in both themes at 390 and 1280 px. In the [phone detail](08-after-b/mobile__investments_Titoli_demo.png), one €175 valuation now produces a €175 average over one observed day. The [desktop schedule](08-after-b/desktop_forecast.png) has one Add action beside the empty list. The [desktop sync screen](08-after-b/desktop-light_sync.png) keeps both setup paths visible. The account period tabs measured 44 × 44 CSS pixels after navigation settled. These are Web measurements. Physical-device touch and VoiceOver still need verification.
+
+### Local results and CI-01
+
+All 26 fix snapshots passed TypeScript and the frontend suite. The last runs passed 284 tests on A and 286 on B with no skips. Both Web exports and Chromium release journeys passed. Both Linux workflows failed at the same Expo version check on unchanged manifests. The workflow ran once per branch. No native build ran.
+
+| Package | Installed | Expected by Expo |
+| --- | --- | --- |
+| @expo/ui | 58.1.1 | ~58.1.2 |
+| expo | 58.1.2 | ~58.1.3 |
+| expo-app-intents | 0.5.21 | ~0.5.22 |
+| expo-camera | 58.0.14 | ~58.0.15 |
+| expo-file-system | 58.0.17 | ~58.0.18 |
+| expo-router | 58.0.35 | ~58.1.0 |
+| expo-sqlite | 58.0.18 | ~58.0.19 |
+| react-native | 0.88.1 | 0.88.2 |
