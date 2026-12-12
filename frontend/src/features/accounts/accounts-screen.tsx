@@ -29,6 +29,7 @@ import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
 import { AssetsSwitch } from './assets-switch';
 import { Sparkline } from './balance-chart';
 import { GradientKpi, KpiBars, KpiTrend, kpiText } from './gradient-kpi';
+import { monthChangeLabel } from './investment-format';
 import { accountKind, convertedBalance, kindGroups, kindLabels, netWorth, type AccountKind } from './totals';
 
 const starters: { kind: Kind; name: string; icon: IconName; tint: string }[] = [
@@ -281,7 +282,7 @@ export function AccountsScreen() {
         {hasAccounts && (
           <View style={styles.side}>
             <AccountKpis totals={totals} snapshot={snapshot} currency={preferredCurrency} end={end} layout="stack" />
-            <WhereMoneyIs totals={totals} snapshot={snapshot} currency={preferredCurrency} />
+            <WhereMoneyIs totals={totals} currency={preferredCurrency} />
           </View>
         )}
       </View>
@@ -314,7 +315,6 @@ type Totals = ReturnType<typeof netWorth>;
 function NetWorthHero({ totals, snapshot, currency, desktop }: { totals: Totals; snapshot: LedgerSnapshot; currency: CurrencyCode; desktop: boolean }) {
   const { t, language } = useLanguage();
   const change = totals.total.minorUnits - totals.monthStart;
-  const percent = totals.monthStart !== 0 ? (change / Math.abs(totals.monthStart)) * 100 : 0;
   const tone = change > 0 ? color.positive : change < 0 ? color.negative : color.textSecondary;
   const end = today();
   const manual = totals.included.filter(account => account.currency !== currency && totals.manualQuotes.has(account.id));
@@ -328,7 +328,7 @@ function NetWorthHero({ totals, snapshot, currency, desktop }: { totals: Totals;
           <View style={[styles.pill, { backgroundColor: withAlpha(tone, 0.14) }]}>
             <Icon name={change > 0 ? 'arrowUp' : 'arrowDown'} size={12} tint={tone} />
             <Text style={[styles.pillText, { color: tone }]}>
-              {t('{0} da inizio mese', `${change > 0 ? '+' : '−'}${formatCompact(Math.abs(percent), language, 1)} %`)}
+              {t('{0} da inizio mese', monthChangeLabel(totals.monthStart, totals.total, language))}
             </Text>
           </View>
         )}
@@ -442,12 +442,9 @@ function AccountKpis({ totals, snapshot, currency, end, layout }: {
  * Side card: where the money of the total is, account by account. A donut of the accounts with money (each in its own
  * colour) and the list with amount and share; accounts in the red (cards, loans) are listed apart, under "Debiti".
  */
-function WhereMoneyIs({ totals, snapshot, currency }: { totals: Totals; snapshot: LedgerSnapshot; currency: CurrencyCode }) {
+function WhereMoneyIs({ totals, currency }: { totals: Totals; currency: CurrencyCode }) {
   const { t, language } = useLanguage();
-  const value = (account: LedgerAccount) => account.currency === currency
-    ? snapshot.balances.get(account.id)?.minorUnits ?? 0
-    : convertedBalance(snapshot, account, currency)?.minorUnits;
-  const parts = totals.included.map(account => ({ account, look: accountAppearance(account), value: value(account) }))
+  const parts = totals.included.map(account => ({ account, look: accountAppearance(account), value: totals.accountValues.get(account.id) }))
     .filter((part): part is { account: LedgerAccount; look: ReturnType<typeof accountAppearance>; value: number } => part.value !== undefined && part.value !== 0)
     .sort((a, b) => b.value - a.value);
   const assets = parts.filter(part => part.value > 0);

@@ -2,6 +2,8 @@ export type Language = 'it' | 'en';
 
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
+  "Tutte le entrate delle due categorie conteranno come rendimento?": "Count all income from both categories as investment returns?",
+  "Valuta estera rilevata. Scegli il conto e inserisci il totale nella valuta del conto.": "Foreign currency detected. Choose an account and enter the total in its currency.",
   "Aspetto": "Appearance",
   "Debiti e prestiti": "Debts and loans",
   "Vedrai un’anteprima dei movimenti prima di salvarli.": "You will see a preview of the transactions before saving them.",

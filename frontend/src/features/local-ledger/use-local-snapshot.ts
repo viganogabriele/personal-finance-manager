@@ -77,5 +77,5 @@ export function useLocalSnapshot() {
     setAttempt(value => value + 1);
   }
 
-  return { state, retry, setState };
+  return { state, retry, setState, refresh: () => setAttempt(value => value + 1) };
 }

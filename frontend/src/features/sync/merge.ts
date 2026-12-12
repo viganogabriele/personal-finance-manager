@@ -1,3 +1,4 @@
+import { postingFingerprint } from '../import-one-money/overlap.ts';
 import { backupColumns, backupTables, parseBackup, serializeBackup } from '../local-ledger/backup.ts';
 import type { BackupRow, BackupTable, BackupTables } from '../local-ledger/backup.ts';
 
@@ -111,22 +112,106 @@ function adoptRemoteNames(base: BackupTables, local: BackupTables, remote: Backu
       if (!twin || typeof row.payload !== 'string') return row;
       return { ...row, category_id: twin.id, payload: JSON.stringify({ ...JSON.parse(row.payload), categoryId: twin.id }) };
     });
-    local.budgets = move(local.budgets, 'category_id', categories);
+    local.budgets = move(local.budgets, 'category_id', categories).map(row => ({
+      ...row, id: JSON.stringify([row.month, row.currency, row.category_id]),
+    }));
     local.merchant_rules = move(local.merchant_rules, 'category_id', categories);
   }
   if (people.size) {
     local.reimbursement_shares = move(local.reimbursement_shares, 'person_id', people);
     local.personal_loans = move(local.personal_loans, 'person_id', people);
   }
-  local.preferences = move(local.preferences, 'value', new Map([...categories, ...people]));
+  for (const row of local.preferences) {
+    if (row.key === 'interest_categories') {
+      const ids = String(row.value).split(',').map(id => categories.get(id)?.id ?? id);
+      row.value = [...new Set(ids)].join(',');
+    } else if (row.key === 'last_category_expense' || row.key === 'last_category_income') {
+      row.value = categories.get(row.value)?.id ?? row.value;
+    } else if (row.key === 'reimbursement_person') {
+      row.value = people.get(row.value)?.id ?? row.value;
+    }
+  }
+}
+
+// These amounts inherit the account currency instead of storing their own code.
+function checkCurrencyChanges(base: BackupTables, changed: BackupTables, other: BackupTables) {
+  const prior = byKey('accounts', base.accounts);
+  const opposite = byKey('accounts', other.accounts);
+  const affected = new Set(changed.accounts.filter(row => {
+    const key = rowKey('accounts', row);
+    return prior.has(key) && prior.get(key)?.currency !== row.currency && opposite.get(key)?.currency !== row.currency;
+  }).map(row => row.id));
+  if (!affected.size) return;
+  for (const table of ['account_valuations', 'recurrences', 'savings_goals', 'reconciliations'] as const) {
+    const original = byKey(table, base[table]);
+    for (const row of other[table]) {
+      if (affected.has(row.account_id) && rowValue(table, row) !== rowValue(table, original.get(rowKey(table, row)))) {
+        throw new ArchiveMergeConflict([table]);
+      }
+    }
+  }
+  const rules = new Set(other.recurrences.filter(row => affected.has(row.account_id)).map(row => row.id));
+  const exceptions = byKey('occurrence_exceptions', base.occurrence_exceptions);
+  for (const row of other.occurrence_exceptions) {
+    const old = exceptions.get(rowKey('occurrence_exceptions', row));
+    if (rules.has(row.recurrence_id) && row.amount_minor != null && old?.amount_minor !== row.amount_minor) {
+      throw new ArchiveMergeConflict(['occurrence_exceptions']);
+    }
+  }
+  const drafts = byKey('payment_drafts', base.payment_drafts);
+  for (const row of other.payment_drafts) {
+    if (row.status !== 'pending' || drafts.get(rowKey('payment_drafts', row))?.details === row.details) continue;
+    const details = JSON.parse(String(row.details));
+    if (details.amount && affected.has(details.accountId)) throw new ArchiveMergeConflict(['payment_drafts']);
+  }
+}
+
+// A reconciliation sets a balance. Its adjustment is not an independent deposit.
+function checkReconciliations(base: BackupTables, local: BackupTables, remote: BackupTables) {
+  const known = new Set(base.reconciliations.map(row => row.id));
+  const day = (row: BackupRow) => JSON.stringify([row.account_id, row.date]);
+  const additions = new Map<string, Set<BackupRow['id']>>();
+  for (const row of remote.reconciliations) {
+    if (known.has(row.id) || !row.adjustment_minor) continue;
+    const ids = additions.get(day(row)) ?? new Set();
+    ids.add(row.id);
+    additions.set(day(row), ids);
+  }
+  for (const row of local.reconciliations) {
+    const ids = additions.get(day(row));
+    if (ids && !known.has(row.id) && row.adjustment_minor && !ids.has(row.id)) {
+      throw new ArchiveMergeConflict(['reconciliations']);
+    }
+  }
+}
+
+function checkImportedPostings(base: BackupTables, local: BackupTables, remote: BackupTables) {
+  const known = new Set(base.movements.map(row => row.id));
+  const additions = (tables: BackupTables) => tables.import_rows.filter(row =>
+    row.state === 'recorded' && row.movement_id !== null && !known.has(row.movement_id));
+  const posted = new Map<string, Set<BackupRow['movement_id']>>();
+  for (const row of additions(remote)) {
+    const key = postingFingerprint(String(row.fingerprint));
+    const ids = posted.get(key) ?? new Set();
+    ids.add(row.movement_id);
+    posted.set(key, ids);
+  }
+  for (const row of additions(local)) {
+    const ids = posted.get(postingFingerprint(String(row.fingerprint)));
+    if (ids && !ids.has(row.movement_id)) throw new ArchiveMergeConflict(['import_rows']);
+  }
 }
 
 export function mergeArchives(common: string, device: string, server: string) {
   const base = parseBackup(common);
   const local = parseBackup(device);
   const remote = parseBackup(server);
-  deduplicateDraftConfirmations(base, local, remote);
+  checkImportedPostings(base, local, remote);
+  checkReconciliations(base, local, remote);
+  checkCurrencyChanges(base, local, remote);
+  checkCurrencyChanges(base, remote, local);
   adoptRemoteNames(base, local, remote);
+  deduplicateDraftConfirmations(base, local, remote);
   const merged = {} as BackupTables;
   const conflicts: BackupTable[] = [];
   for (const table of backupTables) {

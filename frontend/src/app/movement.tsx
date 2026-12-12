@@ -220,12 +220,12 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
             const receiptAccount = choices.accountId
               ?? (parsed?.total.value && snapshot.accounts.find(item => item.id === suggestedAccount)?.currency !== 'EUR' ? euroAccount?.id ?? '' : suggestedAccount);
             setMerchant(name);
-            setAccountId(receiptAccount);
+            setAccountId(parsed?.checkCurrency ? '' : receiptAccount);
             setCategory(choices.category ?? '');
             setDate(parsed?.date.value ?? today());
             if (parsed?.total.value) setAmount(amountInput({ currency: 'EUR', minorUnits: parsed.total.value }));
             setVerified({
-              account: Boolean(choices.accountId), category: Boolean(choices.category), merchant: parsed?.merchant.confidence === 'high',
+              account: !parsed?.checkCurrency && Boolean(choices.accountId), category: Boolean(choices.category), merchant: parsed?.merchant.confidence === 'high',
               date: parsed?.date.confidence === 'high', total: parsed?.total.confidence === 'high',
             });
             return;
@@ -291,7 +291,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   function suggestFromMerchant() {
     if (!data) return;
     const choices = receiptSuggestions(data, merchantRules, merchant, amount ? currency : undefined);
-    if (!verified.account && choices.accountId) { setAccountId(choices.accountId); verify('account'); }
+    if (!parsed?.checkCurrency && !verified.account && choices.accountId) { setAccountId(choices.accountId); verify('account'); }
     if (!verified.category && choices.category) { setCategory(choices.category); verify('category'); }
   }
 
@@ -693,6 +693,9 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   const form = data && (
     <View style={[{ gap: 10 }, desktop && receiptImage && { flex: 2, minWidth: 0 }]}>
       {receipt && <Text style={typography.caption}>{t('Da scontrino del {0}', shortDate(date, language))}</Text>}
+      {parsed?.checkCurrency && (!source || !verified.total) && (
+        <Text accessibilityRole="alert" style={typography.body}>{t('Valuta estera rilevata. Scegli il conto e inserisci il totale nella valuta del conto.')}</Text>
+      )}
       {!desktop && receiptImage && (receipt ? (
         <View style={styles.receiptSummary}>
           <ReceiptImage uri={receiptImage} height={132} style={{ width: 92 }} />

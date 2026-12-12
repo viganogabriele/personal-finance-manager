@@ -2,7 +2,7 @@ import { Link } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { investmentSummary, investmentValueSeries, isInvestmentAccount, paidOn } from '@/domain/ledger/investments';
+import { firstAccountDate, investmentSummary, investmentValueSeries, isInvestmentAccount, paidOn } from '@/domain/ledger/investments';
 import type { LedgerAccount, Movement } from '@/domain/ledger/ledger';
 import { moneyFromMinorUnits } from '@/domain/ledger/money';
 import { accountAppearance, lookups, movementVisual } from '@/features/insights/rows';
@@ -75,7 +75,7 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
     .sort((a, b) => b.movement.date.localeCompare(a.movement.date)), [snapshot.entries, account.id]);
 
   const end = today();
-  const first = entries[entries.length - 1]?.movement.date;
+  const first = firstAccountDate(account.id, entries[entries.length - 1]?.movement.date, investment ? snapshot.valuations : []);
   const allDays = Math.max(30, first ? daysBetween(first, end) : 30);
   // Ranges longer than the account's history are not offered; "Tutto" always is.
   const offered = ranges.filter(item => !item.days || item.days < allDays || item.key === '1M');

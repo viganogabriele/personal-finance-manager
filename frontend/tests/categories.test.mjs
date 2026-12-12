@@ -147,7 +147,7 @@ test('merges movement and budget references, including existing limits of the sa
   assert.equal((await archive.listDrafts())[0].details.category, 'Alimentari');
   const backup = JSON.parse(await archive.exportBackup());
   assert.deepEqual(backup.tables.budgets.map(budget => [budget.month, budget.category_id, budget.limit_minor]).sort(),
-    [['2026-11', target, 10000], ['2026-12', target, 5000]]);
+    [['2026-11', target, 10000], ['2026-12', target, 11000]]);
   const copy = open();
   await copy.initialize();
   await copy.restoreBackup(JSON.stringify(backup));

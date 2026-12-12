@@ -1,3 +1,4 @@
+import { postingFingerprint } from '../import-one-money/overlap.ts';
 import { calculateBalances, getMovementPostings } from '../../domain/ledger/ledger.ts';
 import type { LedgerAccount, Movement } from '../../domain/ledger/ledger.ts';
 import { parseAccountingDate } from '../../domain/ledger/accounting-date.ts';
@@ -6,7 +7,7 @@ import { parseMaturity, parseValuation } from '../../domain/ledger/investments.t
 import type { AccountValuation } from '../../domain/ledger/investments.ts';
 import { currencyDecimals, moneyFromMinorUnits, parseCurrencyCode } from '../../domain/ledger/money.ts';
 import type { CurrencyCode, Money } from '../../domain/ledger/money.ts';
-import { parseMonth, parseReferenceQuote } from '../../domain/ledger/planning.ts';
+import { budgetsForMonth, parseMonth, parseReferenceQuote } from '../../domain/ledger/planning.ts';
 import type { Budget, ReferenceQuote, SavingsAllocation, SavingsGoal } from '../../domain/ledger/planning.ts';
 import { normalizeTag } from '../quick-add/note-tags.ts';
 import { merchantKey } from '../../domain/ledger/merchant-rule.ts';
@@ -19,7 +20,7 @@ import type { CsvMapping } from '../import-one-money/column-mapping.ts';
 import { previewOneMoneyImport } from '../import-one-money/preview.ts';
 import type { ImportAccountChoices, OneMoneyPreview } from '../import-one-money/preview.ts';
 import { backupColumns, backupTables, parseBackup, serializeBackup } from './backup.ts';
-import { isPreferenceKey, parsePreference } from '../../domain/ledger/preferences.ts';
+import { isPreferenceKey, parseInterestCategories, parsePreference } from '../../domain/ledger/preferences.ts';
 import type { PreferenceKey, Preferences } from '../../domain/ledger/preferences.ts';
 import { canLinkOccurrence, validateOccurrenceException, validateRecurrence } from '../../domain/ledger/forecast.ts';
 import type { OccurrenceException, Recurrence } from '../../domain/ledger/forecast.ts';
@@ -223,7 +224,8 @@ export class LedgerArchive {
     const personalLoans = await this.db.getAllAsync<{ account_id: string; person_id: string }>('SELECT * FROM personal_loans');
     const preferences = await this.readPreferences();
     const valuations = await this.db.getAllAsync<AccountValuation>('SELECT account_id, date, value_minor FROM account_valuations ORDER BY account_id, date');
-    return { preferences, valuations, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
+    const budgets = await this.db.getAllAsync<Budget>('SELECT * FROM budgets ORDER BY month DESC, currency, id');
+    return { preferences, budgets, valuations, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
       manualRates: await this.db.getAllAsync<{ account_id: string; date: string; currency: string; units_per_eur: string }>(
         "SELECT account_id,date,currency,units_per_eur FROM reference_rates WHERE source='manual'"),
       quotes: await this.readReferenceQuotes(), ...await this.readCalendar() };
@@ -330,9 +332,10 @@ export class LedgerArchive {
       file.id,
     );
     for (const match of matches) {
-      const group = overlaps.get(match.fingerprint);
+      const key = postingFingerprint(match.fingerprint);
+      const group = overlaps.get(key);
       if (group) group.push(match);
-      else overlaps.set(match.fingerprint, [match]);
+      else overlaps.set(key, [match]);
     }
     return { accounts, preview, existing, overlaps };
   }
@@ -350,7 +353,7 @@ export class LedgerArchive {
         ? preview.rows.flatMap(row => {
           if (row.status !== 'ready') return [];
           const state = existing.get(row.source.line)?.state;
-          const matches = overlaps.get(fingerprint(row));
+          const matches = overlaps.get(postingFingerprint(fingerprint(row)));
           return state !== 'recorded' && state !== 'undone' && matches ? [toCandidate(row, matches)] : [];
         })
         : [];
@@ -459,7 +462,7 @@ export class LedgerArchive {
     });
   }
 
-  mergeCategories(sourceId: string, targetId: string) {
+  mergeCategories(sourceId: string, targetId: string, countAsInterest?: boolean) {
     return this.atomic(async () => {
       const categories = await this.db.getAllAsync<CategoryRow>('SELECT * FROM categories WHERE id IN (?, ?)', sourceId, targetId);
       const source = categories.find(category => category.id === sourceId);
@@ -477,19 +480,30 @@ export class LedgerArchive {
         await this.db.runAsync('UPDATE movements SET category_id = ?, payload = ? WHERE id = ?', targetId, payload, movement.id);
       }
 
-      const budgets = await this.db.getAllAsync<Budget>('SELECT * FROM budgets WHERE category_id = ?', sourceId);
-      for (const budget of budgets) {
-        const id = JSON.stringify([budget.month, budget.currency, targetId]);
-        const [existing] = await this.db.getAllAsync<Budget>('SELECT * FROM budgets WHERE id = ?', id);
-        const { minorUnits } = moneyFromMinorUnits(budget.limit_minor + (existing?.limit_minor ?? 0), budget.currency);
-        const ends = existing ? (existing.ends_month === null || budget.ends_month === null ? null
-          : existing.ends_month > budget.ends_month ? existing.ends_month : budget.ends_month) : budget.ends_month;
-        await this.db.runAsync(
-          `INSERT INTO budgets (id, month, currency, category_id, limit_minor, ends_month) VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET limit_minor = excluded.limit_minor, ends_month = excluded.ends_month`,
-          id, budget.month, budget.currency, targetId, minorUnits, ends,
-        );
-        await this.db.runAsync('DELETE FROM budgets WHERE id = ?', budget.id);
+      const budgets = await this.db.getAllAsync<Budget>(
+        'SELECT * FROM budgets WHERE category_id IN (?, ?)', sourceId, targetId,
+      );
+      // A limit continues across months. Rebuild only affected currencies at each change boundary.
+      const currencies = new Set(budgets.filter(row => row.category_id === sourceId).map(row => row.currency));
+      for (const currency of currencies) {
+        const rows = budgets.filter(row => row.currency === currency);
+        const months = [...new Set(rows.flatMap(row => row.ends_month ? [row.month, row.ends_month] : [row.month]))].sort();
+        const combined: Budget[] = [];
+        for (const [index, month] of months.entries()) {
+          const active = budgetsForMonth(rows, month);
+          if (!active.length) continue;
+          const amount = moneyFromMinorUnits(active.reduce((sum, row) => sum + row.limit_minor, 0), currency);
+          const ends = months[index + 1] ?? null;
+          const previous = combined.at(-1);
+          if (previous?.ends_month === month && previous.limit_minor === amount.minorUnits) previous.ends_month = ends;
+          else combined.push({ id: JSON.stringify([month, currency, targetId]), month, currency,
+            category_id: targetId, limit_minor: amount.minorUnits, ends_month: ends });
+        }
+        await this.db.runAsync('DELETE FROM budgets WHERE category_id IN (?, ?) AND currency = ?', sourceId, targetId, currency);
+        for (const row of combined) {
+          await this.db.runAsync('INSERT INTO budgets (id, month, currency, category_id, limit_minor, ends_month) VALUES (?, ?, ?, ?, ?, ?)',
+            row.id, row.month, row.currency, row.category_id, row.limit_minor, row.ends_month);
+        }
       }
       await this.db.runAsync('UPDATE merchant_rules SET category_id = ? WHERE category_id = ?', targetId, sourceId);
       if (source.type === 'expense') {
@@ -501,6 +515,20 @@ export class LedgerArchive {
           if (details.category !== source.name) continue;
           await this.db.runAsync('UPDATE payment_drafts SET details = ? WHERE id = ?', JSON.stringify({ ...details, category: target.name }), draft.id);
         }
+      }
+      const preferences = await this.readPreferences();
+      const last = source.type === 'expense' ? 'last_category_expense' : 'last_category_income';
+      if (preferences[last] === sourceId) await this.writePreference(last, targetId);
+      if (source.type === 'income') {
+        const ids = parseInterestCategories(preferences.interest_categories);
+        if (ids.has(sourceId) !== ids.has(targetId) && countAsInterest === undefined) {
+          throw new Error('Choose how to classify the merged income');
+        }
+        ids.delete(sourceId);
+        if (countAsInterest === true) ids.add(targetId);
+        if (countAsInterest === false) ids.delete(targetId);
+        if (ids.size) await this.writePreference('interest_categories', parsePreference('interest_categories', [...ids].join(',')));
+        else await this.db.runAsync("DELETE FROM preferences WHERE key = 'interest_categories'");
       }
       await this.db.runAsync('DELETE FROM categories WHERE id = ?', sourceId);
     });
@@ -954,7 +982,7 @@ export class LedgerArchive {
           continue;
         }
         const key = fingerprint(row);
-        if (previous?.state !== 'undone' && overlaps.has(key) && !accepted.has(row.source.line)) {
+        if (previous?.state !== 'undone' && overlaps.has(postingFingerprint(key)) && !accepted.has(row.source.line)) {
           await this.putSource(file, row, 'review', key, null);
           outcome.review++;
           continue;
@@ -1581,7 +1609,7 @@ export class LedgerArchive {
       if (backup !== expected.backup) {
         const tables = parseBackup(backup);
         if (preservePrevious) await this.rememberBackup(expected.backup);
-        await this.replaceBackupTables(tables);
+        await this.replaceBackupTables(tables, true);
       }
       if (checkpoint) {
         await this.db.runAsync('INSERT INTO sync_checkpoint VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state',
@@ -1599,7 +1627,7 @@ export class LedgerArchive {
     );
   }
 
-  private async replaceBackupTables(tables: BackupTables) {
+  private async replaceBackupTables(tables: BackupTables, syncing = false) {
     for (const table of [...backupTables].reverse()) {
       await this.db.runAsync(`DELETE FROM ${table}${table === 'reference_rates' ? " WHERE source='manual'" : ''}`);
     }
@@ -1609,6 +1637,13 @@ export class LedgerArchive {
       for (const row of tables[table]) {
         await this.db.runAsync(insert, ...columns.map(column => row[column]));
       }
+    }
+    if (syncing) {
+      // A confirmation on another device changes the owner, not the device that stores the photo.
+      await this.db.runAsync(`INSERT OR IGNORE INTO local_receipt_photos (owner_type, owner_id, photo)
+        SELECT 'movement', d.movement_id, p.photo FROM local_receipt_photos p
+        JOIN payment_drafts d ON d.id = p.owner_id
+        WHERE p.owner_type = 'draft' AND d.source = 'receipt' AND d.status IN ('confirmed', 'matched')`);
     }
     await this.db.runAsync(`DELETE FROM local_receipt_photos WHERE
       (owner_type = 'movement' AND owner_id NOT IN (SELECT id FROM movements)) OR

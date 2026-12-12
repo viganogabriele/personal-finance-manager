@@ -1,6 +1,6 @@
-import { Link, useFocusEffect } from 'expo-router';
+import { Link } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -39,14 +39,7 @@ const topCategories = 6;
 
 export default function AnalysisScreen() {
   const { t } = useLanguage();
-  const { state, retry } = useLocalSnapshot();
-  const [budgets, setBudgets] = useState<Budget[]>([]);
-  const archive = state.status === 'ready' ? state.archive : undefined;
-
-  const reloadBudgets = useCallback(() => {
-    void archive?.planning().then(planning => setBudgets(planning.budgets)).catch(() => undefined);
-  }, [archive]);
-  useFocusEffect(reloadBudgets);
+  const { state, retry, refresh } = useLocalSnapshot();
 
   if (state.status !== 'ready') {
     return (
@@ -65,7 +58,7 @@ export default function AnalysisScreen() {
   }
   return (
     <Screen>
-      <Analysis snapshot={state.snapshot} budgets={budgets} archive={state.archive} onBudgetsChanged={reloadBudgets} />
+      <Analysis snapshot={state.snapshot} budgets={state.snapshot.budgets} archive={state.archive} onBudgetsChanged={refresh} />
     </Screen>
   );
 }

@@ -30,3 +30,10 @@ export function portfolioFigures(input: {
   const gain = value - paid;
   return { paid, value, gain, basisPoints: basisPoints(gain, paid), perAccount, missing };
 }
+
+/** Match the donut's positive slices. Debt stays visible in the signed liquidity row. */
+export function allocationPercent(liquidity: number, investments: number) {
+  const invested = Math.max(0, investments);
+  const assets = Math.max(0, liquidity) + invested;
+  return assets ? invested / assets * 100 : null;
+}
