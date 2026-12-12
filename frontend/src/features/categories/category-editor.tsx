@@ -65,6 +65,7 @@ function EditorForm({ target, category, snapshot, archive, onChanged, onClose }:
   const [tint, setTint] = useState<string | null>(category?.color ?? null);
   const [interest, setInterest] = useState(category ? interestIds.has(category.id) : false);
   const [view, setView] = useState<'form' | 'merge'>('form');
+  const [mergeInterest, setMergeInterest] = useState<boolean>();
   const [mergeId, setMergeId] = useState<string>();
   const [confirm, setConfirm] = useState<'merge' | 'delete'>();
   const [error, setError] = useState<string>();
@@ -128,6 +129,7 @@ function EditorForm({ target, category, snapshot, archive, onChanged, onClose }:
   }
 
   if (view === 'merge' && category) {
+    const needsChoice = category.type === 'income' && mergeTarget && interestIds.has(category.id) !== interestIds.has(mergeTarget.id);
     return (
       <>
         <Text style={type.body}>{t('Scegli la categoria che conserva movimenti e budget di {0}.', category.name)}</Text>
@@ -135,21 +137,32 @@ function EditorForm({ target, category, snapshot, archive, onChanged, onClose }:
           {targets.map(item => {
             const itemLook = categoryLook(item);
             return <ChoiceRow key={item.id} title={item.name} icon={itemLook.icon} tint={itemLook.color} selected={item.id === mergeId}
-              onPress={() => { if (!busy) setMergeId(item.id); }} />;
+              onPress={() => { if (!busy) { setMergeId(item.id); setMergeInterest(undefined); } }} />;
           })}
         </View>
+        {needsChoice && (
+          <>
+            <Text style={type.body}>{t('Tutte le entrate delle due categorie conteranno come rendimento?')}</Text>
+            <View style={styles.list}>
+              {[true, false].map(value => (
+                <ChoiceRow key={String(value)} title={value ? t('Sì') : t('No')} icon={value ? 'chartUp' : 'close'}
+                  tint={color.accent} selected={mergeInterest === value} onPress={() => setMergeInterest(value)} />
+              ))}
+            </View>
+          </>
+        )}
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         <View style={styles.footer}>
           <Button label={t('Indietro')} variant="ghost" compact disabled={busy} onPress={() => { setView('form'); setMergeId(undefined); }} />
           <View style={{ flex: 1 }} />
-          <Button label={t('Unisci')} icon="transfer" variant="danger" compact disabled={busy || !mergeTarget} onPress={() => setConfirm('merge')} />
+          <Button label={t('Unisci')} icon="transfer" variant="danger" compact disabled={busy || !mergeTarget || (!!needsChoice && mergeInterest === undefined)} onPress={() => setConfirm('merge')} />
         </View>
         <ConfirmDialog visible={confirm === 'merge' && !!mergeTarget} busy={busy} onClose={() => setConfirm(undefined)} icon="transfer"
           title={t('Unire {0} in {1}?', category.name, mergeTarget?.name ?? '')}
           body={t('Movimenti e budget di {0} passano a {1}. I limiti dello stesso mese e della stessa valuta verranno sommati.', category.name, mergeTarget?.name ?? '')}
           confirmLabel={t('Unisci')} onConfirm={() => {
             setConfirm(undefined);
-            if (mergeTarget) void perform(() => archive.mergeCategories(category.id, mergeTarget.id), t('Impossibile unire le categorie.'));
+            if (mergeTarget) void perform(() => archive.mergeCategories(category.id, mergeTarget.id, needsChoice ? mergeInterest : undefined), t('Impossibile unire le categorie.'));
           }} />
       </>
     );

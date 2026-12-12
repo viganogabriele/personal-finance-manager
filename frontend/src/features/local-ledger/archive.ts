@@ -20,7 +20,7 @@ import type { CsvMapping } from '../import-one-money/column-mapping.ts';
 import { previewOneMoneyImport } from '../import-one-money/preview.ts';
 import type { ImportAccountChoices, OneMoneyPreview } from '../import-one-money/preview.ts';
 import { backupColumns, backupTables, parseBackup, serializeBackup } from './backup.ts';
-import { isPreferenceKey, parsePreference } from '../../domain/ledger/preferences.ts';
+import { isPreferenceKey, parseInterestCategories, parsePreference } from '../../domain/ledger/preferences.ts';
 import type { PreferenceKey, Preferences } from '../../domain/ledger/preferences.ts';
 import { canLinkOccurrence, validateOccurrenceException, validateRecurrence } from '../../domain/ledger/forecast.ts';
 import type { OccurrenceException, Recurrence } from '../../domain/ledger/forecast.ts';
@@ -461,7 +461,7 @@ export class LedgerArchive {
     });
   }
 
-  mergeCategories(sourceId: string, targetId: string) {
+  mergeCategories(sourceId: string, targetId: string, countAsInterest?: boolean) {
     return this.atomic(async () => {
       const categories = await this.db.getAllAsync<CategoryRow>('SELECT * FROM categories WHERE id IN (?, ?)', sourceId, targetId);
       const source = categories.find(category => category.id === sourceId);
@@ -514,6 +514,20 @@ export class LedgerArchive {
           if (details.category !== source.name) continue;
           await this.db.runAsync('UPDATE payment_drafts SET details = ? WHERE id = ?', JSON.stringify({ ...details, category: target.name }), draft.id);
         }
+      }
+      const preferences = await this.readPreferences();
+      const last = source.type === 'expense' ? 'last_category_expense' : 'last_category_income';
+      if (preferences[last] === sourceId) await this.writePreference(last, targetId);
+      if (source.type === 'income') {
+        const ids = parseInterestCategories(preferences.interest_categories);
+        if (ids.has(sourceId) !== ids.has(targetId) && countAsInterest === undefined) {
+          throw new Error('Choose how to classify the merged income');
+        }
+        ids.delete(sourceId);
+        if (countAsInterest === true) ids.add(targetId);
+        if (countAsInterest === false) ids.delete(targetId);
+        if (ids.size) await this.writePreference('interest_categories', parsePreference('interest_categories', [...ids].join(',')));
+        else await this.db.runAsync("DELETE FROM preferences WHERE key = 'interest_categories'");
       }
       await this.db.runAsync('DELETE FROM categories WHERE id = ?', sourceId);
     });

@@ -21,3 +21,17 @@ test('D-01: merging overlapping limits preserves starts, gaps, currency and end 
   assert.deepEqual([1, 2, 3, 4, 5].map(m => amount(m, 'EUR')), [10000, 15000, 5000, undefined, 2000]);
   assert.equal(amount(2, 'USD'), 3000);
 });
+
+test('D-02: choose whether merged income counts as interest and remove stale references', async t => {
+  for (const include of [true, false]) {
+    const { archive } = await openLedger(t);
+    const first = await archive.createCategory('Interessi', 'income');
+    const second = await archive.createCategory('Cedole', 'income');
+    await archive.savePreference('interest_categories', first);
+    await archive.savePreference('last_category_income', first);
+    await archive.mergeCategories(first, second, include);
+    const { preferences } = await archive.snapshot();
+    assert.equal(preferences.interest_categories, include ? second : undefined);
+    assert.equal(preferences.last_category_income, second);
+  }
+});
