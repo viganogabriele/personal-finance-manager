@@ -23,7 +23,8 @@ const dark = {
   borderStrong: '#303034',
   text: '#F4F4F5',
   textSecondary: '#A1A1A8',
-  textMuted: '#6E6E76',
+  // ≥ 4.5:1 on every dark surface (P6-03).
+  textMuted: '#86868E',
   /** Action and selection only, never a value. */
   accent: '#A99BFF',
   accentFrom: '#BDB2FF',
@@ -64,16 +65,17 @@ const light: { [K in keyof typeof dark]: string } = {
   borderStrong: '#D6D6DC',
   text: '#141416',
   textSecondary: '#5E5E67',
-  textMuted: '#8F8F98',
+  // ≥ 4.5:1 on every light surface (P6-03).
+  textMuted: '#6B6B74',
   accent: '#6A58E0',
   accentFrom: '#6A58E0',
   accentTo: '#4A37C2',
   onAccent: '#FFFFFF',
   selected: '#141416',
   onSelected: '#FFFFFF',
-  positive: '#1B7040',
-  negative: '#BF2B26',
-  warning: '#8A5606',
+  positive: '#186A3C',
+  negative: '#B3261F', // ≥ 4.5:1 also on its own 14 % tint (P6-03)
+  warning: '#835205',
   dangerSurface: '#FCEDEC',
   disabledBg: '#E9E9EE',
   disabledText: '#80808A',

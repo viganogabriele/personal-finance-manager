@@ -84,7 +84,7 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
           return (
             <Pressable key={date} accessibilityRole="button"
               accessibilityLabel={count ? t(count === 1 ? '{0}, {1} scadenza' : '{0}, {1} scadenze', label, count) : label}
-              aria-selected={selected}
+              aria-pressed={selected}
               disabled={disabled} onPress={() => onChange(date)} style={[styles.cell, fixed && styles.cellFixed]}>
               {inBand && highlight!.from !== highlight!.to && (
                 <View pointerEvents="none" style={[styles.band,

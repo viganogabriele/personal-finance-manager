@@ -191,8 +191,8 @@ export function Picker<T extends string>({ visible, onClose, title, options, val
 
 function PickerRow<T extends string>({ option, selected, onPress }: { option: PickerOption<T>; selected: boolean; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={option.label} accessibilityState={{ selected, disabled: option.disabled }}
-      aria-selected={selected} disabled={option.disabled} onPress={onPress}
+    <Pressable accessibilityRole="button" accessibilityLabel={option.label} accessibilityState={{ disabled: option.disabled }}
+      aria-pressed={selected} disabled={option.disabled} onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.surfacePressed }, selected && styles.rowSelected,
         option.disabled && { opacity: 0.5 }]}>
       {option.leading ?? (option.icon && <IconBadge icon={option.icon} tint={option.tint ?? color.textSecondary} size={36}

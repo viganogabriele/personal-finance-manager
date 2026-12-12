@@ -184,7 +184,8 @@ export default function DebtsScreen() {
         {remainingAmount(item, 34)}
       </View>
       <View style={{ gap: space.sm }}>
-        <ProgressBar value={item.original ? (item.original - Math.max(0, item.remaining)) / item.original : 1} tint={payable ? color.blue : color.positive} />
+        <ProgressBar value={item.original ? (item.original - Math.max(0, item.remaining)) / item.original : 1} tint={payable ? color.blue : color.positive}
+          label={t(payable ? 'Quanto hai restituito' : 'Quanto ti hanno restituito')} />
         <Text style={typography.caption}>{settledLabel(item)}</Text>
       </View>
       <DetailGroup rows={[

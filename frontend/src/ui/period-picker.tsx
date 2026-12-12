@@ -342,7 +342,7 @@ function Cell({ label, accessibilityLabel, selected, marked, muted, disabled, on
 }) {
   return (
     <View style={styles.cellSlot}>
-      <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} aria-selected={selected} disabled={disabled} onPress={onPress}
+      <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} aria-pressed={selected} disabled={disabled} onPress={onPress}
         style={({ hovered, pressed }) => [styles.cell, (hovered || pressed) && !selected && styles.cellHover, marked && styles.cellMarked,
           selected && styles.cellSelected, disabled && { opacity: 0.3 }]}>
         <Text style={[styles.cellText, muted && { color: color.textSecondary }, selected && { color: color.onAccent, fontFamily: font.semibold }]}>{label}</Text>

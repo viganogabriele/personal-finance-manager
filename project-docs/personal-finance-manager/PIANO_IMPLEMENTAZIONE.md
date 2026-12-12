@@ -233,7 +233,9 @@ P2 è in pausa durante il ridisegno. Le fasi successive restano in attesa della 
    | # | Consegna | Stato |
    | --- | --- | --- |
    | P6-01 | **Categorie per chi parte da zero**: in un archivio nuovo con un conto e nessuna categoria, Categorie propone le categorie più comuni (già selezionate, con icona e colore, nella lingua dell'app) e le crea con un tocco nell'ordine proposto; "Crea le mie categorie" porta alla gestione. Risolve la nota di E1 ("da decidere"). | Fatta · #88 |
-   | P6-02 | **Guida "Come proteggere i tuoi dati"**: dove stanno i dati, backup cifrato passo per passo, quando farlo, ripristino su un dispositivo nuovo, differenza tra sync e backup, privacy; da Impostazioni e dalla scheda Backup cifrato. | Fatta · PR di questo ramo |
+   | P6-02 | **Guida "Come proteggere i tuoi dati"**: dove stanno i dati, backup cifrato passo per passo, quando farlo, ripristino su un dispositivo nuovo, differenza tra sync e backup, privacy; da Impostazioni e dalla scheda Backup cifrato. | Fatta · #89 |
+   | P6-03 | **Accessibilità Web (WCAG 2.1 AA)**: controllo con axe-core su Categorie, Impegni, Conti, Movimenti, Analisi, Impostazioni, Calendario e guida, a 390 e 1280 px, tema scuro e chiaro; corretti contrasto (grigio attenuato, decimali colorati, pillole di stato nel tema chiaro), titolo della pagina, nomi delle barre di avanzamento, attributi ARIA dei giorni del calendario e dei selettori. Test sul contrasto dei colori del tema. | Fatta · PR di questo ramo |
+   | P6-04 | Prova con VoiceOver su iPhone e con una persona della famiglia che non conosce l'app. | Spetta al proprietario |
 
 Le idee di backlog (OCR, banche italiane, condivisione, e degli investimenti: titoli con quantità, prezzi da internet, dividendi) restano nella [roadmap](./PRODUCT_ROADMAP.md#idee-da-conservare-nel-backlog).
 
