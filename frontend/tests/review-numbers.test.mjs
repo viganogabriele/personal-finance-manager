@@ -82,3 +82,8 @@ test('R-01: an explicit foreign currency requires manual account and amount sele
   }
   assert.equal(parseReceipt('Bar\nCoffee 4.00\nTOTAL EUR 4.00').total.confidence, 'high');
 });
+
+test('UX-04: distinguish small holdings from zero and unavailable allocations', async () => {
+  const { allocationLabel } = await import('../src/features/accounts/portfolio.ts');
+  assert.deepEqual([null, 0, 0.01, 0.99, 1, 21.8].map(allocationLabel), ['—', '0 %', '<1 %', '<1 %', '1 %', '22 %']);
+});

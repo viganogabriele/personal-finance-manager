@@ -37,3 +37,8 @@ export function allocationPercent(liquidity: number, investments: number) {
   const assets = Math.max(0, liquidity) + invested;
   return assets ? invested / assets * 100 : null;
 }
+
+export function allocationLabel(share: number | null) {
+  if (share === null) return '—';
+  return share > 0 && share < 1 ? '<1 %' : `${Math.round(share)} %`;
+}
