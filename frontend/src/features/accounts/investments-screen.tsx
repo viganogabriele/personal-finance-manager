@@ -22,6 +22,7 @@ import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
 import { AssetsSwitch } from './assets-switch';
 import { GradientKpi, kpiText } from './gradient-kpi';
 import { percentLabel, remainingLabel } from './investment-format';
+import { allocationPercent } from './portfolio';
 import { netWorth } from './totals';
 
 const DAYS = 180;
@@ -194,15 +195,14 @@ export function InvestmentsScreen() {
     </Card>
   );
 
-  const total = liquidity.minorUnits + investments.value.minorUnits;
-  const share = total > 0 ? Math.round((investments.value.minorUnits / total) * 100) : 0;
+  const share = allocationPercent(liquidity.minorUnits, investments.value.minorUnits);
   const where = (
     <Card>
       <CardHeader icon="chart" title={t('Liquidità e investimenti')} />
       <View style={styles.whereTop}>
         <Donut size={112} thickness={14} label={t('Liquidità e investimenti')}
           slices={[{ key: 'liquidity', value: Math.max(0, liquidity.minorUnits), color: color.blue }, { key: 'investments', value: Math.max(0, investments.value.minorUnits), color: color.accent }]}>
-          <Text style={styles.share}>{share} %</Text>
+          <Text style={styles.share}>{share === null ? '—' : `${Math.round(share)} %`}</Text>
           <Text style={type.caption}>{t('investito')}</Text>
         </Donut>
         <View style={{ flex: 1, minWidth: 0, gap: space.md }}>

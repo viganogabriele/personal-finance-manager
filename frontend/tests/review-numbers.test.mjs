@@ -49,3 +49,11 @@ test('N-04: all-time history reaches valuations before the first movement', asyn
   assert.equal(firstAccountDate('a', '2026-05-04', values), '2026-01-01');
   assert.equal(firstAccountDate('a', '2024-01-01', values), '2024-01-01');
 });
+
+test('N-06: use positive assets for both the investment ring and its label', async () => {
+  const { allocationPercent } = await import('../src/features/accounts/portfolio.ts');
+  assert.equal(allocationPercent(-50, 100), 100);
+  assert.equal(allocationPercent(-100, 100), 100);
+  assert.equal(allocationPercent(-100, 0), null);
+  assert.equal(allocationPercent(300, 100), 25);
+});
