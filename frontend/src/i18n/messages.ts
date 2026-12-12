@@ -2,6 +2,8 @@ export type Language = 'it' | 'en';
 
 // The Italian source is also the fallback for new messages and retained user text.
 const english: Readonly<Record<string, string>> = {
+  "1 giorno osservato": "1 day observed",
+  "{0} giorni osservati": "{0} days observed",
   "Scegli una foto o un PDF": "Choose a photo or PDF",
   "Usa questa opzione se hai già una copia sul server.": "Choose this option if you already have a copy on the server.",
   "Tutte le entrate delle due categorie conteranno come rendimento?": "Count all income from both categories as investment returns?",

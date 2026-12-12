@@ -2,6 +2,7 @@ import { Link } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { accountHistoryDays } from './portfolio';
 import { firstAccountDate, investmentSummary, investmentValueSeries, isInvestmentAccount, paidOn } from '@/domain/ledger/investments';
 import type { LedgerAccount, Movement } from '@/domain/ledger/ledger';
 import { moneyFromMinorUnits } from '@/domain/ledger/money';
@@ -34,11 +35,6 @@ const ranges: { key: Range; label: string; days?: number }[] = [
 const rangeNames: Record<Range, string> = {
   '1M': 'Ultimi 30 giorni', '3M': 'Ultimi 3 mesi', '6M': 'Ultimi 6 mesi', '1A': 'Ultimo anno', '3A': 'Ultimi 3 anni', all: 'Da sempre',
 };
-
-/** Days from `from` to `to`, both included. */
-function daysBetween(from: string, to: string) {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
-}
 
 /**
  * Account page (iPhone and desktop): back, the balance with its change this month, the round actions, the balance
@@ -76,9 +72,9 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
 
   const end = today();
   const first = firstAccountDate(account.id, entries[entries.length - 1]?.movement.date, investment ? snapshot.valuations : []);
-  const allDays = Math.max(30, first ? daysBetween(first, end) : 30);
+  const allDays = accountHistoryDays(first, end, investment);
   // Ranges longer than the account's history are not offered; "Tutto" always is.
-  const offered = ranges.filter(item => !item.days || item.days < allDays || item.key === '1M');
+  const offered = ranges.filter(item => !item.days || item.days < allDays || (!investment && item.key === '1M'));
   const range = offered.some(item => item.key === period) ? period : 'all';
   const days = Math.min(allDays, ranges.find(item => item.key === range)?.days ?? allDays);
   const history = useMemo(() => {
@@ -197,15 +193,21 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
     <View style={{ gap: space.md }}>
       <View style={styles.chartHead}>
         <Text style={type.cardTitle}>{t(rangeNames[range])}</Text>
-        <View accessibilityRole="tablist" style={styles.periods}>
+        {offered.length > 1 && <View accessibilityRole="tablist" style={styles.periods}>
           {offered.map(item => (
             <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected: item.key === range }} onPress={() => setPeriod(item.key)}
               style={({ hovered }) => [styles.period, hovered && item.key !== range && styles.periodHover, item.key === range && styles.periodSelected]}>
               <Text style={[styles.periodText, item.key === range && { color: color.text }]}>{t(item.label)}</Text>
             </Pressable>
           ))}
-        </View>
+        </View>}
       </View>
+      {investment && first && first <= end && history.length > 0 && (
+        <Text style={type.caption}>
+          {days === 1 ? t('1 giorno osservato') : t('{0} giorni osservati', days)} · {dateWithYear(history[0].date, language, '')}
+          {days > 1 && ` – ${dateWithYear(end, language, '')}`}
+        </Text>
+      )}
       <LineChart values={values} dates={history.map(point => point.date)} tint={look.color} height={desktop ? 230 : 170}
         formatValue={value => formatAmount(money0(value), language)}
         formatAxis={value => axisAmount(value, account.currency, language)}

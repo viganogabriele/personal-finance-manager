@@ -42,3 +42,11 @@ export function allocationLabel(share: number | null) {
   if (share === null) return '—';
   return share > 0 && share < 1 ? '<1 %' : `${Math.round(share)} %`;
 }
+
+
+/** Count both endpoints. Cash accounts keep the standard 30-day window. */
+export function accountHistoryDays(first: string | undefined, end: string, investment: boolean) {
+  if (!first || first > end) return 30;
+  const span = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / 86_400_000) + 1;
+  return investment ? span : Math.max(30, span);
+}

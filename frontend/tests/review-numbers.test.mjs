@@ -87,3 +87,11 @@ test('UX-04: distinguish small holdings from zero and unavailable allocations', 
   const { allocationLabel } = await import('../src/features/accounts/portfolio.ts');
   assert.deepEqual([null, 0, 0.01, 0.99, 1, 21.8].map(allocationLabel), ['—', '0 %', '<1 %', '<1 %', '1 %', '22 %']);
 });
+
+test('UX-06: keep the first valuation and exclude earlier zero days', async () => {
+  const { accountHistoryDays } = await import('../src/features/accounts/portfolio.ts');
+  assert.equal(accountHistoryDays('2026-01-01', '2026-01-01', true), 1);
+  assert.equal(accountHistoryDays('2025-12-31', '2026-01-01', true), 2);
+  assert.equal(accountHistoryDays('2026-01-01', '2026-01-01', false), 30);
+  assert.equal(accountHistoryDays(undefined, '2026-01-01', false), 30);
+});
