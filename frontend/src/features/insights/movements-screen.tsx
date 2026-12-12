@@ -259,6 +259,7 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
       </View>
       {totals.map((item, index) => (
         <View key={item.currency} style={[{ gap: space.lg }, index > 0 && styles.currencyBlock]}>
+          {totals.length > 1 && <Text style={type.label}>{item.currency}</Text>}
           <FlowSummary totals={item} stacked={desktop || [item.expense, item.income, item.refunds]
             .some(units => formatAmount({ currency: item.currency, minorUnits: Number(units) }, language).length > 9)} />
           {item.currency === summaryCurrencies[0] && bars.bars.length > 1 && bars.bars.some(bar => bar.expense > 0n) && (

@@ -41,7 +41,7 @@ These are optional product changes. References point to [DESIGN.md](../DESIGN.md
 
 | ID | Screen and evidence | Suggested improvement | Design principle | Status |
 |---|---|---|---|---|
-| UX-01 | [Movements, phone](08-screenshot/mobile_movements.png) | Label the second currency block with its ISO code. Two sets of three figures are hard to distinguish when currencies share a symbol. | Amount and hierarchy | open |
+| UX-01 | [Movements, phone](08-screenshot/mobile_movements.png) | Label the second currency block with its ISO code. Two sets of three figures are hard to distinguish when currencies share a symbol. | Amount and hierarchy | fixed in #84 |
 | UX-02 | [Forecast, desktop](08-screenshot/desktop-light_forecast.png) | Offer Add due date in the empty right panel so the next step stays beside the empty schedule. Use the same action as the calendar. | EmptyState and desktop layout | open |
 | UX-03 | [Sync, desktop](08-screenshot/desktop_sync.png) | Put joining an existing archive and preparing the first device in adjacent cards with a short explanation of who needs each. | Desktop grid and progressive disclosure | open |
 | UX-04 | [Investments, desktop](08-screenshot/desktop__investments.png) | Show “<1%” for small positive shares. The visible €175 investment currently rounds to 0% of the portfolio. | Chart and precise figures | open |
