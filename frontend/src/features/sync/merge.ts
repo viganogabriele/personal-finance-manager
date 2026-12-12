@@ -112,7 +112,9 @@ function adoptRemoteNames(base: BackupTables, local: BackupTables, remote: Backu
       if (!twin || typeof row.payload !== 'string') return row;
       return { ...row, category_id: twin.id, payload: JSON.stringify({ ...JSON.parse(row.payload), categoryId: twin.id }) };
     });
-    local.budgets = move(local.budgets, 'category_id', categories);
+    local.budgets = move(local.budgets, 'category_id', categories).map(row => ({
+      ...row, id: JSON.stringify([row.month, row.currency, row.category_id]),
+    }));
     local.merchant_rules = move(local.merchant_rules, 'category_id', categories);
   }
   if (people.size) {

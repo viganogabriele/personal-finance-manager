@@ -83,3 +83,14 @@ test('S-04: remote confirmation moves a local attachment without uploading it', 
   assert.equal(await left.receiptPhoto('draft', id), undefined);
   assert.ok(!(await left.exportBackup()).includes('local-photo'));
 });
+
+test('S-05: remapped category budgets keep their canonical ID and detect conflicting limits', async t => {
+  const { base, left, right } = await pair(t);
+  const old = await left.createCategory('Cibo', 'expense');
+  const current = await right.createCategory('Cibo', 'expense');
+  await left.saveBudget('2026-12', eur(5000), old);
+  const merged = parseBackup(mergeArchives(base, await left.exportBackup(), await right.exportBackup()));
+  assert.equal(merged.budgets[0].id, JSON.stringify(['2026-12', 'EUR', current]));
+  await right.saveBudget('2026-12', eur(1000), current);
+  await expectConflict({ base, left, right }, 'budgets');
+});
