@@ -41,3 +41,11 @@ test('N-03: allocation uses the same dated value as the headline', () => {
   assert.equal(result.accountValues.get('a'), 17500);
   assert.equal(netWorth(snapshot, 'EUR', '2026-11-30').accountValues.get('a'), 0);
 });
+
+test('N-04: all-time history reaches valuations before the first movement', async () => {
+  const { firstAccountDate } = await import('../src/domain/ledger/investments.ts');
+  const values = [{ account_id: 'a', date: '2026-01-01' }, { account_id: 'b', date: '2025-01-01' }];
+  assert.equal(firstAccountDate('a', undefined, values), '2026-01-01');
+  assert.equal(firstAccountDate('a', '2026-05-04', values), '2026-01-01');
+  assert.equal(firstAccountDate('a', '2024-01-01', values), '2024-01-01');
+});

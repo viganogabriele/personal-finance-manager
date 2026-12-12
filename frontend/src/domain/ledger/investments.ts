@@ -52,6 +52,15 @@ export function investmentValue(
   return { value: Math.max(0, latest.value_minor + paid(asOf) - paid(latest.date)), valuedOn: latest.date as string | null };
 }
 
+export function firstAccountDate(accountId: string, firstPosting: string | undefined,
+  valuations: readonly Pick<AccountValuation, 'account_id' | 'date'>[]) {
+  let first = firstPosting;
+  for (const row of valuations) {
+    if (row.account_id === accountId && (!first || row.date < first)) first = row.date;
+  }
+  return first;
+}
+
 /** Whole years and months from `from` to `to` (a day that has not come yet counts as the month before). */
 export function timeUntil(from: string, to: string) {
   const start = parseAccountingDate(from);
