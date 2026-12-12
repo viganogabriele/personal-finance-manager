@@ -35,3 +35,14 @@ test('D-02: choose whether merged income counts as interest and remove stale ref
     assert.equal(preferences.last_category_income, second);
   }
 });
+
+test('N-05: budget revisions travel with the snapshot used for analysis', async t => {
+  const { archive } = await openLedger(t);
+  const old = await archive.snapshot();
+  await archive.saveBudget('2026-12', { currency: 'EUR', minorUnits: 240000 }, null);
+  const current = await archive.snapshot();
+  assert.deepEqual(old.budgets, []);
+  assert.equal(current.budgets[0].limit_minor, 240000);
+  await archive.endBudget('2026-12', 'EUR', null);
+  assert.deepEqual((await archive.snapshot()).budgets, []);
+});

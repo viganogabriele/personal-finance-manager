@@ -224,7 +224,8 @@ export class LedgerArchive {
     const personalLoans = await this.db.getAllAsync<{ account_id: string; person_id: string }>('SELECT * FROM personal_loans');
     const preferences = await this.readPreferences();
     const valuations = await this.db.getAllAsync<AccountValuation>('SELECT account_id, date, value_minor FROM account_valuations ORDER BY account_id, date');
-    return { preferences, valuations, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
+    const budgets = await this.db.getAllAsync<Budget>('SELECT * FROM budgets ORDER BY month DESC, currency, id');
+    return { preferences, budgets, valuations, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
       manualRates: await this.db.getAllAsync<{ account_id: string; date: string; currency: string; units_per_eur: string }>(
         "SELECT account_id,date,currency,units_per_eur FROM reference_rates WHERE source='manual'"),
       quotes: await this.readReferenceQuotes(), ...await this.readCalendar() };
