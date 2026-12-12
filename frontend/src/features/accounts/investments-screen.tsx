@@ -98,6 +98,9 @@ export function InvestmentsScreen() {
     <View style={{ gap: 6 }}>
       <Text style={type.label}>{t('Valore oggi')}</Text>
       <Amount value={investments.value} size={46} />
+      {investments.missing.length > 0 && (
+        <Text style={type.caption}>{t('Senza cambio, fuori dal totale: {0}', investments.missing.map(item => formatAmount(item, language)).join(', '))}</Text>
+      )}
       <View style={styles.heroNotes}>
         <Text style={type.caption}>{t('Versato')} <Text style={styles.strong}>{formatAmount(investments.paid, language)}</Text></Text>
         <GainPill gain={investments.gain} basisPoints={investments.basisPoints} />

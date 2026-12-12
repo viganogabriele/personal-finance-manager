@@ -25,3 +25,11 @@ test('N-01: an investment-only account cannot create a liquid debt', () => {
   assert.equal(result.liquidity.minorUnits, 0);
   assert.equal(result.total.minorUnits, result.investments.value.minorUnits);
 });
+
+test('N-02: missing quotes disclose the investment valuation, even without deposits', () => {
+  for (const balance of [0, 10000]) {
+    const result = netWorth(portfolio('USD', balance, 17500), 'EUR', '2026-12-03');
+    assert.deepEqual(result.missing, [{ currency: 'USD', minorUnits: 17500 }]);
+    assert.deepEqual(result.investments.missing, result.missing);
+  }
+});

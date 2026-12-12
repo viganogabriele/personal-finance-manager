@@ -2,7 +2,7 @@ import { investmentValueSeries, isInvestmentAccount, paidOn } from '../../domain
 import type { LedgerAccount } from '@/domain/ledger/ledger';
 import type { CurrencyCode, Money } from '@/domain/ledger/money';
 import { parseReferenceQuote, referenceTotal, withManualQuote } from '../../domain/ledger/planning.ts';
-import { accountBalanceHistory } from '../../features/local-ledger/account-balance-history.ts';
+import { accountBalanceHistory } from '../local-ledger/account-balance-history.ts';
 import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { shiftDay } from '../../ui/format.ts';
 
@@ -23,22 +23,15 @@ export function netWorth(snapshot: LedgerSnapshot, currency: CurrencyCode, end: 
   const convert = (account: LedgerAccount, minorUnits: number) =>
     referenceTotal([{ currency: account.currency, minorUnits }], quotesFor(account), currency)?.minorUnits ?? null;
   const convertible = included.filter(account => convert(account, 1_000_000) !== null || account.currency === currency);
-  const missingByCurrency = new Map<CurrencyCode, number>();
-  for (const account of included) {
-    if (convertible.includes(account)) continue;
-    const balance = snapshot.balances.get(account.id)?.minorUnits ?? 0;
-    missingByCurrency.set(account.currency, (missingByCurrency.get(account.currency) ?? 0) + balance);
-  }
-
   const dayOfMonth = Number(end.slice(8, 10));
   const monthEnd = shiftDay(end, -dayOfMonth);
   const previousMonthEnd = shiftDay(monthEnd, -Number(monthEnd.slice(8, 10)));
   const span = Math.max(days, dayOfMonth + Number(monthEnd.slice(8, 10)) + 1);
-  const balanceHistory = accountBalanceHistory(snapshot, snapshot.entries, convertible.map(account => account.id), end, span);
+  const balanceHistory = accountBalanceHistory(snapshot, snapshot.entries, included.map(account => account.id), end, span);
   // Investment accounts count at their value (valuations plus later deposits), the others at their balance.
   const movements = snapshot.entries.map(entry => entry.movement);
   const accountRefs = new Map(snapshot.accounts.map(account => [account.id, account]));
-  const history = new Map(convertible.map(account => [account.id, isInvestmentAccount(account)
+  const history = new Map(included.map(account => [account.id, isInvestmentAccount(account)
     ? investmentValueSeries(snapshot.valuations.filter(valuation => valuation.account_id === account.id), balanceHistory.get(account.id) ?? [],
       date => paidOn(account.id, movements, accountRefs, date))
     : balanceHistory.get(account.id) ?? []]));
@@ -53,6 +46,15 @@ export function netWorth(snapshot: LedgerSnapshot, currency: CurrencyCode, end: 
   const previousMonthStart = indexOf(previousMonthEnd) >= 0 ? totalAt(indexOf(previousMonthEnd)) : monthStart;
 
   const todayValue = (account: LedgerAccount) => history.get(account.id)?.at(-1)?.value ?? 0;
+  const unpriced = included.filter(account => !convertible.includes(account));
+  function missingAmounts(accounts: LedgerAccount[]): Money[] {
+    const totals = new Map<CurrencyCode, number>();
+    for (const account of accounts) {
+      const value = todayValue(account);
+      if (value) totals.set(account.currency, (totals.get(account.currency) ?? 0) + value);
+    }
+    return [...totals].map(([currency, minorUnits]) => ({ currency, minorUnits }));
+  }
   const liquidity = convertible.filter(account => !isInvestmentAccount(account))
     .reduce((sum, account) => sum + Number(convert(account, todayValue(account)) ?? 0n), 0);
   const investments = portfolioFigures({
@@ -72,12 +74,13 @@ export function netWorth(snapshot: LedgerSnapshot, currency: CurrencyCode, end: 
     investments: {
       value: { currency, minorUnits: investments.value } as Money, paid: { currency, minorUnits: investments.paid } as Money,
       gain: { currency, minorUnits: investments.gain } as Money, basisPoints: investments.basisPoints, summaries: investments.perAccount,
+      missing: missingAmounts(unpriced.filter(isInvestmentAccount)),
       count: convertible.filter(isInvestmentAccount).length,
     },
     trend,
     monthStart,
     previousMonthStart,
-    missing: [...missingByCurrency].filter(([, value]) => value !== 0).map(([code, minorUnits]) => ({ currency: code, minorUnits }) as Money),
+    missing: missingAmounts(unpriced),
     included,
     excluded,
     manualQuotes,
