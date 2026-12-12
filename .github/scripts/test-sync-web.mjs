@@ -83,6 +83,8 @@ try {
   const pending = p => text(p, 'Modifiche locali in attesa di sincronizzazione.').waitFor();
 
   const a = await open();
+  await text(a, 'Usa questa opzione se hai già una copia sul server.').waitFor();
+  await text(a, 'Primo dispositivo').waitFor();
   await button(a, 'Prepara questa copia per il sync').click();
   const recovery = await a.getByText(/^quadra1-/).textContent();
   const file = a.waitForEvent('download');

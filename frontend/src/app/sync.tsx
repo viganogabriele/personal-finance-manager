@@ -289,6 +289,7 @@ function PersonalSyncScreen() {
     setShowNewRecovery(false);
   }
 
+  const setupColumns = desktop && revision === null;
   const reviewedLocal = review && parseBackup(review.expected.backup);
   const reviewedRemote = review && parseBackup(review.backup);
 
@@ -397,49 +398,52 @@ function PersonalSyncScreen() {
           </Confirmed>
         </Card>
       ) : (
-        <Card>
-          <CardHeader icon="sync" title={t('Collega questo dispositivo')} />
-          <Field label={t('Indirizzo del server')} value={origin} onChangeText={setOrigin} autoCapitalize="none" inputMode="url"
-            placeholder="https://sync.esempio.it" />
-          {/* One segmented control instead of two stacked chips (AUDIT SYN-02). */}
-          <View style={desktop && styles.segmented}>
-            <Segmented value={usePairing ? 'pairing' : 'credential'} onChange={value => { setUsePairing(value === 'pairing'); setCredential(''); }}
-              options={[{ value: 'credential', label: t('Token') }, { value: 'pairing', label: t('Abbinamento') }]} />
-          </View>
-          <Field label={usePairing ? t('Codice di abbinamento') : t('Token del dispositivo')}
-            value={credential} onChangeText={setCredential} autoCapitalize="none" autoComplete="off" secureTextEntry
-            placeholder={usePairing ? t('Il codice ricevuto dall’altro dispositivo') : t('Il token dato dal gestore del server')} />
-          <Field label={t('Chiave di recupero')} value={recovery} onChangeText={setRecovery} autoCapitalize="none" autoComplete="off" secureTextEntry
-            placeholder="quadra1-…" />
-          <Button label={t('Collega archivio')} icon="sync" fit
-            disabled={busy || !origin || (!credential && (usePairing || origin.trim().replace(/\/$/, '') !== savedOrigin)) || !recovery}
-            onPress={() => void perform(connect)} />
-          {Platform.OS === 'web' && <Text style={typography.caption}>{t('Sul Web puoi riaprire questo dispositivo con la chiave di recupero.')}</Text>}
-          {revision !== null && <Button label={t('Scollega da questa copia')} variant="danger" compact fit disabled={busy} onPress={() => void perform(disconnect)} />}
-        </Card>
-      )}
-      {!loading && !connection && revision === null && (
-        <Card>
-          <CardHeader icon="insurance" title={t('Primo dispositivo')} />
-          {prepared ? (
-            <>
-              <Text style={typography.body}>{t('Conserva la chiave di recupero. Consegna al gestore del server solo il file cifrato.')}</Text>
-              <Inset><Text style={typography.bodyStrong} selectable>{prepared.recoveryCode}</Text></Inset>
-              <View style={styles.actions}>
-                <Button label={t('Esporta file di configurazione cifrato')} icon="download" variant="secondary" compact fit disabled={busy} onPress={() => void perform(async () => {
-                  await shareArchiveFile(JSON.stringify(prepared.provisioning), 'json');
+        <View style={setupColumns ? styles.setupColumns : styles.stack}>
+          <Card style={setupColumns && styles.setupCard}>
+            <CardHeader icon="sync" title={t('Collega questo dispositivo')} />
+            <Text style={typography.caption}>{t('Usa questa opzione se hai già una copia sul server.')}</Text>
+            <Field label={t('Indirizzo del server')} value={origin} onChangeText={setOrigin} autoCapitalize="none" inputMode="url"
+              placeholder="https://sync.esempio.it" />
+            {/* One segmented control instead of two stacked chips (AUDIT SYN-02). */}
+            <View style={desktop && styles.segmented}>
+              <Segmented value={usePairing ? 'pairing' : 'credential'} onChange={value => { setUsePairing(value === 'pairing'); setCredential(''); }}
+                options={[{ value: 'credential', label: t('Token') }, { value: 'pairing', label: t('Abbinamento') }]} />
+            </View>
+            <Field label={usePairing ? t('Codice di abbinamento') : t('Token del dispositivo')}
+              value={credential} onChangeText={setCredential} autoCapitalize="none" autoComplete="off" secureTextEntry
+              placeholder={usePairing ? t('Il codice ricevuto dall’altro dispositivo') : t('Il token dato dal gestore del server')} />
+            <Field label={t('Chiave di recupero')} value={recovery} onChangeText={setRecovery} autoCapitalize="none" autoComplete="off" secureTextEntry
+              placeholder="quadra1-…" />
+            <Button label={t('Collega archivio')} icon="sync" fit
+              disabled={busy || !origin || (!credential && (usePairing || origin.trim().replace(/\/$/, '') !== savedOrigin)) || !recovery}
+              onPress={() => void perform(connect)} />
+            {Platform.OS === 'web' && <Text style={typography.caption}>{t('Sul Web puoi riaprire questo dispositivo con la chiave di recupero.')}</Text>}
+            {revision !== null && <Button label={t('Scollega da questa copia')} variant="danger" compact fit disabled={busy} onPress={() => void perform(disconnect)} />}
+          </Card>
+          {revision === null && (
+            <Card style={setupColumns && styles.setupCard}>
+              <CardHeader icon="insurance" title={t('Primo dispositivo')} />
+              {prepared ? (
+                <>
+                  <Text style={typography.body}>{t('Conserva la chiave di recupero. Consegna al gestore del server solo il file cifrato.')}</Text>
+                  <Inset><Text style={typography.bodyStrong} selectable>{prepared.recoveryCode}</Text></Inset>
+                  <View style={styles.actions}>
+                    <Button label={t('Esporta file di configurazione cifrato')} icon="download" variant="secondary" compact fit disabled={busy} onPress={() => void perform(async () => {
+                      await shareArchiveFile(JSON.stringify(prepared.provisioning), 'json');
+                    })} />
+                    <Button label={t('Nascondi chiave')} variant="secondary" compact fit disabled={busy} onPress={() => setPrepared(null)} />
+                  </View>
+                </>
+              ) : <>
+                <Text style={typography.caption}>{t('Prepara una copia cifrata di questo archivio per il server.')}</Text>
+                <Button label={t('Prepara questa copia per il sync')} variant="secondary" compact fit disabled={busy} onPress={() => void perform(async () => {
+                  const archive = await localArchive();
+                  setPrepared(prepareArchiveProvisioning(await archive.exportBackup(), randomness));
                 })} />
-                <Button label={t('Nascondi chiave')} variant="secondary" compact fit disabled={busy} onPress={() => setPrepared(null)} />
-              </View>
-            </>
-          ) : <>
-            <Text style={typography.caption}>{t('Prepara una copia cifrata di questo archivio per il server.')}</Text>
-            <Button label={t('Prepara questa copia per il sync')} variant="secondary" compact fit disabled={busy} onPress={() => void perform(async () => {
-              const archive = await localArchive();
-              setPrepared(prepareArchiveProvisioning(await archive.exportBackup(), randomness));
-            })} />
-          </>}
-        </Card>
+              </>}
+            </Card>
+          )}
+        </View>
       )}
       <Card padded={false}>
         <ListRow flat icon="list" title={t('Conti e storico')} subtitle={t('Saldi, movimenti e copie precedenti')} href="/archive"
@@ -453,6 +457,8 @@ const styles = StyleSheet.create({
   warning: { ...typography.body, color: color.negative },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   stack: { gap: space.md },
-  segmented: { width: 360 },
+  setupColumns: { flexDirection: 'row', gap: space.lg, alignItems: 'flex-start' },
+  setupCard: { flex: 1, minWidth: 0 },
+  segmented: { width: 360, maxWidth: '100%' },
   device: { flexDirection: 'row', alignItems: 'center', gap: space.md },
 });
