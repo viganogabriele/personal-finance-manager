@@ -201,8 +201,8 @@ export function mergeArchives(common: string, device: string, server: string) {
   checkReconciliations(base, local, remote);
   checkCurrencyChanges(base, local, remote);
   checkCurrencyChanges(base, remote, local);
-  deduplicateDraftConfirmations(base, local, remote);
   adoptRemoteNames(base, local, remote);
+  deduplicateDraftConfirmations(base, local, remote);
   const merged = {} as BackupTables;
   const conflicts: BackupTable[] = [];
   for (const table of backupTables) {

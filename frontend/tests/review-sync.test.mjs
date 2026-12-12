@@ -94,3 +94,12 @@ test('S-05: remapped category budgets keep their canonical ID and detect conflic
   await right.saveBudget('2026-12', eur(1000), current);
   await expectConflict({ base, left, right }, 'budgets');
 });
+
+test('S-06: identical draft confirmations with independently created categories converge', async t => {
+  const { base, left, right, id } = await receiptPair(t);
+  await left.resolveDraft(id, details);
+  const winner = await right.resolveDraft(id, details);
+  const result = parseBackup(mergeArchives(base, await left.exportBackup(), await right.exportBackup()));
+  assert.deepEqual(result.movements.map(row => row.id), [winner]);
+  assert.equal(result.payment_drafts[0].movement_id, winner);
+});
