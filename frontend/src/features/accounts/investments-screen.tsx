@@ -22,7 +22,7 @@ import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
 import { AssetsSwitch } from './assets-switch';
 import { GradientKpi, kpiText } from './gradient-kpi';
 import { percentLabel, remainingLabel } from './investment-format';
-import { allocationLabel, allocationPercent } from './portfolio';
+import { allocationLabel, allocationPercent, portfolioHistoryDays } from './portfolio';
 import { netWorth } from './totals';
 
 const DAYS = 180;
@@ -59,11 +59,14 @@ export function InvestmentsScreen() {
     const own = portfolioAccounts.filter(account => account.currency === currency);
     if (!own.length) return [];
     const movements = snapshot.entries.map(entry => entry.movement);
+    const ids = new Set(own.map(account => account.id));
+    const days = Math.min(DAYS, portfolioHistoryDays(ids, movements, snapshot.valuations, end));
+    if (days < 2) return [];
     const refs = new Map(snapshot.accounts.map(account => [account.id, account]));
-    const balances = accountBalanceHistory(snapshot, snapshot.entries, own.map(account => account.id), end, DAYS);
+    const balances = accountBalanceHistory(snapshot, snapshot.entries, [...ids], end, days);
     const lines = own.map(account => investmentValueSeries(snapshot.valuations.filter(item => item.account_id === account.id),
       balances.get(account.id) ?? [], date => paidOn(account.id, movements, refs, date)));
-    return Array.from({ length: DAYS }, (_, index) => lines.reduce((sum, line) => sum + (line[index]?.value ?? 0), 0));
+    return Array.from({ length: days }, (_, index) => lines.reduce((sum, line) => sum + (line[index]?.value ?? 0), 0));
   }, [snapshot, portfolioAccounts, currency, end]);
 
   const header = <PageHeader title={t('Investimenti')} />;
@@ -112,7 +115,7 @@ export function InvestmentsScreen() {
             compact={!desktop} formatValue={value => formatAmount(money(Math.round(value)), language)}
             formatAxis={value => axisAmount(value, currency, language)}
             formatDate={(date, long) => long ? dayLabel(date, language) : shortDate(date, language)}
-            accessibilityLabel={t('Grafico del valore degli investimenti negli ultimi 6 mesi')} />
+            accessibilityLabel={t('Grafico del valore degli investimenti')} />
           {hasForeignPortfolioAccounts && <Text style={type.caption}>{t('Storico dei conti in {0}', currency)}</Text>}
         </View>
       )}

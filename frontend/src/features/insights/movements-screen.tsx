@@ -541,7 +541,6 @@ function MovementDetail({ entry, lookup, snapshot, archive, peopleById, deposit,
   const pending = shares.reduce((sum, share) => sum + share.pending, 0n);
   const currency = movement.type === 'transfer' ? movement.fromAmount.currency : movement.amount.currency;
   const money = (units: bigint) => formatAmount({ currency, minorUnits: Number(units) }, language);
-  const covered = movement.type === 'income' ? snapshot.reimbursements.receipts.filter(receipt => receipt.payment_id === movement.id) : [];
 
   return (
     <Card>

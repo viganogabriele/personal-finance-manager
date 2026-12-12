@@ -43,10 +43,25 @@ export function allocationLabel(share: number | null) {
   return share > 0 && share < 1 ? '<1 %' : `${Math.round(share)} %`;
 }
 
-
 /** Count both endpoints. Cash accounts keep the standard 30-day window. */
 export function accountHistoryDays(first: string | undefined, end: string, investment: boolean) {
   if (!first || first > end) return 30;
   const span = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / 86_400_000) + 1;
   return investment ? span : Math.max(30, span);
+}
+
+/** Only dated activity in the chart's accounts establishes portfolio history. */
+export function portfolioHistoryDays(ids: ReadonlySet<string>, movements: readonly Movement[],
+  valuations: readonly AccountValuation[], end: string) {
+  let first: string | undefined;
+  for (const row of valuations) {
+    if (ids.has(row.account_id) && row.date <= end && (!first || row.date < first)) first = row.date;
+  }
+  for (const row of movements) {
+    if (row.date > end || (first && row.date >= first)) continue;
+    if (row.type === 'transfer' ? ids.has(row.fromAccountId) || ids.has(row.toAccountId) : ids.has(row.accountId)) {
+      first = row.date;
+    }
+  }
+  return first ? accountHistoryDays(first, end, true) : 0;
 }

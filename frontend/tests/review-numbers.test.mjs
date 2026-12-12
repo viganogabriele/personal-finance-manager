@@ -95,3 +95,15 @@ test('UX-06: keep the first valuation and exclude earlier zero days', async () =
   assert.equal(accountHistoryDays('2026-01-01', '2026-01-01', false), 30);
   assert.equal(accountHistoryDays(undefined, '2026-01-01', false), 30);
 });
+
+test('UX-06: portfolio history starts at the first included posting or valuation', async () => {
+  const { portfolioHistoryDays } = await import('../src/features/accounts/portfolio.ts');
+  const ids = new Set(['fund']);
+  const end = '2026-03-01';
+  const valuations = [{ account_id: 'other', date: '2025-01-01' }, { account_id: 'fund', date: '2026-03-02' }];
+  assert.equal(portfolioHistoryDays(ids, [], valuations, end), 0);
+  valuations.push({ account_id: 'fund', date: end });
+  assert.equal(portfolioHistoryDays(ids, [], valuations, end), 1);
+  const transfer = { type: 'transfer', fromAccountId: 'cash', toAccountId: 'fund', date: '2026-02-28' };
+  assert.equal(portfolioHistoryDays(ids, [transfer], valuations, end), 2);
+});

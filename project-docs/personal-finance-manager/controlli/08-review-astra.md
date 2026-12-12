@@ -150,11 +150,11 @@ The [capture directory](08-screenshot/) contains 108 PNGs. The base matrix cover
 
 The fixes preserve incompatible offline changes for review. In particular, overlapping imports and competing adjustments can require manual reconciliation. The budget merge regression now expects €110 in December because the €60 recurring limit continues alongside €50. No SQLite migration or backup format change was needed. TypeScript, Web export and the Chromium release journey passed locally. The real-iPhone checklist above remains outstanding.
 
-[PR B evidence](08-after-b/) covers seven views in both themes at 390 and 1280 px. In the [phone detail](08-after-b/mobile__investments_Titoli_demo.png), one €175 valuation now produces a €175 average over one observed day. The [desktop schedule](08-after-b/desktop_forecast.png) has one Add action beside the empty list. The [desktop sync screen](08-after-b/desktop-light_sync.png) keeps both setup paths visible. The account period tabs measured 44 × 44 CSS pixels after navigation settled. These are Web measurements. Physical-device touch and VoiceOver still need verification.
+[PR B evidence](08-after-b/) covers seven views in both themes at 390 and 1280 px. In the [phone detail](08-after-b/mobile__investments_Titoli_demo.png), one €175 valuation now produces a €175 average over one observed day. The [portfolio overview](08-after-b/mobile__investments.png) draws a trend only once two days of history are available. Earlier dates are excluded, including when a different account has older activity. The [desktop schedule](08-after-b/desktop_forecast.png) has one Add action beside the empty list. The [desktop sync screen](08-after-b/desktop-light_sync.png) keeps both setup paths visible. The account period tabs measured 44 × 44 CSS pixels after navigation settled. These are Web measurements. Physical-device touch and VoiceOver still need verification.
 
 ### Local results and CI-01
 
-All 26 fix snapshots passed TypeScript and the frontend suite. The last runs passed 284 tests on A and 286 on B with no skips. Both Web exports and Chromium release journeys passed. Both Linux workflows failed at the same Expo version check on unchanged manifests. The workflow ran once per branch. No native build ran.
+All 26 fix snapshots passed TypeScript and the frontend suite. The last runs passed 284 tests on A and 287 on B with no skips. Both Web exports and Chromium release journeys passed. Both Linux workflows failed at the same Expo version check on unchanged manifests. The workflow ran once per branch. No native build ran.
 
 | Package | Installed | Expected by Expo |
 | --- | --- | --- |

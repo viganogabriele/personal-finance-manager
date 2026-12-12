@@ -319,7 +319,7 @@ const english: Readonly<Record<string, string>> = {
   "{0} mesi": "{0} months",
   "{0} e {1}": "{0} and {1}",
   "meno di un mese": "less than a month",
-  "Grafico del valore degli investimenti negli ultimi 6 mesi": "Chart of the value of the investments over the last 6 months",
+  "Grafico del valore degli investimenti": "Investment value chart",
   "Conti di investimento": "Investment accounts",
   "Aggiungi valore": "Add value",
   "Scadenze": "Maturities",
