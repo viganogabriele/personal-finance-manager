@@ -33,20 +33,20 @@ Paths start at `frontend/src/`. Abbreviations in the table are **L** for `featur
 | N-06 | Medium | Investment allocation | A/investments-screen.tsx:194 | With €100 invested and −€50 liquidity the center reads 200% while the ring renders only positive assets. At −€100 liquidity the same full ring reads 0%. | Use a single denominator for the ring and label, show liabilities separately and omit an undefined net percentage. | S | yes: formula repro | fixed in #83 |
 | N-07 | Low | Accounts | A/accounts-screen.tsx:317 | Start the month at zero and add €100. The nonzero change displays +0% because the zero denominator falls back to zero. | Display the absolute change or a new-balance label when the opening balance is zero. | S | yes: formula repro | fixed in #83 |
 | N-08 | Low | Movement chart | I/movement-list.ts:204 | Use a January 1926 to December 2026 range with a December 2026 expense. The final bucket is December 2025. The 1,200-month loop stops before the requested end, then takes the last 24 of that prefix. | Walk backward from the requested end for at most 24 months and reverse once. | S | yes: flowBars repro | fixed in #83 |
-| U-01 | Low | Accessibility | A/account-detail.tsx:202,474 | Open an account at 390 px. The chart range controls have a 30-point hit height and no extra hit area. DESIGN requires 44. | Keep the visual pill, enlarge the surrounding press target and check that adjacent targets do not overlap. | S | yes: [phone](08-screenshot/mobile__accounts__Conto_Corrente.png) and style trace | open |
+| U-01 | Low | Accessibility | A/account-detail.tsx:202,474 | Open an account at 390 px. The chart range controls have a 30-point hit height and no extra hit area. DESIGN requires 44. | Keep the visual pill, enlarge the surrounding press target and check that adjacent targets do not overlap. | S | yes: [phone](08-screenshot/mobile__accounts__Conto_Corrente.png) and style trace | fixed in #84 |
 
 ## UX improvements
 
 These are optional product changes. References point to [DESIGN.md](../DESIGN.md).
 
-| ID | Screen and evidence | Suggested improvement | Design principle |
-|---|---|---|---|
-| UX-01 | [Movements, phone](08-screenshot/mobile_movements.png) | Label the second currency block with its ISO code. Two sets of three figures are hard to distinguish when currencies share a symbol. | Amount and hierarchy |
-| UX-02 | [Forecast, desktop](08-screenshot/desktop-light_forecast.png) | Offer Add due date in the empty right panel so the next step stays beside the empty schedule. Use the same action as the calendar. | EmptyState and desktop layout |
-| UX-03 | [Sync, desktop](08-screenshot/desktop_sync.png) | Put joining an existing archive and preparing the first device in adjacent cards with a short explanation of who needs each. | Desktop grid and progressive disclosure |
-| UX-04 | [Investments, desktop](08-screenshot/desktop__investments.png) | Show “<1%” for small positive shares. The visible €175 investment currently rounds to 0% of the portfolio. | Chart and precise figures |
-| UX-05 | [Receipt, phone Web](08-screenshot/mobile-light_receipt.png) | Lead with choosing a file on touch devices. Keep drag and drop as the desktop instruction. | One primary action and device-specific layout |
-| UX-06 | [Account detail, phone](08-screenshot/mobile__investments_Titoli_demo.png) | Distinguish the first valuation from the zero baseline. One recorded value of €175 produces a 30-day average of €5.83 with 29 inferred zeroes. Show the observation interval. | Charts with real data and clear periods |
+| ID | Screen and evidence | Suggested improvement | Design principle | Status |
+|---|---|---|---|---|
+| UX-01 | [Movements, phone](08-screenshot/mobile_movements.png) | Label the second currency block with its ISO code. Two sets of three figures are hard to distinguish when currencies share a symbol. | Amount and hierarchy | open |
+| UX-02 | [Forecast, desktop](08-screenshot/desktop-light_forecast.png) | Offer Add due date in the empty right panel so the next step stays beside the empty schedule. Use the same action as the calendar. | EmptyState and desktop layout | open |
+| UX-03 | [Sync, desktop](08-screenshot/desktop_sync.png) | Put joining an existing archive and preparing the first device in adjacent cards with a short explanation of who needs each. | Desktop grid and progressive disclosure | open |
+| UX-04 | [Investments, desktop](08-screenshot/desktop__investments.png) | Show “<1%” for small positive shares. The visible €175 investment currently rounds to 0% of the portfolio. | Chart and precise figures | open |
+| UX-05 | [Receipt, phone Web](08-screenshot/mobile-light_receipt.png) | Lead with choosing a file on touch devices. Keep drag and drop as the desktop instruction. | One primary action and device-specific layout | open |
+| UX-06 | [Account detail, phone](08-screenshot/mobile__investments_Titoli_demo.png) | Distinguish the first valuation from the zero baseline. One recorded value of €175 produces a 30-day average of €5.83 with 29 inferred zeroes. Show the observation interval. | Charts with real data and clear periods | open |
 
 ## Merged PR review
 

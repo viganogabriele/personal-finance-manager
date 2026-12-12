@@ -19,7 +19,7 @@ import {
 import { axisAmount, dateWithYear, dayLabel, formatAmount, shiftDay, shortDate } from '@/ui/format';
 import { LineChart } from '@/ui/line-chart';
 import { Icon } from '@/ui/icon';
-import { color, elevation, font, kpiGradients, kpiInk, radius, space, type, withAlpha } from '@/ui/theme';
+import { color, elevation, font, kpiGradients, kpiInk, radius, size, space, type, withAlpha } from '@/ui/theme';
 
 import { BalanceSheet } from './balance-sheet';
 import { percentLabel, remainingLabel } from './investment-format';
@@ -471,7 +471,7 @@ function Stat({ label, value, tint }: { label: string; value: string; tint?: str
 const styles = StyleSheet.create({
   chartHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, flexWrap: 'wrap' },
   periods: { flexDirection: 'row', gap: 2, padding: 3, borderRadius: radius.pill, backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: color.border },
-  period: { minWidth: 40, height: 30, paddingHorizontal: 10, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  period: { minWidth: size.tap, height: size.tap, paddingHorizontal: space.sm, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   periodHover: { backgroundColor: color.surfacePressed },
   periodSelected: { backgroundColor: color.surfacePressed, boxShadow: elevation.card },
   periodText: { fontFamily: font.semibold, fontSize: 12.5, color: color.textSecondary },
