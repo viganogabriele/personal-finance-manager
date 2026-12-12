@@ -45,7 +45,7 @@ These are optional product changes. References point to [DESIGN.md](../DESIGN.md
 | UX-02 | [Forecast, desktop](08-screenshot/desktop-light_forecast.png) | Offer Add due date in the empty right panel so the next step stays beside the empty schedule. Use the same action as the calendar. | EmptyState and desktop layout | fixed in #84 |
 | UX-03 | [Sync, desktop](08-screenshot/desktop_sync.png) | Put joining an existing archive and preparing the first device in adjacent cards with a short explanation of who needs each. | Desktop grid and progressive disclosure | fixed in #84 |
 | UX-04 | [Investments, desktop](08-screenshot/desktop__investments.png) | Show “<1%” for small positive shares. The visible €175 investment currently rounds to 0% of the portfolio. | Chart and precise figures | fixed in #84 |
-| UX-05 | [Receipt, phone Web](08-screenshot/mobile-light_receipt.png) | Lead with choosing a file on touch devices. Keep drag and drop as the desktop instruction. | One primary action and device-specific layout | open |
+| UX-05 | [Receipt, phone Web](08-screenshot/mobile-light_receipt.png) | Lead with choosing a file on touch devices. Keep drag and drop as the desktop instruction. | One primary action and device-specific layout | fixed in #84 |
 | UX-06 | [Account detail, phone](08-screenshot/mobile__investments_Titoli_demo.png) | Distinguish the first valuation from the zero baseline. One recorded value of €175 produces a 30-day average of €5.83 with 29 inferred zeroes. Show the observation interval. | Charts with real data and clear periods | open |
 
 ## Merged PR review
