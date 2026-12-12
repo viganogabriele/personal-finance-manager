@@ -10,6 +10,8 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import type { ExactMoney, Money } from '@/domain/ledger/money';
 import { usePendingDraftCount } from '@/features/local-ledger/use-pending-drafts';
+import type { SyncView } from '@/features/sync/status-view';
+import { useSyncView } from '@/features/sync/use-sync-view';
 import { useLanguage } from '@/i18n/use-language';
 
 import { amountParts } from './format';
@@ -115,12 +117,17 @@ export function HeaderIcons() {
   const { t } = useLanguage();
   const path = usePathname();
   const pending = usePendingDraftCount(path);
+  const sync = useSyncView();
+  const attention = sync && (sync.tone === 'warning' || sync.tone === 'negative') ? sync : undefined;
   const { desktop } = useLayout();
   if (desktop) return null;
   return (
     <>
       {path !== '/drafts' && pending > 0 && <IconButton icon="inbox" label={t('Da rivedere')} href="/drafts" badge={pending} />}
-      {path !== '/settings' && <IconButton icon="settings" label={t('Impostazioni')} href="/settings" />}
+      {/* A sync that needs attention (offline, changes to send, paused) puts a coloured dot on Impostazioni, where the
+          sync row says what is going on (P4). A separate button squeezed the month picker at 390 px. */}
+      {path !== '/settings' && <IconButton icon="settings" href="/settings" dot={attention ? syncTint(attention) : undefined}
+        label={attention ? `${t('Impostazioni')} (${t('Sincronizzazione')}: ${t(attention.short)})` : t('Impostazioni')} />}
     </>
   );
 }
@@ -292,7 +299,12 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, hr
   );
 }
 
-export function IconButton({ icon, label, onPress, href, filled, disabled, badge }: {
+/** The colour of a sync state, shared by the sidebar, the header, the settings row and the sync page. */
+export function syncTint(view: Pick<SyncView, 'tone'>) {
+  return { accent: color.accent, positive: color.positive, warning: color.warning, negative: color.negative }[view.tone];
+}
+
+export function IconButton({ icon, label, onPress, href, filled, disabled, badge, dot }: {
   icon: IconName;
   label: string;
   onPress?: () => void;
@@ -300,6 +312,8 @@ export function IconButton({ icon, label, onPress, href, filled, disabled, badge
   filled?: boolean;
   disabled?: boolean;
   badge?: number;
+  /** A small coloured dot in the corner (a state rather than a count). */
+  dot?: string;
 }) {
   const body = (
     <View style={[styles.iconButton, filled && { backgroundColor: color.selected }, disabled && { backgroundColor: color.disabledBg }]}>
@@ -307,6 +321,7 @@ export function IconButton({ icon, label, onPress, href, filled, disabled, badge
       {!!badge && (
         <View style={styles.iconBadge}><Text style={styles.iconBadgeText}>{badge > 99 ? '99+' : badge}</Text></View>
       )}
+      {!badge && !!dot && <View style={[styles.iconDot, { backgroundColor: dot }]} />}
     </View>
   );
   const name = badge ? `${label} (${badge})` : label;
@@ -795,6 +810,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center' },
   iconBadge: { position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: color.accent,
     alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.bg },
+  iconDot: { position: 'absolute', top: 1, right: 1, width: 11, height: 11, borderRadius: 6, borderWidth: 2, borderColor: color.bg },
   iconBadgeText: { fontFamily: font.bold, fontSize: 10, color: color.onAccent },
   action: { alignItems: 'center', gap: 6, minWidth: 56 },
   actionCircle: { width: size.actionButton, height: size.actionButton, borderRadius: radius.round, backgroundColor: color.surfaceRaised,

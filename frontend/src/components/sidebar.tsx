@@ -10,8 +10,10 @@ import { SourceMenu } from '@/components/source-menu';
 import type { MenuAnchor } from '@/components/source-menu';
 import { usePendingDraftCount } from '@/features/local-ledger/use-pending-drafts';
 import { useInvestmentsEnabled } from '@/features/preferences/use-investments';
+import { useSyncView } from '@/features/sync/use-sync-view';
 import { defaultSource } from '@/features/sources/registry';
 import { useLanguage } from '@/i18n/use-language';
+import { syncTint } from '@/ui/components';
 import { Icon } from '@/ui/icon';
 import { sectionForPath, sidebarSections } from '@/ui/navigation/sections';
 import type { Section } from '@/ui/navigation/sections';
@@ -83,9 +85,28 @@ export function Sidebar() {
       {tools.length > 0 && <Text style={styles.group}>{t('Strumenti')}</Text>}
       {tools.map(link)}
       <View style={{ flex: 1 }} />
+      <SyncStatus />
       {sidebarSections('footer').map(link)}
       <SourceMenu visible={!!menu} anchor={menu} onClose={() => setMenu(undefined)} />
     </View>
+  );
+}
+
+/** The state of the encrypted sync above Impostazioni (P4); hidden while no sync is known and in the demo. */
+function SyncStatus() {
+  const { t } = useLanguage();
+  const view = useSyncView();
+  if (!view) return null;
+  const tint = syncTint(view);
+  return (
+    <Link href="/sync" asChild>
+      <Pressable accessibilityRole="link" accessibilityLabel={`${t('Sincronizzazione')}: ${t(view.short)}`}
+        style={styles.sync}>
+        <View style={[styles.syncDot, { backgroundColor: tint }]} />
+        <Text numberOfLines={1} style={styles.syncLabel}>{t('Sincronizzazione')}</Text>
+        <Text numberOfLines={1} style={[styles.syncValue, { color: tint }]}>{t(view.short)}</Text>
+      </Pressable>
+    </Link>
   );
 }
 
@@ -136,4 +157,8 @@ const styles = StyleSheet.create({
   linkTextActive: { color: color.onSelected, fontFamily: font.semibold },
   count: { minWidth: 22, height: 20, borderRadius: 10, paddingHorizontal: 7, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center' },
   countText: { fontFamily: font.bold, fontSize: 11, color: color.onAccent },
+  sync: { height: 36, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, marginBottom: 4 },
+  syncDot: { width: 8, height: 8, borderRadius: 4 },
+  syncLabel: { flex: 1, fontFamily: font.medium, fontSize: 13, color: color.textSecondary },
+  syncValue: { fontFamily: font.semibold, fontSize: 12.5 },
 });

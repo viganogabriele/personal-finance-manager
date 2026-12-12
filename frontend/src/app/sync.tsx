@@ -1,6 +1,6 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { useProfile } from '@/features/demo/profile';
@@ -17,13 +17,15 @@ import { adoptRemoteCopy, cancelUnsentKeyRotation, connectArchive, finishKeyRota
 import type { SyncCheckpoint } from '@/features/sync/checkpoint';
 import { encodeDeviceToken } from '@/features/sync/device-token';
 import { ArchiveMergeConflict, backupsEqual } from '@/features/sync/merge';
+import { getAutomaticSyncStatus, publishAutomaticSyncStatus, subscribeAutomaticSyncStatus } from '@/features/sync/status';
+import { describeConnectedSync } from '@/features/sync/status-view';
 import { readConnection, readPendingClaim, savedAutomaticSync, savedConnectionOrigin, saveConnection, savePendingClaim,
   stageRotationCredential, unlockSavedToken } from '@/features/sync/session';
 import type { SyncConnection } from '@/features/sync/session';
 import { useLanguage } from '@/i18n/use-language';
-import { Button, Card, CardHeader, Field, Inset, ListRow, LoadingState, PageHeader, Screen, Segmented, useLayout, Confirmed } from '@/ui/components';
+import { Button, Card, CardHeader, Columns, Field, IconBadge, Inset, ListRow, LoadingState, PageHeader, Screen, Segmented, syncTint, useLayout, Confirmed } from '@/ui/components';
 import { Icon } from '@/ui/icon';
-import { color, space, type as typography } from '@/ui/theme';
+import { color, font, space, type as typography } from '@/ui/theme';
 
 export default function SyncScreen() {
   const profile = useProfile();
@@ -42,6 +44,8 @@ function PersonalSyncScreen() {
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const [conflict, setConflict] = useState(false);
+  const [revoked, setRevoked] = useState(false);
+  const automaticStatus = useSyncExternalStore(subscribeAutomaticSyncStatus, getAutomaticSyncStatus, getAutomaticSyncStatus);
   const [review, setReview] = useState<Awaited<ReturnType<typeof reviewRemoteCopy>>>();
   const [usePairing, setUsePairing] = useState(false);
   const [revision, setRevision] = useState<number | null>(null);
@@ -72,6 +76,7 @@ function PersonalSyncScreen() {
           setConflict(true);
           setError(t('Sincronizzazione automatica in pausa per conflitto.'));
         } else if (problem === 'revoked') {
+          setRevoked(true);
           setError(t('Credenziale o codice non valido, scaduto o revocato.'));
         }
         setPending(!!local?.checkpoint && (!!local.checkpoint.attempt || !backupsEqual(local.checkpoint.base, local.backup)));
@@ -92,9 +97,11 @@ function PersonalSyncScreen() {
         setPending(result.pending);
         setDeleteRevision(undefined);
         setConflict(false);
+        setRevoked(false);
         setMessage(t('Archivio sincronizzato.'));
       } else {
         setConflict(result.status === 'conflict');
+        setRevoked(result.status === 'revoked');
         setError(t(result.status === 'conflict' ? 'Sincronizzazione automatica in pausa per conflitto.'
           : 'Credenziale o codice non valido, scaduto o revocato.'));
       }
@@ -116,12 +123,19 @@ function PersonalSyncScreen() {
     try {
       await runSyncOperation(work);
     } catch (failure) {
+      const saved = await readConnection().catch(() => null);
       if (failure instanceof ArchiveMergeConflict) {
         setConflict(true);
+        if (saved) publishAutomaticSyncStatus({ phase: 'error', archiveId: saved.archiveId, reason: 'conflict' });
         setError(t('Le copie hanno modifiche in conflitto. I dati sono rimasti intatti. Esporta una copia da Conti e storico prima di risolvere il conflitto.'));
       } else if (failure instanceof SyncHttpError && failure.status === 401) {
+        setRevoked(true);
+        if (saved) publishAutomaticSyncStatus({ phase: 'error', archiveId: saved.archiveId, reason: 'revoked' });
         setError(t('Credenziale o codice non valido, scaduto o revocato.'));
       } else {
+        // The network failed (fetch throws a TypeError) or the server is down: the indicator says "Offline" (P4).
+        const unreachable = failure instanceof TypeError || (failure instanceof SyncHttpError && failure.status >= 500);
+        if (saved && unreachable) publishAutomaticSyncStatus({ phase: 'error', archiveId: saved.archiveId, reason: 'unavailable' });
         setError(t('Operazione non riuscita. Controlla indirizzo, connessione e credenziali e riprova.'));
       }
     } finally {
@@ -152,6 +166,8 @@ function PersonalSyncScreen() {
       await saveConnection(stored, recovery);
       setConnection(stored);
       clearAutomaticSyncProblem();
+      setRevoked(false);
+      setConflict(false);
       setSavedOrigin(await savedConnectionOrigin());
       await savePendingClaim(null);
       setRecovery('');
@@ -159,7 +175,9 @@ function PersonalSyncScreen() {
       setPrepared(null);
       const local = await archive.syncSnapshot();
       setRevision(local.checkpoint?.revision ?? null);
-      setPending(!!local.checkpoint && (!!local.checkpoint.attempt || !backupsEqual(local.checkpoint.base, local.backup)));
+      const waiting = !!local.checkpoint && (!!local.checkpoint.attempt || !backupsEqual(local.checkpoint.base, local.backup));
+      setPending(waiting);
+      if (local.checkpoint) publishAutomaticSyncStatus({ phase: 'synced', archiveId: result.archiveId, revision: local.checkpoint.revision, pending: waiting });
     } finally {
       result.key.fill(0);
     }
@@ -179,12 +197,17 @@ function PersonalSyncScreen() {
     const archive = await localArchive();
     const key = hexToBytes(saved.keyHex);
     try {
-      setRevision(await syncArchive(archive, syncChannel(saved.origin, saved.token), key, saved.archiveId, randomness));
+      const revision = await syncArchive(archive, syncChannel(saved.origin, saved.token), key, saved.archiveId, randomness);
+      setRevision(revision);
       clearAutomaticSyncProblem();
       const local = await archive.syncSnapshot();
-      setPending(!!local.checkpoint && (!!local.checkpoint.attempt || !backupsEqual(local.checkpoint.base, local.backup)));
+      const waiting = !!local.checkpoint && (!!local.checkpoint.attempt || !backupsEqual(local.checkpoint.base, local.backup));
+      setPending(waiting);
+      // A manual sync also updates the indicator in the sidebar, the header and the settings (P4).
+      publishAutomaticSyncStatus({ phase: 'synced', archiveId: saved.archiveId, revision, pending: waiting });
       setDeleteRevision(undefined);
       setConflict(false);
+      setRevoked(false);
       setReview(undefined);
     } finally {
       key.fill(0);
@@ -293,6 +316,7 @@ function PersonalSyncScreen() {
   const reviewedLocal = review && parseBackup(review.expected.backup);
   const reviewedRemote = review && parseBackup(review.backup);
 
+  const view = connection ? describeConnectedSync({ archiveId: connection.archiveId, busy, conflict, revoked, pending, status: automaticStatus }) : undefined;
   return (
     <Screen tabBar={false} maxWidth={900}>
       <PageHeader title={t('Sincronizzazione cifrata')}
@@ -300,12 +324,24 @@ function PersonalSyncScreen() {
         back={() => (router.canGoBack() ? router.back() : router.replace('/settings'))} />
       {!!message && <Text accessibilityLiveRegion="polite" style={typography.body}>{message}</Text>}
       {!!error && <Text accessibilityRole="alert" style={styles.warning}>{error}</Text>}
-      {revision !== null && <Text style={typography.caption}>{t('Revisione verificata {0}', revision)}</Text>}
-      {pending && <Text style={typography.caption}>{t('Modifiche locali in attesa di sincronizzazione.')}</Text>}
-      {loading ? <LoadingState summary={false} rows={2} /> : connection ? (
-        <Card>
-          <CardHeader icon="sync" title={t('Copia sincronizzata')} />
-          <Text style={typography.caption} numberOfLines={1}>{connection.origin}</Text>
+      {!connection && revision !== null && <Text style={typography.caption}>{t('Revisione verificata {0}', revision)}</Text>}
+      {!connection && pending && <Text style={typography.caption}>{t('Modifiche locali in attesa di sincronizzazione.')}</Text>}
+      {loading ? <LoadingState summary={false} rows={2} /> : connection && view ? (
+        <Columns ratios={[1.1, 1]}>{[
+        <Card key="status">
+          {/* The state first, in words and colour (P4): what is happening and whether something is needed. */}
+          <View style={styles.hero}>
+            <IconBadge icon={view.state === 'synced' ? 'check' : 'sync'} tint={syncTint(view)} size={52} />
+            <View style={styles.heroCopy}>
+              <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.heroTitle}>{t(view.title)}</Text>
+              <Text style={typography.caption}>{t(view.detail)}</Text>
+            </View>
+          </View>
+          <Inset style={styles.facts}>
+            {revision !== null && <Text style={typography.body}>{t('Revisione verificata {0}', revision)}</Text>}
+            {pending && <Text style={[typography.caption, { color: color.warning }]}>{t('Modifiche locali in attesa di sincronizzazione.')}</Text>}
+            <Text style={typography.caption} numberOfLines={1}>{connection.origin}</Text>
+          </Inset>
           <View style={styles.actions}>
             <Button label={t('Sincronizza ora')} icon="sync" fit disabled={busy || !!rotation} onPress={() => void perform(() => synchronize(connection))} />
             <Button label={t('Sincronizzazione automatica')} variant={connection.automatic === true ? 'light' : 'secondary'}
@@ -333,6 +369,10 @@ function PersonalSyncScreen() {
               </View>
             </Inset> : <Button label={t('Confronta con la copia del server')} variant="secondary" compact fit disabled={busy} onPress={() => void perform(() => inspectRemote(connection))} />
           )}
+        </Card>,
+        <Card key="devices">
+          <CardHeader icon="people" title={t('Dispositivi e sicurezza')} />
+          <Text style={typography.caption}>{t('Gli altri dispositivi si collegano con un codice di abbinamento e la chiave di recupero.')}</Text>
           <View style={styles.actions}>
             <Button label={t('Mostra dispositivi')} icon="people" variant="secondary" compact fit disabled={busy} onPress={() => void perform(() => loadDevices(connection))} />
             {devices.find(device => device.id === currentDevice)?.canManage && !rotation && <>
@@ -396,7 +436,8 @@ function PersonalSyncScreen() {
             onConfirm={() => void perform(disconnect)}>
             {ask => <Button label={t('Scollega da questa copia')} variant="danger" compact fit disabled={busy || !!rotation?.started} onPress={ask} />}
           </Confirmed>
-        </Card>
+        </Card>,
+        ]}</Columns>
       ) : (
         <View style={setupColumns ? styles.setupColumns : styles.stack}>
           <Card style={setupColumns && styles.setupCard}>
@@ -461,4 +502,8 @@ const styles = StyleSheet.create({
   setupCard: { flex: 1, minWidth: 0 },
   segmented: { width: 360, maxWidth: '100%' },
   device: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  heroCopy: { flex: 1, minWidth: 0, gap: 4 },
+  heroTitle: { fontFamily: font.bold, fontSize: 22, letterSpacing: -0.4, color: color.text },
+  facts: { gap: 4 },
 });
