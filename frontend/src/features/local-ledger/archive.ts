@@ -1583,7 +1583,7 @@ export class LedgerArchive {
       if (backup !== expected.backup) {
         const tables = parseBackup(backup);
         if (preservePrevious) await this.rememberBackup(expected.backup);
-        await this.replaceBackupTables(tables);
+        await this.replaceBackupTables(tables, true);
       }
       if (checkpoint) {
         await this.db.runAsync('INSERT INTO sync_checkpoint VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state',
@@ -1601,7 +1601,7 @@ export class LedgerArchive {
     );
   }
 
-  private async replaceBackupTables(tables: BackupTables) {
+  private async replaceBackupTables(tables: BackupTables, syncing = false) {
     for (const table of [...backupTables].reverse()) {
       await this.db.runAsync(`DELETE FROM ${table}${table === 'reference_rates' ? " WHERE source='manual'" : ''}`);
     }
@@ -1611,6 +1611,13 @@ export class LedgerArchive {
       for (const row of tables[table]) {
         await this.db.runAsync(insert, ...columns.map(column => row[column]));
       }
+    }
+    if (syncing) {
+      // A confirmation on another device changes the owner, not the device that stores the photo.
+      await this.db.runAsync(`INSERT OR IGNORE INTO local_receipt_photos (owner_type, owner_id, photo)
+        SELECT 'movement', d.movement_id, p.photo FROM local_receipt_photos p
+        JOIN payment_drafts d ON d.id = p.owner_id
+        WHERE p.owner_type = 'draft' AND d.source = 'receipt' AND d.status IN ('confirmed', 'matched')`);
     }
     await this.db.runAsync(`DELETE FROM local_receipt_photos WHERE
       (owner_type = 'movement' AND owner_id NOT IN (SELECT id FROM movements)) OR

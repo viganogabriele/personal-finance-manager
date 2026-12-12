@@ -65,3 +65,21 @@ test('S-03: independently imported copies of a debit require review across batch
   await devices.right.confirmImport(importFile(csv + '\n'));
   await expectConflict(devices, 'import_rows');
 });
+
+const details = { date, amount: eur(4200), accountId: 'a', merchant: 'Marta', note: '', category: 'Cibo' };
+async function receiptPair(t) {
+  let id;
+  const devices = await pair(t, async archive => {
+    id = await archive.captureDraft({ source: 'receipt', externalId: 'demo', details }, 'local-photo');
+  });
+  return { ...devices, id };
+}
+
+test('S-04: remote confirmation moves a local attachment without uploading it', async t => {
+  const { left, right, id } = await receiptPair(t);
+  const movement = await right.resolveDraft(id, details);
+  await left.applySyncCheckpoint(await left.syncSnapshot(), null, await right.exportBackup());
+  assert.equal(await left.receiptPhoto('movement', movement), 'local-photo');
+  assert.equal(await left.receiptPhoto('draft', id), undefined);
+  assert.ok(!(await left.exportBackup()).includes('local-photo'));
+});
