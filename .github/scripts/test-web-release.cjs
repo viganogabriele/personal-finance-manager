@@ -437,6 +437,26 @@ async function verifyRelease(browser, url) {
   await text('Codice sbagliato. Riprova.', clean).waitFor();
   await clean.keyboard.type('246810');
   await button('Conto yen', clean).filter({ hasText: money('1.700 ¥') }).waitFor();
+
+  // Keep a connection to the synthetic archive open to exercise delayed deletion.
+  await clean.reload();
+  await clean.getByRole('heading', { name: 'Quadra è bloccata' }).waitFor();
+  await clean.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open('quadra');
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      window.closeTestArchive = () => request.result.close();
+      resolve();
+    };
+  }));
+  await button('Hai dimenticato il codice?', clean).click();
+  await button('Cancella', clean).click();
+  await text('Chiudi le altre schede di Quadra per completare la cancellazione.', clean).waitFor();
+  assert.ok(await clean.evaluate(() => localStorage.getItem('quadra-lock')));
+  await clean.evaluate(() => window.closeTestArchive());
+  await clean.waitForURL(target => target.pathname === '/');
+  await clean.waitForFunction(() => localStorage.getItem('quadra-lock') === null);
+
   assert.deepEqual(cleanErrors, []);
   await cleanContext.close();
 }

@@ -31,11 +31,28 @@ export function LockScreen() {
   const { settings } = useLock();
   const [error, setError] = useState<string>();
   const [forgot, setForgot] = useState(false);
+  const [reset, setReset] = useState<'pending' | 'blocked' | 'failed'>();
+  const resetting = reset === 'pending' || reset === 'blocked';
   const wait = useWait(settings.blockedUntil);
 
   async function code(value: string) {
     const result = await unlockWithCode(value);
     if (!result.ok) setError(result.waitUntil > Date.now() ? undefined : t('Codice sbagliato. Riprova.'));
+  }
+
+  async function erase() {
+    setReset('pending');
+    try {
+      await eraseForForgottenCode(() => setReset('blocked'));
+    } catch {
+      setReset('failed');
+    }
+  }
+
+  function closeReset() {
+    if (resetting) return;
+    setForgot(false);
+    setReset(undefined);
   }
 
   return (
@@ -51,16 +68,19 @@ export function LockScreen() {
           <Button label={t('Sblocca')} icon="faceId" fit onPress={() => void unlockWithDevice(t('Sblocca Quadra'), t('Annulla'))} />
         ) : (
           <>
-            <PinPad title={t('Codice di Quadra')} disabled={wait > 0} onComplete={code}
+            <PinPad title={t('Codice di Quadra')} disabled={wait > 0 || resetting} onComplete={code}
               error={wait > 0 ? t('Troppi tentativi. Riprova tra {0} secondi.', String(wait)) : error} />
             {canEraseForForgottenCode && <Button label={t('Hai dimenticato il codice?')} variant="ghost" compact fit style={{ alignSelf: 'center' }} onPress={() => setForgot(true)} />}
           </>
         )}
       </View>
-      <ConfirmDialog visible={forgot} onClose={() => setForgot(false)} onConfirm={() => void eraseForForgottenCode()} icon="safe"
+      <ConfirmDialog visible={forgot} onClose={closeReset} onConfirm={() => void erase()} icon="safe" busy={resetting}
         title={t('Cancellare Quadra da questo browser?')}
-        body={t('Senza il codice nessuno può vedere i dati, nemmeno tu. Puoi cancellare l’archivio da questo browser e ripristinare il tuo ultimo backup cifrato o ricollegare la sincronizzazione. I movimenti non salvati in un backup andranno persi.')}
-        confirmLabel={t('Cancella e ricomincia')} />
+        body={reset === 'blocked' ? t('Chiudi le altre schede di Quadra per completare la cancellazione.')
+          : reset === 'pending' ? t('Cancellazione dell’archivio in corso…')
+          : reset === 'failed' ? t('Impossibile completare la cancellazione. Riprova.')
+          : t('Questa operazione elimina l’archivio locale. Potrai ripristinare i dati da un backup cifrato o dalla sincronizzazione. I movimenti presenti solo in questo browser andranno persi.')}
+        confirmLabel={t('Cancella')} />
     </View>
   );
 }
