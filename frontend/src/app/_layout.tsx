@@ -10,7 +10,7 @@ import '@/global.css';
 import { DocumentTitle } from '@/components/document-title';
 import { preloadRoutes } from '@/components/route-preload';
 import { Sidebar } from '@/components/sidebar';
-import { useProfile, useProfileRevision } from '@/features/demo/profile';
+import { getProfile, useProfile, useProfileRevision } from '@/features/demo/profile';
 import CalendarReminderBridge from '@/features/local-ledger/calendar-reminder-bridge';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { fetchReferenceQuotes } from '@/features/local-ledger/ecb-rate';
@@ -48,7 +48,7 @@ export default function RootLayout() {
       const archive = await getLocalArchive();
       if (archive && await archive.claimRateRefresh(today())) await archive.cacheReferenceQuotes(await fetchReferenceQuotes());
     }
-    void refresh().catch(() => { /* Keep the last available rates offline. */ });
+    if (getProfile() === 'personal') void refresh().catch(() => { /* Keep the last available rates offline. */ });
     if (Platform.OS === 'web') preloadRoutes();
   }, []);
   if (!ready) return <View style={{ flex: 1 }} />;

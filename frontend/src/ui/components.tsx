@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import type { ExactMoney, Money } from '@/domain/ledger/money';
+import { useProfile } from '@/features/demo/profile';
 import { usePendingDraftCount } from '@/features/local-ledger/use-pending-drafts';
 import type { SyncView } from '@/features/sync/status-view';
 import { useSyncView } from '@/features/sync/use-sync-view';
@@ -68,6 +69,9 @@ export function Screen({ children, scroll = true, maxWidth = pageWidth, tabBar =
   tabBar?: boolean;
 }) {
   const { desktop } = useLayout();
+  const { t } = useLanguage();
+  const profile = useProfile();
+  const path = usePathname();
   const [locked, setLocked] = useState(false);
   // Web: each time the page comes into view it fades in over 140 ms, so switching pages is a soft cut instead of a
   // hard swap. Native keeps the platform transitions of the stack.
@@ -101,6 +105,10 @@ export function Screen({ children, scroll = true, maxWidth = pageWidth, tabBar =
           <Rect x="0" y="0" width="100%" height="100%" fill="url(#glow)" />
         </Svg>
       </View>
+      {profile === 'demo' && path !== '/settings' && (
+        <Button label={t('Profilo demo')} href="/settings" variant="secondary" compact
+          style={{ alignSelf: 'flex-end', marginHorizontal: desktop ? space.xxl : space.md }} />
+      )}
       <ScrollLockContext.Provider value={setLocked}>
         {scroll ? <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets scrollEnabled={!locked}
           contentContainerStyle={styles.scroll}>{content}</ScrollView> : content}
