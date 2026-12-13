@@ -251,6 +251,8 @@ Tutte funzionano in Expo Go e sul Web, senza build native.
 
 #### P7-01 · Blocco dell'app con Face ID o codice
 
+**Stato.** Fatta · [PR #93](https://github.com/viganogabriele/personal-finance-manager/pull/93). Il proprietario verifica su iPhone lo sblocco, il ritorno dal background e l’anteprima delle app aperte. Face ID si prova con la build di sviluppo di P3-01.
+
 **Perché.** È un'app di soldi usata anche dalla famiglia: chi prende in mano il telefono sbloccato non deve vedere saldi e movimenti. Quasi tutti i concorrenti (Money Manager, Cashew, MoneyWiz, My Expenses) lo hanno.
 
 **Cosa vede l'utente.**
