@@ -12,8 +12,9 @@ import { accountOptions, currencyOptions } from '@/features/pickers/options';
 import { personColor } from '@/features/preferences/person-appearance';
 import { changeLanguage, useLanguage } from '@/i18n/use-language';
 import {
-  ArchiveStatus, Button, ChoiceRow, Chip, EmptyState, PageHeader, PersonAvatar, Screen, Segmented, SettingRow, SettingsGroup, Sheet, useLayout,
+  ArchiveStatus, Button, ChoiceRow, Chip, EmptyState, PageHeader, PersonAvatar, Screen, Segmented, SettingRow, SettingsGroup, Sheet, syncTint, useLayout,
 } from '@/ui/components';
+import { useSyncView } from '@/features/sync/use-sync-view';
 import { Picker } from '@/ui/picker';
 import { color, radius, space, themePreference, type } from '@/ui/theme';
 import type { ThemePreference } from '@/ui/theme';
@@ -26,6 +27,7 @@ export default function SettingsScreen() {
   const { desktop } = useLayout();
   const router = useRouter();
   const profile = useProfile();
+  const sync = useSyncView();
   const { state, setState, retry } = useLocalSnapshot();
   const [editing, setEditing] = useState<Editing>();
   const [failed, setFailed] = useState(false);
@@ -78,7 +80,8 @@ export default function SettingsScreen() {
     <SettingsGroup title={t('Dati')} fill={desktop}>
       <SettingRow icon="download" title={t('Importa da 1Money')} href="/import" />
       <SettingRow icon="upload" title={t('Backup ed export')} href="/archive" last={profile !== 'personal'} />
-      {profile === 'personal' && <SettingRow icon="sync" title={t('Sincronizzazione cifrata')} href="/sync" last />}
+      {profile === 'personal' && <SettingRow icon="sync" title={t('Sincronizzazione cifrata')} href="/sync" last
+        value={sync ? t(sync.short) : undefined} valueTint={sync ? syncTint(sync) : undefined} />}
     </SettingsGroup>
   );
   const app = (

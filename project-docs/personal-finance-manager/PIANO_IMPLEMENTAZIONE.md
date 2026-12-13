@@ -218,9 +218,14 @@ P2 è in pausa durante il ridisegno. Le fasi successive restano in attesa della 
 
    | # | Consegna | Stato |
    | --- | --- | --- |
-   | P2-01 | **Prossime scadenze in Home**: card con le scadenze dei prossimi 30 giorni (conti di liquidità aperti, senza saltate e collegate), totale in uscita per valuta; ogni riga apre la singola scadenza nel calendario. Colonna destra su desktop, sotto le categorie su iPhone. | Fatta · PR di questo ramo |
+   | P2-01 | **Prossime scadenze in Home**: card con le scadenze dei prossimi 30 giorni (conti di liquidità aperti, senza saltate e collegate), totale in uscita per valuta; ogni riga apre la singola scadenza nel calendario. Colonna destra su desktop, sotto le categorie su iPhone. | Fatta · #85 |
+   | P2-02 | **Calendario più chiaro**: "Tutti i conti" nel calendario (la previsione usa il conto predefinito), conto scelto nella nuova scadenza; segno corretto sui movimenti da collegare, mostrati come righe con importo e ordinati per somiglianza; scheda della scadenza con un compito principale (collegare), importo e Salta dopo. | Fatta · PR di questo ramo |
 2. **P3 — Wallet su TestFlight**: build EAS e prova dell'App Intent su iPhone reale.
 3. **P4 — Sync tra iPhone e Web del proprietario** sul backend già pronto, con stato visibile e recupero.
+   | # | Consegna | Stato |
+   | --- | --- | --- |
+   | P4-01 | **Stato del sync visibile**: indicatore nella barra laterale (desktop), pallino su Impostazioni quando serve attenzione (iPhone), stato nella riga Sincronizzazione cifrata; pagina Sync con scheda di stato (in corso, sincronizzato, da inviare, offline, conflitto, non autorizzato) e scheda separata Dispositivi e sicurezza; anche le operazioni manuali aggiornano l'indicatore. | Fatta · PR di questo ramo |
+   | P4-02 | Collaudo tra iPhone (Expo Go) e Web del proprietario con il suo server. | Spetta al proprietario |
 4. **P5 — Android** con la stessa suite e gli stessi dati sintetici.
 5. **P6 — Rilascio alla famiglia** (onboarding, accessibilità, guida backup) secondo [RILASCIO.md](./RILASCIO.md).
 
