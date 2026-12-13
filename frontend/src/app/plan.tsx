@@ -8,7 +8,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode, Money } from '@/domain/ledger/money';
-import { referenceTotal, totalsByCurrency, savingsProgress } from '@/domain/ledger/planning';
+import { parseReferenceQuote, referenceTotal, totalsByCurrency, savingsProgress } from '@/domain/ledger/planning';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { ecbSource, fetchReferenceQuotes, frankfurterSource } from '@/features/local-ledger/ecb-rate';
@@ -93,8 +93,18 @@ export default function PlanScreen() {
   const movementIndex = new Map(movements.map(movement => [movement.id, movement]));
   const accounts = snapshot?.accounts.filter(account => !account.archived) ?? [];
   const goalAccount = accounts.find(account => account.id === goalAccountId);
-  const quotes = planning?.quotes;
   const totals = snapshot ? totalsByCurrency(snapshot.accounts, snapshot.balances) : [];
+  const quotes = [...(planning?.quotes ?? [])];
+  // A currency subtotal can use a manual quote when all its accounts agree on that rate.
+  for (const { currency } of totals) {
+    if (currency === 'EUR' || quotes.some(quote => quote.currency === currency)) continue;
+    const ids = new Set(accounts.filter(account => account.currency === currency).map(account => account.id));
+    const rates = snapshot?.manualRates.filter(rate => ids.has(rate.account_id)) ?? [];
+    const [rate] = rates;
+    if (rate && ids.size === rates.length && rates.every(item => item.units_per_eur === rate.units_per_eur)) {
+      quotes.push(parseReferenceQuote(rate.date, currency, rate.units_per_eur, 'manual'));
+    }
+  }
   const converted = referenceTotal(totals, quotes, valuationCurrency);
 
   const goalsCard = planning && (
@@ -198,11 +208,13 @@ export default function PlanScreen() {
         </View>
       )}
       {!converted && <Text style={[typography.caption, { color: color.warning }]}>{t('Cambio mancante per almeno una valuta. I saldi restano nelle valute originali.')}</Text>}
-      {quotes?.filter(quote => totals.some(total => total.currency === quote.currency)).map(quote => (
-        <Link key={quote.currency} href={quote.source === 'ecb' ? ecbSource : frankfurterSource} style={styles.quote}>
-          {t('{0} del {1}: 1 EUR = {2} {3}', quote.source === 'ecb' ? 'BCE' : 'Frankfurter', shortDate(quote.date, language), quote.unitsPerEuro.replace('.', decimalSeparator), quote.currency)}
-        </Link>
-      ))}
+      {quotes.filter(quote => totals.some(total => total.currency === quote.currency)).map(quote => {
+        const source = quote.source === 'manual' ? t('Cambio manuale') : quote.source === 'ecb' ? 'BCE' : 'Frankfurter';
+        const label = t('{0} del {1}: 1 EUR = {2} {3}', source, shortDate(quote.date, language), quote.unitsPerEuro.replace('.', decimalSeparator), quote.currency);
+        return quote.source === 'manual' ? <Text key={quote.currency} style={typography.caption}>{label}</Text> : (
+          <Link key={quote.currency} href={quote.source === 'ecb' ? ecbSource : frankfurterSource} style={styles.quote}>{label}</Link>
+        );
+      })}
       <Button label={t('Aggiorna cambi')} icon="sync" variant="secondary" compact fit disabled={busy} onPress={() => void run(async store => {
         await store.cacheReferenceQuotes(await fetchReferenceQuotes());
       }, t('Aggiornamento cambi non disponibile. I tassi salvati restano utilizzabili.'))} />

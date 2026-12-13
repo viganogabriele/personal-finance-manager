@@ -30,3 +30,14 @@ export function getArchiveForProfile(profile: 'personal' | 'demo'): Promise<Ledg
 export function getLocalArchive(): Promise<LedgerArchive | null> {
   return getArchiveForProfile(getProfile());
 }
+
+export async function withTemporaryArchive<T>(work: (archive: LedgerArchive) => Promise<T>) {
+  const db = await openDatabaseAsync(':memory:', { useNewConnection: true });
+  try {
+    const archive = new LedgerArchive(db, randomUUID);
+    await archive.initialize();
+    return await work(archive);
+  } finally {
+    await db.closeAsync();
+  }
+}

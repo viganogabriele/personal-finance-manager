@@ -1,1 +1,1 @@
-export function demoCsv(): string;
+export function demoCsv(asOf?: Date): string;

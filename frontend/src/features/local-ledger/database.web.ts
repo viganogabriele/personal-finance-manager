@@ -3,13 +3,18 @@ import { migrateAccountOrder } from './migrate-account-order';
 // Metro needs a static import to resolve the WASM asset URL in Web development.
 import wasm from 'sql.js/dist/sql-wasm-browser.wasm';
 import { LedgerArchive } from './archive';
+import type { LedgerDatabase } from './archive';
+
+async function loadSqlite() {
+  const { default: initSqlJs } = await import('sql.js/dist/sql-wasm-browser.js');
+  return initSqlJs({ locateFile: () => wasm });
+}
 
 async function openArchive(demo: boolean) {
-  const [{ default: initSqlJs }, { IndexedArchiveDatabase, openIndexedArchive }] = await Promise.all([
-    import('sql.js/dist/sql-wasm-browser.js'),
+  const [sqlite, { IndexedArchiveDatabase, openIndexedArchive }] = await Promise.all([
+    loadSqlite(),
     import('./indexed-archive-db'),
   ]);
-  const sqlite = await initSqlJs({ locateFile: () => wasm });
   const storage = await openIndexedArchive(demo ? 'quadra-demo' : 'quadra');
   try {
     const archive = new LedgerArchive(new IndexedArchiveDatabase(sqlite, storage), () => crypto.randomUUID());
@@ -35,4 +40,24 @@ export function getArchiveForProfile(profile: 'personal' | 'demo'): Promise<Ledg
 
 export function getLocalArchive(): Promise<LedgerArchive | null> {
   return getArchiveForProfile(getProfile());
+}
+
+export async function withTemporaryArchive<T>(work: (archive: LedgerArchive) => Promise<T>) {
+  const sqlite = await loadSqlite();
+  const db = new sqlite.Database();
+  const connection: LedgerDatabase = {
+    async execAsync(sql) { db.run(sql); },
+    async runAsync(sql, ...params) { db.run(sql, params); },
+    async getAllAsync<Row>(sql: string, ...params: (string | number | null)[]) {
+      const [result] = db.exec(sql, params);
+      return result?.values.map(values => Object.fromEntries(result.columns.map((column, index) => [column, values[index]])) as Row) ?? [];
+    },
+  };
+  try {
+    const archive = new LedgerArchive(connection, () => crypto.randomUUID());
+    await archive.initialize();
+    return await work(archive);
+  } finally {
+    db.close();
+  }
 }

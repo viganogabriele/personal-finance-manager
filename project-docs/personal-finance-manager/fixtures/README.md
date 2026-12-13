@@ -5,6 +5,7 @@ Questa cartella contiene solo dati finti e versionabili.
 ## File
 
 - `1money-sample-it.csv`: esempio anonimo dell'export CSV italiano di 1Money.
+- [Scontrino demo](scontrino-demo.png): immagine sintetica del Panificio del Parco. Nel profilo demo, scegli **Scontrino** dal menu del **+** e carica il file. Verifica la data del 13 dicembre 2026 e il totale di 6,80 € prima di salvare.
 
 ## Schema 1Money CSV osservato
 

@@ -37,8 +37,9 @@ Il design segue [DESIGN.md](../project-docs/personal-finance-manager/DESIGN.md);
 ## Provare con dati sintetici
 
 - **Fixture 1Money**: da Impostazioni → **Importa da 1Money** scegli la [fixture](../project-docs/personal-finance-manager/fixtures/1money-sample-it.csv). L'anteprima mostra 12 movimenti e 7 conti; dopo **Conferma importazione** il reimport ne salva 0. Su iPhone e Web, un CSV con intestazioni diverse apre **Associa le colonne CSV**.
-- **Dati recenti per gli screenshot**: `node scripts/demo-data.mjs > /tmp/quadra-demo.csv` genera circa 80 movimenti finti negli ultimi 75 giorni.
-- **Screenshot a 390 e 1280 px**: dopo `pnpm build:web`, `QUADRA_PLAYWRIGHT_PATH=<cartella>/node_modules/playwright node scripts/screenshots.cjs /tmp/quadra-shots "/,/analysis,@/accounts>Conto Corrente"`. Lo script importa da solo i dati sintetici.
+- **Profilo demo**: scegli **Prova con dati demo** dalla Home vuota o da Impostazioni. Trovi tre anni di movimenti con più valute, investimenti con storico e scadenze, budget, obiettivi, rimborsi, prestiti, abbonamenti e bozze. In Impostazioni puoi ricominciare con date aggiornate oppure tornare ai dati personali.
+- **Scontrino**: dal menu del **+** scegli **Scontrino** e carica lo [scontrino sintetico](../project-docs/personal-finance-manager/fixtures/scontrino-demo.png) per provare la lettura e la revisione.
+- **Screenshot a 390 e 1280 px**: dopo `pnpm build:web`, `QUADRA_PLAYWRIGHT_PATH=<cartella>/node_modules/playwright node scripts/screenshots.cjs /tmp/quadra-shots "/,/analysis,@/investments>ETF Mondo"`. Lo script apre il profilo demo. Usa `THEME=light` per il tema chiaro, `EMPTY=1` per un archivio vuoto, oppure `CSV=1` per esercitare l'importazione 1Money. Puoi generare il CSV con `node scripts/demo-data.mjs > /tmp/quadra-demo.csv`.
 - **Backup**: Impostazioni → **Backup ed export** → backup cifrato; ripristinalo da un profilo pulito con **Apri backup JSON**.
 
 ### Prova Wallet su iPhone

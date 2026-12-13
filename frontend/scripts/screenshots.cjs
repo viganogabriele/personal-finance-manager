@@ -5,9 +5,10 @@
 // the link "Conto Corrente"; prefix a step with # to click a button, ~ to click a tab, instead of a link.
 // "!/tmp/scontrino.png" selects a local synthetic file. "?Controlla lo scontrino" waits for a heading.
 // "*Negozio=23.40" saves a payment draft (note + amount) through the new-expense form.
-// Env: THEME=light shoots the light theme (system appearance, preference "Automatico"); EMPTY=1 skips the CSV import (brand-new empty archive, no demo profile); ONLY=mobile|desktop, MH / DH = viewport heights (taller shows more of the page).
+// Env: THEME=light selects the light theme; EMPTY=1 starts with an empty archive; CSV=1 tests the CSV import instead of opening the demo profile.
+// ONLY=mobile|desktop, MH / DH = viewport heights.
 const { execFileSync } = require('node:child_process');
-const { mkdirSync, writeFileSync } = require('node:fs');
+const { mkdirSync } = require('node:fs');
 const { readFile } = require('node:fs/promises');
 const { createServer } = require('node:http');
 const { extname, join, relative, resolve } = require('node:path');
@@ -17,8 +18,7 @@ const { chromium } = require(process.env.QUADRA_PLAYWRIGHT_PATH ?? 'playwright')
 const dist = resolve(__dirname, '../dist');
 const out = resolve(process.argv[2] ?? join(tmpdir(), 'quadra-screenshots'));
 const routes = (process.argv[3] ?? '/,/movements,/analysis,/accounts,/settings,/movement').split(',');
-const csv = join(tmpdir(), 'quadra-demo.csv');
-writeFileSync(csv, execFileSync(process.execPath, [join(__dirname, 'demo-data.mjs')]));
+const csv = process.env.CSV && execFileSync(process.execPath, [join(__dirname, 'demo-data.mjs')]);
 mkdirSync(out, { recursive: true });
 const mime = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.png': 'image/png', '.wasm': 'application/wasm',
   '.ttf': 'font/ttf', '.webmanifest': 'application/manifest+json' };
@@ -46,13 +46,17 @@ const server = createServer(async (request, response) => {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    if (!process.env.EMPTY) {
+    if (!process.env.EMPTY && csv) {
       await page.goto(url + '/import');
       const chooser = page.waitForEvent('filechooser');
       await page.getByRole('button', { name: 'Scegli il CSV di 1Money', exact: true }).click();
-      await (await chooser).setFiles(csv);
+      await (await chooser).setFiles({ name: 'quadra-demo.csv', mimeType: 'text/csv', buffer: csv });
       await page.getByRole('button', { name: 'Conferma importazione', exact: true }).click();
       await page.waitForTimeout(1500);
+    } else if (!process.env.EMPTY) {
+      await page.goto(url);
+      await page.getByRole('button', { name: 'Prova con dati demo', exact: true }).click();
+      await page.getByRole('link', { name: 'Profilo demo', exact: true }).filter({ visible: true }).waitFor();
     }
     for (const route of routes) {
       if (route.startsWith('@')) {
@@ -111,5 +115,6 @@ const server = createServer(async (request, response) => {
   server.close();
 })().catch(error => {
   console.error(error);
+  server.close();
   process.exitCode = 1;
 });
