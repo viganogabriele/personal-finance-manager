@@ -96,6 +96,7 @@ export const icons = {
   coins: { ios: 'dollarsign.circle.fill', android: 'paid' },
   bitcoin: { ios: 'bitcoinsign.circle.fill', android: 'currency_bitcoin' },
   safe: { ios: 'lock.fill', android: 'lock' },
+  faceId: { ios: 'faceid', android: 'face' },
   building: { ios: 'building.2.fill', android: 'apartment' },
   store: { ios: 'storefront.fill', android: 'storefront' },
   basket: { ios: 'basket.fill', android: 'shopping_basket' },

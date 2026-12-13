@@ -16,6 +16,7 @@ import { getLocalArchive } from '@/features/local-ledger/database';
 import { fetchReferenceQuotes } from '@/features/local-ledger/ecb-rate';
 import { today } from '@/features/local-ledger/presentation';
 import WalletBridge from '@/features/local-ledger/wallet-bridge';
+import { LockGate } from '@/features/lock/lock-gate';
 import PreferencesBridge from '@/features/preferences/preferences-bridge';
 import AutomaticSyncBridge from '@/features/sync/automatic-bridge';
 import { useLayout } from '@/ui/components';
@@ -58,6 +59,7 @@ export default function RootLayout() {
       {profile === 'personal' && <><WalletBridge /><CalendarReminderBridge /><AutomaticSyncBridge /></>}
       <PreferencesBridge key={`${profile}-${profileRevision}`} />
       <DocumentTitle />
+      <LockGate>
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor: color.bg }}>
       {desktop && <Sidebar />}
       <View style={{ flex: 1 }}>
@@ -84,6 +86,7 @@ export default function RootLayout() {
       </View>
       <ToastHost />
       </View>
+      </LockGate>
     </ThemeProvider>
   );
 }
