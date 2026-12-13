@@ -16,6 +16,7 @@ import { CategoryEditor } from '@/features/categories/category-editor';
 import type { CategoryEditorTarget } from '@/features/categories/category-editor';
 import { actionLook, CategoryTile, tileHeight } from '@/features/categories/category-tile';
 import { ReceiveSheet } from '@/features/commitments/receive-sheet';
+import { occurrenceHref, upcomingOccurrences } from '@/features/commitments/upcoming';
 import { DemoControls } from '@/features/demo/controls';
 import { accountAppearance, lookups, movementVisual } from '@/features/insights/rows';
 import type { Lookups } from '@/features/insights/rows';
@@ -32,7 +33,7 @@ import { Donut } from '@/ui/charts';
 import {
   ArchiveStatus, Amount, Button, Card, CardHeader, EmptyState, HeaderIcons, IconBadge, IconButton, ListRow, PageHeader, ProgressBar, Screen, Segmented, useLayout,
 } from '@/ui/components';
-import { axisAmount, dateWithYear, formatAmount, formatCompact, monthLabel, shiftDay, shortDate } from '@/ui/format';
+import { axisAmount, dateWithYear, formatAmount, formatCompact, monthLabel, shiftDay, shortDate, shortDayLabel } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import { LineChart } from '@/ui/line-chart';
 import { sections } from '@/ui/navigation/sections';
@@ -290,6 +291,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
           </Link>
         )}
         {categoriesCard}
+        <UpcomingCard snapshot={snapshot} limit={3} />
         {overlays}
       </View>
     );
@@ -304,6 +306,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
         <View style={styles.side}>
           <BalanceCard snapshot={snapshot} currency={currency} />
           <PaceCard movements={movements} currency={code} />
+          <UpcomingCard snapshot={snapshot} limit={4} />
           {pending > 0 && (
             <Card>
               <CardHeader icon="inbox" title={t('Da rivedere')} action={t('Rivedi')} href="/drafts" />
@@ -477,6 +480,40 @@ function PaceCard({ movements, currency }: { movements: readonly Movement[]; cur
         <Fact label={lastName} value={previous ? formatAmount(money(previous), language) : t('Niente')} />
       </View>
       {ratio !== undefined && <ProgressBar value={Math.min(1, projected / Math.max(1, previous))} tint={tint} />}
+    </Card>
+  );
+}
+
+/**
+ * "Prossime scadenze": the next scheduled payments and incomes (P2). Each row opens its own occurrence in the calendar,
+ * where it can be linked, skipped or changed. Hidden while nothing is scheduled in the next 30 days.
+ */
+function UpcomingCard({ snapshot, limit }: { snapshot: LedgerSnapshot; limit: number }) {
+  const { t, language } = useLanguage();
+  const now = todayText();
+  const { items, outgoing } = useMemo(() => upcomingOccurrences(snapshot, parseAccountingDate(now)), [snapshot, now]);
+  if (!items.length) return null;
+  const tomorrow = shiftDay(now, 1);
+  const day = (date: string) => date === now ? t('Oggi') : date === tomorrow ? t('Domani') : shortDayLabel(date, language, now.slice(0, 4));
+  const out = [...outgoing].map(([currency, minorUnits]) => formatAmount({ currency, minorUnits: -minorUnits }, language, true)).join(' · ');
+  const more = items.length - limit;
+  return (
+    <Card>
+      <CardHeader icon="calendar" title={t('Prossime scadenze')} action={t('Calendario')} href="/forecast" />
+      {!!out && <Text style={type.caption}>{t('In uscita nei prossimi 30 giorni: {0}', out)}</Text>}
+      <View style={styles.flush}>
+        {items.slice(0, limit).map(item => {
+          const { rule } = item.occurrence;
+          const income = rule.kind === 'income';
+          return (
+            <ListRow key={item.occurrence.id} flat icon={rule.subscription_months ? 'subscription' : income ? 'arrowDown' : 'calendar'}
+              tint={income ? color.positive : color.accent} title={rule.name}
+              subtitle={`${day(item.occurrence.date)} · ${item.account.name}${rule.estimated ? ` · ${t('Stimata')}` : ''}`}
+              right={<Amount value={item.amount} signed tone={income ? 'positive' : undefined} />} href={occurrenceHref(item)} />
+          );
+        })}
+      </View>
+      {more > 0 && <Text style={type.caption}>{more === 1 ? t('Altra 1 scadenza nel calendario') : t('Altre {0} scadenze nel calendario', String(more))}</Text>}
     </Card>
   );
 }

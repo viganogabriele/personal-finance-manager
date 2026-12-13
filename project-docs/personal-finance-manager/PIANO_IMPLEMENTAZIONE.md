@@ -214,6 +214,11 @@ Il **Profilo demo** è stato realizzato separatamente nella PR #24 e verificato 
 P2 è in pausa durante il ridisegno. Le fasi successive restano in attesa della chiusura di P1 e seguono quest’ordine.
 
 1. **P2 — Ricorrenze e previsione nell’interfaccia nuova**, verificata su Web: calendario con scadenze selezionabili per giorno, prossimi pagamenti in Home collegati alla singola scadenza, grafico del saldo previsto a 30 giorni e confronto con lo scenario. Resta la prova in Expo Go su iPhone.
+   Avviata il 12 dicembre 2026 su richiesta del proprietario, con P1 chiusa lato agenti (resta E2). Calendario selezionabile per giorno, grafico del saldo previsto a 30 giorni e scenario esistevano già.
+
+   | # | Consegna | Stato |
+   | --- | --- | --- |
+   | P2-01 | **Prossime scadenze in Home**: card con le scadenze dei prossimi 30 giorni (conti di liquidità aperti, senza saltate e collegate), totale in uscita per valuta; ogni riga apre la singola scadenza nel calendario. Colonna destra su desktop, sotto le categorie su iPhone. | Fatta · PR di questo ramo |
 2. **P3 — Wallet su TestFlight**: build EAS e prova dell'App Intent su iPhone reale.
 3. **P4 — Sync tra iPhone e Web del proprietario** sul backend già pronto, con stato visibile e recupero.
 4. **P5 — Android** con la stessa suite e gli stessi dati sintetici.
