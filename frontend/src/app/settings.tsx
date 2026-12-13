@@ -79,7 +79,8 @@ export default function SettingsScreen() {
   const data = (
     <SettingsGroup title={t('Dati')} fill={desktop}>
       <SettingRow icon="download" title={t('Importa da 1Money')} href="/import" />
-      <SettingRow icon="upload" title={t('Backup ed export')} href="/archive" last={profile !== 'personal'} />
+      <SettingRow icon="upload" title={t('Backup ed export')} href="/archive" />
+      <SettingRow icon="help" title={t('Come proteggere i tuoi dati')} href="/backup-guide" last={profile !== 'personal'} />
       {profile === 'personal' && <SettingRow icon="sync" title={t('Sincronizzazione cifrata')} href="/sync" last
         value={sync ? t(sync.short) : undefined} valueTint={sync ? syncTint(sync) : undefined} />}
     </SettingsGroup>

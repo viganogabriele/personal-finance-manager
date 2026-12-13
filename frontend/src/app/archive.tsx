@@ -325,7 +325,7 @@ export default function ArchiveScreen() {
                     }, t('Impossibile esportare il registro.'))} />
                   </Card>,
                   <Card key="backup">
-                    <CardHeader icon="insurance" title={t('Backup cifrato')} />
+                    <CardHeader icon="insurance" title={t('Backup cifrato')} action={t('Come funziona')} href="/backup-guide" />
                     <Button compact fit variant={exportingBackup || encryptedFile || backup || undo ? 'secondary' : 'light'}
                       icon="insurance" label={t('Esporta backup cifrato')} disabled={busy} onPress={() => {
                       setEncryptedFile(undefined); setBackup(undefined);

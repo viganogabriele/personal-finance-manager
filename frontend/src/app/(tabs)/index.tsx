@@ -13,6 +13,8 @@ import { netWorth } from '@/features/accounts/totals';
 import { categoryLook } from '@/features/categories/appearance';
 import type { CategoryAppearance } from '@/features/categories/appearance';
 import { CategoryEditor } from '@/features/categories/category-editor';
+import { needsStarterCategories } from '@/features/categories/starter';
+import { StarterCategoriesCard } from '@/features/categories/starter-card';
 import type { CategoryEditorTarget } from '@/features/categories/category-editor';
 import { actionLook, CategoryTile, tileHeight } from '@/features/categories/category-tile';
 import { ReceiveSheet } from '@/features/commitments/receive-sheet';
@@ -274,6 +276,10 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
     </>
   );
 
+  const starter = needsStarterCategories(snapshot) && <StarterCategoriesCard archive={archive} onDone={refresh} />;
+  // A brand-new archive shows only the starter card (an empty grid says nothing); once there are movements the
+  // grid stays visible with their totals.
+  const categoriesShown = starter && movements.length === 0 ? null : categoriesCard;
   if (!desktop) {
     return (
       <View style={styles.stack}>
@@ -290,7 +296,8 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
             </Pressable>
           </Link>
         )}
-        {categoriesCard}
+        {starter}
+        {categoriesShown}
         <UpcomingCard snapshot={snapshot} limit={3} />
         {overlays}
       </View>
@@ -302,7 +309,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
     <View style={styles.stack}>
       {header}
       <View style={styles.columns}>
-        <View style={styles.main}>{categoriesCard}</View>
+        <View style={[styles.main, styles.stack]}>{starter}{categoriesShown}</View>
         <View style={styles.side}>
           <BalanceCard snapshot={snapshot} currency={currency} />
           <PaceCard movements={movements} currency={code} />
