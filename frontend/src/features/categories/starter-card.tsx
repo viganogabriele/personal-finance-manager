@@ -10,7 +10,7 @@ import { color, space, type } from '@/ui/theme';
 
 /**
  * First categories for someone who starts from zero (P6-01). Common ones are ticked; one tap creates them with
- * icon and colour, in the app language. Shown on Categorie while the archive has accounts but no category.
+ * icon and colour, in the app language. Shown on Home while the archive has accounts but no category.
  */
 export function StarterCategoriesCard({ archive, onDone }: { archive: LedgerArchive; onDone: () => Promise<void> }) {
   const { t, language } = useLanguage();
@@ -37,6 +37,8 @@ export function StarterCategoriesCard({ archive, onDone }: { archive: LedgerArch
       await onDone();
     } catch {
       setError(true);
+      // Some categories may already exist: reload, so a second tap cannot create them twice.
+      await onDone().catch(() => undefined);
     } finally {
       setBusy(false);
     }
