@@ -87,7 +87,7 @@ type Source = {
 | Scontrino | automatica | menu del `+` | attiva, vedi [Scontrino](#scontrino) |
 | Ricorrente | automatica | menu del `+` (crea la regola), poi bozze alla scadenza | c'è (`recurrences`) |
 | Import CSV / 1Money | automatica | menu del `+` (ultima riga) e Impostazioni | c'è |
-| Apple Pay / Wallet | automatica | menu del `+` come "In arrivo" | **congelata** fino alla fine di P1 |
+| Apple Pay / Wallet | automatica | menu del `+` come "In arrivo" | sbloccata il 13 dicembre 2026: voce P3-02 del piano |
 
 Regole comuni:
 
@@ -117,7 +117,7 @@ Le cifre lette si convertono con `normalizeAmountInput` (`src/ui/format.ts`), ma
 | **A. OCR del sistema** — Apple Vision (`VNRecognizeTextRequest`) su iPhone, ML Kit Text Recognition su Android | sul telefono | ottima: la foto non esce | zero | buona, veloce | Richiede un modulo nativo → **dev build**, non funziona in Expo Go. Le build native sono congelate in P1. |
 | **B. Tesseract.js** (WebAssembly) | nel browser (Web) | ottima | zero | discreta; peggiore su carta termica sbiadita | Modello italiano e motore caricati alla prima lettura Web. Tempo variabile in base al dispositivo. |
 | **C. Servizio esterno** (Google Vision, Azure, AWS Textract, un modello multimodale) | server di terzi | **la foto esce dal dispositivo**: contiene esercente, luogo, ultime cifre della carta | a consumo | ottima, estrae anche le righe | Chiavi da custodire, backend da esporre, consenso esplicito. Contrario allo spirito "locale prima di tutto". |
-| **D. OCR sul server di casa** (homelab) | server proprio | buona | zero a consumo | come B o meglio | Homelab congelato in P1. |
+| **D. OCR sul server di casa** (homelab) | server proprio | buona | zero a consumo | come B o meglio | Homelab sbloccato il 13 dicembre 2026; resta un'opzione, non una voce del piano. |
 
 Quadra usa il parser TypeScript condiviso per Tesseract.js sul Web e Apple Vision su iPhone. Il modulo Vision accetta un file locale e restituisce testo, confidenza e posizione. La foto e il testo grezzo OCR vengono elaborati sul dispositivo. Vision è implementato e attende la prova con una dev build, come indicato nel [piano V2-11](./PIANO_RIDISEGNO_V2.md#v2-11--scontrino--parti-1-e-2-fatte-parte-3-iphone-da-verificare).
 
@@ -179,7 +179,7 @@ Una categoria di entrata può "contare come rendimento" (preferenza `interest_ca
 
 ### Fuori dalla v1
 
-Strumenti con quantità e prezzo, prezzi da internet, dividendi, FIFO, rendimento per periodo e annualizzato, tasse. Per i prezzi non esiste una fonte gratuita e stabile (Yahoo è ufficiosa e senza CORS dal browser, Stooq ha limiti non dichiarati, Twelve Data copre gratis soprattutto gli USA, Alpha Vantage 25 richieste al giorno, EODHD 20). Se un giorno se ne aggiunge una, resterà a richiesta, gratuita, con il prezzo a mano sempre possibile. Il collegamento a un broker resta congelato.
+Strumenti con quantità e prezzo, prezzi da internet, dividendi, FIFO, rendimento per periodo e annualizzato, tasse. Per i prezzi non esiste una fonte gratuita e stabile (Yahoo è ufficiosa e senza CORS dal browser, Stooq ha limiti non dichiarati, Twelve Data copre gratis soprattutto gli USA, Alpha Vantage 25 richieste al giorno, EODHD 20). Se un giorno se ne aggiunge una, resterà a richiesta, gratuita, con il prezzo a mano sempre possibile. Dal 13 dicembre 2026 titoli, prezzi a richiesta, dividendi e import CSV dal broker sono la voce P8-04 del piano; il calcolo delle tasse resta fuori.
 
 ## Temi e token
 

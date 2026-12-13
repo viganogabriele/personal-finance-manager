@@ -1,6 +1,6 @@
 # Quadra 1.0
 
-> **Congelato fino alla fine di P1.** Questo documento descrive controlli e criteri per la distribuzione (fase P6 del [piano](./PIANO_IMPLEMENTAZIONE.md)). Non aggiungere smoke test, job CI o passi di firma mentre P1 è aperta, salvo per riparare una build rotta.
+> Questo documento descrive controlli e criteri per la distribuzione (fasi P3, P5 e P6 del [piano](./PIANO_IMPLEMENTAZIONE.md#coda-dal-13-dicembre-2026)). Il 13 dicembre 2026 il proprietario ha sbloccato build native, firma, pipeline di rilascio e CI: si estendono con le voci P3-05, P5-04 e P6-08.
 
 Il workflow **Quadra CI** non gira da solo sulle pull request: parte al merge su `main` e quando lo avvia un agente o il proprietario (`gh workflow run quadra-ci.yml --ref <ramo>`). Le build native Android e iOS partono solo con `-f native=true`. Controlla i due lockfile, esegue typecheck e test e avvia PostgreSQL e PowerSync con dati sintetici. Prova in Chromium l’archivio Web offline e il percorso di sincronizzazione cifrata. Genera i bundle JavaScript e i progetti iOS e Android con identificativi temporanei. Al termine salva l’export statico `quadra-web` tra gli artefatti del run. [Workflow](../../.github/workflows/quadra-ci.yml)
 

@@ -7,7 +7,7 @@ Stai sviluppando Quadra nella repo personal-finance-manager: l'app che
 sostituisce 1Money per il proprietario, su iPhone e Web desktop.
 
 Prima di scrivere codice leggi, in quest'ordine:
-1. AGENTS.md nella radice (priorità, parti congelate, definizione di fatto);
+1. AGENTS.md nella radice (priorità, vincoli, definizione di fatto);
 2. project-docs/personal-finance-manager/PIANO_IMPLEMENTAZIONE.md, voce <VOCE>;
 3. project-docs/personal-finance-manager/DESIGN.md;
 4. frontend/AGENTS.md e il codice esistente in frontend/src/ui e frontend/src/app.

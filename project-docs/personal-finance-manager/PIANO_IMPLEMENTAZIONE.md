@@ -1,6 +1,6 @@
 # Piano di implementazione di Quadra
 
-Aggiornato il 3 dicembre 2026 (Area I · Investimenti). Sostituisce la versione per fasi 0 → 1.0 del 30 novembre, che si trova nella cronologia Git.
+Aggiornato il 13 dicembre 2026: **niente è più congelato** e la coda attiva è in [Coda dal 13 dicembre 2026](#coda-dal-13-dicembre-2026). Le sezioni su P1 restano come storico. Sostituisce la versione per fasi 0 → 1.0 del 30 novembre, che si trova nella cronologia Git.
 
 ## Perché questo piano è cambiato
 
@@ -17,7 +17,7 @@ Il piano precedente metteva la parità con 1Money (fase 0.2) prima di Wallet, sy
 - Budget mensile per categoria, obiettivi di risparmio, rimborsi "Da ricevere", debiti "Da pagare" e "Prestiti concessi", abbonamenti.
 - Dalla PR #5: design system, navigazione Home · Movimenti · Analisi · Conti (barra laterale su desktop), inserimento rapido, dettaglio conto, categorie con icone e colori. Vedi l'avanzamento sotto.
 
-**Congelato fino alla fine di P1** (esiste, non si estende): sync cifrato e backend, Wallet/App Intents, previsione e calendario, EAS/TestFlight/APK, CI e smoke test di rilascio.
+Le parti che il 1 dicembre erano congelate (sync, Wallet/App Intents, previsione, EAS/TestFlight/APK, CI) sono state sbloccate dal proprietario: le ultime il 13 dicembre 2026.
 
 **Cosa manca davvero per sostituire 1Money**: aspetto curato e coerente, categorie con icone e colori gestibili, inserimento rapido con tastierino e griglia categorie, selettore di data e periodo, ciambella per categoria, budget leggibili, layout desktop vero, schermate senza moduli grezzi.
 
@@ -30,7 +30,7 @@ Il proprietario ha provato l'app: funziona e somiglia a 1Money, ma è scomoda e 
 
 La proposta grafica è in [RIDISEGNO.md](./RIDISEGNO.md), con il prototipo [ridisegno/index.html](./ridisegno/index.html) e gli screenshot a 390 e 1280 px. Le regole visive nuove sono in [DESIGN.md](./DESIGN.md).
 
-**P2 è in pausa** fino alla fine del ridisegno: la deroga che la rendeva attiva cade con la riapertura di P1. Le parti congelate restano congelate.
+P2 era in pausa durante il ridisegno; è stata fatta il 12 dicembre 2026.
 
 | Voce | Stato |
 | --- | --- |
@@ -41,7 +41,7 @@ La proposta grafica è in [RIDISEGNO.md](./RIDISEGNO.md), con il prototipo [ridi
 
 Dopo il collaudo della prima versione del ridisegno, il proprietario ha chiesto un ridisegno più profondo. La proposta è in [ridisegno-v2/](./ridisegno-v2/README.md): audit, tre direzioni con prototipo, bozza di design, architettura e piano. Il **3 dicembre 2026** il proprietario ha scelto la **direzione A · Notte**, con le card a gradiente di B usate poco (solo Analisi e Conti) e C come riferimento per il dettaglio su desktop. Le voci sono nell'**Area V** in cima alla coda e hanno la precedenza su tutto il resto.
 
-## P1 — Parità 1Money su iPhone e desktop (fase attiva, prima versione)
+## P1 — Parità 1Money su iPhone e desktop (chiusa lato agenti, resta E2)
 
 Ogni voce è una consegna piccola, chiusa con screenshot a 390 px e 1280 px. L'ordine conta: le prime tre sono fondamenta per le altre.
 
@@ -87,7 +87,7 @@ Dettaglio, accettazione e regole di ogni voce in [PIANO_RIDISEGNO_V2.md](./ridis
 
 **Area I · Investimenti (autorizzata dal proprietario il 3 dicembre 2026, una voce per PR, in ordine)**
 
-Il proprietario ha chiesto di registrare e consultare i propri investimenti (conto titoli, buono postale, deposito vincolato) e ha approvato modello e mockup il 3 dicembre 2026: [ARCHITETTURA.md](./ridisegno-v2/ARCHITETTURA.md#investimenti) e [mockup](./ridisegno-v2/investimenti/index.html). Questa autorizzazione **sblocca la migrazione** che V2-10 aveva lasciato in attesa. Restano congelati i prezzi da internet e il collegamento a un broker. Regole: **gratis** (nessun servizio a pagamento), importi interi in unità minori, nessun calcolo di tasse o interessi, valori sempre scritti "lordi", solo dati sintetici.
+Il proprietario ha chiesto di registrare e consultare i propri investimenti (conto titoli, buono postale, deposito vincolato) e ha approvato modello e mockup il 3 dicembre 2026: [ARCHITETTURA.md](./ridisegno-v2/ARCHITETTURA.md#investimenti) e [mockup](./ridisegno-v2/investimenti/index.html). Questa autorizzazione **sblocca la migrazione** che V2-10 aveva lasciato in attesa. I prezzi da internet e il collegamento al broker, allora esclusi, sono ora nella voce P8-04. Regole: **gratis** (nessun servizio a pagamento), importi interi in unità minori, nessun calcolo di tasse o interessi, valori sempre scritti "lordi", solo dati sintetici.
 
 | # | Consegna | Accettazione | Stato |
 | --- | --- | --- | --- |
@@ -191,7 +191,7 @@ I risultati del [collaudo sintetico di importazione, backup, previsione e sincro
 | E1 | **Pagine vuote e coerenza.** Stati vuoti di Categorie, Conti, Movimenti, Analisi e Impegni come nel prototipo; controllo che pagine simili usino le stesse card nello stesso ordine; rimozione delle schermate e dei componenti vecchi non più usati. | Screenshot di ogni pagina vuota a 390 e 1280 px con un archivio nuovo. | Tutte le voci A–D | Fatta · #41. Categorie vuota resta la scheda "Benvenuto" (un archivio nuovo non ha categorie predefinite: da decidere). |
 | E2 | **Collaudo su iPhone (Expo Go) e prova personale.** Il proprietario prova tutte le schermate ridisegnate, cronometra 20 spese (obiettivo: mediana sotto 5 secondi), importa il proprio export 1Money, fa il Bilancio dei conti e usa Quadra al posto di 1Money per due settimane. Le correzioni che emergono entrano in cima a questa coda. | Saldi uguali a 1Money dopo il Bilancio; lista dei problemi chiusa. Spetta al proprietario. | E1 | Aperta |
 
-Il **Profilo demo** è stato realizzato separatamente nella PR #24 e verificato su Web; resta il collaudo su iPhone in E2. I collaudi su iPhone della prima versione (P1.2–P1.10) e la vecchia P1.11 sono sostituiti da E2. Se nessuna voce è aperta e libera, fermati e chiedi al proprietario.
+Il **Profilo demo** è stato realizzato separatamente nella PR #24 e verificato su Web; resta il collaudo su iPhone in E2. I collaudi su iPhone della prima versione (P1.2–P1.10) e la vecchia P1.11 sono sostituiti da E2. Le voci nuove sono in [Coda dal 13 dicembre 2026](#coda-dal-13-dicembre-2026).
 
 ### Prima versione di P1 (storico)
 
@@ -209,36 +209,244 @@ Il **Profilo demo** è stato realizzato separatamente nella PR #24 e verificato 
 | P1.10 | **Rifinitura delle schermate secondarie** (debiti, rimborsi, abbonamenti, obiettivi, import, backup, impostazioni) con i componenti P1.1: niente più moduli grezzi. | Ogni schermata secondaria segue DESIGN.md a 390 e 1280 px. |
 | P1.11 | **Prova personale**: il proprietario importa il proprio export 1Money (solo in locale), confronta i saldi e usa Quadra al posto di 1Money per due settimane. Gli agenti correggono ciò che emerge. | Saldi uguali a 1Money; lista dei problemi chiusa. |
 
-## Dopo P1
+## Fasi dopo P1: cosa è già fatto
 
-P2 è in pausa durante il ridisegno. Le fasi successive restano in attesa della chiusura di P1 e seguono quest’ordine.
+P1 è chiusa lato agenti (resta E2). Le fasi P2, P4 e la parte app di P6 sono state fatte il 12 dicembre 2026, PR #85–#90.
 
-1. **P2 — Ricorrenze e previsione nell’interfaccia nuova**, verificata su Web: calendario con scadenze selezionabili per giorno, prossimi pagamenti in Home collegati alla singola scadenza, grafico del saldo previsto a 30 giorni e confronto con lo scenario. Resta la prova in Expo Go su iPhone.
-   Avviata il 12 dicembre 2026 su richiesta del proprietario, con P1 chiusa lato agenti (resta E2). Calendario selezionabile per giorno, grafico del saldo previsto a 30 giorni e scenario esistevano già.
+| # | Consegna | Stato |
+| --- | --- | --- |
+| P2-01 | **Prossime scadenze in Home**: card con le scadenze dei prossimi 30 giorni (conti di liquidità aperti, senza saltate e collegate), totale in uscita per valuta; ogni riga apre la singola scadenza nel calendario. Colonna destra su desktop, sotto le categorie su iPhone. | Fatta · #85 |
+| P2-02 | **Calendario più chiaro**: "Tutti i conti" nel calendario (la previsione usa il conto predefinito), conto scelto nella nuova scadenza; segno corretto sui movimenti da collegare, mostrati come righe con importo e ordinati per somiglianza; scheda della scadenza con un compito principale (collegare), importo e Salta dopo. | Fatta · #86 |
+| P4-01 | **Stato del sync visibile**: indicatore nella barra laterale (desktop), pallino su Impostazioni quando serve attenzione (iPhone), stato nella riga Sincronizzazione cifrata; pagina Sync con scheda di stato (in corso, sincronizzato, da inviare, offline, conflitto, non autorizzato) e scheda separata Dispositivi e sicurezza; anche le operazioni manuali aggiornano l'indicatore. | Fatta · #87 |
+| P6-01 | **Categorie per chi parte da zero**: in un archivio nuovo con un conto e nessuna categoria, Categorie propone le categorie più comuni (già selezionate, con icona e colore, nella lingua dell'app) e le crea con un tocco nell'ordine proposto; "Crea le mie categorie" porta alla gestione. Risolve la nota di E1 ("da decidere"). | Fatta · #88 |
+| P6-02 | **Guida "Come proteggere i tuoi dati"**: dove stanno i dati, backup cifrato passo per passo, quando farlo, ripristino su un dispositivo nuovo, differenza tra sync e backup, privacy; da Impostazioni e dalla scheda Backup cifrato. | Fatta · #89 |
+| P6-03 | **Accessibilità Web (WCAG 2.1 AA)**: controllo con axe-core su Categorie, Impegni, Conti, Movimenti, Analisi, Impostazioni, Calendario e guida, a 390 e 1280 px, tema scuro e chiaro; corretti contrasto, titolo della pagina, nomi delle barre di avanzamento, attributi ARIA dei giorni del calendario e dei selettori. Test sul contrasto dei colori del tema. | Fatta · #90 |
 
-   | # | Consegna | Stato |
-   | --- | --- | --- |
-   | P2-01 | **Prossime scadenze in Home**: card con le scadenze dei prossimi 30 giorni (conti di liquidità aperti, senza saltate e collegate), totale in uscita per valuta; ogni riga apre la singola scadenza nel calendario. Colonna destra su desktop, sotto le categorie su iPhone. | Fatta · #85 |
-   | P2-02 | **Calendario più chiaro**: "Tutti i conti" nel calendario (la previsione usa il conto predefinito), conto scelto nella nuova scadenza; segno corretto sui movimenti da collegare, mostrati come righe con importo e ordinati per somiglianza; scheda della scadenza con un compito principale (collegare), importo e Salta dopo. | Fatta · PR di questo ramo |
-2. **P3 — Wallet su TestFlight**: build EAS e prova dell'App Intent su iPhone reale.
-3. **P4 — Sync tra iPhone e Web del proprietario** sul backend già pronto, con stato visibile e recupero.
-   | # | Consegna | Stato |
-   | --- | --- | --- |
-   | P4-01 | **Stato del sync visibile**: indicatore nella barra laterale (desktop), pallino su Impostazioni quando serve attenzione (iPhone), stato nella riga Sincronizzazione cifrata; pagina Sync con scheda di stato (in corso, sincronizzato, da inviare, offline, conflitto, non autorizzato) e scheda separata Dispositivi e sicurezza; anche le operazioni manuali aggiornano l'indicatore. | Fatta · PR di questo ramo |
-   | P4-02 | Collaudo tra iPhone (Expo Go) e Web del proprietario con il suo server. | Spetta al proprietario |
-4. **P5 — Android** con la stessa suite e gli stessi dati sintetici.
-5. **P6 — Rilascio alla famiglia** (onboarding, accessibilità, guida backup) secondo [RILASCIO.md](./RILASCIO.md).
-   Parte dell'app avviata il 12 dicembre 2026 (le build e la distribuzione restano congelate).
+**Prove del proprietario**, che si possono fare in qualunque momento e non bloccano la coda: E2 (collaudo su iPhone e due settimane al posto di 1Money), P4-02 (sync tra iPhone e Web con il proprio server), P6-04 (VoiceOver e una persona della famiglia che non conosce l'app). Quello che emerge entra in cima alla coda.
 
-   | # | Consegna | Stato |
-   | --- | --- | --- |
-   | P6-01 | **Categorie per chi parte da zero**: in un archivio nuovo con un conto e nessuna categoria, Categorie propone le categorie più comuni (già selezionate, con icona e colore, nella lingua dell'app) e le crea con un tocco nell'ordine proposto; "Crea le mie categorie" porta alla gestione. Risolve la nota di E1 ("da decidere"). | Fatta · #88 |
-   | P6-02 | **Guida "Come proteggere i tuoi dati"**: dove stanno i dati, backup cifrato passo per passo, quando farlo, ripristino su un dispositivo nuovo, differenza tra sync e backup, privacy; da Impostazioni e dalla scheda Backup cifrato. | Fatta · #89 |
-   | P6-03 | **Accessibilità Web (WCAG 2.1 AA)**: controllo con axe-core su Categorie, Impegni, Conti, Movimenti, Analisi, Impostazioni, Calendario e guida, a 390 e 1280 px, tema scuro e chiaro; corretti contrasto (grigio attenuato, decimali colorati, pillole di stato nel tema chiaro), titolo della pagina, nomi delle barre di avanzamento, attributi ARIA dei giorni del calendario e dei selettori. Test sul contrasto dei colori del tema. | Fatta · PR di questo ramo |
-   | P6-04 | Prova con VoiceOver su iPhone e con una persona della famiglia che non conosce l'app. | Spetta al proprietario |
+## Coda dal 13 dicembre 2026
 
-Le idee di backlog (OCR, banche italiane, condivisione, e degli investimenti: titoli con quantità, prezzi da internet, dividendi) restano nella [roadmap](./PRODUCT_ROADMAP.md#idee-da-conservare-nel-backlog).
+Il 13 dicembre 2026 il proprietario ha chiesto di fare **tutto**: le funzioni che mancano rispetto alle app migliori della [ricerca competitiva](./COMPETITIVE_RESEARCH.md) e tutte le parti che erano congelate. Da oggi **non c'è più niente di congelato**. Restano i due vincoli di [AGENTS.md](../../AGENTS.md): **tutto gratis** (nessun servizio a pagamento, ripiego manuale sempre presente) e **solo dati sintetici**.
+
+### Regole della coda
+
+- **Ordine.** Le fasi si fanno nell'ordine qui sotto: P7 → P2-03 → P3 → P6 → P5 → P8. Dentro una fase le voci vanno in ordine. P7-01 va fatta **per prima**: il proprietario vuole il blocco dell'app prima di usarla con i dati veri.
+- **Una voce per PR**, con la definizione di "fatto" di AGENTS.md: `tsc`, test, screenshot a 390 e 1280 px in tema scuro e chiaro, test end-to-end aggiornato se cambiano etichette o percorsi.
+- **Schema (⛁).** Migrazione nuova in coda a `schema.ts`, backup con versione alzata, `readBackupTables` che accetta la versione precedente, test che ripristina un backup della versione precedente, chiave di sync per la tabella nuova.
+- **Decisioni del proprietario.** Quando una voce arriva a un passo che dipende da una decisione DP (vedi sotto) ancora aperta, l'agente completa tutto il resto, scrive nella PR cosa manca e passa alla voce successiva.
+- Quando una voce è unita, segna "Fatta" con il numero della PR.
+
+### Decisioni aperte del proprietario
+
+| # | Decisione | Cosa blocca | Note |
+| --- | --- | --- | --- |
+| DP1 | **Apple Developer Program** (99 € l'anno) sì o no. | La firma delle build iOS da installare sull'iPhone (P3-01 parte firma, P3-05 TestFlight, widget e Apple Pay provati su iPhone vero). | Senza: build di sviluppo solo da un Mac con Xcode e Apple ID gratuito, che scade ogni 7 giorni. È l'unico costo del piano: va contro la regola "gratis", quindi decide il proprietario. |
+| DP2 | **Ricarica / Preleva / Trasferisci** nel dettaglio conto (B3): servono gli screenshot di 1Money per confermare il comportamento. | P7-07. | Oggi sono una proposta (card di trasferimento già compilata). |
+| DP3 | **Fornitore per il collegamento alla banca** (P8-03), dopo che l'agente ha verificato condizioni e copertura delle banche del proprietario. | P8-03 oltre la fase di verifica. | Si procede solo se l'uso per i propri conti è gratuito. |
+| DP4 | **Fonte gratuita dei prezzi** di titoli e fondi (P8-04), dopo il confronto preparato dall'agente. | P8-04 oltre la fase di verifica. | Vale la decisione I-8: a richiesta, gratis, prezzo a mano sempre possibile. |
+
+### P7 — Funzioni che mancano rispetto ai concorrenti
+
+Tutte funzionano in Expo Go e sul Web, senza build native.
+
+#### P7-01 · Blocco dell'app con Face ID o codice
+
+**Perché.** È un'app di soldi usata anche dalla famiglia: chi prende in mano il telefono sbloccato non deve vedere saldi e movimenti. Quasi tutti i concorrenti (Money Manager, Cashew, MoneyWiz, My Expenses) lo hanno.
+
+**Cosa vede l'utente.**
+- In Impostazioni una sezione **Sicurezza** con l'interruttore **Blocca Quadra** e la scelta **Chiedi lo sblocco**: subito, dopo 1 minuto, dopo 5 minuti in background.
+- Su iPhone lo sblocco usa Face ID o Touch ID, con ripiego sul codice del telefono. Se la biometria non è configurata, l'interruttore spiega cosa fare invece di attivarsi.
+- La schermata di blocco mostra il logo e un solo pulsante **Sblocca**, in tema scuro e chiaro. Nessun importo è visibile prima dello sblocco, **neanche nell'anteprima delle app aperte** (il contenuto viene coperto quando l'app va in background).
+- Sul Web, dove non c'è Face ID, il blocco usa un **codice di 6 cifre** scelto dall'utente. La pagina spiega in una frase che il codice protegge dagli sguardi, non cifra i dati del browser (per quello c'è il backup cifrato).
+- Per disattivare il blocco o cambiare il codice bisogna prima sbloccare.
+- Le notifiche (promemoria e avvisi di P7-05) non mostrano importi quando il blocco è attivo, salvo scelta esplicita.
+
+**Dettagli tecnici.** `expo-local-authentication` (versione allineata con `expo install`). Verificare in Expo Go se Face ID è disponibile: se non lo è, in Expo Go si usa il codice del telefono e Face ID si prova nella build di P3-01. Preferenza **per dispositivo**: fuori dal backup e dal sync. Il codice Web si salva come hash con sale (stessa libreria di derivazione del backup cifrato), mai in chiaro. Lo stato "bloccato" è un livello sopra la navigazione in `_layout.tsx`, non una schermata della navigazione, così un link diretto non lo aggira. Dopo 5 codici sbagliati sul Web, attesa crescente.
+
+**Accettazione.** Con il blocco attivo, aprendo l'app o tornando dopo il tempo scelto non si vede nessun importo prima dello sblocco. Il test end-to-end Web attiva il codice, ricarica la pagina, verifica che i saldi non siano nel DOM, sblocca e li ritrova. Screenshot della schermata di blocco e della sezione Sicurezza.
+
+#### P7-02 · ⛁ Una spesa divisa su più categorie
+
+**Perché.** Uno scontrino del supermercato da 80 € può essere 60 € di spesa e 20 € di casa. Oggi bisogna registrare due spese finte, e il conto mostra due addebiti invece di uno. Securo, Tiller, MoneyWiz e YNAB lo gestiscono.
+
+**Cosa vede l'utente.**
+- Nella card di aggiunta, sotto la categoria, l'azione **Dividi per categoria** (diversa da "Dividi con", che riguarda le persone).
+- Si apre l'elenco delle parti: categoria e importo per riga, **Aggiungi parte**, e l'ultima riga prende da sola il resto, così la somma torna sempre con il totale. Se la somma non torna, Salva è disattivato e la differenza è scritta in rosso.
+- Nei Movimenti la riga mostra le icone delle categorie una accanto all'altra e "3 categorie"; il dettaglio elenca le parti.
+- In Analisi, budget, ciambella, griglia delle Categorie e filtri per categoria contano **le parti**, non il totale. Un filtro per "Casa" trova la spesa e mostra 20 €, non 80 €.
+- Funziona anche per le entrate. Non vale per i trasferimenti.
+- Con un rimborso ("Dividi con"), la quota di tasca tua si ripartisce sulle parti in proporzione.
+
+**Dettagli tecnici.** Tabella nuova `movement_category_parts (movement_id, category_id, amount_minor, sort_order)`; il movimento resta uno solo e muove il conto una volta. La categoria del movimento resta valorizzata con la parte più grande, così import, export e codice esistente continuano a funzionare. Le funzioni di dominio dei totali per categoria (Analisi, budget, "di tasca tua") leggono le parti quando esistono. Export CSV: una riga per parte con la stessa nota e un riferimento comune; il backup conserva la tabella. Modifica e Duplica conservano le parti. Unire o archiviare una categoria sposta anche le parti.
+
+**Accettazione.** Test di dominio: 80 € = 60 Spesa + 20 Casa; saldo del conto −80 una volta; Analisi 60 e 20; budget Casa consuma 20; con un rimborso di metà, di tasca tua 30 e 10. Test di ripristino di un backup della versione precedente. Screenshot della card con le parti e del dettaglio.
+
+#### P7-03 · Analisi per etichetta
+
+**Perché.** Le #etichette si scrivono e si cercano, ma non si può sapere quanto è costato un viaggio o un progetto. Actual Budget e Lunch Money hanno i report per etichetta.
+
+**Cosa vede l'utente.**
+- In Analisi un segmento **Etichette** accanto a Categorie: per ogni #etichetta del periodo il totale delle spese, delle entrate, quanto di tasca tua e il numero di movimenti, ordinate per importo.
+- Toccando un'etichetta si apre la sua pagina: totale, andamento nel tempo, categorie dentro l'etichetta (per esempio #vacanza: viaggi 400 €, cibo 200 €), elenco dei movimenti. Il periodo "Tutto" è il predefinito, perché un'etichetta di solito racconta un evento.
+- In Movimenti un chip filtro **Etichetta**.
+- In Impostazioni › Organizza una pagina **Etichette** per rinominare e unire (per esempio #vacanze in #vacanza), con l'anteprima di quanti movimenti cambiano.
+
+**Dettagli tecnici.** Le etichette sono già nel testo di `movements.tag`. Funzione di dominio che estrae le etichette in modo uniforme (maiuscole, accenti) e calcola i totali per valuta; un movimento con due etichette conta in entrambe, mai due volte nella stessa. Rinomina e unione modificano il testo in una transazione.
+
+**Accettazione.** Test di dominio con movimenti a più etichette e più valute; il totale di un'etichetta è uguale alla somma dei movimenti filtrati. Screenshot dell'elenco e della pagina etichetta.
+
+#### P7-04 · Import CSV di qualsiasi banca
+
+**Perché.** Oggi l'associazione colonne c'è su iPhone e Web, ma accetta solo file nello stile di 1Money (date GG.MM.AAAA, tipo Spesa/Entrata/Trasferimento). Gli estratti conto delle banche sono diversi: punto e virgola, colonne Dare e Avere, importi con il segno. YNAB, Wallet e Lunch Money importano qualunque CSV.
+
+**Cosa vede l'utente.**
+- In Importa una seconda strada: **Da un'altra app o dalla banca**.
+- Quadra riconosce da solo separatore, codifica, formato della data (GG/MM/AAAA, GG.MM.AAAA, AAAA-MM-GG), decimali con virgola o punto, importo unico con il segno oppure due colonne Entrate/Uscite. Mostra cosa ha capito e permette di correggerlo con i selettori, senza scrivere formati a mano.
+- Si sceglie il **conto** in cui vanno i movimenti.
+- Anteprima con la **categoria proposta** per ogni riga, dalle regole esercente già usate da "Da rivedere" e dalle correzioni precedenti; le righe senza proposta restano "Da assegnare" e si sistemano in blocco nell'anteprima.
+- I movimenti già inseriti a mano (stesso conto, stesso importo, data entro 3 giorni) sono segnati "probabilmente già presente" e non si importano se non lo chiedi.
+- L'associazione si ricorda **per quel formato di file** e si ripropone la volta dopo. Va nell'archivio (quindi nel backup e nel sync), non solo nel browser.
+- Esito, reimport senza doppioni e annullamento come per 1Money.
+
+**Dettagli tecnici.** Riusa `column-mapping.ts`, `overlap.ts` e il percorso di annullamento esistente; il riconoscimento è una funzione pura con test. Gli importi passano da `normalizeAmountInput`, mai da `replace`. Tre fixture sintetiche con i formati tipici degli estratti conto italiani in `project-docs/personal-finance-manager/fixtures/`.
+
+**Accettazione.** Le tre fixture si importano con i saldi attesi; il secondo import dello stesso file non crea doppioni; una spesa già inserita a mano viene riconosciuta. Screenshot dell'anteprima a 390 e 1280 px.
+
+#### P7-05 · Riepilogo della settimana e avvisi
+
+**Perché.** Emma, Copilot e Monarch dicono cosa sta succedendo senza che tu debba aprire i grafici. Oggi Quadra avvisa solo delle scadenze.
+
+**Cosa vede l'utente.**
+- In Home una card **La tua settimana**: speso negli ultimi 7 giorni rispetto alla media delle 8 settimane precedenti, la categoria cresciuta di più, budget a rischio, scadenze dei prossimi 7 giorni, rimborsi in attesa da più di 30 giorni. Ogni riga apre la schermata giusta. La card si chiude e torna la settimana dopo.
+- In Impostazioni una sezione **Avvisi** con un interruttore per tipo:
+  - budget all'80 % e al 100 %;
+  - spesa insolita (più di tre volte la spesa tipica di quella categoria);
+  - saldo previsto sotto zero entro 7 giorni su un conto (dalla previsione);
+  - rimborso atteso da più di 30 giorni;
+  - riepilogo della domenica sera.
+- Su iPhone sono notifiche locali, con la richiesta del permesso solo quando si attiva il primo avviso. Sul Web le stesse informazioni compaiono come avvisi nella card, senza notifiche.
+- Mai più di un avviso dello stesso tipo per la stessa cosa.
+
+**Dettagli tecnici.** Le regole sono funzioni pure nel dominio (`features/insights`), con soglie scritte una volta sola. Le notifiche riusano `expo-notifications` come i promemoria del calendario; si ricalcolano dopo ogni salvataggio e all'apertura. Con il blocco di P7-01 attivo il testo non contiene importi.
+
+**Accettazione.** Test di dominio per ogni regola, sui bordi delle soglie e con più valute; nessun avviso duplicato. Screenshot della card e della sezione Avvisi.
+
+#### P7-06 · Spesa scritta a parole
+
+**Perché.** "18,40 esselunga ieri carta" è più veloce di quattro tocchi, e con la dettatura dell'iPhone diventa una spesa a voce. Gullak e alcune app con AI lo fanno; noi lo facciamo **sul telefono, gratis, senza AI a pagamento**.
+
+**Cosa vede l'utente.**
+- Nella card di aggiunta un campo **Scrivi la spesa** (con il microfono della tastiera per dettare).
+- Mentre scrivi, la card si compila: importo, valuta, categoria, conto, data, nota, #etichette. Le parti riconosciute si colorano; quello che non è stato capito resta nella nota.
+- Si salva solo con **Salva**, come sempre: la frase non registra mai da sola.
+- Capisce in italiano e in inglese: importi con virgola o punto e simboli (€, $, USD); "oggi", "ieri", "l'altro ieri", i giorni della settimana, "12/11", "12 novembre"; conti per nome; categorie per nome, sinonimi e regole esercente; "entrata", "stipendio", "rimborso"; "diviso con Marco" che prepara la quota di rimborso a metà.
+
+**Dettagli tecnici.** Parser puro nel dominio, senza rete. Usa `normalizeAmountInput` e le funzioni di data di `src/ui/format.ts` (niente `Intl` diretto, per Hermes). Sinonimi delle categorie nella lingua dell'app, più le parole imparate dalle correzioni dell'utente (salvate nell'archivio).
+
+**Accettazione.** Un test con almeno 60 frasi sintetiche (italiano e inglese); almeno 9 su 10 compilate in modo giusto, nessuna con l'importo sbagliato. Screenshot della card compilata.
+
+#### P7-07 · Ricarica, Preleva e Trasferisci come in 1Money
+
+**Cosa.** Allineare le tre azioni del dettaglio conto al comportamento di 1Money, dagli screenshot del proprietario. **Dipende da DP2.** Se DP2 non arriva quando P7-06 è unita, la voce si salta e si riprende dopo.
+
+### P2-03 — Scenari della previsione
+
+**Perché.** La previsione risponde a "mi bastano i soldi fino allo stipendio?", ma solo per 30 giorni e con un solo "e se". PocketSmith e Monarch permettono di provare più ipotesi.
+
+**Cosa vede l'utente.** In Previsione: orizzonte di 30 giorni, 3, 6 o 12 mesi; più scenari **salvati con un nome** ("Auto nuova", "Senza abbonamenti"), ognuno con spese o entrate ipotetiche, una tantum o ripetute, e abbonamenti tolti; confronto di due scenari sullo stesso grafico con il saldo minimo di ciascuno e il giorno in cui succede; la domanda "**Posso permettermi X il giorno Y?**" con risposta sì/no e il saldo minimo dopo la spesa. Gli scenari non toccano mai il registro.
+
+**Dettagli tecnici.** ⛁ Tabella degli scenari nell'archivio (backup e sync). Riusa le funzioni di S2 e delle ricorrenze.
+
+**Accettazione.** Test di dominio: il caso del 530 € della roadmap su 30 giorni e un caso a 12 mesi con ricorrenze annuali. Screenshot.
+
+### P3 — iPhone nativo: build, Apple Pay, Comandi Rapidi, widget
+
+Il codice dell'App Intent (`frontend/app-intents/`), `eas.json` e il modulo `receipt-vision` esistono già. La firma per l'iPhone dipende da **DP1**.
+
+#### P3-01 · Build di sviluppo per iPhone
+
+Profilo `development` in `eas.json` sul piano gratuito di EAS (o build locale da Mac). Con DP1 sì: installazione sull'iPhone del proprietario. Con DP1 no: istruzioni per Xcode con Apple ID gratuito. Una lista di controllo per il proprietario con tutto quello che Expo Go non può provare: Face ID (P7-01), scontrino con Apple Vision (V2-11 parte 3), notifiche (P7-05), App Intent. **Accettazione:** la build compila nella CI senza firma (`check-native-projects.sh`) e la lista è nella PR.
+
+#### P3-02 · Spese da Apple Pay in "Da rivedere"
+
+**Cosa vede l'utente.** In Impostazioni una pagina **Collega Apple Pay** che guida passo passo, con immagini, a creare l'automazione "Transazione" in Comandi Rapidi e a collegare ogni carta di Wallet a un conto di Quadra. Dopo ogni pagamento la spesa compare in **Da rivedere** con negozio, importo, carta, conto e categoria proposta dalle regole; si conferma con un tocco. Un pagamento che arriva due volte, o che poi arriva anche dal CSV della banca (P7-04), crea una sola spesa.
+
+**Dettagli tecnici.** Riusa `AddWalletDraftIntent.swift`, `wallet-bridge` e la coda delle bozze. Prove obbligatorie su iPhone vero: app chiusa, telefono bloccato, senza rete, contactless e online, valuta estera, carta non associata.
+
+**Accettazione.** Lista delle prove compilata dal proprietario; test di dominio sulla deduplica.
+
+#### P3-03 · Comandi Rapidi e Siri
+
+Azioni dell'app: **Aggiungi spesa** (importo, categoria, conto: apre la card compilata o salva diretto se tutti i campi ci sono), **Saldo di un conto**, **Quanto ho speso questo mese**. Frasi italiane e inglesi. Rispettano il blocco di P7-01.
+
+#### P3-04 · Widget
+
+Widget piccolo (speso oggi o nel mese, tocco = nuova spesa), medio (saldo dei conti preferiti e prossima scadenza), widget della schermata di blocco (speso del mese). Opzione **Nascondi importi nei widget**, attiva di default quando c'è il blocco. I dati li scrive l'app in un App Group a ogni salvataggio; il widget non legge il database. Modulo nativo locale come `receipt-vision`.
+
+#### P3-05 · TestFlight per il proprietario e la famiglia
+
+Solo con DP1 sì. Profilo `preview` per TestFlight, numero di versione automatico, note di versione in italiano, guida all'installazione per i familiari.
+
+### P6 — Rilascio alla famiglia (distribuzione)
+
+#### P6-05 · Web app sull'homelab
+
+La Web app servita dall'homelab in HTTPS, installabile come app (PWA) su desktop e telefono. Accesso da fuori casa gratis: Tailscale oppure DNS dinamico gratuito con Let's Encrypt (scelta motivata nella PR). Aggiornamento con un comando, backup del server pianificato, guida di ripristino provata. Riusa `backend/Caddyfile.example` e `backend/README.md`.
+
+#### P6-06 · Account per ogni familiare
+
+Invito di un familiare dal dispositivo amministratore, archivio separato e cifrato per ogni persona, revoca. Pagina in app che spiega a chi riceve l'invito cosa fare. Riusa abbinamento e inviti del sync.
+
+#### P6-07 · Rotazione delle chiavi e recupero, dall'app
+
+Oggi la rotazione è descritta in `backend/README.md`. Portarla in una pagina guidata (in Sync › Dispositivi e sicurezza) con controllo prima e dopo, e una prova completa di recupero di un dispositivo perso, con dati sintetici, nel test del sync.
+
+#### P6-08 · Pipeline di rilascio
+
+Con un tag `v*`: controlli completi, export Web pubblicato sull'homelab (o pacchetto pronto da copiare), build Android e, con DP1, iOS con EAS, note di versione generate dalle PR. Smoke test di rilascio sul pacchetto prodotto.
+
+### P5 — Android
+
+#### P5-01 · APK di prova e test
+
+Build APK (piano gratuito di EAS o Gradle nella CI Linux). Test end-to-end su emulatore Android nella CI con gli stessi dati sintetici. Da questa voce in poi ogni schermata nuova si prova anche su Android.
+
+#### P5-02 · Scontrino con ML Kit
+
+Riconoscimento del testo sul telefono con ML Kit, come Apple Vision su iPhone (V2-11), stesso parser.
+
+#### P5-03 · Widget e scorciatoie Android
+
+Gli stessi widget di P3-04 e le scorciatoie dell'icona (Nuova spesa, Nuova entrata).
+
+#### P5-04 · Firma e distribuzione dell'APK
+
+Chiave di firma custodita dal proprietario (dove e come, scritto nella guida), aggiornamenti dell'APK dalla Web app dell'homelab, guida per i familiari.
+
+### P8 — Famiglia e servizi esterni
+
+#### P8-01 · ⛁ Spazi condivisi: modello e sync
+
+Uno **spazio** (per esempio "Casa") condiviso tra più persone: conti condivisi visibili a tutti i membri, conti personali che restano privati. Ogni movimento registra chi l'ha inserito. Permessi: può vedere, può modificare. Lo spazio ha una sua chiave di cifratura, condivisa solo con i membri; il server continua a vedere solo dati cifrati. Test del sync con due utenti che modificano lo stesso conto.
+
+#### P8-02 · Spazi condivisi: interfaccia
+
+Scelta dello spazio in alto (Personale / Casa), Analisi dello spazio con "chi ha speso cosa", inviti e permessi in Impostazioni, filtro per persona nei Movimenti.
+
+#### P8-03 · Collegamento alla banca in sola lettura
+
+Prima parte, senza costi: verificare se Enable Banking (o un'alternativa della [ricerca](./COMPETITIVE_RESEARCH.md#open-banking-in-italia)) è gratuito per i propri conti, quali banche del proprietario copre e con che storico, e scriverlo per **DP3**. Seconda parte, dopo DP3: consenso dalla app, rinnovo quando scade, movimenti che arrivano in **Da rivedere** con la stessa deduplica di P7-04 e P3-02, credenziali solo sull'homelab e cifrate. Se non c'è un'opzione gratuita, la voce si chiude con la sola verifica e resta l'import CSV.
+
+#### P8-04 · Investimenti: titoli, prezzi e dividendi
+
+Titoli e fondi con ISIN e quantità dentro un conto di investimento; valore = quantità × prezzo. Prezzo **sempre inseribile a mano**; aggiornamento **a richiesta** da una fonte gratuita scelta con **DP4**. Dividendi e cedole come entrate collegate al titolo (si sommano agli "Interessi" di I7). Import CSV dei movimenti esportati dal broker. Niente calcolo delle tasse. ⛁ per titoli e prezzi.
+
+### Ordine riassunto
+
+P7-01 → P7-02 → P7-03 → P7-04 → P7-05 → P7-06 → P7-07 (DP2) → P2-03 → P3-01 → P3-02 → P3-03 → P3-04 → P3-05 (DP1) → P6-05 → P6-06 → P6-07 → P6-08 → P5-01 → P5-02 → P5-03 → P5-04 → P8-01 → P8-02 → P8-03 (DP3) → P8-04 (DP4).
+
+Le idee rimaste fuori (OCR sul server, inserimento con AI, piani di prestito, budget a buste) sono nella [roadmap](./PRODUCT_ROADMAP.md#idee-da-conservare-nel-backlog).
 
 ## Come chiudere una consegna
 
-Nella PR indica la voce P1 chiusa, gli screenshot a 390 e 1280 px con dati sintetici, i comandi eseguiti (`tsc`, `pnpm test`, `pnpm build:web`) e cosa resta da provare su iPhone reale. Una PR = una voce, salvo voci piccole e collegate. Non mescolare lavoro su parti congelate.
+Nella PR indica la voce chiusa, gli screenshot a 390 e 1280 px con dati sintetici, i comandi eseguiti (`tsc`, `pnpm test`, `pnpm build:web`) e cosa resta da provare su iPhone reale. Una PR = una voce, salvo voci piccole e collegate. Per le voci native (P3, P5) indica anche la build usata e cosa ha provato il proprietario.
