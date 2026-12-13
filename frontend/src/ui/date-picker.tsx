@@ -4,6 +4,7 @@ import type { StyleProp, ViewStyle } from 'react-native';
 
 import { useLanguage } from '@/i18n/use-language';
 
+import { selectedProps } from './a11y';
 import { Chip } from './components';
 import { dayLabel, monthLabel, shiftDay, shiftMonth, shortDayLabel } from './format';
 import { Icon } from './icon';
@@ -84,7 +85,7 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
           return (
             <Pressable key={date} accessibilityRole="button"
               accessibilityLabel={count ? t(count === 1 ? '{0}, {1} scadenza' : '{0}, {1} scadenze', label, count) : label}
-              aria-selected={selected}
+              {...selectedProps(selected)}
               disabled={disabled} onPress={() => onChange(date)} style={[styles.cell, fixed && styles.cellFixed]}>
               {inBand && highlight!.from !== highlight!.to && (
                 <View pointerEvents="none" style={[styles.band,

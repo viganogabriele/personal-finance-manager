@@ -110,4 +110,4 @@ Su iPhone restano da verificare la compilazione e il caricamento del modulo, i p
 
 ## Fuori da questa coda
 
-Wallet / Apple Pay, collegamento a broker o feed di prezzi, OCR su servizi esterni, build native, nuova CI: restano congelati come da AGENTS.md.
+Wallet / Apple Pay, collegamento a broker o feed di prezzi, build native e nuova CI erano fuori da questo piano; dal 13 dicembre 2026 sono voci della [coda](../PIANO_IMPLEMENTAZIONE.md#coda-dal-13-dicembre-2026).

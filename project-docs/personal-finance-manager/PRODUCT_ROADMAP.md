@@ -2,7 +2,7 @@
 
 Aggiornata il 1 dicembre 2026 · Proposta operativa v5 · [Ricerca competitiva](./COMPETITIVE_RESEARCH.md)
 
-Le consegne, l'ordine vincolante e i criteri di accettazione sono nel [piano di implementazione](./PIANO_IMPLEMENTAZIONE.md). **La fase attiva è P1: parità con 1Money con un'interfaccia curata, su iPhone e desktop insieme.** Sync, Wallet e rilascio sono già prototipati e restano congelati fino alla fine di P1. L'aspetto grafico segue [DESIGN.md](./DESIGN.md).
+Le consegne, l'ordine vincolante e i criteri di accettazione sono nel [piano di implementazione](./PIANO_IMPLEMENTAZIONE.md). **Dal 13 dicembre 2026 niente è congelato:** la coda attiva (funzioni dai concorrenti, iPhone nativo, rilascio alla famiglia, Android, spazi condivisi e servizi esterni) è nella [Coda dal 13 dicembre 2026](./PIANO_IMPLEMENTAZIONE.md#coda-dal-13-dicembre-2026). L'aspetto grafico segue [DESIGN.md](./DESIGN.md).
 
 ## Il prodotto
 
@@ -24,7 +24,7 @@ Quadra è un’app propria, con tema scuro come base e linguaggio visivo descrit
 
 ## Stato della repo
 
-Lo stato aggiornato, cosa è fatto e cosa è congelato sono nel [piano](./PIANO_IMPLEMENTAZIONE.md#stato-al-1-dicembre-2026). In breve: Expo SDK 58, registro locale testato, import 1Money, valute ISO, budget, risparmi, debiti, rimborsi, backup cifrato, sync self-hosted e App Intent sono presenti; manca l'interfaccia curata e completa che renda l'app usabile al posto di 1Money. L'audit delle versioni del 30 novembre è nella cronologia Git.
+Lo stato aggiornato e cosa è fatto sono nel [piano](./PIANO_IMPLEMENTAZIONE.md#stato-al-1-dicembre-2026). In breve: Expo SDK 58, registro locale testato, import 1Money, valute ISO, budget, risparmi, debiti, rimborsi, backup cifrato, sync self-hosted e App Intent sono presenti; manca l'interfaccia curata e completa che renda l'app usabile al posto di 1Money. L'audit delle versioni del 30 novembre è nella cronologia Git.
 
 ## Parità di base con 1Money
 
@@ -155,6 +155,8 @@ Caso sintetico per verificarlo. Partendo da 530 € sul conto corrente, con 420 
 
 ### Idee da conservare nel backlog
 
+Dal 13 dicembre 2026 molte di queste idee sono voci del [piano](./PIANO_IMPLEMENTAZIONE.md#coda-dal-13-dicembre-2026): App Intent, widget e Comandi Rapidi (P3), divisione per categoria (P7-02), report per etichetta (P7-03), avvisi (P7-05), inserimento a parole senza AI a pagamento (P7-06), scenari (P2-03), spazi condivisi (P8-01, P8-02), titoli, prezzi e dividendi (P8-04). Restano idee: import CSV generico delle banche e collegamento alla banca (tolti dal piano il 13 dicembre 2026: il proprietario non li considera utili né abbastanza sicuri per ora), OCR sul server, inserimento con AI, regole retroattive, piani di prestito, budget a buste, obiettivi multi-conto, allegati.
+
 | Area | Primo incremento utile | Estensioni da valutare dopo |
 | --- | --- | --- |
 | Inserimento iOS | App Intent per bozze dai pagamenti compatibili e regole locali in 0.3 | Template, widget e conferma automatica per regole autorizzate dopo aver misurato il percorso base |
@@ -167,4 +169,4 @@ Caso sintetico per verificarlo. Partendo da 530 € sul conto corrente, con 420 
 
 ## Prossima attività di prodotto
 
-La prossima attività è la prima voce aperta della checklist P1 nel [piano](./PIANO_IMPLEMENTAZIONE.md#p1--parità-1money-su-iphone-e-desktop-fase-attiva).
+La prossima attività è la prima voce aperta della [coda dal 13 dicembre 2026](./PIANO_IMPLEMENTAZIONE.md#coda-dal-13-dicembre-2026), a partire da P7-01 (blocco con Face ID o codice).

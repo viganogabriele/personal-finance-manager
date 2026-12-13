@@ -307,7 +307,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
                       {exceeded ? t('+{0} oltre', fmt(-remaining.minorUnits)) : t('{0} rimasti', fmt(remaining.minorUnits))}
                     </Text>
                   </View>
-                  <ProgressBar value={Number(spent.minorUnits) / Math.max(1, item.limit_minor)} />
+                  <ProgressBar value={Number(spent.minorUnits) / Math.max(1, item.limit_minor)} label={t('Budget usato: {0}', name)} />
                   <Text style={type.caption}>{t('{0} di {1}', fmt(spent.minorUnits), fmt(BigInt(item.limit_minor)))}</Text>
                 </View>
               </Pressable>

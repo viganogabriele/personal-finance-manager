@@ -8,6 +8,7 @@ import type { PeriodMode, PeriodSelection } from '@/features/period/period';
 import { today as todayText } from '@/features/local-ledger/presentation';
 import { useLanguage } from '@/i18n/use-language';
 
+import { selectedProps } from './a11y';
 import { Button, IconBadge, useLayout } from './components';
 import { CalendarGrid } from './date-picker';
 import { monthLabel, shiftDay } from './format';
@@ -342,7 +343,7 @@ function Cell({ label, accessibilityLabel, selected, marked, muted, disabled, on
 }) {
   return (
     <View style={styles.cellSlot}>
-      <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} aria-selected={selected} disabled={disabled} onPress={onPress}
+      <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} {...selectedProps(!!selected)} disabled={disabled} onPress={onPress}
         style={({ hovered, pressed }) => [styles.cell, (hovered || pressed) && !selected && styles.cellHover, marked && styles.cellMarked,
           selected && styles.cellSelected, disabled && { opacity: 0.3 }]}>
         <Text style={[styles.cellText, muted && { color: color.textSecondary }, selected && { color: color.onAccent, fontFamily: font.semibold }]}>{label}</Text>

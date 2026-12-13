@@ -124,11 +124,11 @@ Ogni pagina vuota dice in una frase a cosa serve e offre l'azione giusta: Catego
 
 | Funzione | Posto |
 | --- | --- |
-| Apple Pay (Wallet e App Intents restano congelati) | Da rivedere in ogni pagina, banner in Categorie, card di conferma |
+| Apple Pay (Wallet e App Intents: voce P3-02 del piano) | Da rivedere in ogni pagina, banner in Categorie, card di conferma |
 | Abbonamenti e ricorrenti | Impegni → Ricorrenti, calendario, costo annuo diviso per mese |
 | Debiti degli amici verso di te | Impegni → Prestiti fatti, pagina persona |
 | Riepilogo da mandare a una persona | Pagina persona → Riepilogo |
-| Sincronizzazione (congelata) | Impostazioni → riga "In arrivo" |
+| Sincronizzazione (fatta: S1 e P4-01) | Impostazioni → riga "In arrivo" |
 | Profilo demo (PR #24, da collaudare su iPhone) | Impostazioni → Dati → Profilo demo |
 
 ## Cambio delle valute

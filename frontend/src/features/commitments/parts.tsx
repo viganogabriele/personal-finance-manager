@@ -93,7 +93,7 @@ export function CommitRow({ leading, title, subtitle, subtitleLines = 1, progres
         <View style={styles.copy}>
           <Text numberOfLines={1} style={type.bodyStrong}>{title}</Text>
           {!!subtitle && <Text numberOfLines={subtitleLines} style={type.caption}>{subtitle}</Text>}
-          {progress !== undefined && <View style={styles.progress}><ProgressBar value={progress} tint={progressTint ?? color.positive} /></View>}
+          {progress !== undefined && <View style={styles.progress}><ProgressBar value={progress} tint={progressTint ?? color.positive} label={title} /></View>}
         </View>
         <View style={styles.right}>
           {right}

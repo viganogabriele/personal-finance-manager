@@ -7,6 +7,7 @@ import { Platform, View } from 'react-native';
 
 import '@/global.css';
 
+import { DocumentTitle } from '@/components/document-title';
 import { preloadRoutes } from '@/components/route-preload';
 import { Sidebar } from '@/components/sidebar';
 import { useProfile, useProfileRevision } from '@/features/demo/profile';
@@ -56,6 +57,7 @@ export default function RootLayout() {
       <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
       {profile === 'personal' && <><WalletBridge /><CalendarReminderBridge /><AutomaticSyncBridge /></>}
       <PreferencesBridge key={`${profile}-${profileRevision}`} />
+      <DocumentTitle />
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor: color.bg }}>
       {desktop && <Sidebar />}
       <View style={{ flex: 1 }}>

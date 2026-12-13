@@ -231,7 +231,10 @@ export function Amount({ value, size = 15, signed = false, tone, style, dim = tr
   // The decimals are quieter but keep the figure's colour (red, green, the colour passed in style): a red amount never
   // ends in grey digits.
   const shown = (StyleSheet.flatten(style)?.color as string | undefined) ?? toneColor;
-  const quiet = shown === color.text ? color.textSecondary : shown.startsWith('#') && shown.length === 7 ? withAlpha(shown, 0.62) : shown;
+  // Accessibility (P6-03, WCAG AA): coloured decimals stay full below 24 px, where text needs 4.5:1; from 24 px up
+  // (large text, 3:1) they are only slightly quieter. Neutral figures use the secondary grey (over 7:1).
+  const quiet = shown === color.text ? color.textSecondary
+    : shown.startsWith('#') && shown.length === 7 && size >= 24 ? withAlpha(shown, 0.78) : shown;
   return (
     <Text accessibilityLabel={`${sign}${main}${fraction}`} numberOfLines={1}
       style={[{ fontFamily: large ? font.light : font.semibold, fontSize: size, color: toneColor, letterSpacing: large ? -0.03 * size : -0.2,
@@ -585,11 +588,13 @@ export function ChoiceRow({ title, subtitle, icon, tint, leading, selected, onPr
   );
 }
 
-export function ProgressBar({ value, tint }: { value: number; tint?: string }) {
+export function ProgressBar({ value, tint, label }: { value: number; tint?: string; label?: string }) {
+  const { t } = useLanguage();
   const ratio = Math.max(0, Math.min(1, value));
   const barColor = tint ?? (value >= 1 ? color.negative : value >= 0.85 ? color.orange : color.positive);
   return (
-    <View style={styles.progress} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }}>
+    <View style={styles.progress} accessibilityRole="progressbar" accessibilityLabel={label ?? t('Avanzamento')}
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100), text: `${Math.round(value * 100)} %` }}>
       <View style={[styles.progressFill, { width: `${ratio * 100}%`, backgroundColor: barColor }]} />
     </View>
   );

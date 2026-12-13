@@ -6,13 +6,13 @@ Questa cartella contiene materiale di progetto versionabile e privo di dati real
 
 ## File, in ordine di importanza
 
-1. [Piano di implementazione](./PIANO_IMPLEMENTAZIONE.md): stato reale, parti congelate e checklist P1 (parità 1Money su iPhone e desktop).
+1. [Piano di implementazione](./PIANO_IMPLEMENTAZIONE.md): stato reale, coda attiva dal 13 dicembre 2026 (niente più congelato) e storico di P1.
 2. [Ridisegno](./RIDISEGNO.md): proposta grafica approvata il 2 dicembre 2026, con il [prototipo](./ridisegno/index.html) a 390 e 1280 px.
 3. [Design](./DESIGN.md): palette, tipografia, componenti, grafici e navigazione, dal riferimento Behance scelto dal proprietario.
 4. [Brief per gli agenti](./AGENT_TUTOR_PROMPT.md).
 5. [Roadmap di prodotto](./PRODUCT_ROADMAP.md): regole di calcolo, migrazione 1Money, rimborsi, privacy, backlog.
 6. [Contesto del progetto](./PROJECT_CONTEXT.md) e [ricerca competitiva](./COMPETITIVE_RESEARCH.md).
-7. [Rilascio](./RILASCIO.md): controlli CI e criteri per la distribuzione (fase P6, oggi congelata).
+7. [Rilascio](./RILASCIO.md): controlli CI e criteri per la distribuzione (fasi P3, P5 e P6).
 8. `fixtures/1money-sample-it.csv` e `fixtures/README.md`: export 1Money finto e risultati attesi.
 
 La proposta iniziale ([PDF](./QUADRA_PROPOSTA.pdf), [HTML](./QUADRA_PROPOSTA.html)) e la [galleria mobile](./QUADRA_MOBILE.html) restano come storia delle idee di prodotto. Per l'aspetto grafico vale [DESIGN.md](./DESIGN.md).

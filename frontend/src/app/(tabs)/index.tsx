@@ -486,7 +486,7 @@ function PaceCard({ movements, currency }: { movements: readonly Movement[]; cur
         <Fact label={t('Finora')} value={formatAmount(money(spent), language)} />
         <Fact label={lastName} value={previous ? formatAmount(money(previous), language) : t('Niente')} />
       </View>
-      {ratio !== undefined && <ProgressBar value={Math.min(1, projected / Math.max(1, previous))} tint={tint} />}
+      {ratio !== undefined && <ProgressBar value={Math.min(1, projected / Math.max(1, previous))} tint={tint} label={t('Spesa prevista rispetto a {0}', lastName)} />}
     </Card>
   );
 }

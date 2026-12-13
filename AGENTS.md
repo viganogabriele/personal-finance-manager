@@ -2,23 +2,18 @@
 
 Quadra è l'app personale che sostituisce **1Money** dopo il passaggio da Android a iPhone. Il proprietario la usa ogni giorno per registrare spese e leggere saldi. Questo file prevale su qualunque altro documento della repo quando c'è un conflitto di priorità.
 
-## Regola numero uno: prima la parità con 1Money, con un'interfaccia bella
+## Regola numero uno: una voce alla volta, visibile e curata
 
-Lavora **solo** sulla fase attiva del [piano](project-docs/personal-finance-manager/PIANO_IMPLEMENTAZIONE.md). Oggi la fase attiva è **P1 — Parità 1Money su iPhone e desktop**, riaperta il 2 dicembre 2026 con il [ridisegno](project-docs/personal-finance-manager/RIDISEGNO.md) dell'interfaccia. Dal 3 dicembre 2026 la coda attiva è l'**Area V · Ridisegno v2** (direzione A, vedi [ridisegno-v2](project-docs/personal-finance-manager/ridisegno-v2/README.md)): [DESIGN.md](project-docs/personal-finance-manager/DESIGN.md) descrive la direzione A, in tema scuro e chiaro. Ogni consegna deve rendere l'app più utile o più piacevole da usare per una persona reale, in modo visibile su una schermata.
+Lavora sulla **coda del [piano](project-docs/personal-finance-manager/PIANO_IMPLEMENTAZIONE.md#coda-dal-13-dicembre-2026)**. P1 (parità con 1Money e [ridisegno v2](project-docs/personal-finance-manager/ridisegno-v2/README.md)) è chiusa lato agenti: resta il collaudo E2 del proprietario. Il **13 dicembre 2026** il proprietario ha **tolto tutti i congelamenti**: homelab, rotazione chiavi, Wallet, App Intents, Comandi Rapidi, widget, build native, EAS, TestFlight, Android, pipeline di rilascio, CI, scenari di previsione, prezzi da internet e import dal broker fanno parte del piano. Il collegamento alla banca e l'import CSV della banca restano fuori per scelta del proprietario (decisione DP3). [DESIGN.md](project-docs/personal-finance-manager/DESIGN.md) descrive la grafica, in tema scuro e chiaro. Ogni consegna deve rendere l'app più utile o più piacevole da usare per una persona reale.
 
-Il proprietario ha sbloccato il 2 dicembre 2026, **solo per le voci F e S della coda**, audit, sincronizzazione e logica di previsione, da fare senza toccare le schermate in `src/ui/` e `src/app/` (ci lavora il redesign). Sono **congelati** fino alla fine di P1 (solo correzioni di bug che rompono la build o i dati):
+Restano due vincoli che **non** sono congelamenti:
 
-- homelab e rotazione chiavi (la sincronizzazione cifrata e il backend sono sbloccati il 2 dicembre 2026, vedi voci S del piano);
-- Wallet / App Intents / Comandi Rapidi;
-- pipeline di rilascio, EAS, TestFlight, firma Android, CI nuova;
-- scenari di previsione oltre alla voce S2 del piano (la logica della previsione è sbloccata);
-- nuovi smoke test di infrastruttura.
-
-Se pensi che serva toccare uno di questi punti, fermati e chiedi al proprietario.
+- **Gratis.** Nessun servizio, API o abbonamento a pagamento per far funzionare una funzione. Ogni servizio esterno deve avere un uso gratuito senza carta di credito e un ripiego manuale. Se una voce richiede di pagare qualcosa (un abbonamento o un'API a pagamento), fermati su quel passo e chiedi al proprietario: il resto della voce va avanti.
+- **I dati veri restano del proprietario.** Solo dati sintetici in repo, test, screenshot e PR.
 
 ## iPhone e desktop vanno di pari passo
 
-Ogni schermata nuova o modificata deve funzionare **sia su iPhone (Expo Go) sia sul Web desktop** nella stessa consegna. Android arriva per ultimo.
+Ogni schermata nuova o modificata deve funzionare **sia su iPhone (Expo Go) sia sul Web desktop** nella stessa consegna. Android si aggiunge con la fase P5: dopo la voce P5-01 ogni schermata nuova va provata anche sull'APK Android.
 
 - Mobile: larghezza 390 px, barra delle tab flottante in basso.
 - Desktop (≥ 1024 px): barra laterale a sinistra e contenuto su più colonne. Una colonna da telefono centrata in mezzo allo schermo **non** è un layout desktop accettabile.
@@ -30,11 +25,11 @@ Segui [DESIGN.md](project-docs/personal-finance-manager/DESIGN.md): tema scuro (
 
 ## Cosa fare adesso
 
-Prendi la **prima voce aperta della "Coda per gli agenti"** nel [piano](project-docs/personal-finance-manager/PIANO_IMPLEMENTAZIONE.md#coda-per-gli-agenti). Una voce per PR. Il 3 dicembre 2026 il proprietario ha autorizzato anche l'**Area I · Investimenti** (voci I0–I7, in ordine, una per PR): vale come una voce della coda; i prezzi da internet e i broker restano congelati. Non inventare voci nuove e non saltare avanti: se la coda è vuota, fermati e chiedi al proprietario.
+Prendi la **prima voce aperta della [coda dal 13 dicembre 2026](project-docs/personal-finance-manager/PIANO_IMPLEMENTAZIONE.md#coda-dal-13-dicembre-2026)**, nell'ordine scritto lì. Una voce per PR. Non inventare voci nuove e non saltare avanti, salvo quando una voce è ferma su una decisione del proprietario: allora passa alla successiva e scrivilo nella PR. Se la coda è vuota, fermati e chiedi al proprietario.
 
 ## Definizione di "fatto"
 
-Tutti i controlli sotto girano **in locale** (nessuna build EAS, nessun costo): `tsc` e test richiedono secondi, l'export Web circa un minuto.
+I controlli sotto girano **in locale** (nessun costo): `tsc` e test richiedono secondi, l'export Web circa un minuto.
 
 1. Sempre: `pnpm exec tsc --noEmit` e `pnpm test` in `frontend/`.
 2. Se hai toccato schermate: `pnpm build:web`, poi **guarda** le schermate toccate a 390 px e 1280 px, in tema scuro e chiaro (`THEME=light`), con dati sintetici e confrontale con DESIGN.md. Usa lo script della repo (dentro `frontend/`):
@@ -45,13 +40,15 @@ Tutti i controlli sotto girano **in locale** (nessuna build EAS, nessun costo): 
 3. Una volta prima di aprire la PR (non a ogni modifica): il test end-to-end dalla radice con Playwright temporaneo, `QUADRA_PLAYWRIGHT_PATH=<cartella>/node_modules/playwright node .github/scripts/test-web-release.cjs chromium`.
 4. La PR elenca la voce chiusa, gli screenshot e cosa resta da verificare su iPhone reale.
 
-**Non fare build native né EAS** (sono congelate). La CI di GitHub **non parte da sola sulle PR**: puoi pushare quando vuoi, senza costi. Avviala tu **una volta**, quando la voce è pronta o quando devi verificare qualcosa che in locale non puoi (per esempio il test del sync, che richiede Docker):
+La CI di GitHub **non parte da sola sulle PR**: puoi pushare quando vuoi, senza costi. Avviala tu **una volta**, quando la voce è pronta o quando devi verificare qualcosa che in locale non puoi (per esempio il test del sync, che richiede Docker):
 ```bash
 gh workflow run quadra-ci.yml --ref <tuo-ramo>      # controlli Linux, circa 5 minuti
 ```
-Poi controlla l'esito con `gh run list --branch <tuo-ramo>`. Non usare `-f native=true`: le build Android e iOS costano molto e le avvia solo il proprietario. Se la CI fallisce, correggi in locale e rilancia solo quando sei sicuro: ogni lancio consuma minuti.
+Poi controlla l'esito con `gh run list --branch <tuo-ramo>`. Se la CI fallisce, correggi in locale e rilancia solo quando sei sicuro: ogni lancio consuma minuti.
 
-Non aggiungere test di infrastruttura per dimostrare una feature di interfaccia: mostra lo screenshot.
+**Build native.** Sono permesse nelle voci che le richiedono (P3, P5 e le parti native di P7). Usa il piano gratuito di EAS o una build locale; `-f native=true` nella CI solo quando EAS non basta, perché le build iOS su macOS consumano minuti a tariffa maggiorata. Una build per voce, quando il codice è pronto, non a ogni modifica. Il proprietario ha l'Apple Developer Program: le build iOS si firmano con il suo account, e le credenziali le inserisce solo lui (mai nella repo).
+
+Per una funzione di interfaccia la prova è lo screenshot, non un test di infrastruttura. I test di infrastruttura servono alle voci di infrastruttura (rilascio, homelab, sync).
 
 ## Regole che evitano regressioni
 
