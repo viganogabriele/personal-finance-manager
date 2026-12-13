@@ -14,6 +14,7 @@ import { useSyncView } from '@/features/sync/use-sync-view';
 import { defaultSource } from '@/features/sources/registry';
 import { useLanguage } from '@/i18n/use-language';
 import { syncTint } from '@/ui/components';
+import { BrandMark } from '@/ui/brand-mark';
 import { Icon } from '@/ui/icon';
 import { sectionForPath, sidebarSections } from '@/ui/navigation/sections';
 import type { Section } from '@/ui/navigation/sections';
@@ -110,18 +111,6 @@ function SyncStatus() {
   );
 }
 
-/** The Quadra mark: a rounded square with three squares and one accent dot (a 2 × 2 grid, like the categories). */
-function BrandMark() {
-  return (
-    <View style={styles.mark}>
-      <View style={[styles.cell, { left: 7, top: 7 }]} />
-      <View style={[styles.cell, { left: 16, top: 7 }]} />
-      <View style={[styles.cell, { left: 7, top: 16 }]} />
-      <View style={[styles.cell, styles.dot, { left: 16, top: 16 }]} />
-    </View>
-  );
-}
-
 function SideLink({ section, active, label, count }: { section: Section; active: boolean; label: string; count?: number }) {
   return (
     <Link href={section.href as Href} asChild>
@@ -138,9 +127,6 @@ function SideLink({ section, active, label, count }: { section: Section; active:
 const styles = StyleSheet.create({
   sidebar: { width: 240, gap: 4, paddingHorizontal: 14, paddingVertical: 20, borderRightWidth: 1, borderRightColor: color.border, backgroundColor: color.bg },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 18 },
-  mark: { width: 30, height: 30, borderRadius: 9, backgroundColor: color.text },
-  cell: { position: 'absolute', width: 7, height: 7, borderRadius: 2, backgroundColor: color.bg },
-  dot: { borderRadius: 4, backgroundColor: color.accent },
   brandName: { fontFamily: font.bold, fontSize: 17, color: color.text, letterSpacing: -0.4 },
   split: { height: 46, borderRadius: radius.button, overflow: 'hidden', flexDirection: 'row', marginBottom: 14, boxShadow: elevation.accent },
   splitMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },

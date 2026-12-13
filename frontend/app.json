@@ -45,7 +45,13 @@
       "expo-sharing",
       "expo-notifications",
       "expo-app-intents",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Quadra usa Face ID per sbloccare l'app e nascondere saldi e movimenti a chi prende il telefono."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

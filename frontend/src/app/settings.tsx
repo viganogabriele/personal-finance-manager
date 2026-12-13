@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { DemoControls } from '@/features/demo/controls';
 import { useProfile } from '@/features/demo/profile';
 import type { PreferenceKey, ReimbursementShareChoice } from '@/domain/ledger/preferences';
+import { SecuritySettings } from '@/features/lock/security-settings';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { setInvestmentsEnabled } from '@/features/preferences/use-investments';
 import { setValuationCurrency } from '@/features/local-ledger/use-valuation-currency';
@@ -60,7 +61,7 @@ export default function SettingsScreen() {
   }
 
   const quick = (
-    <SettingsGroup title={t('Inserimento rapido')} fill={desktop}>
+    <SettingsGroup title={t('Inserimento rapido')}>
       <SettingRow icon="balance" title={t('Conto predefinito')} value={account?.name ?? t('Ogni volta')} onPress={() => setEditing('account')} />
       <SettingRow icon="people" title={t('Chi ti rimborsa di solito')}
         value={person ? `${person.name}, ${shareLabel}` : t('Nessuno')} onPress={() => setEditing('person')} />
@@ -69,7 +70,7 @@ export default function SettingsScreen() {
     </SettingsGroup>
   );
   const organize = (
-    <SettingsGroup title={t('Organizza')} fill={desktop}>
+    <SettingsGroup title={t('Organizza')}>
       <SettingRow icon="grid" title={t('Categorie')} value={snapshot ? t('{0} spese, {1} entrate', expenseCategories, incomeCategories) : undefined} href="/categories" />
       <SettingRow icon="people" title={t('Persone')} value={snapshot ? String(people.length) : undefined} href="/people" />
       <SettingRow icon="chartUp" title={t('Investimenti')} value={preferences.investments_enabled === '1' ? t('Visibili') : t('Nascosti')}
@@ -77,7 +78,7 @@ export default function SettingsScreen() {
     </SettingsGroup>
   );
   const data = (
-    <SettingsGroup title={t('Dati')} fill={desktop}>
+    <SettingsGroup title={t('Dati')}>
       <SettingRow icon="download" title={t('Importa da 1Money')} href="/import" />
       <SettingRow icon="upload" title={t('Backup ed export')} href="/archive" />
       <SettingRow icon="help" title={t('Come proteggere i tuoi dati')} href="/backup-guide" last={profile !== 'personal'} />
@@ -86,13 +87,13 @@ export default function SettingsScreen() {
     </SettingsGroup>
   );
   const app = (
-    <SettingsGroup title={t('App')} fill={desktop}>
+    <SettingsGroup title={t('App')}>
       <View style={{ padding: 14, gap: 10 }}>
         <Text style={type.label}>{t('Lingua')}</Text>
         <Segmented value={language} onChange={changeLanguage}
           options={[{ value: 'it', label: 'Italiano' }, { value: 'en', label: 'English' }]} />
       </View>
-      <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 10, flex: desktop ? 1 : undefined, justifyContent: 'flex-end' }}>
+      <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 10 }}>
         <Text style={type.label}>{t('Aspetto')}</Text>
         <Segmented<ThemePreference> value={themePreference} onChange={saveThemePreference}
           options={[{ value: 'auto', label: t('Automatico') }, { value: 'dark', label: t('Scuro') }, { value: 'light', label: t('Chiaro') }]} />
@@ -121,12 +122,12 @@ export default function SettingsScreen() {
       )}
       {failed && <Text accessibilityRole="alert" style={[type.caption, { color: color.negative }]}>{t('Non sono riuscito a salvare. Riprova.')}</Text>}
       {desktop ? (
-        // Two columns read in rows: each pair of cards has the same height.
-        <View style={{ gap: space.xl }}>
-          <View style={styles.pair}><View style={styles.cell}>{quick}</View><View style={styles.cell}>{app}</View></View>
-          <View style={styles.pair}><View style={styles.cell}>{organize}</View><View style={styles.cell}>{data}</View></View>
+        // Two columns: what you set while using the app on the left, the app itself and its data on the right.
+        <View style={styles.pair}>
+          <View style={[styles.cell, styles.column]}>{quick}{organize}<SecuritySettings /></View>
+          <View style={[styles.cell, styles.column]}>{app}{data}</View>
         </View>
-      ) : <View style={{ gap: space.lg }}>{quick}{organize}{data}{app}</View>}
+      ) : <View style={{ gap: space.lg }}>{quick}{organize}{data}<SecuritySettings />{app}</View>}
       {demo}
 
       <Picker visible={editing === 'account'} onClose={() => setEditing(undefined)} title={t('Conto predefinito')} value={account?.id ?? ''}
@@ -174,7 +175,8 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  pair: { flexDirection: 'row', alignItems: 'stretch', gap: space.xl },
+  pair: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xl },
+  column: { gap: space.xl },
   cell: { flex: 1, minWidth: 0 },
   demo: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.lg, padding: space.lg, marginTop: space.lg, borderRadius: radius.card,
     borderWidth: 1, borderStyle: 'dashed', borderColor: color.borderStrong },

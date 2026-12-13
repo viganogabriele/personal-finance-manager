@@ -420,6 +420,43 @@ async function verifyRelease(browser, url) {
   await button(/^Mostra il totale in: /, clean).click();
   await button('JPY', clean).click();
   await text(/^Totale indicativo in JPY/, clean).waitFor();
+
+  // P7-01: with the lock on, a reload shows no amount until the code is typed.
+  await clean.goto(url + '/settings');
+  await button('Blocca Quadra', clean).click();
+  await clean.getByRole('heading', { name: 'Scegli un codice di 6 cifre' }).waitFor();
+  await clean.keyboard.type('246810');
+  await clean.getByRole('heading', { name: 'Scrivi di nuovo il codice' }).waitFor();
+  await clean.keyboard.type('246810');
+  await button('Chiedi lo sblocco', clean).waitFor();
+  await clean.goto(url + '/accounts');
+  await clean.getByRole('heading', { name: 'Quadra è bloccata' }).waitFor();
+  const lockedPage = await clean.content();
+  assert.equal(lockedPage.includes('Conto yen') || lockedPage.includes('1.700'), false);
+  await clean.keyboard.type('000000');
+  await text('Codice sbagliato. Riprova.', clean).waitFor();
+  await clean.keyboard.type('246810');
+  await button('Conto yen', clean).filter({ hasText: money('1.700 ¥') }).waitFor();
+
+  // Keep a connection to the synthetic archive open to exercise delayed deletion.
+  await clean.reload();
+  await clean.getByRole('heading', { name: 'Quadra è bloccata' }).waitFor();
+  await clean.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open('quadra');
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      window.closeTestArchive = () => request.result.close();
+      resolve();
+    };
+  }));
+  await button('Hai dimenticato il codice?', clean).click();
+  await button('Cancella', clean).click();
+  await text('Chiudi le altre schede di Quadra per completare la cancellazione.', clean).waitFor();
+  assert.ok(await clean.evaluate(() => localStorage.getItem('quadra-lock')));
+  await clean.evaluate(() => window.closeTestArchive());
+  await clean.waitForURL(target => target.pathname === '/');
+  await clean.waitForFunction(() => localStorage.getItem('quadra-lock') === null);
+
   assert.deepEqual(cleanErrors, []);
   await cleanContext.close();
 }
@@ -441,7 +478,7 @@ async function main() {
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
-  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato e lingua persistente riusciti.`);
+  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato, lingua persistente e blocco con codice riusciti.`);
 }
 
 main().catch(error => {
