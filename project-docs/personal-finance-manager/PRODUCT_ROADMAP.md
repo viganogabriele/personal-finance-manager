@@ -155,7 +155,7 @@ Caso sintetico per verificarlo. Partendo da 530 € sul conto corrente, con 420 
 
 ### Idee da conservare nel backlog
 
-Dal 13 dicembre 2026 molte di queste idee sono voci del [piano](./PIANO_IMPLEMENTAZIONE.md#coda-dal-13-dicembre-2026): App Intent, widget e Comandi Rapidi (P3), divisione per categoria (P7-02), report per etichetta (P7-03), CSV generico (P7-04), avvisi (P7-05), inserimento a parole senza AI a pagamento (P7-06), scenari (P2-03), spazi condivisi (P8-01, P8-02), banche italiane (P8-03), titoli, prezzi e dividendi (P8-04). Restano idee: OCR sul server, inserimento con AI, regole retroattive, piani di prestito, budget a buste, obiettivi multi-conto, allegati.
+Dal 13 dicembre 2026 molte di queste idee sono voci del [piano](./PIANO_IMPLEMENTAZIONE.md#coda-dal-13-dicembre-2026): App Intent, widget e Comandi Rapidi (P3), divisione per categoria (P7-02), report per etichetta (P7-03), avvisi (P7-05), inserimento a parole senza AI a pagamento (P7-06), scenari (P2-03), spazi condivisi (P8-01, P8-02), titoli, prezzi e dividendi (P8-04). Restano idee: import CSV generico delle banche e collegamento alla banca (tolti dal piano il 13 dicembre 2026: il proprietario non li considera utili né abbastanza sicuri per ora), OCR sul server, inserimento con AI, regole retroattive, piani di prestito, budget a buste, obiettivi multi-conto, allegati.
 
 | Area | Primo incremento utile | Estensioni da valutare dopo |
 | --- | --- | --- |

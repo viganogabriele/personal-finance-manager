@@ -242,7 +242,7 @@ Il 13 dicembre 2026 il proprietario ha chiesto di fare **tutto**: le funzioni ch
 | --- | --- | --- |
 | DP1 | **Apple Developer Program.** | **Risolta il 13 dicembre 2026:** il proprietario ce l'ha già. Le build iOS si firmano e si installano sull'iPhone; TestFlight è disponibile. Nessun costo nuovo. |
 | DP2 | **Ricarica / Preleva / Trasferisci** nel dettaglio conto (B3). | **Risolta il 13 dicembre 2026:** niente screenshot. Resta il comportamento attuale (Ricarica = soldi che entrano nel conto da un altro conto; Preleva = soldi che escono verso un altro conto, per esempio Contanti; Trasferisci = verso qualunque conto). Se nel collaudo E2 il proprietario trova qualcosa di diverso da 1Money, la correzione entra in cima alla coda. |
-| DP3 | **Collegamento alla banca** (P8-03). | **Fornitore scelto dall'agente:** Enable Banking in modalità "restricted", gratuita per i conti propri di un privato (verificato il 13 dicembre 2026, vedi P8-03). Al momento di P8-03 servono dal proprietario solo due cose: l'elenco delle sue banche (non va in repo) e la creazione del suo account Enable Banking, che può fare solo lui. |
+| DP3 | **Collegamento alla banca e import CSV della banca.** | **Risolta il 13 dicembre 2026:** il proprietario non li considera utili né abbastanza sicuri per ora. Le voci P7-04 e P8-03 sono tolte dalla coda e restano idee nella roadmap. Le spese si registrano a mano, con Apple Pay (P3-02) e con l'import da 1Money già esistente. |
 | DP4 | **Fonte dei prezzi** di titoli e fondi (P8-04). | **Scelta delegata all'agente** con le regole di P8-04. Riguarda solo il conto titoli: buoni postali e depositi vincolati non hanno un prezzo di mercato e restano con il valore scritto a mano. |
 
 ### P7 — Funzioni che mancano rispetto ai concorrenti
@@ -294,23 +294,6 @@ Tutte funzionano in Expo Go e sul Web, senza build native.
 **Dettagli tecnici.** Le etichette sono già nel testo di `movements.tag`. Funzione di dominio che estrae le etichette in modo uniforme (maiuscole, accenti) e calcola i totali per valuta; un movimento con due etichette conta in entrambe, mai due volte nella stessa. Rinomina e unione modificano il testo in una transazione.
 
 **Accettazione.** Test di dominio con movimenti a più etichette e più valute; il totale di un'etichetta è uguale alla somma dei movimenti filtrati. Screenshot dell'elenco e della pagina etichetta.
-
-#### P7-04 · Import CSV di qualsiasi banca
-
-**Perché.** Oggi l'associazione colonne c'è su iPhone e Web, ma accetta solo file nello stile di 1Money (date GG.MM.AAAA, tipo Spesa/Entrata/Trasferimento). Gli estratti conto delle banche sono diversi: punto e virgola, colonne Dare e Avere, importi con il segno. YNAB, Wallet e Lunch Money importano qualunque CSV.
-
-**Cosa vede l'utente.**
-- In Importa una seconda strada: **Da un'altra app o dalla banca**.
-- Quadra riconosce da solo separatore, codifica, formato della data (GG/MM/AAAA, GG.MM.AAAA, AAAA-MM-GG), decimali con virgola o punto, importo unico con il segno oppure due colonne Entrate/Uscite. Mostra cosa ha capito e permette di correggerlo con i selettori, senza scrivere formati a mano.
-- Si sceglie il **conto** in cui vanno i movimenti.
-- Anteprima con la **categoria proposta** per ogni riga, dalle regole esercente già usate da "Da rivedere" e dalle correzioni precedenti; le righe senza proposta restano "Da assegnare" e si sistemano in blocco nell'anteprima.
-- I movimenti già inseriti a mano (stesso conto, stesso importo, data entro 3 giorni) sono segnati "probabilmente già presente" e non si importano se non lo chiedi.
-- L'associazione si ricorda **per quel formato di file** e si ripropone la volta dopo. Va nell'archivio (quindi nel backup e nel sync), non solo nel browser.
-- Esito, reimport senza doppioni e annullamento come per 1Money.
-
-**Dettagli tecnici.** Riusa `column-mapping.ts`, `overlap.ts` e il percorso di annullamento esistente; il riconoscimento è una funzione pura con test. Gli importi passano da `normalizeAmountInput`, mai da `replace`. Tre fixture sintetiche con i formati tipici degli estratti conto italiani in `project-docs/personal-finance-manager/fixtures/`.
-
-**Accettazione.** Le tre fixture si importano con i saldi attesi; il secondo import dello stesso file non crea doppioni; una spesa già inserita a mano viene riconosciuta. Screenshot dell'anteprima a 390 e 1280 px.
 
 #### P7-05 · Riepilogo della settimana e avvisi
 
@@ -365,7 +348,7 @@ Profilo `development` in `eas.json` sul piano gratuito di EAS (o build locale da
 
 #### P3-02 · Spese da Apple Pay in "Da rivedere"
 
-**Cosa vede l'utente.** In Impostazioni una pagina **Collega Apple Pay** che guida passo passo, con immagini, a creare l'automazione "Transazione" in Comandi Rapidi e a collegare ogni carta di Wallet a un conto di Quadra. Dopo ogni pagamento la spesa compare in **Da rivedere** con negozio, importo, carta, conto e categoria proposta dalle regole; si conferma con un tocco. Un pagamento che arriva due volte, o che poi arriva anche dal CSV della banca (P7-04), crea una sola spesa.
+**Cosa vede l'utente.** In Impostazioni una pagina **Collega Apple Pay** che guida passo passo, con immagini, a creare l'automazione "Transazione" in Comandi Rapidi e a collegare ogni carta di Wallet a un conto di Quadra. Dopo ogni pagamento la spesa compare in **Da rivedere** con negozio, importo, carta, conto e categoria proposta dalle regole; si conferma con un tocco. Un pagamento che arriva due volte crea una sola spesa.
 
 **Dettagli tecnici.** Riusa `AddWalletDraftIntent.swift`, `wallet-bridge` e la coda delle bozze. Prove obbligatorie su iPhone vero: app chiusa, telefono bloccato, senza rete, contactless e online, valuta estera, carta non associata.
 
@@ -429,23 +412,13 @@ Uno **spazio** (per esempio "Casa") condiviso tra più persone: conti condivisi 
 
 Scelta dello spazio in alto (Personale / Casa), Analisi dello spazio con "chi ha speso cosa", inviti e permessi in Impostazioni, filtro per persona nei Movimenti.
 
-#### P8-03 · Collegamento alla banca in sola lettura
-
-**Cosa vede l'utente.** In Conti › un conto › **Collega alla banca**: scelta della banca, accesso con le credenziali della banca sul sito della banca (Quadra non le vede mai), ritorno in Quadra. Da quel momento i movimenti nuovi arrivano in **Da rivedere** con la categoria proposta, e si confermano come le bozze di Apple Pay. Il conto mostra "Collegato · aggiornato alle 9:12" e avvisa quando il consenso sta per scadere, con un tocco per rinnovarlo. Si può scollegare in ogni momento.
-
-**Fornitore.** Enable Banking, modalità "restricted": i termini permettono l'uso in produzione per i conti collegati di un privato, a scopo personale, senza costi; si collegano i propri conti nel pannello di Enable Banking. Dall'ottobre 2026 l'assistenza per queste app è data da un assistente AI. Per l'Italia Enable Banking segnala che molte banche hanno implementazioni proprie oltre a CBI Globe e che le carte di credito non sono sempre accessibili. [Termini](https://enablebanking.com/terms) · [FAQ](https://enablebanking.com/docs/faq) · [Italia](https://enablebanking.com/docs/markets/it/) · [Changelog ottobre 2026](https://enablebanking.com/blog/2026/16/11/changelog-october-2026-675wa)
-
-**Dettagli tecnici.** La chiave privata dell'app Enable Banking e i token stanno **solo sull'homelab**, cifrati; il telefono chiede al server di casa i movimenti nuovi. Stessa deduplica di P7-04 e P3-02 (un movimento arrivato dalla banca e già inserito a mano o da Apple Pay non si duplica). Se una banca del proprietario non è coperta o le condizioni gratuite cambiano, quella banca resta con l'import CSV (P7-04).
-
-**Accettazione.** Test con la sandbox di Enable Banking e dati sintetici: consenso, primo scaricamento, aggiornamento, doppioni, consenso scaduto, scollegamento. La prova con le banche vere la fa il proprietario.
-
 #### P8-04 · Investimenti: titoli, prezzi e dividendi
 
 Titoli e fondi con ISIN e quantità dentro un conto di investimento; valore = quantità × prezzo. Prezzo **sempre inseribile a mano**; aggiornamento **a richiesta** da una fonte gratuita scelta dall'agente (DP4) con queste regole: uso gratuito senza carta di credito; termini che permettono l'uso personale; copertura dei titoli europei cercati per ISIN; chiave, se serve, inserita dal proprietario nelle Impostazioni e mai nella repo; se la fonte smette di funzionare, l'app resta con l'ultimo prezzo e la sua data. Nessuna lettura automatica di pagine web (scraping). Fonti da confrontare per prime: Eulerpool (dichiara un piano gratuito senza carta), EODHD, Twelve Data e Alpha Vantage, con i limiti già annotati nella decisione I-8. Dividendi e cedole come entrate collegate al titolo (si sommano agli "Interessi" di I7). Import CSV dei movimenti esportati dal broker. Niente calcolo delle tasse. ⛁ per titoli e prezzi.
 
 ### Ordine riassunto
 
-P7-01 → P7-02 → P7-03 → P7-04 → P7-05 → P7-06 → P2-03 → P3-01 → P3-02 → P3-03 → P3-04 → P3-05 → P6-05 → P6-06 → P6-07 → P6-08 → P5-01 → P5-02 → P5-03 → P5-04 → P8-01 → P8-02 → P8-03 → P8-04.
+P7-01 → P7-02 → P7-03 → P7-05 → P7-06 → P2-03 → P3-01 → P3-02 → P3-03 → P3-04 → P3-05 → P6-05 → P6-06 → P6-07 → P6-08 → P5-01 → P5-02 → P5-03 → P5-04 → P8-01 → P8-02 → P8-04.
 
 Le idee rimaste fuori (OCR sul server, inserimento con AI, piani di prestito, budget a buste) sono nella [roadmap](./PRODUCT_ROADMAP.md#idee-da-conservare-nel-backlog).
 
