@@ -233,17 +233,17 @@ Il 13 dicembre 2026 il proprietario ha chiesto di fare **tutto**: le funzioni ch
 - **Ordine.** Le fasi si fanno nell'ordine qui sotto: P7 → P2-03 → P3 → P6 → P5 → P8. Dentro una fase le voci vanno in ordine. P7-01 va fatta **per prima**: il proprietario vuole il blocco dell'app prima di usarla con i dati veri.
 - **Una voce per PR**, con la definizione di "fatto" di AGENTS.md: `tsc`, test, screenshot a 390 e 1280 px in tema scuro e chiaro, test end-to-end aggiornato se cambiano etichette o percorsi.
 - **Schema (⛁).** Migrazione nuova in coda a `schema.ts`, backup con versione alzata, `readBackupTables` che accetta la versione precedente, test che ripristina un backup della versione precedente, chiave di sync per la tabella nuova.
-- **Decisioni del proprietario.** Quando una voce arriva a un passo che dipende da una decisione DP (vedi sotto) ancora aperta, l'agente completa tutto il resto, scrive nella PR cosa manca e passa alla voce successiva.
+- **Decisioni del proprietario.** Quando una voce arriva a un passo che solo il proprietario può fare (account, credenziali, prova con i dati veri), l'agente completa tutto il resto, scrive nella PR cosa manca e passa alla voce successiva.
 - Quando una voce è unita, segna "Fatta" con il numero della PR.
 
-### Decisioni aperte del proprietario
+### Decisioni del proprietario
 
-| # | Decisione | Cosa blocca | Note |
-| --- | --- | --- | --- |
-| DP1 | **Apple Developer Program** (99 € l'anno) sì o no. | La firma delle build iOS da installare sull'iPhone (P3-01 parte firma, P3-05 TestFlight, widget e Apple Pay provati su iPhone vero). | Senza: build di sviluppo solo da un Mac con Xcode e Apple ID gratuito, che scade ogni 7 giorni. È l'unico costo del piano: va contro la regola "gratis", quindi decide il proprietario. |
-| DP2 | **Ricarica / Preleva / Trasferisci** nel dettaglio conto (B3): servono gli screenshot di 1Money per confermare il comportamento. | P7-07. | Oggi sono una proposta (card di trasferimento già compilata). |
-| DP3 | **Fornitore per il collegamento alla banca** (P8-03), dopo che l'agente ha verificato condizioni e copertura delle banche del proprietario. | P8-03 oltre la fase di verifica. | Si procede solo se l'uso per i propri conti è gratuito. |
-| DP4 | **Fonte gratuita dei prezzi** di titoli e fondi (P8-04), dopo il confronto preparato dall'agente. | P8-04 oltre la fase di verifica. | Vale la decisione I-8: a richiesta, gratis, prezzo a mano sempre possibile. |
+| # | Decisione | Stato |
+| --- | --- | --- |
+| DP1 | **Apple Developer Program.** | **Risolta il 13 dicembre 2026:** il proprietario ce l'ha già. Le build iOS si firmano e si installano sull'iPhone; TestFlight è disponibile. Nessun costo nuovo. |
+| DP2 | **Ricarica / Preleva / Trasferisci** nel dettaglio conto (B3). | **Risolta il 13 dicembre 2026:** niente screenshot. Resta il comportamento attuale (Ricarica = soldi che entrano nel conto da un altro conto; Preleva = soldi che escono verso un altro conto, per esempio Contanti; Trasferisci = verso qualunque conto). Se nel collaudo E2 il proprietario trova qualcosa di diverso da 1Money, la correzione entra in cima alla coda. |
+| DP3 | **Collegamento alla banca** (P8-03). | **Fornitore scelto dall'agente:** Enable Banking in modalità "restricted", gratuita per i conti propri di un privato (verificato il 13 dicembre 2026, vedi P8-03). Al momento di P8-03 servono dal proprietario solo due cose: l'elenco delle sue banche (non va in repo) e la creazione del suo account Enable Banking, che può fare solo lui. |
+| DP4 | **Fonte dei prezzi** di titoli e fondi (P8-04). | **Scelta delegata all'agente** con le regole di P8-04. Riguarda solo il conto titoli: buoni postali e depositi vincolati non hanno un prezzo di mercato e restano con il valore scritto a mano. |
 
 ### P7 — Funzioni che mancano rispetto ai concorrenti
 
@@ -345,10 +345,6 @@ Tutte funzionano in Expo Go e sul Web, senza build native.
 
 **Accettazione.** Un test con almeno 60 frasi sintetiche (italiano e inglese); almeno 9 su 10 compilate in modo giusto, nessuna con l'importo sbagliato. Screenshot della card compilata.
 
-#### P7-07 · Ricarica, Preleva e Trasferisci come in 1Money
-
-**Cosa.** Allineare le tre azioni del dettaglio conto al comportamento di 1Money, dagli screenshot del proprietario. **Dipende da DP2.** Se DP2 non arriva quando P7-06 è unita, la voce si salta e si riprende dopo.
-
 ### P2-03 — Scenari della previsione
 
 **Perché.** La previsione risponde a "mi bastano i soldi fino allo stipendio?", ma solo per 30 giorni e con un solo "e se". PocketSmith e Monarch permettono di provare più ipotesi.
@@ -361,11 +357,11 @@ Tutte funzionano in Expo Go e sul Web, senza build native.
 
 ### P3 — iPhone nativo: build, Apple Pay, Comandi Rapidi, widget
 
-Il codice dell'App Intent (`frontend/app-intents/`), `eas.json` e il modulo `receipt-vision` esistono già. La firma per l'iPhone dipende da **DP1**.
+Il codice dell'App Intent (`frontend/app-intents/`), `eas.json` e il modulo `receipt-vision` esistono già. Il proprietario ha l'Apple Developer Program (DP1): le build si firmano e si installano sul suo iPhone.
 
 #### P3-01 · Build di sviluppo per iPhone
 
-Profilo `development` in `eas.json` sul piano gratuito di EAS (o build locale da Mac). Con DP1 sì: installazione sull'iPhone del proprietario. Con DP1 no: istruzioni per Xcode con Apple ID gratuito. Una lista di controllo per il proprietario con tutto quello che Expo Go non può provare: Face ID (P7-01), scontrino con Apple Vision (V2-11 parte 3), notifiche (P7-05), App Intent. **Accettazione:** la build compila nella CI senza firma (`check-native-projects.sh`) e la lista è nella PR.
+Profilo `development` in `eas.json` sul piano gratuito di EAS (o build locale da Mac). Installazione sull'iPhone del proprietario con il suo account Apple Developer (registrazione del dispositivo con `eas device:create`; le credenziali le inserisce lui, mai nella repo). Una lista di controllo per il proprietario con tutto quello che Expo Go non può provare: Face ID (P7-01), scontrino con Apple Vision (V2-11 parte 3), notifiche (P7-05), App Intent. **Accettazione:** la build compila nella CI senza firma (`check-native-projects.sh`) e la lista è nella PR.
 
 #### P3-02 · Spese da Apple Pay in "Da rivedere"
 
@@ -385,7 +381,7 @@ Widget piccolo (speso oggi o nel mese, tocco = nuova spesa), medio (saldo dei co
 
 #### P3-05 · TestFlight per il proprietario e la famiglia
 
-Solo con DP1 sì. Profilo `preview` per TestFlight, numero di versione automatico, note di versione in italiano, guida all'installazione per i familiari.
+Profilo `preview` per TestFlight, numero di versione automatico, note di versione in italiano, guida all'installazione per i familiari.
 
 ### P6 — Rilascio alla famiglia (distribuzione)
 
@@ -403,7 +399,7 @@ Oggi la rotazione è descritta in `backend/README.md`. Portarla in una pagina gu
 
 #### P6-08 · Pipeline di rilascio
 
-Con un tag `v*`: controlli completi, export Web pubblicato sull'homelab (o pacchetto pronto da copiare), build Android e, con DP1, iOS con EAS, note di versione generate dalle PR. Smoke test di rilascio sul pacchetto prodotto.
+Con un tag `v*`: controlli completi, export Web pubblicato sull'homelab (o pacchetto pronto da copiare), build Android e iOS con EAS, note di versione generate dalle PR. Smoke test di rilascio sul pacchetto prodotto.
 
 ### P5 — Android
 
@@ -435,15 +431,21 @@ Scelta dello spazio in alto (Personale / Casa), Analisi dello spazio con "chi ha
 
 #### P8-03 · Collegamento alla banca in sola lettura
 
-Prima parte, senza costi: verificare se Enable Banking (o un'alternativa della [ricerca](./COMPETITIVE_RESEARCH.md#open-banking-in-italia)) è gratuito per i propri conti, quali banche del proprietario copre e con che storico, e scriverlo per **DP3**. Seconda parte, dopo DP3: consenso dalla app, rinnovo quando scade, movimenti che arrivano in **Da rivedere** con la stessa deduplica di P7-04 e P3-02, credenziali solo sull'homelab e cifrate. Se non c'è un'opzione gratuita, la voce si chiude con la sola verifica e resta l'import CSV.
+**Cosa vede l'utente.** In Conti › un conto › **Collega alla banca**: scelta della banca, accesso con le credenziali della banca sul sito della banca (Quadra non le vede mai), ritorno in Quadra. Da quel momento i movimenti nuovi arrivano in **Da rivedere** con la categoria proposta, e si confermano come le bozze di Apple Pay. Il conto mostra "Collegato · aggiornato alle 9:12" e avvisa quando il consenso sta per scadere, con un tocco per rinnovarlo. Si può scollegare in ogni momento.
+
+**Fornitore.** Enable Banking, modalità "restricted": i termini permettono l'uso in produzione per i conti collegati di un privato, a scopo personale, senza costi; si collegano i propri conti nel pannello di Enable Banking. Dall'ottobre 2026 l'assistenza per queste app è data da un assistente AI. Per l'Italia Enable Banking segnala che molte banche hanno implementazioni proprie oltre a CBI Globe e che le carte di credito non sono sempre accessibili. [Termini](https://enablebanking.com/terms) · [FAQ](https://enablebanking.com/docs/faq) · [Italia](https://enablebanking.com/docs/markets/it/) · [Changelog ottobre 2026](https://enablebanking.com/blog/2026/16/11/changelog-october-2026-675wa)
+
+**Dettagli tecnici.** La chiave privata dell'app Enable Banking e i token stanno **solo sull'homelab**, cifrati; il telefono chiede al server di casa i movimenti nuovi. Stessa deduplica di P7-04 e P3-02 (un movimento arrivato dalla banca e già inserito a mano o da Apple Pay non si duplica). Se una banca del proprietario non è coperta o le condizioni gratuite cambiano, quella banca resta con l'import CSV (P7-04).
+
+**Accettazione.** Test con la sandbox di Enable Banking e dati sintetici: consenso, primo scaricamento, aggiornamento, doppioni, consenso scaduto, scollegamento. La prova con le banche vere la fa il proprietario.
 
 #### P8-04 · Investimenti: titoli, prezzi e dividendi
 
-Titoli e fondi con ISIN e quantità dentro un conto di investimento; valore = quantità × prezzo. Prezzo **sempre inseribile a mano**; aggiornamento **a richiesta** da una fonte gratuita scelta con **DP4**. Dividendi e cedole come entrate collegate al titolo (si sommano agli "Interessi" di I7). Import CSV dei movimenti esportati dal broker. Niente calcolo delle tasse. ⛁ per titoli e prezzi.
+Titoli e fondi con ISIN e quantità dentro un conto di investimento; valore = quantità × prezzo. Prezzo **sempre inseribile a mano**; aggiornamento **a richiesta** da una fonte gratuita scelta dall'agente (DP4) con queste regole: uso gratuito senza carta di credito; termini che permettono l'uso personale; copertura dei titoli europei cercati per ISIN; chiave, se serve, inserita dal proprietario nelle Impostazioni e mai nella repo; se la fonte smette di funzionare, l'app resta con l'ultimo prezzo e la sua data. Nessuna lettura automatica di pagine web (scraping). Fonti da confrontare per prime: Eulerpool (dichiara un piano gratuito senza carta), EODHD, Twelve Data e Alpha Vantage, con i limiti già annotati nella decisione I-8. Dividendi e cedole come entrate collegate al titolo (si sommano agli "Interessi" di I7). Import CSV dei movimenti esportati dal broker. Niente calcolo delle tasse. ⛁ per titoli e prezzi.
 
 ### Ordine riassunto
 
-P7-01 → P7-02 → P7-03 → P7-04 → P7-05 → P7-06 → P7-07 (DP2) → P2-03 → P3-01 → P3-02 → P3-03 → P3-04 → P3-05 (DP1) → P6-05 → P6-06 → P6-07 → P6-08 → P5-01 → P5-02 → P5-03 → P5-04 → P8-01 → P8-02 → P8-03 (DP3) → P8-04 (DP4).
+P7-01 → P7-02 → P7-03 → P7-04 → P7-05 → P7-06 → P2-03 → P3-01 → P3-02 → P3-03 → P3-04 → P3-05 → P6-05 → P6-06 → P6-07 → P6-08 → P5-01 → P5-02 → P5-03 → P5-04 → P8-01 → P8-02 → P8-03 → P8-04.
 
 Le idee rimaste fuori (OCR sul server, inserimento con AI, piani di prestito, budget a buste) sono nella [roadmap](./PRODUCT_ROADMAP.md#idee-da-conservare-nel-backlog).
 

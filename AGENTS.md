@@ -8,7 +8,7 @@ Lavora sulla **coda del [piano](project-docs/personal-finance-manager/PIANO_IMPL
 
 Restano due vincoli che **non** sono congelamenti:
 
-- **Gratis.** Nessun servizio, API o abbonamento a pagamento per far funzionare una funzione. Ogni servizio esterno deve avere un uso gratuito senza carta di credito e un ripiego manuale. Se una voce richiede di pagare qualcosa (per esempio l'Apple Developer Program), fermati su quel passo e chiedi al proprietario: il resto della voce va avanti.
+- **Gratis.** Nessun servizio, API o abbonamento a pagamento per far funzionare una funzione. Ogni servizio esterno deve avere un uso gratuito senza carta di credito e un ripiego manuale. Se una voce richiede di pagare qualcosa (un abbonamento o un'API a pagamento), fermati su quel passo e chiedi al proprietario: il resto della voce va avanti.
 - **I dati veri restano del proprietario.** Solo dati sintetici in repo, test, screenshot e PR.
 
 ## iPhone e desktop vanno di pari passo
@@ -46,7 +46,7 @@ gh workflow run quadra-ci.yml --ref <tuo-ramo>      # controlli Linux, circa 5 m
 ```
 Poi controlla l'esito con `gh run list --branch <tuo-ramo>`. Se la CI fallisce, correggi in locale e rilancia solo quando sei sicuro: ogni lancio consuma minuti.
 
-**Build native.** Sono permesse nelle voci che le richiedono (P3, P5 e le parti native di P7). Usa il piano gratuito di EAS o una build locale; `-f native=true` nella CI solo quando EAS non basta, perché le build iOS su macOS consumano minuti a tariffa maggiorata. Una build per voce, quando il codice è pronto, non a ogni modifica. La prima firma iOS dipende dalla decisione DP1 del piano (Apple Developer Program): finché non c'è, prepara tutto e verifica con Expo Go e con la compilazione senza firma.
+**Build native.** Sono permesse nelle voci che le richiedono (P3, P5 e le parti native di P7). Usa il piano gratuito di EAS o una build locale; `-f native=true` nella CI solo quando EAS non basta, perché le build iOS su macOS consumano minuti a tariffa maggiorata. Una build per voce, quando il codice è pronto, non a ogni modifica. Il proprietario ha l'Apple Developer Program: le build iOS si firmano con il suo account, e le credenziali le inserisce solo lui (mai nella repo).
 
 Per una funzione di interfaccia la prova è lo screenshot, non un test di infrastruttura. I test di infrastruttura servono alle voci di infrastruttura (rilascio, homelab, sync).
 
