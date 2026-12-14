@@ -34,10 +34,11 @@ struct QuadraAccountEntity: AppEntity {
   }
 
   init(record: AppIntentEntityRecord) {
+    // The @Property wrapper is set last: every stored property must be initialized before `self` is used.
     self.id = record.id
-    self.name = record.title
     self.currency = record.subtitle ?? ""
     self.balance = record.metadata["balance"]
+    self.name = record.title
   }
 }
 
@@ -70,8 +71,8 @@ struct QuadraCategoryEntity: AppEntity {
 
   init(record: AppIntentEntityRecord) {
     self.id = record.id
-    self.name = record.title
     self.synonyms = record.synonyms
+    self.name = record.title
   }
 }
 
