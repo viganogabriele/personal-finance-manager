@@ -384,7 +384,7 @@ Widget piccolo (speso oggi o nel mese, tocco = nuova spesa), medio (saldo dei co
 
 #### P3-05 · TestFlight per il proprietario e la famiglia
 
-**Stato.** Fatta lato agenti · PR in revisione (ramo `feat/p3-05-testflight`). Restano la prima consegna a TestFlight e l'invito ai familiari ([TESTFLIGHT.md](./TESTFLIGHT.md)).
+**Stato.** Fatta lato agenti · [PR #104](https://github.com/viganogabriele/personal-finance-manager/pull/104). Restano la prima consegna a TestFlight e l'invito ai familiari ([TESTFLIGHT.md](./TESTFLIGHT.md)).
 
 Profilo `preview` per TestFlight, numero di versione automatico, note di versione in italiano, guida all'installazione per i familiari.
 
