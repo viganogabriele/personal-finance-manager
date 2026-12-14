@@ -538,6 +538,13 @@ export default function ArchiveScreen() {
                             {bulkPreview.changes.categoryId !== undefined && (
                               <Text style={styles.secondary}>{t('Categoria:')} {categories.get(bulkPreview.changes.categoryId ?? '') ?? t('Da rimuovere')}</Text>
                             )}
+                            {bulkPreview.changes.categoryId !== undefined && (() => {
+                              // A split movement (P7-02) loses its parts: say it before applying.
+                              const split = selection.filter(row => movementCategoryIds(row.movement).length > 1).length;
+                              return split > 0 && <Text style={[styles.secondary, { color: color.warning }]}>
+                                {t(split === 1 ? '1 movimento diviso per categoria tornerà a una sola categoria.' : '{0} movimenti divisi per categoria torneranno a una sola categoria.', String(split))}
+                              </Text>;
+                            })()}
                             <LedgerAction label={t('Applica modifiche')} disabled={busy || selection.length !== bulkPreview.selection.length ||
                               selection.some(row => !bulkPreview.selection.some(item => item.id === row.movement.id))}
                               onPress={() => void perform(async store => {
@@ -577,7 +584,9 @@ export default function ArchiveScreen() {
             ? formatDelta({ ...projectedMovement.amount,
                 minorUnits: projectedMovement.type === 'expense' ? -projectedMovement.amount.minorUnits : projectedMovement.amount.minorUnits })
             : amount;
-          const category = 'categoryId' in movement && movement.categoryId ? categories.get(movement.categoryId) : undefined;
+          const partCount = movementCategoryIds(movement).length;
+          const category = partCount > 1 ? t('{0} categorie', String(partCount))
+            : 'categoryId' in movement && movement.categoryId ? categories.get(movement.categoryId) : undefined;
           const dateLabel = dateFormat.format(new Date(`${movement.date}T00:00:00Z`));
           const title = [t(movementLabels[movement.type]), category].filter(Boolean).join(', ');
           return (

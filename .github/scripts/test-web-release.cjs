@@ -421,6 +421,32 @@ async function verifyRelease(browser, url) {
   await button('JPY', clean).click();
   await text(/^Totale indicativo in JPY/, clean).waitFor();
 
+  // P7-02: one 80 € receipt split into Shopping 60 € and Salute 20 € (the rest); a filter for Salute shows only 20 €.
+  await clean.goto(url + '/movement');
+  await clean.getByRole('button', { name: /^Conto: / }).click();
+  await clean.getByRole('button', { name: /^Conto Corrente/ }).last().click();
+  await typeAmount('80', clean);
+  await field('Nota', clean).fill('Scontrino diviso');
+  await button('Dividi per categoria', clean).click();
+  await clean.getByRole('button', { name: /^Parte 1: / }).click();
+  await button('Shopping', clean).last().click();
+  await field('Importo della parte 1', clean).fill('90');
+  await clean.getByRole('button', { name: /^Parte 2: / }).click();
+  await button('Salute', clean).last().click();
+  await text('Le parti superano il totale di 10,00 €', clean).first().waitFor();
+  await field('Importo della parte 1', clean).fill('60');
+  await clean.getByLabel('Il resto: 20,00 €', { exact: true }).waitFor();
+  await button('Fatto', clean).click();
+  await button('Categoria: 2 categorie', clean).waitFor();
+  await saveEntry(clean);
+  await clean.waitForURL(target => target.pathname !== '/movement');
+  await clean.goto(url + '/movements?period=all');
+  await button('Scontrino diviso', clean).filter({ hasText: '2 categorie, Conto Corrente' }).filter({ hasText: money('−80,00 €') }).click();
+  await text('Divisa per categoria', clean).waitFor();
+  await button('Categoria', clean).click();
+  await button('Salute', clean).last().click();
+  await button('Scontrino diviso', clean).filter({ hasText: money('−20,00 €') }).waitFor();
+
   // P7-01: with the lock on, a reload shows no amount until the code is typed.
   await clean.goto(url + '/settings');
   await button('Blocca Quadra', clean).click();
@@ -478,7 +504,7 @@ async function main() {
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
-  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato, lingua persistente e blocco con codice riusciti.`);
+  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato, lingua persistente, spesa divisa per categoria e blocco con codice riusciti.`);
 }
 
 main().catch(error => {

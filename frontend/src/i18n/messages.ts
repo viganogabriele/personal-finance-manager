@@ -269,6 +269,8 @@ const english: Readonly<Record<string, string>> = {
   "Rimuovi parte {0}": "Remove part {0}",
   "Aggiungi parte": "Add part",
   "Una sola categoria": "Just one category",
+  "1 movimento diviso per categoria tornerà a una sola categoria.": "1 transaction split by category will go back to a single category.",
+  "{0} movimenti divisi per categoria torneranno a una sola categoria.": "{0} transactions split by category will go back to a single category.",
   "Archiviare {0}?": "Archive {0}?",
   "Archivia": "Archive",
   "Il conto esce dalle liste e dal saldo totale. I movimenti restano e puoi riattivarlo quando vuoi.": "The account leaves the lists and the total balance. Its movements stay and you can reactivate it whenever you like.",

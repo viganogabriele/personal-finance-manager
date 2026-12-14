@@ -417,6 +417,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   }
 
   function saveAsDraft() {
+    if (splitOn) return;
     if (invalidTypedAmount) return;
     void run(async store => {
       newMovementId.current ??= randomUUID();
@@ -580,7 +581,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   );
 
   // "Dividi per categoria" sits under the category (P7-02); once split, one line sums up the parts.
-  const splitRow = type !== 'transfer' && !receipt && (splitOn ? (
+  const splitRow = type !== 'transfer' && (splitOn ? (
     <Pressable accessibilityRole="button" accessibilityLabel={t('Dividi per categoria')} accessibilityHint={t('{0} categorie', String(parts.length))}
       onPress={() => setPanel('parts')} style={[styles.splitSummary, !split.parts && { borderColor: withAlpha(color.negative, 0.5) }]}>
       <IconStack items={partLooks.map(look => ({ icon: look.icon, tint: look.color }))} size={22} base={color.surfaceInset} />
@@ -802,8 +803,9 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
             </View>
             <Switch value={attach} onValueChange={setAttach} disabled={busy} accessibilityLabel={t('Allega la foto')} />
           </View>
-          {duplicateCandidate && <Button label={t('È già questo?')} variant="secondary" disabled={busy} onPress={saveAsDraft} />}
-          <Button label={t('Salva per dopo')} variant="secondary" disabled={busy || invalidTypedAmount} onPress={saveAsDraft} />
+          {/* A payment for later holds one category: these stay hidden while the receipt is split (P7-02). */}
+          {duplicateCandidate && !splitOn && <Button label={t('È già questo?')} variant="secondary" disabled={busy} onPress={saveAsDraft} />}
+          {!splitOn && <Button label={t('Salva per dopo')} variant="secondary" disabled={busy || invalidTypedAmount} onPress={saveAsDraft} />}
         </>
       )}
       {!receipt && !keyboardOpen && <Keypad onKey={press} onClear={() => changeAmount('')} separator={decimalSeparator} backLabel={t('Cancella')}
@@ -987,6 +989,8 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
       <View style={{ flex: 1 }} />
       <Button label={t('Fatto')} icon="check" variant="light" onPress={() => setPanel('main')} />
       <Button label={t('Una sola categoria')} variant="secondary" onPress={stopSplit} />
+      {/* The pickers live in the main form: the part's category picker must be mounted here too. */}
+      {pickers}
     </View>
   );
 
