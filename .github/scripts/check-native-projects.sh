@@ -34,5 +34,8 @@ const eas = require('$root/frontend/eas.json');
 const pkg = require('$root/frontend/package.json');
 const dev = eas.build.development;
 if (!dev || dev.developmentClient !== true || dev.distribution !== 'internal' || !pkg.dependencies['expo-dev-client']) process.exit(1);
+// P3-05: TestFlight builds number themselves (EAS keeps the build number).
+const preview = eas.build.preview;
+if (!preview || preview.distribution !== 'store' || preview.autoIncrement !== true || eas.cli.appVersionSource !== 'remote') process.exit(1);
 "
 printf 'Progetti iOS e Android generati senza firma con gli identificativi di distribuzione, e profilo di sviluppo pronto.\n'

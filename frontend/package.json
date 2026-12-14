@@ -66,6 +66,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "dev:client": "expo start --dev-client",
+    "release:notes": "node scripts/release-notes.mjs",
     "test": "node --test tests/*.test.mjs",
     "lint": "expo lint",
     "build:web": "expo export --platform web && node scripts/prepare-web-release.mjs"
