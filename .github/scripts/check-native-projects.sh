@@ -20,4 +20,16 @@ test -s android/gradlew
 grep -Eq 'PRODUCT_BUNDLE_IDENTIFIER = "?io[.]github[.]viganogabriele[.]quadra"?;' ios/Quadra.xcodeproj/project.pbxproj
 grep -Fq 'path = ../app-intents;' ios/Quadra.xcodeproj/project.pbxproj
 grep -Eq "applicationId ['\"]io[.]github[.]viganogabriele[.]quadra['\"]" android/app/build.gradle
-printf 'Progetti iOS e Android generati senza firma con gli identificativi di distribuzione.\n'
+# Permission texts are Quadra's own, and nothing asks for the microphone (Quadra never records audio).
+grep -Fq 'Quadra usa la fotocamera per leggere gli scontrini' ios/Quadra/Info.plist
+grep -Fq 'Quadra usa Face ID' ios/Quadra/Info.plist
+! grep -q 'NSMicrophoneUsageDescription' ios/Quadra/Info.plist
+grep -Eq 'RECORD_AUDIO" tools:node="remove"' android/app/src/main/AndroidManifest.xml
+# P3-01: the development build (dev client, internal distribution on the owner's registered iPhone) stays configured.
+node -e "
+const eas = require('$root/frontend/eas.json');
+const pkg = require('$root/frontend/package.json');
+const dev = eas.build.development;
+if (!dev || dev.developmentClient !== true || dev.distribution !== 'internal' || !pkg.dependencies['expo-dev-client']) process.exit(1);
+"
+printf 'Progetti iOS e Android generati senza firma con gli identificativi di distribuzione, e profilo di sviluppo pronto.\n'

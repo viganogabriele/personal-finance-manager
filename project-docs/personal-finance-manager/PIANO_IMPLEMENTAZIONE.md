@@ -356,6 +356,8 @@ Il codice dell'App Intent (`frontend/app-intents/`), `eas.json` e il modulo `rec
 
 #### P3-01 · Build di sviluppo per iPhone
 
+**Stato.** Fatta lato agenti · PR in revisione (ramo `feat/p3-01-build-sviluppo`). Restano i passi del proprietario in [BUILD_IPHONE.md](./BUILD_IPHONE.md): `eas init`, `eas device:create`, la prima build e la lista di controllo.
+
 Profilo `development` in `eas.json` sul piano gratuito di EAS (o build locale da Mac). Installazione sull'iPhone del proprietario con il suo account Apple Developer (registrazione del dispositivo con `eas device:create`; le credenziali le inserisce lui, mai nella repo). Una lista di controllo per il proprietario con tutto quello che Expo Go non può provare: Face ID (P7-01), scontrino con Apple Vision (V2-11 parte 3), notifiche (P7-05), App Intent. **Accettazione:** la build compila nella CI senza firma (`check-native-projects.sh`) e la lista è nella PR.
 
 #### P3-02 · Spese da Apple Pay in "Da rivedere"

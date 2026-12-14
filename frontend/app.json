@@ -21,7 +21,10 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "output": "static",
@@ -50,6 +53,22 @@
         "expo-local-authentication",
         {
           "faceIDPermission": "Quadra usa Face ID per sbloccare l'app e nascondere saldi e movimenti a chi prende il telefono."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Quadra usa la fotocamera per leggere gli scontrini sul telefono: la foto non lascia il dispositivo.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Quadra apre le foto che scegli per leggere uno scontrino sul telefono.",
+          "cameraPermission": "Quadra usa la fotocamera per leggere gli scontrini sul telefono: la foto non lascia il dispositivo.",
+          "microphonePermission": false
         }
       ]
     ],

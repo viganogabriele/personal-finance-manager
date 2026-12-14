@@ -4,6 +4,8 @@
 
 Il workflow **Quadra CI** non gira da solo sulle pull request: parte al merge su `main` e quando lo avvia un agente o il proprietario (`gh workflow run quadra-ci.yml --ref <ramo>`). Le build native Android e iOS partono solo con `-f native=true`. Controlla i due lockfile, esegue typecheck e test e avvia PostgreSQL e PowerSync con dati sintetici. Prova in Chromium l’archivio Web offline e il percorso di sincronizzazione cifrata. Genera i bundle JavaScript e i progetti iOS e Android con identificativi temporanei. Al termine salva l’export statico `quadra-web` tra gli artefatti del run. [Workflow](../../.github/workflows/quadra-ci.yml)
 
+Per installare Quadra sul tuo iPhone come app di sviluppo (Face ID, Apple Vision, notifiche, Comandi Rapidi) segui [Build di sviluppo per iPhone](./BUILD_IPHONE.md).
+
 ## Riprodurre i controlli
 
 Esegui dalla radice del repository con Node 22.23.2 e pnpm 11.15.1.
