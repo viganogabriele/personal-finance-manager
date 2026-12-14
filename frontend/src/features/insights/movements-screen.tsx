@@ -9,6 +9,7 @@ import type { CurrencyCode } from '@/domain/ledger/money';
 import { categorySlices, narrowToCategory } from '@/domain/ledger/category-parts';
 import { ownShareMovements } from '@/domain/ledger/reimbursements';
 import { categoryLook } from '@/features/categories/appearance';
+import { movementTags, tagKey } from '@/features/insights/tags';
 import { PendingDraftsSection } from '@/features/drafts/pending-drafts-section';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { today } from '@/features/local-ledger/presentation';
@@ -69,7 +70,7 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
   const { t, language } = useLanguage();
   const { desktop } = useLayout();
   const router = useRouter();
-  const params = useLocalSearchParams<{ kind?: string; period?: string; currency?: string; category?: string; account?: string; basis?: string }>();
+  const params = useLocalSearchParams<{ kind?: string; period?: string; currency?: string; category?: string; account?: string; basis?: string; tag?: string }>();
   const personal = params.basis === 'personal';
   const [selection, setSelection] = useSharedPeriod();
   const [query, setQuery] = useState('');
@@ -79,6 +80,8 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
   const [accountId, setAccountId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [personId, setPersonId] = useState('');
+  /** P7-03: the key of a #tag (see tagKey), '' for all. */
+  const [tagFilter, setTagFilter] = useState('');
   const [currency, setCurrency] = useState<CurrencyCode | ''>('');
   const [day, setDay] = useState('');
   const [daySelection, setDaySelection] = useState(selection);
@@ -96,11 +99,12 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
   // describes the whole list, so a filter it does not name goes back to "all" instead of staying from the previous link
   // (V2-13 B01: "Saldo del mese" after a category row kept Spese + that category). The basis alone is read straight
   // from the route, so removing "Quota personale" does not undo the filters chosen afterwards.
-  const paramsKey = JSON.stringify([params.kind, params.period, params.category, params.account, params.currency]);
+  const paramsKey = JSON.stringify([params.kind, params.period, params.category, params.account, params.currency, params.tag]);
   const [appliedParams, setAppliedParams] = useState<string>();
   if (appliedParams !== paramsKey) {
     setAppliedParams(paramsKey);
-    if ([params.kind, params.period, params.category, params.account, params.currency].some(value => value !== undefined)) {
+    if ([params.kind, params.period, params.category, params.account, params.currency, params.tag].some(value => value !== undefined)) {
+      setTagFilter(params.tag ? tagKey(params.tag) : '');
       setKind((['expense', 'income', 'transfer'].includes(params.kind ?? '') ? params.kind : '') as Kind);
       setCategoryId(params.category ?? '');
       setAccountId(params.account ?? '');
@@ -131,6 +135,7 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
       : movement.accountId !== accountId)) return false;
     if (!matchesCategory(movement, categoryId)) return false;
     if (personId && !involved.get(movement.id)?.has(personId)) return false;
+    if (tagFilter && !movementTags(tag).some(item => item.key === tagFilter)) return false;
     if (currency) {
       const value = movement.type === 'transfer' ? movement.fromAmount : movement.amount;
       if (movement.type !== 'transfer') {
@@ -152,7 +157,7 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
     });
     return [movement.note, tag, category, ...accounts, ...amounts].some(value => (value ?? '').toLocaleLowerCase('it-IT').includes(term));
   }).sort((a, b) => b.movement.date.localeCompare(a.movement.date)),
-  [snapshot.entries, kind, period, accountId, categoryId, personId, currency, term, lookup, involved, language]);
+  [snapshot.entries, kind, period, accountId, categoryId, personId, tagFilter, currency, term, lookup, involved, language]);
 
   // The summary and the bars describe the filtered set before the day filter; the list is narrowed by the day.
   const projected = useMemo(() => {
@@ -199,13 +204,19 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
   const totals = useMemo(() => summaryCurrencies.map(code => movementTotals(movements, snapshot.reimbursements, code, personal)), [summaryCurrencies, movements, snapshot.reimbursements, personal]);
   const bars = useMemo(() => flowBars(movements, period, summaryCurrencies[0]), [movements, period, summaryCurrencies]);
 
-  const filtersActive = Boolean(kind || accountId || categoryId || personId || currency || term || personal || day);
+  // Every #tag of the archive, alphabetical, for the "Etichetta" chip (P7-03).
+  const tagOptions = useMemo(() => {
+    const labels = new Map<string, string>();
+    for (const { tag } of snapshot.entries) for (const item of movementTags(tag)) if (!labels.has(item.key)) labels.set(item.key, item.label);
+    return [...labels].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label: `#${label}`, icon: 'tag' as const, tint: color.accent }));
+  }, [snapshot.entries]);
+  const filtersActive = Boolean(kind || accountId || categoryId || personId || tagFilter || currency || term || personal || day);
 
   function reset() {
-    setKind(''); setAccountId(''); setCategoryId(''); setPersonId(''); setCurrency(''); setQuery(''); setDay('');
+    setKind(''); setAccountId(''); setCategoryId(''); setPersonId(''); setTagFilter(''); setCurrency(''); setQuery(''); setDay('');
     // Drop the link that opened the list too, so the same link applies again next time.
-    if ([params.kind, params.period, params.category, params.account, params.currency, params.basis].some(value => value !== undefined)) {
-      router.setParams({ kind: undefined, period: undefined, category: undefined, account: undefined, currency: undefined, basis: undefined });
+    if ([params.kind, params.period, params.category, params.account, params.currency, params.basis, params.tag].some(value => value !== undefined)) {
+      router.setParams({ kind: undefined, period: undefined, category: undefined, account: undefined, currency: undefined, basis: undefined, tag: undefined });
     }
   }
 
@@ -242,6 +253,8 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
       {kind !== 'transfer' && <FilterChip placeholder={t('Categoria')} value={categoryId} onChange={setCategoryId} allLabel={t('Tutte le categorie')}
         options={categoryOptions(snapshot.categories, { kind, none: t('Senza categoria'), keep: categoryId,
           sections: { expense: t('Spese'), income: t('Entrate') } })} />}
+      {tagOptions.length > 0 && <FilterChip placeholder={t('Etichetta')} value={tagFilter} onChange={setTagFilter} allLabel={t('Tutte le etichette')}
+        options={tagOptions} />}
       {people.length > 0 && <FilterChip placeholder={t('Persona')} value={personId} onChange={setPersonId} allLabel={t('Tutte le persone')}
         options={personOptions(people)} />}
       {currencies.length > 1 && <FilterChip placeholder={t('Valuta')} value={currency} onChange={code => setCurrency(code as CurrencyCode | '')} allLabel={t('Tutte le valute')}
@@ -250,7 +263,7 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
       {personal && <Chip label={t('Quota personale')} icon="close" selected onPress={() => router.setParams({ basis: undefined })} />}
     </>
   );
-  const activeCount = [kind, accountId, categoryId, personId, currency, term, personal ? 'p' : '', day].filter(Boolean).length;
+  const activeCount = [kind, accountId, categoryId, personId, tagFilter, currency, term, personal ? 'p' : '', day].filter(Boolean).length;
   const resetButton = filtersActive && (
     <Pressable accessibilityRole="button" accessibilityLabel={t('Azzera filtri')} onPress={reset} hitSlop={6}
       style={({ hovered, pressed }) => [styles.reset, (hovered || pressed) && styles.resetHover]}>

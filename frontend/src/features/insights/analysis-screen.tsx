@@ -11,13 +11,13 @@ import { categoryLook } from '@/features/categories/appearance';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { amountInput, today } from '@/features/local-ledger/presentation';
 import { type LedgerSnapshot, useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
-import { periodParam, thisMonth } from '@/features/period/period';
+import { periodParam, resolvePeriod, thisMonth } from '@/features/period/period';
 import { useSharedPeriod } from '@/features/period/use-period';
 import { categoryOptions, currencyOptions } from '@/features/pickers/options';
 import { useLanguage } from '@/i18n/use-language';
 import { Bars } from '@/ui/charts';
 import {
-  ArchiveStatus, Amount, Button, Card, CardHeader, Columns, EmptyState, Field, HeaderIcons, IconBadge, IconButton, ProgressBar, Screen,
+  ArchiveStatus, Amount, Button, Card, CardHeader, Columns, EmptyState, Field, HeaderIcons, IconBadge, IconButton, ProgressBar, Screen, Segmented,
   Sheet, Skeleton, useLayout, Confirmed,
 } from '@/ui/components';
 import { axisAmount, formatAmount, monthLabel, normalizeAmountInput, shiftDay, shortDate } from '@/ui/format';
@@ -32,6 +32,7 @@ import { analysisModel, monthBudgets } from './analysis-model';
 import { change } from './notes';
 import type { Note } from './notes';
 import { primaryCurrency } from './summary';
+import { tagSummary } from './tags';
 import type { Flow } from './summary';
 
 /** Categories shown before "Mostra tutte". */
@@ -80,6 +81,8 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   const todayText = today();
   const [selection, setSelection] = useSharedPeriod();
   const [flow, setFlow] = useState<Flow>('expense');
+  /** "Dove vanno i soldi" by category or by #tag (P7-03). */
+  const [view, setView] = useState<'categories' | 'tags'>('categories');
   const [allCategories, setAllCategories] = useState(false);
   const [budgetForm, setBudgetForm] = useState<{ category: string | null; amount: string; editing: boolean }>();
 
@@ -221,7 +224,72 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   // ---------- 3. Where the money goes ----------
   const rows = model.categories[flow];
   const shownRows = allCategories ? rows : rows.slice(0, topCategories);
-  const categoriesCard = (
+  // Tags of the period in this currency, largest spending first: each opens its own page (P7-03).
+  const tagRows = view === 'tags' ? tagSummary(snapshot.entries, snapshot.reimbursements, resolvePeriod(selection))
+    .flatMap(row => {
+      const amounts = row.byCurrency.get(currency);
+      return amounts && (amounts.paid > 0n || amounts.income > 0n) ? [{ ...row, amounts }] : [];
+    })
+    // Same order as the amount shown ("di tasca tua"), then income for tags without spending.
+    .sort((a, b) => (a.amounts.own !== b.amounts.own ? (b.amounts.own > a.amounts.own ? 1 : -1)
+      : a.amounts.income !== b.amounts.income ? (b.amounts.income > a.amounts.income ? 1 : -1) : a.label.localeCompare(b.label))) : [];
+  const largestTag = tagRows.reduce((max, row) => (row.amounts.own > max ? row.amounts.own : max), 0n);
+  const shownTags = allCategories ? tagRows : tagRows.slice(0, topCategories);
+  const viewSwitch = (
+    <Segmented value={view} onChange={next => { setView(next); setAllCategories(false); }}
+      options={[{ value: 'categories', label: t('Categorie') }, { value: 'tags', label: t('Etichette') }]} />
+  );
+  const tagList = tagRows.length === 0 ? (
+    <EmptyState icon="tag" title={t('Nessuna etichetta nel periodo')}
+      body={t('Scrivi #vacanza nella nota di una spesa: qui vedrai quanto è costato tutto ciò che ha quell’etichetta.')} />
+  ) : (
+    <View>
+      {shownTags.map(row => {
+        const caption = [
+          row.amounts.paid !== row.amounts.own ? t('hai pagato {0}', fmt(row.amounts.paid)) : '',
+          row.amounts.income > 0n && row.amounts.own > 0n ? t('entrate {0}', fmt(row.amounts.income)) : '',
+          t(row.count === 1 ? '1 movimento' : '{0} movimenti', String(row.count)),
+        ].filter(Boolean).join(' · ');
+        return (
+          <Link key={row.key} href={{ pathname: '/tag', params: { key: row.key } }} asChild>
+            <Pressable accessibilityRole="link" accessibilityLabel={`#${row.label}`}>
+              {({ pressed, hovered }) => (
+                <View style={[styles.categoryRow, (pressed || hovered) && { backgroundColor: color.surfaceRaised }]}>
+                  <IconBadge icon="tag" tint={color.accent} size={36} />
+                  <View style={styles.categoryBody}>
+                    <View style={styles.line}>
+                      <Text numberOfLines={1} style={[type.bodyStrong, { flex: 1 }]}>#{row.label}</Text>
+                      {/* A tag with income only shows that income, in green. */}
+                      {row.amounts.own > 0n || row.amounts.income === 0n
+                        ? <Amount value={money(row.amounts.own)} />
+                        : <Amount value={money(row.amounts.income)} signed tone="positive" />}
+                    </View>
+                    <View style={styles.tagTrack}>
+                      <View style={[styles.shareFill, { width: `${largestTag > 0n ? Math.max(1.5, Number(row.amounts.own) / Number(largestTag) * 100) : 0}%`, backgroundColor: color.accent }]} />
+                    </View>
+                    <Text numberOfLines={1} style={type.caption}>{caption}</Text>
+                  </View>
+                </View>
+              )}
+            </Pressable>
+          </Link>
+        );
+      })}
+      {tagRows.length > topCategories && (
+        <Pressable accessibilityRole="button" onPress={() => setAllCategories(value => !value)} hitSlop={6} style={styles.more}>
+          <Text style={styles.moreText}>{allCategories ? t('Mostra meno') : t('Mostra tutte ({0})', tagRows.length)}</Text>
+          <View style={allCategories && styles.flipped}><Icon name="chevronDown" size={13} tint={color.textSecondary} /></View>
+        </Pressable>
+      )}
+    </View>
+  );
+  const categoriesCard = view === 'tags' ? (
+    <Card>
+      <CardHeader icon="tag" title={t('Dove vanno i soldi')} />
+      {viewSwitch}
+      {tagList}
+    </Card>
+  ) : (
     <Card>
       <CardHeader icon="chart" title={t('Dove vanno i soldi')} right={(
         <View accessibilityRole="tablist" style={styles.flowSwitch}>
@@ -233,6 +301,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
           ))}
         </View>
       )} />
+      {viewSwitch}
       {rows.length === 0 ? (
         <EmptyState icon="chart" title={t(flow === 'expense' ? 'Nessuna spesa nel periodo' : 'Nessuna entrata nel periodo')}
           body={movements.length > 0 ? t('Prova un altro periodo.') : t('Registra una spesa con il pulsante + e qui vedi dove vanno i soldi.')} />
@@ -628,6 +697,8 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   shareTrack: { flex: 1, height: 6, borderRadius: 3, backgroundColor: color.surfacePressed, overflow: 'hidden' },
   shareFill: { height: '100%', borderRadius: 3 },
+  // In a column the track takes the full width with its own height (shareTrack is sized for a row).
+  tagTrack: { width: '100%', height: 6, borderRadius: 3, backgroundColor: color.surfacePressed, overflow: 'hidden' },
   shareText: { width: 40, textAlign: 'right', fontFamily: font.medium, fontSize: 12, color: color.textSecondary, fontVariant: ['tabular-nums'] },
   more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, marginTop: space.xs },
   flipped: { transform: [{ rotate: '180deg' }] },

@@ -1,4 +1,3 @@
-import { movementCategoryIds, narrowToCategory } from '@/domain/ledger/category-parts';
 import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
 import { DatePicker } from '@/ui/date-picker';
 import { color, radius, scheme, space, type } from '@/ui/theme';
@@ -13,6 +12,7 @@ import { Platform, FlatList, Pressable, StyleSheet, Text, TextInput, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
+import { movementCategoryIds, narrowToCategory } from '@/domain/ledger/category-parts';
 import type { Movement } from '@/domain/ledger/ledger';
 import { ownShareMovements } from '@/domain/ledger/reimbursements';
 import { currencyDecimals, parseMoney } from '@/domain/ledger/money';
