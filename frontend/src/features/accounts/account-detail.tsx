@@ -451,11 +451,11 @@ function AccountMovementRow({ movement, lookup, accountId }: { movement: Movemen
       : <Amount value={movement.toAmount} signed tone="positive" />;
   } else {
     const value = movement.type === 'expense' ? { ...movement.amount, minorUnits: -movement.amount.minorUnits } : movement.amount;
-    subtitle = visual.category && movement.note?.trim() ? visual.category.name : undefined;
+    subtitle = visual.categoryText && movement.note?.trim() ? visual.categoryText : undefined;
     right = <Amount value={value} signed tone={value.minorUnits > 0 ? 'positive' : undefined} />;
   }
   return (
-    <ListRow flat icon={visual.icon} tint={visual.tint} title={visual.title} subtitle={subtitle} right={right}
+    <ListRow flat icon={visual.icon} icons={visual.icons} tint={visual.tint} title={visual.title} subtitle={subtitle} right={right}
       href={editable ? { pathname: '/movement', params: { id: movement.id } } : undefined} />
   );
 }

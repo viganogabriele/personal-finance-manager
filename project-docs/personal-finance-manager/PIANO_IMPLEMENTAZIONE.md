@@ -269,6 +269,8 @@ Tutte funzionano in Expo Go e sul Web, senza build native.
 
 #### P7-02 · ⛁ Una spesa divisa su più categorie
 
+**Stato.** Fatta · PR in revisione (ramo `feat/p7-02-parti-categorie`). Le parti stanno nel movimento stesso (`categoryParts`) invece che in una tabella a parte: modifica, duplica, sync e ripristino le portano con sé senza passaggi in più, e la revisione del movimento rileva i conflitti. Il backup passa alla versione 21 solo quando c'è almeno una spesa divisa. Il proprietario verifica su iPhone la card con le parti e la tastiera dell'importo.
+
 **Perché.** Uno scontrino del supermercato da 80 € può essere 60 € di spesa e 20 € di casa. Oggi bisogna registrare due spese finte, e il conto mostra due addebiti invece di uno. Securo, Tiller, MoneyWiz e YNAB lo gestiscono.
 
 **Cosa vede l'utente.**

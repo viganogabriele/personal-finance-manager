@@ -6,7 +6,9 @@ import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import type { Movement } from '@/domain/ledger/ledger';
 import { currencyDecimals } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
+import { categorySlices, narrowToCategory } from '@/domain/ledger/category-parts';
 import { ownShareMovements } from '@/domain/ledger/reimbursements';
+import { categoryLook } from '@/features/categories/appearance';
 import { PendingDraftsSection } from '@/features/drafts/pending-drafts-section';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { today } from '@/features/local-ledger/presentation';
@@ -17,7 +19,7 @@ import { personColor } from '@/features/preferences/person-appearance';
 import { accountOptions, categoryOptions, currencyOptions, personOptions } from '@/features/pickers/options';
 import { useLanguage } from '@/i18n/use-language';
 import {
-  ArchiveStatus, Amount, Button, Card, Chip, ConfirmDialog, EmptyState, IconBadge, IconButton, ListRow, PageHeader, PersonAvatar, Screen, SearchField, Sheet, useLayout,
+  ArchiveStatus, Amount, Button, Card, Chip, ConfirmDialog, EmptyState, IconBadge, IconButton, IconStack, ListRow, PageHeader, PersonAvatar, Screen, SearchField, Sheet, useLayout,
 } from '@/ui/components';
 import { Icon } from '@/ui/icon';
 import { PeriodControl } from '@/ui/period-picker';
@@ -57,7 +59,8 @@ export default function MovementsScreen() {
 function matchesCategory(movement: Movement, categoryId: string) {
   if (!categoryId) return true;
   if (movement.type !== 'expense' && movement.type !== 'income') return false;
-  return categoryId === 'none' ? !movement.categoryId : movement.categoryId === categoryId;
+  // A split movement matches each of its categories (P7-02).
+  return categorySlices(movement).some(slice => (categoryId === 'none' ? slice.categoryId === null : slice.categoryId === categoryId));
 }
 
 type Entry = LedgerSnapshot['entries'][number];
@@ -138,8 +141,8 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
     }
     if (!term) return true;
     if (term.startsWith('#')) return tag.toLocaleLowerCase('it-IT').includes(term.slice(1));
-    const category = (movement.type === 'expense' || movement.type === 'income') && movement.categoryId
-      ? lookup.categories.get(movement.categoryId)?.name : '';
+    const category = movement.type === 'expense' || movement.type === 'income'
+      ? categorySlices(movement).map(slice => (slice.categoryId ? lookup.categories.get(slice.categoryId)?.name ?? '' : '')).join(' ') : '';
     const accounts = movement.type === 'transfer'
       ? [lookup.accounts.get(movement.fromAccountId)?.name, lookup.accounts.get(movement.toAccountId)?.name]
       : [lookup.accounts.get(movement.accountId)?.name];
@@ -153,14 +156,25 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
 
   // The summary and the bars describe the filtered set before the day filter; the list is narrowed by the day.
   const projected = useMemo(() => {
-    if (!personal) return filtered;
-    const projection = new Map(ownShareMovements(filtered.map(entry => entry.movement), snapshot.reimbursements)
-      .map(movement => [movement.id, movement]));
-    return filtered.flatMap(entry => {
-      const movement = projection.get(entry.movement.id);
-      return movement ? [{ ...entry, movement }] : [];
+    let base = filtered;
+    if (personal) {
+      const projection = new Map(ownShareMovements(filtered.map(entry => entry.movement), snapshot.reimbursements)
+        .map(movement => [movement.id, movement]));
+      base = filtered.flatMap(entry => {
+        const movement = projection.get(entry.movement.id);
+        return movement ? [{ ...entry, movement }] : [];
+      });
+    }
+    // With a category filter a split movement shows only its part: "Casa" finds the 80 € receipt and shows 20 € (P7-02).
+    if (!categoryId) return base;
+    const wanted = categoryId === 'none' ? null : categoryId;
+    return base.flatMap(entry => {
+      const { movement } = entry;
+      if (movement.type !== 'expense' && movement.type !== 'income') return [entry];
+      const part = narrowToCategory(movement, wanted);
+      return part ? [{ ...entry, movement: part }] : [];
     });
-  }, [filtered, personal, snapshot.reimbursements]);
+  }, [filtered, personal, snapshot.reimbursements, categoryId]);
   const rows = useMemo(() => day ? projected.filter(entry => entry.movement.date === day) : projected, [projected, day]);
   const groups = useMemo(() => groupByDay(rows), [rows]);
 
@@ -549,7 +563,7 @@ function MovementDetail({ entry, lookup, snapshot, archive, peopleById, deposit,
         {!balanceEntry && <IconButton icon="trash" label={t('Elimina')} disabled={busy || confirming} onPress={() => setConfirming(true)} />}
       </View>
       <View style={styles.detailHero}>
-        <IconBadge icon={visual.icon} tint={visual.tint} size={52} />
+        {visual.icons ? <IconStack items={visual.icons} size={40} base={color.surface} /> : <IconBadge icon={visual.icon} tint={visual.tint} size={52} />}
         <Text accessibilityRole="header" numberOfLines={2} style={[type.heading, { textAlign: 'center' }]}>{visual.title}</Text>
         {flowValue
           ? <Amount size={32} value={flowValue} signed tone={movement.type === 'income' ? 'positive' : movement.type === 'expense' ? 'negative' : undefined} />
@@ -565,12 +579,30 @@ function MovementDetail({ entry, lookup, snapshot, archive, peopleById, deposit,
         ) : (
           <>
             <DetailRow label={t('Conto')} value={lookup.accounts.get(movement.accountId)?.name ?? '?'} />
-            {visual.category && <DetailRow label={t('Categoria')} value={visual.category.name} />}
+            {!visual.icons && visual.category && <DetailRow label={t('Categoria')} value={visual.category.name} />}
           </>
         )}
         <DetailRow label={t('Data')} value={dateText === t('oggi') ? t('Oggi') : `${dayLabel(movement.date, language)} ${movement.date.slice(0, 4)}`} last={tag.trim() === ''} />
         {tag.trim() !== '' && <DetailRow label={t('Tag')} value={`#${tag.trim()}`} last />}
       </View>
+      {visual.icons && (movement.type === 'expense' || movement.type === 'income') && (
+        <View style={{ gap: space.sm }}>
+          <Text style={type.label}>{t('Divisa per categoria')}</Text>
+          <View style={styles.detailGroup}>
+            {categorySlices(movement).map((slice, index) => {
+              const category = slice.categoryId ? lookup.categories.get(slice.categoryId) : undefined;
+              const look = categoryLook(category, movement.type);
+              return (
+                <View key={slice.categoryId ?? index} style={[styles.partRow, index > 0 && styles.separator]}>
+                  <IconBadge icon={look.icon} tint={look.color} size={30} />
+                  <Text numberOfLines={1} style={[type.body, { flex: 1 }]}>{category?.name ?? t('Senza categoria')}</Text>
+                  <Amount value={{ currency: movement.amount.currency, minorUnits: slice.minorUnits }} />
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      )}
       {shares.length > 0 && (
         <View style={{ gap: space.sm }}>
           <Text style={type.label}>{t('Rimborso')}</Text>
@@ -699,6 +731,7 @@ const styles = StyleSheet.create({
   kindText: { fontFamily: font.semibold, fontSize: 12.5, color: color.textSecondary },
   detailHero: { alignItems: 'center', gap: space.sm, paddingBottom: space.sm },
   detailGroup: { borderRadius: radius.inset, borderWidth: 1, borderColor: color.border, paddingHorizontal: 14 },
+  partRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48 },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: 46 },
   detailActions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   // Natural width and wrapping: three actions never cut their label ("Rimbor…").

@@ -1,3 +1,4 @@
+import { assertCategoryParts, movementCategoryIds } from './category-parts.ts';
 import { parseAccountingDate } from './accounting-date.ts';
 import { calculateBalances } from './ledger.ts';
 import type { LedgerAccount, Movement } from './ledger.ts';
@@ -73,6 +74,12 @@ export function validateState(state: ArchiveState) {
     if (movement === null) continue;
     if (movement.id !== row.id || (movement.note !== undefined && typeof movement.note !== 'string')) invalid('invalid_movement');
     if ('categoryId' in movement && categoryIds.get(movement.categoryId!)?.type !== movement.type) invalid('invalid_category');
+    try {
+      assertCategoryParts(movement);
+    } catch {
+      invalid('invalid_category');
+    }
+    if (movementCategoryIds(movement).some(id => categoryIds.get(id)?.type !== movement.type)) invalid('invalid_category');
     active.push(movement);
   }
 

@@ -1,5 +1,5 @@
+import { allocate, categorySlices, scaleMovement } from './category-parts.ts';
 import type { Movement } from './ledger.ts';
-import { moneyFromMinorUnits } from './money.ts';
 import type { CurrencyCode } from './money.ts';
 
 export type ReimbursementTreatment = 'shared' | 'personal';
@@ -154,10 +154,19 @@ export function refundTotalsByCategory(movements: readonly Movement[], data: Rei
   for (const movement of movements) {
     const outcome = outcomes.get(movement.id);
     if (!outcome || movement.type !== 'expense' || movement.amount.currency !== currency || !inRange(movement.date, period)) continue;
-    const key = movement.categoryId ?? null;
-    const row = rows.get(key) ?? { ...emptyTotals(currency), categoryId: key };
-    addOutcome(row, outcome);
-    rows.set(key, row);
+    // A split expense lends each category its part of the four numbers, in proportion (P7-02).
+    const slices = categorySlices(movement);
+    const weights = slices.map(slice => BigInt(slice.minorUnits));
+    const paid = allocate(outcome.paid, weights);
+    const own = allocate(outcome.own, weights);
+    const returned = allocate(outcome.returned, weights);
+    const pending = allocate(outcome.pending, weights);
+    slices.forEach((slice, index) => {
+      const key = slice.categoryId;
+      const row = rows.get(key) ?? { ...emptyTotals(currency), categoryId: key };
+      addOutcome(row, { expenseId: outcome.expenseId, paid: paid[index]!, own: own[index]!, returned: returned[index]!, pending: pending[index]! });
+      rows.set(key, row);
+    });
   }
   return [...rows.values()].sort((a, b) => (a.paid === b.paid ? 0 : a.paid > b.paid ? -1 : 1));
 }
@@ -193,7 +202,8 @@ export function ownShareMovements(movements: readonly Movement[], data: Reimburs
     const amount = movement.type === 'expense'
       ? outcomes.get(movement.id)?.own ?? BigInt(movement.amount.minorUnits)
       : BigInt(movement.amount.minorUnits) - (payments.get(movement.id) ?? 0n);
-    return amount > 0n ? [{ ...movement, amount: moneyFromMinorUnits(Number(amount), movement.amount.currency) }] : [];
+    // Split movements keep their parts in proportion: half of 60 + 20 is 30 + 10 (P7-02).
+    return amount > 0n ? [scaleMovement(movement, Number(amount))] : [];
   });
 }
 

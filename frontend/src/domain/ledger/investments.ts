@@ -1,4 +1,5 @@
 import { type AccountingDate, parseAccountingDate } from './accounting-date.ts';
+import { categorySlices } from './category-parts.ts';
 import { getMovementPostings } from './ledger.ts';
 import type { AccountRef, LedgerAccount, Movement } from './ledger.ts';
 import type { CurrencyCode } from './money.ts';
@@ -168,9 +169,12 @@ export function interestReceived(movements: readonly Movement[], categoryIds: Re
   const year = through.slice(0, 4);
   const totals = new Map<CurrencyCode, bigint>();
   for (const movement of movements) {
-    if (movement.type !== 'income' || !movement.categoryId || !categoryIds.has(movement.categoryId)
-      || !movement.date.startsWith(`${year}-`) || movement.date > through) continue;
-    totals.set(movement.amount.currency, (totals.get(movement.amount.currency) ?? 0n) + BigInt(movement.amount.minorUnits));
+    if (movement.type !== 'income' || !movement.date.startsWith(`${year}-`) || movement.date > through) continue;
+    // A split income counts only its parts in the interest categories (P7-02).
+    for (const slice of categorySlices(movement)) {
+      if (!slice.categoryId || !categoryIds.has(slice.categoryId)) continue;
+      totals.set(movement.amount.currency, (totals.get(movement.amount.currency) ?? 0n) + BigInt(slice.minorUnits));
+    }
   }
   return totals;
 }

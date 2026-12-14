@@ -1,3 +1,4 @@
+import { movementCategoryIds } from '@/domain/ledger/category-parts';
 import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
 import { DatePicker } from '@/ui/date-picker';
 import { color, radius, scheme, space, type } from '@/ui/theme';
@@ -197,14 +198,15 @@ export default function ArchiveScreen() {
     if (entryId && movement.id !== entryId) return false;
     if (kind && movement.type !== kind) return false;
     if (period && !movement.date.startsWith(period)) return false;
+    // A split movement matches each of its categories (P7-02).
     if (categoryId && (categoryId === 'none'
       ? ('categoryId' in movement && Boolean(movement.categoryId))
-      : !('categoryId' in movement) || movement.categoryId !== categoryId)) return false;
+      : !movementCategoryIds(movement).includes(categoryId))) return false;
     const main = movement.type === 'transfer' ? movement.fromAccountId : movement.accountId;
     const other = movement.type === 'transfer' ? movement.toAccountId : undefined;
     const value = movement.type === 'transfer' ? movement.fromAmount : movement.amount;
     if (currency && value.currency !== currency && (movement.type !== 'transfer' || movement.toAmount.currency !== currency)) return false;
-    const category = 'categoryId' in movement && movement.categoryId ? categories.get(movement.categoryId) : '';
+    const category = movementCategoryIds(movement).map(id => categories.get(id) ?? '').join(' ');
     return [movement.note, tag, category, accounts.get(main), other ? accounts.get(other) : '']
       .some(value => (value ?? '').toLocaleLowerCase('it-IT').includes(term));
   }).sort((a, b) => b.movement.date.localeCompare(a.movement.date));

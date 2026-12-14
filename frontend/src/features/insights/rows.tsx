@@ -32,7 +32,16 @@ export function lookups(snapshot: LedgerSnapshot): Lookups {
   };
 }
 
-export function movementVisual(movement: Movement, { accounts, categories }: Lookups, t: (text: string) => string) {
+type MovementVisual = {
+  icon: IconName; tint: string; title: string; subtitle: string;
+  category: { id: string; name: string; type: 'expense' | 'income' } | undefined;
+  /** A movement split across categories (P7-02): one icon per part, side by side, and "3 categorie". */
+  icons?: { icon: IconName; tint: string }[];
+  /** The category column: its name, or "3 categorie" for a split. */
+  categoryText?: string;
+};
+
+export function movementVisual(movement: Movement, { accounts, categories }: Lookups, t: (text: string, ...values: string[]) => string): MovementVisual {
   if (movement.type === 'transfer') {
     const from = accounts.get(movement.fromAccountId)?.name ?? '?';
     const to = accounts.get(movement.toAccountId)?.name ?? '?';
@@ -47,7 +56,18 @@ export function movementVisual(movement: Movement, { accounts, categories }: Loo
   const flow = movement as Extract<Movement, { type: 'expense' | 'income' }>;
   const category = flow.categoryId ? categories.get(flow.categoryId) : undefined;
   const look = categoryLook(category, flow.type);
-  return { icon: look.icon, tint: look.color, title: movement.note?.trim() || category?.name || t(flow.type === 'income' ? 'Entrata' : 'Spesa'),
+  const parts = flow.categoryParts ?? [];
+  if (parts.length > 1) {
+    // Split across categories (P7-02): the icons side by side and "3 categorie".
+    const icons = parts.map(part => {
+      const partLook = categoryLook(categories.get(part.categoryId), flow.type);
+      return { icon: partLook.icon, tint: partLook.color };
+    });
+    const count = t('{0} categorie', String(parts.length));
+    return { icon: look.icon, tint: look.color, icons, categoryText: count, title: movement.note?.trim() || count,
+      subtitle: movement.note?.trim() ? `${count}, ${account}` : account, category };
+  }
+  return { icon: look.icon, tint: look.color, categoryText: category?.name, title: movement.note?.trim() || category?.name || t(flow.type === 'income' ? 'Entrata' : 'Spesa'),
     subtitle: movement.note?.trim() && category ? `${category.name}, ${account}` : account, category };
 }
 
@@ -92,7 +112,7 @@ export function MovementRow({ movement, lookup, showDate = true, accountId, sele
   }
   const subtitle = [visual.subtitle, tag?.trim() ? `#${tag.trim()}` : '', subtitleSuffix ?? ''].filter(Boolean).join(', ');
   return (
-    <ListRow icon={visual.icon} tint={visual.tint} title={visual.title} subtitle={subtitle} subtitleExtra={badge} flat={flat}
+    <ListRow icon={visual.icon} icons={visual.icons} tint={visual.tint} title={visual.title} subtitle={subtitle} subtitleExtra={badge} flat={flat}
       href={onSelect ? undefined : href} onPress={onSelect} onLongPress={onLongPress} selected={selected}
       right={right} rightSub={showDate ? shortDate(movement.date, language) : undefined} />
   );

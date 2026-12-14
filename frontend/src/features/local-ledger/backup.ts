@@ -1,3 +1,4 @@
+import { assertCategoryParts, movementCategoryIds } from '../../domain/ledger/category-parts.ts';
 import { parseAccountingDate } from '../../domain/ledger/accounting-date.ts';
 import { validateOccurrenceException, validateRecurrence } from '../../domain/ledger/forecast.ts';
 import type { Recurrence, OccurrenceException } from '../../domain/ledger/forecast.ts';
@@ -48,7 +49,17 @@ const accountDefaults: Record<string, BackupValue> = {
 
 const investmentAccountColumns = ['matures_on', 'maturity_minor'];
 
+const hasCategoryParts = (row: BackupRow) => typeof row.payload === 'string' && JSON.parse(row.payload).categoryParts !== undefined;
+
 export function serializeBackup(tables: BackupTables) {
+  // Version 21 (P7-02) only when a movement is split across categories: an older client would drop the parts silently.
+  if (tables.movements.some(hasCategoryParts)) {
+    return JSON.stringify({ format: 'quadra-local-archive', version: 21, tables }, null, 2);
+  }
+  return serializeBefore21(tables);
+}
+
+function serializeBefore21(tables: BackupTables) {
   // Version 20 (Investimenti) only when a valuation or a maturity exists: otherwise the older format stays readable by older clients.
   if (tables.account_valuations.length > 0 || tables.accounts.some(row => investmentAccountColumns.some(column => row[column] != null))) {
     return JSON.stringify({ format: 'quadra-local-archive', version: 20, tables }, null, 2);
@@ -152,6 +163,7 @@ function readBackupTables(value: unknown, version: number) {
     tables[table] = rows.map(row => {
       const parsed = object(row);
       if (version < 19 && table === 'payment_drafts' && parsed.source === 'receipt') fail();
+      if (version < 21 && table === 'movements' && hasCategoryParts(parsed as BackupRow)) fail();
       return Object.fromEntries(backupColumns[table].map(column => {
         if (version < 5 && (column === 'preferred_treatment' || column === 'treatment')) return [column, 'shared'];
         if (version < 8 && (column === 'subscription_months' || column === 'ends_before')) return [column, null];
@@ -246,6 +258,12 @@ function validateRows(tables: BackupTables) {
       const category = 'categoryId' in movement ? movement.categoryId : undefined;
       if (row.category_id !== (category ?? null)) fail();
       if (category !== undefined && categories.get(identifier(category)) !== movement.type) fail();
+      try {
+        assertCategoryParts(movement);
+      } catch {
+        fail();
+      }
+      for (const id of movementCategoryIds(movement)) if (categories.get(id) !== movement.type) fail();
     }
     movements.set(id, movement);
   }
@@ -440,7 +458,7 @@ function validateRows(tables: BackupTables) {
 export function parseBackup(textValue: string): BackupTables {
   const value = object(JSON.parse(textValue.replace(/^\uFEFF/, '')));
   if (value.format !== 'quadra-local-archive' || typeof value.version !== 'number' ||
-      !Number.isInteger(value.version) || value.version < 1 || value.version > 20) {
+      !Number.isInteger(value.version) || value.version < 1 || value.version > 21) {
     throw new Error('Unsupported backup version');
   }
   const tables = readBackupTables(value.tables, value.version);

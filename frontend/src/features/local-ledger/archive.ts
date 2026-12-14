@@ -1,4 +1,5 @@
 import { postingFingerprint } from '../import-one-money/overlap.ts';
+import { assertCategoryParts, movementCategoryIds, replaceCategory, withCategoryParts } from '../../domain/ledger/category-parts.ts';
 import { calculateBalances, getMovementPostings } from '../../domain/ledger/ledger.ts';
 import type { LedgerAccount, Movement } from '../../domain/ledger/ledger.ts';
 import { parseAccountingDate } from '../../domain/ledger/accounting-date.ts';
@@ -471,13 +472,16 @@ export class LedgerArchive {
         throw new Error('Choose a different active category of the same type');
       }
 
+      // Split movements name the category inside their parts too (P7-02): two parts that end up in the target add up.
       const movements = await this.db.getAllAsync<StoredMovement>(
-        'SELECT payload, tag, revision FROM movements WHERE category_id = ?', sourceId,
+        "SELECT payload, tag, revision FROM movements WHERE category_id = ? OR payload LIKE '%\"categoryParts\"%'", sourceId,
       );
       for (const row of movements) {
         const movement = readMovement(row);
-        const payload = JSON.stringify({ ...movement, categoryId: targetId });
-        await this.db.runAsync('UPDATE movements SET category_id = ?, payload = ? WHERE id = ?', targetId, payload, movement.id);
+        if (movement.type !== 'expense' && movement.type !== 'income') continue;
+        const changed = replaceCategory(movement, sourceId, targetId);
+        if (changed === movement) continue;
+        await this.db.runAsync('UPDATE movements SET category_id = ?, payload = ? WHERE id = ?', categoryId(changed), JSON.stringify(changed), movement.id);
       }
 
       const budgets = await this.db.getAllAsync<Budget>(
@@ -577,6 +581,8 @@ export class LedgerArchive {
         'SELECT 1 FROM movements WHERE category_id = ? UNION ALL SELECT 1 FROM budgets WHERE category_id = ? LIMIT 1', id, id,
       );
       if (used) throw new Error('Category is in use');
+      const split = await this.db.getAllAsync<StoredMovement>("SELECT payload FROM movements WHERE payload LIKE '%\"categoryParts\"%'");
+      if (split.some(row => movementCategoryIds(readMovement(row)).includes(id))) throw new Error('Category is in use');
       await this.db.runAsync('DELETE FROM categories WHERE id = ?', id);
     });
   }
@@ -832,15 +838,26 @@ export class LedgerArchive {
         throw new Error('Movement is allocated to a savings goal');
       }
       let movement: ManualMovement = input;
-      if (input.type !== 'transfer') {
+      if (input.type !== 'transfer' && input.categoryParts?.length) {
+        // P7-02: parts name existing categories of the movement's type; an archived one may stay only if it was already there.
+        const before = current ? new Set(movementCategoryIds(readMovement(current))) : new Set<string>();
+        for (const part of input.categoryParts) {
+          const [row] = await this.db.getAllAsync<{ type: string; archived: number }>('SELECT type, archived FROM categories WHERE id = ?', part.categoryId);
+          if (!row || row.type !== input.type) throw new Error('Category is no longer available');
+          if (row.archived && !before.has(part.categoryId)) throw new Error('Category is archived');
+        }
+        movement = withCategoryParts(input, input.categoryParts);
+      } else if (input.type !== 'transfer') {
         const name = categoryName.trim();
         const [archived] = name
           ? await this.db.getAllAsync<{ id: string }>('SELECT id FROM categories WHERE name = ? AND type = ? AND archived = 1', name, input.type)
           : [];
         if (archived && (!current || categoryId(readMovement(current)) !== archived.id)) throw new Error('Category is archived');
         const id = name ? await this.ensureCategory(name, input.type) : undefined;
-        movement = { ...input, categoryId: id };
+        const { categoryParts: _single, ...single } = input;
+        movement = { ...single, categoryId: id };
       }
+      assertCategoryParts(movement);
       const payload = JSON.stringify(movement);
       if (current?.payload === payload && current.tag === tag) return;
       if (current?.revision !== expectedRevision) throw new Error('Movement changed since it was opened');
@@ -935,7 +952,9 @@ export class LedgerArchive {
         if (changes.categoryId !== undefined) {
           if (movement.type !== 'expense' && movement.type !== 'income') throw new Error('This movement has no category');
           if (categories[0] && categories[0].type !== movement.type) throw new Error('Category does not match the movement');
-          movement = { ...movement, categoryId: changes.categoryId ?? undefined };
+          // One category for the whole movement: a split goes back to a single category (P7-02).
+          const { categoryParts: _parts, ...single } = movement;
+          movement = { ...single, categoryId: changes.categoryId ?? undefined };
         }
         const tag = changes.tag ?? current.tag;
         const payload = JSON.stringify(movement);

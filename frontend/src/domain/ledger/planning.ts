@@ -1,5 +1,6 @@
 import { parseAccountingDate } from './accounting-date.ts';
 import type { AccountingDate } from './accounting-date.ts';
+import { categorySlices } from './category-parts.ts';
 import type { LedgerAccount, Movement } from './ledger.ts';
 import { currencyDecimals, moneyFromMinorUnits, parseCurrencyCode } from './money.ts';
 import type { CurrencyCode, ExactMoney, Money } from './money.ts';
@@ -41,7 +42,8 @@ export function cashFlow(movements: readonly Movement[], month: string) {
   for (const movement of movements) {
     if ((movement.type !== 'expense' && movement.type !== 'income') || movement.date.slice(0, 7) !== month) continue;
     const { currency, minorUnits } = movement.amount;
-    add(currency, movement.type, movement.categoryId ?? '', minorUnits);
+    // A split movement counts in each category with its part (P7-02); the overall row takes it whole.
+    for (const slice of categorySlices(movement)) add(currency, movement.type, slice.categoryId ?? '', slice.minorUnits);
     add(currency, movement.type, null, minorUnits);
   }
   return [...totals.values()].map(({ units, ...group }): ReportAmounts => ({

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { movementCategoryIds } from '@/domain/ledger/category-parts';
 import { parseInterestCategories } from '@/domain/ledger/preferences';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot';
@@ -76,7 +77,7 @@ function EditorForm({ target, category, snapshot, archive, onChanged, onClose }:
   const siblings = snapshot.categories.filter(item => item.type === kind && !item.archived && item.id !== category?.id);
   const fallbackTint = displayCategoryColor(nextCategoryColor(siblings.map(item => item.color)));
   const look = categoryAppearance(name, kind, { icon, color: tint ?? (category ? null : fallbackTint) });
-  const usage = category ? snapshot.entries.filter(({ movement }) => 'categoryId' in movement && movement.categoryId === category.id).length : 0;
+  const usage = category ? snapshot.entries.filter(({ movement }) => movementCategoryIds(movement).includes(category.id)).length : 0;
   const active = snapshot.categories.filter(item => item.type === kind && !item.archived);
   const position = category ? active.findIndex(item => item.id === category.id) : -1;
   const targets = active.filter(item => item.id !== category?.id);

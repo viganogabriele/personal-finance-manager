@@ -1,3 +1,5 @@
+import { movementCategoryIds, replaceCategory } from '../../domain/ledger/category-parts.ts';
+import type { Movement } from '../../domain/ledger/ledger.ts';
 import { postingFingerprint } from '../import-one-money/overlap.ts';
 import { backupColumns, backupTables, parseBackup, serializeBackup } from '../local-ledger/backup.ts';
 import type { BackupRow, BackupTable, BackupTables } from '../local-ledger/backup.ts';
@@ -108,9 +110,17 @@ function adoptRemoteNames(base: BackupTables, local: BackupTables, remote: Backu
     ids.has(row[column]) ? { ...row, [column]: ids.get(row[column])!.id } : row);
   if (categories.size) {
     local.movements = local.movements.map(row => {
-      const twin = categories.get(row.category_id);
-      if (!twin || typeof row.payload !== 'string') return row;
-      return { ...row, category_id: twin.id, payload: JSON.stringify({ ...JSON.parse(row.payload), categoryId: twin.id }) };
+      if (typeof row.payload !== 'string') return row;
+      const movement = JSON.parse(row.payload) as Movement;
+      if (movement.type !== 'expense' && movement.type !== 'income') return row;
+      // Parts of a split movement (P7-02) move onto the twin as well.
+      let changed = movement;
+      for (const id of movementCategoryIds(movement)) {
+        const twin = categories.get(id);
+        if (twin) changed = replaceCategory(changed, id, String(twin.id));
+      }
+      if (changed === movement) return row;
+      return { ...row, category_id: changed.categoryId ?? null, payload: JSON.stringify(changed) };
     });
     local.budgets = move(local.budgets, 'category_id', categories).map(row => ({
       ...row, id: JSON.stringify([row.month, row.currency, row.category_id]),

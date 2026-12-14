@@ -138,6 +138,10 @@ export async function seedDemo(archive: LedgerArchive, date: AccountingDate, inp
   await archive.saveOccurrence({ recurrence_id: 'demo-bike', date: shifted(6), amount_minor: 5400, skipped: 0, movement_id: null });
   await archive.saveOccurrence({ recurrence_id: 'demo-gym', date: nextDay(1), amount_minor: null, skipped: 1, movement_id: null });
 
+  // One receipt split across two categories (P7-02): 80 € = 60 € of food and 20 € for the house.
+  await archive.saveMovement({ id: 'demo-split', type: 'expense', accountId: cardId, date: shifted(-2), amount: money(8000), note: 'Supermercato',
+    categoryParts: [{ categoryId: category('Spesa alimentare', 'expense'), minorUnits: 6000 }, { categoryId: category('Casa', 'expense'), minorUnits: 2000 }] }, 'spesa', '');
+
   await archive.saveMerchantRule('Mercato del quartiere', category('Spesa alimentare', 'expense'));
   await archive.captureDraft({ source: 'manual', externalId: 'demo-market',
     details: { accountId: cardId, date: shifted(-1), amount: money(2340), merchant: 'Mercato del quartiere', category: '', note: 'Frutta e verdura', tag: 'spesa' } });
