@@ -340,7 +340,7 @@ Tutte funzionano in Expo Go e sul Web, senza build native.
 
 ### P2-03 — Scenari della previsione
 
-**Stato.** Fatta · PR in revisione (ramo `feat/p2-03-scenari`, impilata su P7-06). Tabella `forecast_scenarios` (migrazione nuova), backup versione 22, chiave di sync `id`.
+**Stato.** Fatta · [PR #99](https://github.com/viganogabriele/personal-finance-manager/pull/99), impilata su P7-06. Tabella `forecast_scenarios` (migrazione nuova), backup versione 22, chiave di sync `id`.
 
 **Perché.** La previsione risponde a "mi bastano i soldi fino allo stipendio?", ma solo per 30 giorni e con un solo "e se". PocketSmith e Monarch permettono di provare più ipotesi.
 
