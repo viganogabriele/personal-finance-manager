@@ -128,6 +128,9 @@ function PersonalSyncScreen() {
         setConflict(true);
         if (saved) publishAutomaticSyncStatus({ phase: 'error', archiveId: saved.archiveId, reason: 'conflict' });
         setError(t('Le copie hanno modifiche in conflitto. I dati sono rimasti intatti. Esporta una copia da Conti e storico prima di risolvere il conflitto.'));
+      } else if (failure instanceof SyncHttpError && failure.code === 'family_members_active') {
+        setDeleteRevision(undefined);
+        setError(t('Revoca gli accessi familiari attivi prima di eliminare questa copia dal server.'));
       } else if (failure instanceof SyncHttpError && failure.status === 401) {
         setRevoked(true);
         if (saved) publishAutomaticSyncStatus({ phase: 'error', archiveId: saved.archiveId, reason: 'revoked' });
@@ -487,6 +490,8 @@ function PersonalSyncScreen() {
         </View>
       )}
       <Card padded={false}>
+        <ListRow flat icon="people" title={t('Sincronizzazione in famiglia')} href="/family-sync"
+          right={<Icon name="forward" size={14} tint={color.textMuted} />} />
         <ListRow flat icon="list" title={t('Conti e storico')} subtitle={t('Saldi, movimenti e copie precedenti')} href="/archive"
           right={<Icon name="forward" size={14} tint={color.textMuted} />} />
       </Card>

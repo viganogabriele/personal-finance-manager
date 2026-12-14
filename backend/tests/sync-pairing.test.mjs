@@ -113,6 +113,59 @@ test('PostgreSQL backup restores ciphertext, revocations and idempotent write re
   assert.deepEqual(await restored.claim(invitation.code, revokedToken), [401, { code: 'invalid_pairing' }]);
 });
 
+test('family invitations provision an independent sealed archive and revoke only its devices', { skip: !databaseUrl }, async t => {
+  const { call, claim, invite, pool, store } = await setup(t);
+  const parentId = randomUUID();
+  const owner = await store.provisionSealedArchive(parentId, { envelope: envelope(), recovery: envelope() });
+  const outsider = await store.provisionSealedArchive(randomUUID(), { envelope: envelope(), recovery: envelope() });
+  const family = (token, operation = '', body) => call('/sealed/family' + operation,
+    { token, method: body === undefined ? 'GET' : 'POST', body });
+  const createInvite = async label => {
+    const [status, item] = await family(owner.token, '/invite', { label });
+    assert.equal(status, 200);
+    return item.code;
+  };
+  const cancelled = await createInvite('Invito annullato');
+  const expired = await createInvite('Invito scaduto');
+  const code = await createInvite('Familiare demo');
+  const [, listing] = await family(owner.token);
+  const id = listing.members.find(item => item.label === 'Familiare demo').id;
+  const cancelledId = listing.members.find(item => item.label === 'Invito annullato').id;
+  const expiredId = listing.members.find(item => item.label === 'Invito scaduto').id;
+  await pool.query("UPDATE quadra_sync_family_invites SET expires_at = now() - interval '1 minute' WHERE id = $1", [expiredId]);
+  assert.equal((await family(owner.token, '/revoke', { id: cancelledId }))[0], 200);
+  assert.equal((await family(outsider.token, '/revoke', { id }))[0], 401);
+  const pendingToken = credential();
+  const pending = { id: randomUUID(), token: pendingToken, envelope: envelope(), recovery: envelope() };
+  for (const invalid of [cancelled, expired, owner.token]) {
+    assert.equal((await family(invalid, '/claim', pending))[0], 401);
+  }
+  const rival = { ...pending, id: randomUUID(), token: credential() };
+  const claims = await Promise.all([pending, rival].map(input => family(code, '/claim', input)));
+  assert.deepEqual(claims.map(([status]) => status).sort(), [200, 401]);
+  const winner = claims[0][0] === 200 ? pending : rival;
+  const [memberStatus, memberArchive] = await call('/sealed', { token: winner.token });
+  assert.equal(memberStatus, 200);
+  assert.deepEqual(memberArchive, { id: winner.id, revision: 0, envelope: winner.envelope, recovery: winner.recovery });
+  assert.equal((await call('/sealed', { token: owner.token }))[1].id, parentId);
+  assert.equal((await family(code, '/claim', pending))[0], 401);
+  const [, deviceInvite] = await invite(winner.token);
+  const second = credential();
+  assert.equal((await claim(deviceInvite.code, second))[0], 200);
+  assert.equal((await family(second, '/invite', { label: 'Senza permesso' }))[0], 401);
+  const [, active] = await family(owner.token);
+  assert.equal(active.members.find(item => item.id === id).status, 'active');
+  const removeOwner = () => call('/sealed/delete', { token: owner.token, method: 'POST', body: { expected: 0 } });
+  assert.deepEqual(await removeOwner(), [409, { code: 'family_members_active' }]);
+  assert.equal((await family(owner.token, '/revoke', { id }))[0], 200);
+  for (const token of [winner.token, second]) {
+    assert.equal((await call('/sealed', { token }))[0], 401);
+  }
+  assert.equal((await call('/sealed', { token: owner.token }))[0], 200);
+  assert.equal((await claim(deviceInvite.code, second))[0], 401);
+  assert.deepEqual(await removeOwner(), [200, { deleted: true }]);
+});
+
 test('sealed HTTP pairing is single-use, retryable, isolated, expiring, and revocable', { skip: !databaseUrl }, async t => {
   const { pool, store, call, invite, claim, devices, revoke } = await setup(t);
   const archiveId = randomUUID();
