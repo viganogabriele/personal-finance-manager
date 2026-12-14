@@ -40,13 +40,9 @@ I controlli sotto girano **in locale** (nessun costo): `tsc` e test richiedono s
 3. Una volta prima di aprire la PR (non a ogni modifica): il test end-to-end dalla radice con Playwright temporaneo, `QUADRA_PLAYWRIGHT_PATH=<cartella>/node_modules/playwright node .github/scripts/test-web-release.cjs chromium`.
 4. La PR elenca la voce chiusa, gli screenshot e cosa resta da verificare su iPhone reale.
 
-La CI di GitHub **non parte da sola sulle PR**: puoi pushare quando vuoi, senza costi. Avviala tu **una volta**, quando la voce è pronta o quando devi verificare qualcosa che in locale non puoi (per esempio il test del sync, che richiede Docker):
-```bash
-gh workflow run quadra-ci.yml --ref <tuo-ramo>      # controlli Linux, circa 5 minuti
-```
-Poi controlla l'esito con `gh run list --branch <tuo-ramo>`. Se la CI fallisce, correggi in locale e rilancia solo quando sei sicuro: ogni lancio consuma minuti.
+GitHub Actions è disattivato su richiesta del proprietario. Fai i controlli in locale e usa Docker per le prove del sync. Push e merge restano disponibili. Lascia Actions disattivato finché il proprietario non chiede di riattivarlo.
 
-**Build native.** Sono permesse nelle voci che le richiedono (P3, P5 e le parti native di P7). Usa il piano gratuito di EAS o una build locale; `-f native=true` nella CI solo quando EAS non basta, perché le build iOS su macOS consumano minuti a tariffa maggiorata. Una build per voce, quando il codice è pronto, non a ogni modifica. Il proprietario ha l'Apple Developer Program: le build iOS si firmano con il suo account, e le credenziali le inserisce solo lui (mai nella repo).
+**Build native.** Sono permesse nelle voci che le richiedono (P3, P5 e le parti native di P7). Usa il piano gratuito di EAS o una build locale. Una build per voce, quando il codice è pronto, non a ogni modifica. Il proprietario ha l'Apple Developer Program: le build iOS si firmano con il suo account, e le credenziali le inserisce solo lui (mai nella repo).
 
 Per una funzione di interfaccia la prova è lo screenshot, non un test di infrastruttura. I test di infrastruttura servono alle voci di infrastruttura (rilascio, homelab, sync).
 

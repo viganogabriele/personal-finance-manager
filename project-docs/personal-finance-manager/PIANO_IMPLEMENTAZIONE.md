@@ -230,7 +230,7 @@ Il 13 dicembre 2026 il proprietario ha chiesto di fare **tutto**: le funzioni ch
 
 ### Stato al 14 dicembre 2026
 
-**Fatte dagli agenti (10 voci, PR impilate una sull'altra, nessuna ancora unita su `main`):**
+**Fatte dagli agenti e unite su `main` (10 voci):**
 
 | Voce | PR | Cosa resta al proprietario |
 |---|---|---|
@@ -245,9 +245,9 @@ Il 13 dicembre 2026 il proprietario ha chiesto di fare **tutto**: le funzioni ch
 | P3-04 Widget | [#103](https://github.com/viganogabriele/personal-finance-manager/pull/103) | Team ID Apple in `app.json`, prova dei widget |
 | P3-05 TestFlight | [#104](https://github.com/viganogabriele/personal-finance-manager/pull/104) | Prima consegna a TestFlight, invito ai familiari |
 
-Per unirle: ritargare tutte su `main` e unirle in ordine, dalla #95 alla #104.
+**P6-05 pronta lato agenti · [PR #105](https://github.com/viganogabriele/personal-finance-manager/pull/105).** Restano la prima pubblicazione sull’homelab e la prova d’installazione su iPhone.
 
-**Ancora da fare (11 voci):** P6-05 Web app sull'homelab, P6-06 account per familiare, P6-07 rotazione delle chiavi dall'app, P6-08 pipeline di rilascio; P5-01 APK e test, P5-02 lettura scontrini con ML Kit, P5-03 widget e scorciatoie Android, P5-04 firma e distribuzione dell'APK; P8-01 e P8-02 spazi condivisi, P8-04 investimenti.
+**Ancora da fare (10 voci):** P6-06 account per familiare, P6-07 rotazione delle chiavi dall'app, P6-08 pipeline di rilascio; P5-01 APK e test, P5-02 lettura scontrini con ML Kit, P5-03 widget e scorciatoie Android, P5-04 firma e distribuzione dell'APK; P8-01 e P8-02 spazi condivisi, P8-04 investimenti.
 
 ### Regole della coda
 
@@ -412,6 +412,8 @@ Profilo `preview` per TestFlight, numero di versione automatico, note di version
 ### P6 — Rilascio alla famiglia (distribuzione)
 
 #### P6-05 · Web app sull'homelab
+
+**Stato.** Pronta lato agenti · [PR #105](https://github.com/viganogabriele/personal-finance-manager/pull/105). La [guida homelab](./HOMELAB.md) copre accesso con Tailscale Serve, pubblicazione, backup quotidiano e ripristino. Provati in locale HTTPS con Caddy, abbinamento Web e ripristino PostgreSQL con dati sintetici. Restano la connessione al server di casa e l’installazione della PWA su iPhone.
 
 La Web app servita dall'homelab in HTTPS, installabile come app (PWA) su desktop e telefono. Accesso da fuori casa gratis: Tailscale oppure DNS dinamico gratuito con Let's Encrypt (scelta motivata nella PR). Aggiornamento con un comando, backup del server pianificato, guida di ripristino provata. Riusa `backend/Caddyfile.example` e `backend/README.md`.
 

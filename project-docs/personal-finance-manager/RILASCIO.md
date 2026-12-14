@@ -2,11 +2,13 @@
 
 > Questo documento descrive controlli e criteri per la distribuzione (fasi P3, P5 e P6 del [piano](./PIANO_IMPLEMENTAZIONE.md#coda-dal-13-dicembre-2026)). Il 13 dicembre 2026 il proprietario ha sbloccato build native, firma, pipeline di rilascio e CI: si estendono con le voci P3-05, P5-04 e P6-08.
 
-Il workflow **Quadra CI** non gira da solo sulle pull request: parte al merge su `main` e quando lo avvia un agente o il proprietario (`gh workflow run quadra-ci.yml --ref <ramo>`). Le build native Android e iOS partono solo con `-f native=true`. Controlla i due lockfile, esegue typecheck e test e avvia PostgreSQL e PowerSync con dati sintetici. Prova in Chromium l’archivio Web offline e il percorso di sincronizzazione cifrata. Genera i bundle JavaScript e i progetti iOS e Android con identificativi temporanei. Al termine salva l’export statico `quadra-web` tra gli artefatti del run. [Workflow](../../.github/workflows/quadra-ci.yml)
+GitHub Actions è disattivato su richiesta del proprietario. Usa i controlli locali qui sotto. Il workflow **Quadra CI** documenta i controlli di rilascio, compresi Chromium, PostgreSQL, PowerSync e la generazione dei progetti nativi. [Workflow](../../.github/workflows/quadra-ci.yml)
 
 Per distribuire Quadra a te e alla famiglia con TestFlight (numero di build automatico, note in italiano, guida per i familiari) segui [TestFlight per te e la famiglia](./TESTFLIGHT.md).
 
 Per installare Quadra sul tuo iPhone come app di sviluppo (Face ID, Apple Vision, notifiche, Comandi Rapidi) segui [Build di sviluppo per iPhone](./BUILD_IPHONE.md).
+
+Per pubblicare, aggiornare e ripristinare Quadra Web segui [Quadra Web sull’homelab](./HOMELAB.md).
 
 ## Riprodurre i controlli
 
@@ -64,7 +66,7 @@ Per ciascuna prova conserva commit, piattaforma, esito e dati sintetici usati. [
 
 L’identificativo configurato per Quadra è `io.github.viganogabriele.quadra` su iOS e Android, con schema `quadra`. Prima del primo upload firmato, controlla l’associazione con l’app e il team negli strumenti di distribuzione. Mantieni lo stesso identificativo e incrementa il numero di build per gli aggiornamenti.
 
-**Web.** Il workflow produce la cartella statica. Distribuiscila su un’origine HTTPS che risolva le rotte verso i rispettivi file HTML. La prima visita online deve completare l’installazione del service worker prima del test offline. Lo smoke test verifica anche le icone 192 e 512 pixel del manifest. [Build Web Expo](https://docs.expo.dev/router/web/static-rendering/) · [Installabilità PWA](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable)
+**Web.** Il comando di pubblicazione crea la cartella statica e la attiva sul server. La prima visita online deve completare l’installazione del service worker prima del test offline. Lo smoke test verifica anche le icone 192 e 512 pixel del manifest. [Guida homelab](./HOMELAB.md) · [Installabilità PWA](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable)
 
 **TestFlight.** Servono macOS con Xcode, accesso al team Apple Developer, un identificativo definitivo e una scheda app in App Store Connect. Usa l’identità di produzione in una copia di rilascio. Genera il progetto con `pnpm exec expo prebuild --platform ios`, firma e archivia con Xcode, carica la build e registra la prova sul dispositivo. [TestFlight](https://developer.apple.com/testflight/)
 
