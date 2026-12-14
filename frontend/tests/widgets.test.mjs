@@ -35,6 +35,7 @@ test('the widget shows spent today and this month (your share), favourite cash a
   assert.equal(data.next.name, 'Affitto');
   assert.equal(data.next.amount, '−825,00 €');
   assert.equal(data.hidden, false);
+  assert.deepEqual([data.day, data.month, data.zero, data.next.day], ['2026-11-18', '2026-11', '0,00 €', '2026-12-01']);
 });
 
 test('with the amounts hidden only names and dates leave the app', () => {
@@ -43,6 +44,7 @@ test('with the amounts hidden only names and dates leave the app', () => {
   assert.equal(JSON.stringify(data).includes('€'), false);
   assert.deepEqual(data.accounts, [{ name: 'Conto Corrente' }]);
   assert.equal(data.next.amount, undefined);
+  assert.equal(data.zero, undefined);
 });
 
 test('the choice about amounts follows the lock until the person decides', async () => {

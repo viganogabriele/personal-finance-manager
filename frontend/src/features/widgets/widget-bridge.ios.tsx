@@ -26,7 +26,7 @@ export default function WidgetBridge() {
     const storage = new native.ExtensionStorage(appGroup);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let active = true;
-    const write = () => {
+    const write = (now = false) => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => void (async () => {
         const archive = await getArchiveForProfile('personal');
@@ -40,14 +40,15 @@ export default function WidgetBridge() {
         });
         storage.set('widget', JSON.stringify(data));
         native.ExtensionStorage.reloadWidget();
-      })().catch(() => {}), 800);
+      })().catch(() => {}), now ? 0 : 800);
     };
     write();
-    const appState = AppState.addEventListener('change', state => { if (state === 'active' || state === 'background') write(); });
-    const lock = subscribeLock(write);
-    const settings = subscribeWidgetSettings(write);
+    // Going to the background writes at once: iOS may suspend the app before a delayed write.
+    const appState = AppState.addEventListener('change', state => { if (state === 'active' || state === 'background') write(state === 'background'); });
+    const lock = subscribeLock(() => write());
+    const settings = subscribeWidgetSettings(() => write());
     let commits: (() => void) | undefined;
-    void getArchiveForProfile('personal').then(archive => { if (active && archive) commits = archive.onCommit(write); }).catch(() => {});
+    void getArchiveForProfile('personal').then(archive => { if (active && archive) commits = archive.onCommit(() => write()); }).catch(() => {});
     return () => {
       active = false;
       if (timer) clearTimeout(timer);

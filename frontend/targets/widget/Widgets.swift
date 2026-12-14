@@ -17,6 +17,8 @@ struct WidgetAccount: Codable, Hashable {
 struct WidgetDue: Codable, Hashable {
   let name: String
   let date: String
+  /// The due day (YYYY-MM-DD): once it has passed the widget stops showing it.
+  let day: String?
   let amount: String?
 }
 
@@ -31,6 +33,11 @@ struct WidgetLabels: Codable, Hashable {
 
 struct WidgetData: Codable, Hashable {
   let hidden: Bool
+  /// The day and month the figures were computed for, and 0 in the main currency.
+  let day: String?
+  let month: String?
+  let zero: String?
+  let language: String?
   let spentToday: String?
   let spentMonth: String?
   let monthName: String
@@ -39,15 +46,39 @@ struct WidgetData: Codable, Hashable {
   let labels: WidgetLabels
 
   static let placeholder = WidgetData(
-    hidden: false, spentToday: "12,40 €", spentMonth: "842,10 €", monthName: "Dicembre",
+    hidden: false, day: nil, month: nil, zero: nil, language: nil, spentToday: "12,40 €", spentMonth: "842,10 €", monthName: "Dicembre",
     accounts: [WidgetAccount(name: "Conto Corrente", balance: "2.140,00 €"), WidgetAccount(name: "Carta", balance: "310,50 €")],
-    next: WidgetDue(name: "Affitto", date: "1 gen", amount: "−825,00 €"),
+    next: WidgetDue(name: "Affitto", date: "1 gen", day: nil, amount: "−825,00 €"),
     labels: WidgetLabels(today: "Oggi", month: "Nel mese", accounts: "Conti", next: "Prossima", add: "Nuova spesa", empty: "Apri Quadra")
   )
 
   static func load() -> WidgetData? {
     guard let text = UserDefaults(suiteName: appGroup)?.string(forKey: "widget"), let data = text.data(using: .utf8) else { return nil }
     return try? JSONDecoder().decode(WidgetData.self, from: data)
+  }
+
+  /// The figures as they stand now: after midnight "today" is zero, after the month's end the month is zero, and a due
+  /// date that has passed is gone, even if Quadra has not been opened since.
+  func current(at date: Date = Date()) -> WidgetData {
+    let formatter = DateFormatter()
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.locale = Locale(identifier: language ?? "it")
+    formatter.dateFormat = "yyyy-MM-dd"
+    let today = formatter.string(from: date)
+    let thisMonth = String(today.prefix(7))
+    let newDay = day.map { $0 != today } ?? false
+    let newMonth = month.map { $0 != thisMonth } ?? false
+    formatter.dateFormat = "LLLL"
+    let monthText = formatter.string(from: date)
+    return WidgetData(
+      hidden: hidden, day: day, month: month, zero: zero, language: language,
+      spentToday: newDay ? zero : spentToday,
+      spentMonth: newMonth ? zero : spentMonth,
+      monthName: newMonth ? monthText.prefix(1).uppercased() + String(monthText.dropFirst()) : monthName,
+      accounts: accounts,
+      next: next.flatMap { due in (due.day.map { $0 < today } ?? false) ? nil : due },
+      labels: labels
+    )
   }
 }
 
@@ -60,13 +91,18 @@ struct QuadraProvider: TimelineProvider {
   func placeholder(in context: Context) -> QuadraEntry { QuadraEntry(date: Date(), data: .placeholder) }
 
   func getSnapshot(in context: Context, completion: @escaping (QuadraEntry) -> Void) {
-    completion(QuadraEntry(date: Date(), data: context.isPreview ? .placeholder : WidgetData.load()))
+    completion(QuadraEntry(date: Date(), data: context.isPreview ? .placeholder : WidgetData.load()?.current()))
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<QuadraEntry>) -> Void) {
     // The app reloads the widgets at every save; at midnight "oggi" starts again from zero, so ask again then.
     let tomorrow = Calendar.current.startOfDay(for: Date().addingTimeInterval(86_400))
-    completion(Timeline(entries: [QuadraEntry(date: Date(), data: WidgetData.load())], policy: .after(tomorrow)))
+    // Two entries: now, and midnight with "today" back to zero (the app may not be opened in between).
+    let stored = WidgetData.load()
+    completion(Timeline(entries: [
+      QuadraEntry(date: Date(), data: stored?.current()),
+      QuadraEntry(date: tomorrow, data: stored?.current(at: tomorrow)),
+    ], policy: .after(tomorrow)))
   }
 }
 
@@ -94,7 +130,7 @@ struct SpentView: View {
         Text(shown(data.spentToday, hidden: data.hidden)).font(.title2.weight(.semibold)).minimumScaleFactor(0.6).lineLimit(1)
         Text("\(data.labels.month): \(shown(data.spentMonth, hidden: data.hidden))").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
       } else {
-        Text("Apri Quadra").font(.headline)
+        Text("Open Quadra").font(.headline)
       }
     }
     .widgetURL(newExpenseURL)
@@ -112,7 +148,7 @@ struct AccountsView: View {
           if data.accounts.isEmpty {
             Text(data.labels.empty).font(.caption)
           }
-          ForEach(data.accounts.prefix(3), id: \.self) { account in
+          ForEach(Array(data.accounts.prefix(3).enumerated()), id: \.offset) { _, account in
             HStack {
               Text(account.name).font(.caption).lineLimit(1)
               Spacer(minLength: 4)
@@ -133,7 +169,7 @@ struct AccountsView: View {
       }
       .widgetURL(homeURL)
     } else {
-      Text("Apri Quadra").font(.headline).widgetURL(homeURL)
+      Text("Open Quadra").font(.headline).widgetURL(homeURL)
     }
   }
 }

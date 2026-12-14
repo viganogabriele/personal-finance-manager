@@ -1,3 +1,4 @@
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform, Text, View } from 'react-native';
 
 import { useLock } from '@/features/lock/store';
@@ -12,7 +13,8 @@ export function WidgetSettings() {
   const { t } = useLanguage();
   const choice = useWidgetHideAmounts();
   const { active } = useLock();
-  if (Platform.OS !== 'ios') return null;
+  // Widgets exist only in the installed iPhone app, not on the Web, Android or Expo Go.
+  if (Platform.OS !== 'ios' || Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return null;
   const hidden = widgetAmountsHidden(active, choice);
   return (
     <SettingsGroup title={t('Widget')}>

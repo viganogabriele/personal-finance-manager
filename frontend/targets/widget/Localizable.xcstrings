@@ -1,0 +1,46 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Open Quadra": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri Quadra"
+          }
+        }
+      }
+    },
+    "Spent today and this month; tap to add an expense.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speso oggi e nel mese; tocca per aggiungere una spesa."
+          }
+        }
+      }
+    },
+    "Favourite accounts and the next payment due.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conti preferiti e prossima scadenza."
+          }
+        }
+      }
+    },
+    "Spent this month.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speso nel mese."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
