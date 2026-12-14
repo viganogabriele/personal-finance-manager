@@ -11,6 +11,7 @@ import { DocumentTitle } from '@/components/document-title';
 import { preloadRoutes } from '@/components/route-preload';
 import { Sidebar } from '@/components/sidebar';
 import { getProfile, useProfile, useProfileRevision } from '@/features/demo/profile';
+import AlertsBridge from '@/features/alerts/alerts-bridge';
 import CalendarReminderBridge from '@/features/local-ledger/calendar-reminder-bridge';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { fetchReferenceQuotes } from '@/features/local-ledger/ecb-rate';
@@ -56,7 +57,7 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={theme}>
       <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
-      {profile === 'personal' && <><WalletBridge /><CalendarReminderBridge /><AutomaticSyncBridge /></>}
+      {profile === 'personal' && <><WalletBridge /><CalendarReminderBridge /><AlertsBridge /><AutomaticSyncBridge /></>}
       <PreferencesBridge key={`${profile}-${profileRevision}`} />
       <DocumentTitle />
       <LockGate>

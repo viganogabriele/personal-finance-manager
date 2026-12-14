@@ -17,7 +17,8 @@ export const remindersAvailable = true;
 
 Notifications.setNotificationHandler({
   handleNotification: async notification => {
-    const show = notification.request.identifier.startsWith(prefix);
+    // Every Quadra notification is shown (the alerts of P7-05 set the same handler).
+    const show = notification.request.identifier.startsWith('quadra-');
     return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: false, shouldSetBadge: false };
   },
 });

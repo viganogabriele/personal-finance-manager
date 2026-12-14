@@ -465,6 +465,21 @@ async function verifyRelease(browser, url) {
   await text('3 movimenti', clean).waitFor();
   await text('Pagamento in valuta estera', clean).first().waitFor();
 
+  // P7-05: "La tua settimana" on Home closes until next week; an alert type is switched off in Impostazioni.
+  await clean.goto(url);
+  await text('La tua settimana', clean).waitFor();
+  await text('Speso negli ultimi 7 giorni', clean).waitFor();
+  await button('Chiudi fino alla prossima settimana', clean).click();
+  await clean.reload();
+  await link('Movimenti', clean).first().waitFor();
+  assert.equal(await text('La tua settimana', clean).count(), 0);
+  await clean.goto(url + '/settings');
+  // Case-sensitive: "Attivo" must not match "Disattivato".
+  await clean.getByRole('button', { name: /^Spesa insolita/ }).filter({ hasText: /Attivo/ }).click();
+  await clean.getByRole('button', { name: /^Spesa insolita/ }).filter({ hasText: 'Disattivato' }).waitFor();
+  await clean.reload();
+  await clean.getByRole('button', { name: /^Spesa insolita/ }).filter({ hasText: 'Disattivato' }).waitFor();
+
   // P7-01: with the lock on, a reload shows no amount until the code is typed.
   await clean.goto(url + '/settings');
   await button('Blocca Quadra', clean).click();
@@ -522,7 +537,7 @@ async function main() {
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
-  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato, lingua persistente, spesa divisa per categoria, etichette e blocco con codice riusciti.`);
+  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato, lingua persistente, spesa divisa per categoria, etichette, la tua settimana e blocco con codice riusciti.`);
 }
 
 main().catch(error => {
