@@ -239,3 +239,25 @@ test('the add card split: the last part takes the rest and the difference is sho
   assert.deepEqual(partEntries([{ categoryId: 'food', minorUnits: 6000 }, { categoryId: 'home', minorUnits: 2000 }], units => String(units / 100)),
     [{ categoryId: 'food', amount: '60' }, { categoryId: 'home', amount: '' }]);
 });
+
+test('per category, own + returned + pending is always what was paid, never below zero', () => {
+  for (const [amount, parts, owed, received] of [
+    [3, [1, 1, 1], 1, 0], [100, [33, 33, 34], 50, 17], [7, [3, 4], 7, 3], [1001, [500, 1, 500], 999, 998], [10, [9, 1], 1, 1],
+  ]) {
+    const movement = withCategoryParts({ id: 'x', type: 'expense', accountId: 'card', date, amount: { currency: 'EUR', minorUnits: amount } },
+      parts.map((minorUnits, index) => ({ categoryId: `c${index}`, minorUnits })));
+    const data = {
+      people: [{ id: 'p', name: 'Persona prova', preferred_treatment: 'shared' }],
+      shares: [{ id: 's', expense_id: 'x', person_id: 'p', minor_units: owed, treatment: 'shared' }],
+      receipts: received ? [{ payment_id: 'pay', share_id: 's', minor_units: received }] : [],
+    };
+    const payment = { id: 'pay', type: 'income', accountId: 'card', date, amount: { currency: 'EUR', minorUnits: received || 1 } };
+    const rows = refundTotalsByCategory([movement, payment], data, null, 'EUR');
+    for (const row of rows) {
+      assert.equal(row.own + row.returned + row.pending, row.paid);
+      assert.ok(row.own >= 0n && row.returned >= 0n && row.pending >= 0n);
+    }
+    assert.equal(rows.reduce((sum, row) => sum + row.own, 0n), BigInt(amount - owed));
+    assert.equal(rows.reduce((sum, row) => sum + row.returned, 0n), BigInt(received));
+  }
+});

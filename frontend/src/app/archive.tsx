@@ -1,4 +1,4 @@
-import { movementCategoryIds } from '@/domain/ledger/category-parts';
+import { movementCategoryIds, narrowToCategory } from '@/domain/ledger/category-parts';
 import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
 import { DatePicker } from '@/ui/date-picker';
 import { color, radius, scheme, space, type } from '@/ui/theme';
@@ -215,9 +215,14 @@ export default function ArchiveScreen() {
   const selectCategory = selection.length > 0
     && selection.every(row => row.movement.type === selection[0].movement.type)
     && (selection[0].movement.type === 'expense' || selection[0].movement.type === 'income');
+  // With a category filter a split movement counts only its part, as in Movimenti and Analisi (P7-02).
+  const forCategory = (movement: Movement): Movement => {
+    if (!categoryId || categoryId === 'none' || (movement.type !== 'expense' && movement.type !== 'income')) return movement;
+    return narrowToCategory(movement, categoryId) ?? movement;
+  };
   const subtotal = new Map<string, { kind: 'expense' | 'income'; currency: CurrencyCode; units: bigint }>();
   for (const { movement } of entries) {
-    const visible = projected.get(movement.id) ?? movement;
+    const visible = forCategory(projected.get(movement.id) ?? movement);
     if (visible.type !== 'expense' && visible.type !== 'income') continue;
     const { currency, minorUnits } = visible.amount;
     const key = `${visible.type}:${currency}`;
@@ -579,8 +584,8 @@ export default function ArchiveScreen() {
                 ...movement.amount,
                 minorUnits: movement.type === 'expense' ? -movement.amount.minorUnits : movement.amount.minorUnits,
               });
-          const projectedMovement = projected.get(movement.id);
-          const shown = projectedMovement && projectedMovement.type !== 'transfer'
+          const projectedMovement = forCategory(projected.get(movement.id) ?? movement);
+          const shown = projectedMovement !== movement && projectedMovement.type !== 'transfer'
             ? formatDelta({ ...projectedMovement.amount,
                 minorUnits: projectedMovement.type === 'expense' ? -projectedMovement.amount.minorUnits : projectedMovement.amount.minorUnits })
             : amount;

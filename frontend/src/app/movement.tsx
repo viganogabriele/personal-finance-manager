@@ -208,10 +208,13 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
             setAccountId(movement.accountId);
             setAmount(amountInput(movement.amount));
             setCategory(snapshot.categories.find(item => item.id === movement.categoryId && (!duplicateMode || !item.archived))?.name ?? '');
-            // A duplicate keeps only the parts whose category is still active.
+            // A duplicate keeps the parts whose category is still active: the last one takes the rest, so the amount of
+            // an archived category goes there. With one active part left the copy has that single category.
             const kept = (movement.categoryParts ?? []).filter(part => !duplicateMode || snapshot.categories.some(item => item.id === part.categoryId && !item.archived));
-            if (kept.length > 1 && kept.length === movement.categoryParts?.length) {
+            if (kept.length > 1) {
               setParts(partEntries(kept, minorUnits => amountInput({ currency: movement.amount.currency, minorUnits })));
+            } else if (kept.length === 1) {
+              setCategory(snapshot.categories.find(item => item.id === kept[0]!.categoryId)?.name ?? '');
             }
           }
         } else {

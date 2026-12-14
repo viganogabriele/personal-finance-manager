@@ -154,17 +154,19 @@ export function refundTotalsByCategory(movements: readonly Movement[], data: Rei
   for (const movement of movements) {
     const outcome = outcomes.get(movement.id);
     if (!outcome || movement.type !== 'expense' || movement.amount.currency !== currency || !inRange(movement.date, period)) continue;
-    // A split expense lends each category its part of the four numbers, in proportion (P7-02).
+    // A split expense lends each category its part of the four numbers, in proportion (P7-02). Each share is cut from
+    // the one before (own from paid, returned from what is owed), so inside every category own + returned + pending is
+    // exactly paid and no number goes below zero.
     const slices = categorySlices(movement);
-    const weights = slices.map(slice => BigInt(slice.minorUnits));
-    const paid = allocate(outcome.paid, weights);
-    const own = allocate(outcome.own, weights);
-    const returned = allocate(outcome.returned, weights);
-    const pending = allocate(outcome.pending, weights);
+    const paid = allocate(outcome.paid, slices.map(slice => BigInt(slice.minorUnits)));
+    const own = allocate(outcome.own, paid);
+    const owed = paid.map((value, index) => value - own[index]!);
+    const returned = allocate(outcome.returned, owed);
     slices.forEach((slice, index) => {
       const key = slice.categoryId;
       const row = rows.get(key) ?? { ...emptyTotals(currency), categoryId: key };
-      addOutcome(row, { expenseId: outcome.expenseId, paid: paid[index]!, own: own[index]!, returned: returned[index]!, pending: pending[index]! });
+      addOutcome(row, { expenseId: outcome.expenseId, paid: paid[index]!, own: own[index]!, returned: returned[index]!,
+        pending: owed[index]! - returned[index]! });
       rows.set(key, row);
     });
   }

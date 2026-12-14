@@ -40,7 +40,7 @@ export type Note =
   | { kind: 'up'; categoryId: string | null; current: bigint; previous: bigint; ratio: number }
   | { kind: 'down'; categoryId: string | null; current: bigint; previous: bigint; ratio: number }
   | { kind: 'new'; categoryId: string | null; current: bigint }
-  | { kind: 'largest'; movementId: string; categoryId: string | null; amount: bigint; date: string; note?: string };
+  | { kind: 'largest'; movementId: string; categoryId: string | null; amount: bigint; date: string; note?: string; /** Categories of a split expense (P7-02). */ categories?: number };
 
 /**
  * Up to `limit` short observations about a period, most useful first:
@@ -117,7 +117,8 @@ export function periodNotes({ movements, period, previous, previousFull, compari
     if (movement.type !== 'expense' || movement.amount.currency !== currency || movement.date < period.from || movement.date > through) continue;
     const amount = BigInt(movement.amount.minorUnits);
     if (!largest || amount > largest.amount) {
-      largest = { kind: 'largest', movementId: movement.id, categoryId: movement.categoryId ?? null, amount, date: movement.date, note: movement.note };
+      largest = { kind: 'largest', movementId: movement.id, categoryId: movement.categoryId ?? null, amount, date: movement.date, note: movement.note,
+        ...(movement.categoryParts && movement.categoryParts.length > 1 ? { categories: movement.categoryParts.length } : {}) };
     }
   }
   // The largest expense says nothing new when it is the whole of the "new" category just noted.

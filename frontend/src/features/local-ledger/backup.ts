@@ -49,7 +49,16 @@ const accountDefaults: Record<string, BackupValue> = {
 
 const investmentAccountColumns = ['matures_on', 'maturity_minor'];
 
-const hasCategoryParts = (row: BackupRow) => typeof row.payload === 'string' && JSON.parse(row.payload).categoryParts !== undefined;
+/** Whether a stored movement is split across categories; a malformed payload is left to the row checks, which refuse it. */
+function hasCategoryParts(row: BackupRow) {
+  if (typeof row.payload !== 'string') return false;
+  try {
+    const payload: unknown = JSON.parse(row.payload);
+    return typeof payload === 'object' && payload !== null && 'categoryParts' in payload;
+  } catch {
+    return false;
+  }
+}
 
 export function serializeBackup(tables: BackupTables) {
   // Version 21 (P7-02) only when a movement is split across categories: an older client would drop the parts silently.

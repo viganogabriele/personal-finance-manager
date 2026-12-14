@@ -367,7 +367,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
           caption: t('Niente nel periodo prima'), right: <Amount value={money(note.current)} /> };
       case 'largest':
         return { ...category(note.categoryId), title: t('Spesa più alta'),
-          caption: t('{0}, il {1}', note.note || categoryName(note.categoryId), shortDate(note.date, language)), right: <Amount value={money(note.amount)} /> };
+          caption: t('{0}, il {1}', note.note || (note.categories ? t('{0} categorie', String(note.categories)) : categoryName(note.categoryId)), shortDate(note.date, language)), right: <Amount value={money(note.amount)} /> };
     }
   }
 
