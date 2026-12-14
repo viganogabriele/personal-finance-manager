@@ -324,6 +324,8 @@ Tutte funzionano in Expo Go e sul Web, senza build native.
 
 #### P7-06 · Spesa scritta a parole
 
+**Stato.** Fatta · [PR #98](https://github.com/viganogabriele/personal-finance-manager/pull/98), impilata su P7-05. 65 frasi sintetiche tutte compilate giuste; due numeri interi senza decimali né valuta lasciano l'importo vuoto invece di indovinare. Il proprietario prova la dettatura con il microfono della tastiera dell'iPhone.
+
 **Perché.** "18,40 esselunga ieri carta" è più veloce di quattro tocchi, e con la dettatura dell'iPhone diventa una spesa a voce. Gullak e alcune app con AI lo fanno; noi lo facciamo **sul telefono, gratis, senza AI a pagamento**.
 
 **Cosa vede l'utente.**

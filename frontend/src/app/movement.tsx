@@ -31,6 +31,8 @@ import {
 import { Keypad } from '@/features/quick-add/keypad';
 import { joinNoteAndTags, noteAndTagsToSave, splitNoteAndTags } from '@/features/quick-add/note-tags';
 import { partEntries, resolveCategorySplit } from '@/features/quick-add/category-split';
+import { parsePhrase } from '@/features/quick-add/phrase';
+import type { PhrasePart, PhraseResult } from '@/features/quick-add/phrase';
 import type { PartEntry } from '@/features/quick-add/category-split';
 import { defaultRefundEntry, refundSummary, resolveRefundShares } from '@/features/quick-add/refund-split';
 import type { RefundEntry, RefundMode } from '@/features/quick-add/refund-split';
@@ -49,6 +51,7 @@ const movementTypes = { expense: 'Spesa', income: 'Entrata', transfer: 'Trasferi
 type Kind = keyof typeof movementTypes;
 type Panel = 'main' | 'newCategory' | 'date' | 'refund' | 'parts';
 type Picking = 'account' | 'destination' | 'category' | 'part';
+type PhraseField = 'type' | 'amount' | 'account' | 'category' | 'date' | 'note' | 'refund';
 type ArchiveSnapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
 
 const titles = { expense: 'Nuova spesa', income: 'Nuova entrata', transfer: 'Nuovo trasferimento' } as const;
@@ -149,6 +152,12 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   const [refund, setRefund] = useState<RefundEntry[]>([]);
   /** "Dividi per categoria" (P7-02): two or more parts, or none. */
   const [parts, setParts] = useState<PartEntry[]>([]);
+  /** P7-06: the sentence typed (or dictated) and what it filled; `phraseBase` is the card before the sentence. */
+  const [phrase, setPhrase] = useState('');
+  const [parsedPhrase, setParsedPhrase] = useState<PhraseResult>();
+  const phraseBase = useRef<{ type: Kind; amount: string; accountId: string; category: string; date: string; noteText: string; refund: RefundEntry[] }>(undefined);
+  /** Fields the person changed by hand while a sentence is written: the sentence no longer overwrites them. */
+  const phraseTouched = useRef(new Set<PhraseField>());
   const [partIndex, setPartIndex] = useState(0);
   const [newPerson, setNewPerson] = useState<string>();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -174,7 +183,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
       try {
         const store = await getLocalArchive();
         const [snapshot, saved = {}, rules = [], reviewed, attached] = await Promise.all([
-          store?.snapshot(), store?.loadPreferences(), receipt && store ? store.listMerchantRules() : undefined,
+          store?.snapshot(), store?.loadPreferences(), (receipt || !id) && store ? store.listMerchantRules() : undefined,
           receipt && store ? store.listDrafts() : undefined, id && !duplicateMode ? store?.receiptPhoto('movement', id) : undefined,
         ]);
         if (!active) return;
@@ -183,7 +192,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
         if (reviewed) setLinked(new Set(reviewed.flatMap(draft => draft.movementId ? [draft.movementId] : [])));
         if (!snapshot) return;
         setPreferences(saved);
-        if (receipt) setMerchantRules(rules);
+        if (receipt || !id) setMerchantRules(rules);
         const entry = id ? snapshot.entries.find(row => row.movement.id === id) : undefined;
         if (id && (!entry || entry.movement.type === 'opening' || entry.movement.type === 'adjustment')) {
           setError('Il movimento è stato rimosso oppure appartiene alla riconciliazione.');
@@ -282,6 +291,8 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
 
   function selectType(next: Kind) {
     if (type === next) return;
+    touch('type');
+    touch('category');
     setType(next);
     
     if (next !== 'expense') setRefund([]);
@@ -299,6 +310,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
 
   const press = (key: string) => {
     verify('total');
+    touch('amount');
     setAmount(current => pressCalculatorKey(current, key, decimalSeparator, decimals));
   };
 
@@ -309,8 +321,67 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
     if (!verified.category && choices.category) { setCategory(choices.category); verify('category'); }
   }
 
-  function changeDate(value: string) { verify('date'); setDate(value); }
-  function changeAmount(value: string) { verify('total'); setAmount(value); }
+  function changeDate(value: string) { verify('date'); touch('date'); setDate(value); }
+
+  /** A change made by hand while a sentence is written: the sentence keeps away from that field from now on. */
+  function touch(field: PhraseField) {
+    if (phraseBase.current) phraseTouched.current.add(field);
+  }
+
+  /**
+   * P7-06: fills the card from the sentence. Every change starts again from the card as it was before the sentence,
+   * so deleting a word gives back what it had changed; what the person changed by hand stays. Nothing is saved until
+   * "Salva".
+   */
+  function applyPhrase(text: string) {
+    setPhrase(text);
+    if (!data) return;
+    phraseBase.current ??= { type, amount, accountId, category, date, noteText, refund };
+    const base = phraseBase.current;
+    const free = (field: PhraseField) => !phraseTouched.current.has(field);
+    if (!text.trim()) {
+      if (free('type')) setType(base.type);
+      if (free('amount')) setAmount(base.amount);
+      if (free('account')) setAccountId(base.accountId);
+      if (free('category')) setCategory(base.category);
+      if (free('date')) setDate(base.date);
+      if (free('note')) setNoteText(base.noteText);
+      if (free('refund')) setRefund(base.refund);
+      setParsedPhrase(undefined);
+      phraseBase.current = undefined;
+      phraseTouched.current = new Set();
+      return;
+    }
+    const result = parsePhrase(text, {
+      language, today: parseAccountingDate(today()), accounts: data.accounts, categories: data.categories, people,
+      rules: merchantRules.map(rule => ({ key: rule.merchant_key, categoryId: rule.category_id })),
+      defaultAccountId: free('account') ? base.accountId : accountId,
+    });
+    setParsedPhrase(result);
+    const nextType: Kind = free('type') ? result.type ?? base.type : type;
+    if (nextType !== type) setParts([]);
+    setType(nextType);
+    const nextAccount = free('account') ? result.accountId ?? base.accountId : accountId;
+    setAccountId(nextAccount);
+    const accountCurrency = data.accounts.find(item => item.id === nextAccount)?.currency ?? 'EUR';
+    // An amount in another currency than the account's is not copied: the account decides the currency.
+    if (free('amount')) {
+      setAmount(result.amountMinor !== undefined && (!result.currency || result.currency === accountCurrency)
+        ? amountInput({ currency: accountCurrency, minorUnits: result.amountMinor }) : base.amount);
+    }
+    if (free('category')) {
+      const named = result.categoryId ? data.categories.find(item => item.id === result.categoryId)?.name : undefined;
+      setCategory(nextType === 'transfer' ? '' : named ?? (nextType === base.type ? base.category : suggestedCategory(data, preferences, nextType, nextAccount)));
+    }
+    if (free('date')) setDate(result.date ?? base.date);
+    if (free('note')) setNoteText(result.note || result.tags.length ? joinNoteAndTags(result.note, result.tags.join(' ')) : base.noteText);
+    // "diviso con Marco": half each; a name not yet among the people is added when saving.
+    if (free('refund')) {
+      if (nextType === 'expense' && result.splitWith) setRefund([{ personId: result.splitWith.personId ?? `new:${result.splitWith.name}`, mode: 'half', amount: '' }]);
+      else setRefund(nextType === 'expense' ? base.refund : []);
+    }
+  }
+  function changeAmount(value: string) { verify('total'); touch('amount'); setAmount(value); }
 
 
   function close() {
@@ -382,15 +453,39 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
         return;
       }
       const photo = receipt && attach ? await retainPhoto(receipt.photo) : undefined;
+      // People named in the sentence and not saved yet are created now.
+      const sharePeople = await Promise.all(refund.map(async entry => {
+        if (!entry.personId.startsWith('new:')) return entry.personId;
+        const name = entry.personId.slice(4);
+        const existing = people.find(person => person.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+        if (existing) return existing.id;
+        const personId = randomUUID();
+        await store.savePerson({ id: personId, name, color: nextPersonColor(people) });
+        return personId;
+      }));
+      if (sharePeople.some((personId, index) => personId !== refund[index]!.personId)) {
+        // Saved: a second press after a failed save must reuse them, not create them again.
+        setRefund(current => current.map((entry, index) => ({ ...entry, personId: sharePeople[index] ?? entry.personId })));
+        setData(await store.snapshot());
+      }
       try {
         await store.saveMovement(movement, tag, splitOn ? '' : category, editing ? version?.revision : undefined, version?.generation, {
           photo,
           rememberMerchant: Boolean(receipt),
-          shares: shares.map((share, index) => ({ personId: refund[index].personId, amount: moneyFromMinorUnits(share, source.currency) })),
+          shares: shares.map((share, index) => ({ personId: sharePeople[index]!, amount: moneyFromMinorUnits(share, source.currency) })),
         });
       } catch (error) {
         if (photo) releasePhoto(photo);
         throw error;
+      }
+      // A category corrected after the sentence teaches its words: next time "panificio rossi" fills Spesa by itself.
+      // Only a real correction teaches: a category chosen by hand after the sentence, different from what it filled.
+      if (parsedPhrase && phraseTouched.current.has('category') && type === 'expense' && !splitOn && data) {
+        const chosen = data.categories.find(item => item.name === category && item.type === 'expense' && !item.archived);
+        const words = parsedPhrase.note.trim();
+        if (chosen && chosen.id !== parsedPhrase.categoryId && words && words.split(/\s+/).length <= 3) {
+          await store.saveMerchantRule(words, chosen.id).catch(() => undefined);
+        }
       }
       if (!editing) await announceSaved(store, movement.id, photo);
       close();
@@ -486,6 +581,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
 
   function startSplit() {
     verify('category');
+    touch('category');
     setParts([{ categoryId: selectedCategory?.id ?? '', amount: '' }, { categoryId: '', amount: '' }]);
     setPanel('parts');
   }
@@ -512,13 +608,16 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
     : date === shiftDay(todayDate, -1) ? t('Ieri, {0}', chipDate(date, language)) : chipDate(date, language);
 
   function toggleRefund() {
+    touch('refund');
     if (refundOn) { setRefund([]); return; }
     const saved = people.find(person => person.id === preferences.reimbursement_person);
     if (saved) setRefund([defaultRefundEntry(saved.id, preferences.reimbursement_share as ReimbursementShareChoice | undefined)]);
     else setPanel('refund');
   }
 
-  const personById = (personId: string) => people.find(person => person.id === personId);
+  // A person named in the sentence and not yet saved ("new:Giulia") shows with that name until saving creates it.
+  const personById = (personId: string) => people.find(person => person.id === personId)
+    ?? (personId.startsWith('new:') ? { id: personId, name: personId.slice(4), preferred_treatment: 'shared' as const } : undefined);
   const refundNames = refund.map(entry => personById(entry.personId)?.name ?? '').filter(Boolean);
   const refundHeadline = refundNames.length === 0 ? '' : refund.length === 1
     ? refund[0].mode === 'all' && shares[0] === total ? t('{0} ti restituisce tutto', refundNames[0])
@@ -643,10 +742,44 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
     </View>
   );
 
+  const phraseTint = (part: PhrasePart) => {
+    if (part.kind === 'category') return categoryAppearance.color;
+    if (part.kind === 'account') return sourceLook?.color ?? color.blue;
+    if (part.kind === 'amount' || part.kind === 'type') return type === 'income' ? color.positive : color.negative;
+    if (part.kind === 'date') return color.blue;
+    if (part.kind === 'split') return color.warning;
+    return color.accent;
+  };
+  const phraseField = !editing && !duplicateMode && !receipt && (
+    <View style={{ gap: 6 }}>
+      <View style={styles.noteField}>
+        <Icon name="edit" size={16} tint={color.textSecondary} />
+        <TextInput value={phrase} onChangeText={applyPhrase} editable={!busy} placeholder={t('Scrivi la spesa: 18,40 esselunga ieri carta')}
+          placeholderTextColor={color.textMuted} accessibilityLabel={t('Scrivi la spesa')} accessibilityHint={t('Compila la card mentre scrivi; non salva da sola.')}
+          autoCapitalize="none" autoCorrect={false} returnKeyType="done" style={styles.noteInput} />
+        {!!phrase && (
+          <Pressable accessibilityRole="button" accessibilityLabel={t('Cancella la frase')} hitSlop={8} onPress={() => applyPhrase('')}>
+            <Icon name="close" size={14} tint={color.textSecondary} />
+          </Pressable>
+        )}
+      </View>
+      {!!parsedPhrase?.parts.length && (
+        <View style={styles.phraseParts} accessibilityLabel={t('Riconosciuto: {0}', parsedPhrase.parts.map(part => part.text).join(', '))}>
+          {parsedPhrase.parts.map((part, index) => (
+            <View key={`${part.kind}-${index}`} style={[styles.phrasePart, { borderColor: withAlpha(phraseTint(part), 0.6), backgroundColor: withAlpha(phraseTint(part), 0.14) }]}>
+              <View style={[styles.phraseDot, { backgroundColor: phraseTint(part) }]} />
+              <Text numberOfLines={1} style={styles.phrasePartText}>{part.text}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+
   const noteField = (
     <View style={styles.noteField}>
       <Icon name="note" size={16} tint={color.textSecondary} />
-      <TextInput value={noteText} onChangeText={setNoteText} editable={!busy} placeholder={t('Nota o #etichetta')} placeholderTextColor={color.textMuted}
+      <TextInput value={noteText} onChangeText={text => { touch('note'); setNoteText(text); }} editable={!busy} placeholder={t('Nota o #etichetta')} placeholderTextColor={color.textMuted}
         accessibilityLabel={t('Nota')} returnKeyType="done" onSubmitEditing={save} autoCapitalize="sentences" style={styles.noteInput} />
     </View>
   );
@@ -740,6 +873,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
             }
             setAccountId(value);
             verify('account');
+            touch('account');
           }
         }}
         options={accountOptions(available.filter(item => item.id !== (pickingDestination ? accountId : type === 'transfer' ? destinationId : null)),
@@ -747,10 +881,10 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
         footer={<Button label={t('Nuovo conto')} icon="plus" variant="secondary" compact href="/accounts?create=1" />} />
       <Picker visible={picking === 'category'} onClose={() => setPicking(undefined)} title={t('Categoria')}
         value={selectedCategory?.id ?? ''} searchPlaceholder={t('Cerca categoria')}
-        onChange={value => { verify('category'); setCategory(categories.find(item => item.id === value)?.name ?? ''); }}
+        onChange={value => { verify('category'); touch('category'); setCategory(categories.find(item => item.id === value)?.name ?? ''); }}
         options={categoryOptions(categories, { kind: type === 'transfer' ? '' : type })}
         footer={<Button label={t('Nuova categoria')} icon="plus" variant="secondary" compact
-          onPress={() => { setPicking(undefined); setCategory(''); verify('category'); setPanel('newCategory'); }} />} />
+          onPress={() => { setPicking(undefined); setCategory(''); verify('category'); touch('category'); setPanel('newCategory'); }} />} />
       <Picker visible={picking === 'part'} onClose={() => setPicking(undefined)} title={t('Categoria della parte')}
         value={parts[partIndex]?.categoryId ?? ''} searchPlaceholder={t('Cerca categoria')}
         onChange={value => updatePart(partIndex, { categoryId: value })}
@@ -781,6 +915,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
           <View style={{ flex: 1 }}>{receiptAmount}</View>
         </View>
       ) : <ReceiptImage uri={receiptImage} height={180} />)}
+      {phraseField}
       {!receipt && <Segmented value={type} onChange={selectType}
         options={(Object.keys(movementTypes) as Kind[]).map(value => ({ value, label: t(movementTypes[value]) }))} />}
       {desktop && receiptAmount}
@@ -861,11 +996,13 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   );
 
   function toggleRefundPerson(personId: string) {
+    touch('refund');
     setRefund(current => current.some(entry => entry.personId === personId)
       ? current.filter(entry => entry.personId !== personId)
       : [...current, current.length === 0 ? defaultRefundEntry(personId, preferences.reimbursement_share as ReimbursementShareChoice | undefined) : { personId, mode: 'amount', amount: '' }]);
   }
   function updateRefund(personId: string, change: Partial<RefundEntry>) {
+    touch('refund');
     setRefund(current => current.map(entry => entry.personId === personId ? { ...entry, ...change } : entry));
   }
   function addPerson() {
@@ -1059,9 +1196,9 @@ function PickTile({ label, value, accessibilityLabel, icon, tint, onPress }: {
   );
 }
 
-/** The desktop amount field grows with the number so the currency symbol stays next to it (tabular digits). */
+/** The desktop amount field grows with the number so the currency symbol stays next to it (tabular digits; 0.57 cut "2300,00"). */
 function amountFieldWidth(text: string, fontSize: number) {
-  return Math.min(380, Math.max(2, text.length) * fontSize * 0.57 + 6);
+  return Math.min(380, Math.max(2, text.length) * fontSize * 0.62 + 6);
 }
 
 const styles = StyleSheet.create({
@@ -1113,6 +1250,10 @@ const styles = StyleSheet.create({
   refundChange: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: radius.chip, backgroundColor: color.surfaceRaised },
   refundBox: { gap: 10, padding: 12, borderRadius: radius.inset, borderWidth: 1, borderColor: color.border, backgroundColor: color.surfaceInset },
   personRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  phraseParts: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  phrasePart: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 24, paddingHorizontal: 8, borderRadius: radius.pill, borderWidth: 1, maxWidth: 200 },
+  phraseDot: { width: 6, height: 6, borderRadius: 3 },
+  phrasePartText: { fontFamily: font.medium, fontSize: 12.5, color: color.text, flexShrink: 1 },
   splitAction: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 28, paddingHorizontal: 4, marginTop: -4 },
   splitLink: { fontFamily: font.semibold, fontSize: 13, color: color.textSecondary },
   splitSummary: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, paddingHorizontal: 12, borderRadius: radius.inset,

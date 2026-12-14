@@ -3,7 +3,7 @@
 //   QUADRA_PLAYWRIGHT_PATH=<dir>/node_modules/playwright node scripts/screenshots.cjs <out-dir> [routes]
 // routes: comma separated, e.g. "/,/movements,/analysis". "@/accounts>Conto Corrente" opens /accounts and clicks
 // the link "Conto Corrente"; prefix a step with # to click a button, ~ to click a tab, instead of a link.
-// "!/tmp/scontrino.png" selects a local synthetic file. "?Controlla lo scontrino" waits for a heading.
+// "!/tmp/scontrino.png" selects a local synthetic file. "%Label=text" fills the field with that label. "?Controlla lo scontrino" waits for a heading.
 // "*Negozio=23.40" saves a payment draft (note + amount) through the new-expense form. "=246810" types on the keyboard.
 // Env: THEME=light selects the light theme; EMPTY=1 starts with an empty archive; CSV=1 tests the CSV import instead of opening the demo profile.
 // ONLY=mobile|desktop, MH / DH = viewport heights.
@@ -71,6 +71,12 @@ const server = createServer(async (request, response) => {
           if (step.startsWith('=')) { // "=246810" types on the keyboard (the lock code pad listens to it)
             await page.keyboard.type(step.slice(1));
             await page.waitForTimeout(900);
+            continue;
+          }
+          if (step.startsWith('%')) { // "%Scrivi la spesa=18,40 esselunga" fills a field by its label
+            const [label, ...value] = step.slice(1).split('=');
+            await page.getByLabel(label, { exact: true }).filter({ visible: true }).first().fill(value.join('='));
+            await page.waitForTimeout(700);
             continue;
           }
           if (step.startsWith('!')) {
