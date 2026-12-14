@@ -1,4 +1,7 @@
 {$QUADRA_WEB_HOST:quadra.example.net} {
+	# With Tailscale Serve, use http://:8080 and bind only to 127.0.0.1.
+	bind {$QUADRA_WEB_BIND:0.0.0.0 ::}
+
 	@sync path /sealed /sealed/*
 	handle @sync {
 		reverse_proxy {$QUADRA_SYNC_UPSTREAM:127.0.0.1:3040}

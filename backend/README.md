@@ -35,6 +35,8 @@ L’app sincronizza l’archivio completo usando Node/PostgreSQL. Le modifiche i
 
 ### Origine Web e API sull’homelab
 
+Per l’installazione privata via HTTPS, gli aggiornamenti con un comando e il backup pianificato, segui la [guida homelab](../project-docs/personal-finance-manager/HOMELAB.md).
+
 Costruisci la Web app con `pnpm --dir frontend build:web`. Copia il contenuto di `frontend/dist` in una cartella servita dal proxy. Usa `backend/Caddyfile.example` sullo stesso host del processo Node, impostando `QUADRA_WEB_HOST` con il nome HTTPS, `QUADRA_WEB_ROOT` con la directory della build e `QUADRA_SYNC_UPSTREAM` con l’indirizzo loopback del processo Node se usi una porta diversa da 3040. Valida la configurazione prima di avviare o ricaricare Caddy.
 
 ```sh
