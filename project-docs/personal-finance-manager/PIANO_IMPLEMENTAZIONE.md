@@ -228,6 +228,27 @@ P1 è chiusa lato agenti (resta E2). Le fasi P2, P4 e la parte app di P6 sono st
 
 Il 13 dicembre 2026 il proprietario ha chiesto di fare **tutto**: le funzioni che mancano rispetto alle app migliori della [ricerca competitiva](./COMPETITIVE_RESEARCH.md) e tutte le parti che erano congelate. Da oggi **non c'è più niente di congelato**. Restano i due vincoli di [AGENTS.md](../../AGENTS.md): **tutto gratis** (nessun servizio a pagamento, ripiego manuale sempre presente) e **solo dati sintetici**.
 
+### Stato al 14 dicembre 2026
+
+**Fatte dagli agenti (10 voci, PR impilate una sull'altra, nessuna ancora unita su `main`):**
+
+| Voce | PR | Cosa resta al proprietario |
+|---|---|---|
+| P7-02 Spesa divisa su più categorie | [#95](https://github.com/viganogabriele/personal-finance-manager/pull/95) | Prova su iPhone |
+| P7-03 Analisi per etichetta | [#96](https://github.com/viganogabriele/personal-finance-manager/pull/96) | Prova su iPhone |
+| P7-05 Riepilogo della settimana e avvisi | [#97](https://github.com/viganogabriele/personal-finance-manager/pull/97) | Notifiche con la build di sviluppo |
+| P7-06 Spesa scritta a parole | [#98](https://github.com/viganogabriele/personal-finance-manager/pull/98) | Dettatura su iPhone |
+| P2-03 Scenari della previsione | [#99](https://github.com/viganogabriele/personal-finance-manager/pull/99) | Prova su iPhone |
+| P3-01 Build di sviluppo | [#100](https://github.com/viganogabriele/personal-finance-manager/pull/100) | `eas init`, registrazione dell'iPhone, prima build |
+| P3-02 Apple Pay in "Da rivedere" | [#101](https://github.com/viganogabriele/personal-finance-manager/pull/101) | Prova con un pagamento vero |
+| P3-03 Comandi Rapidi e Siri | [#102](https://github.com/viganogabriele/personal-finance-manager/pull/102) | Prova con Siri |
+| P3-04 Widget | [#103](https://github.com/viganogabriele/personal-finance-manager/pull/103) | Team ID Apple in `app.json`, prova dei widget |
+| P3-05 TestFlight | [#104](https://github.com/viganogabriele/personal-finance-manager/pull/104) | Prima consegna a TestFlight, invito ai familiari |
+
+Per unirle: ritargare tutte su `main` e unirle in ordine, dalla #95 alla #104.
+
+**Ancora da fare (11 voci):** P6-05 Web app sull'homelab, P6-06 account per familiare, P6-07 rotazione delle chiavi dall'app, P6-08 pipeline di rilascio; P5-01 APK e test, P5-02 lettura scontrini con ML Kit, P5-03 widget e scorciatoie Android, P5-04 firma e distribuzione dell'APK; P8-01 e P8-02 spazi condivisi, P8-04 investimenti.
+
 ### Regole della coda
 
 - **Ordine.** Le fasi si fanno nell'ordine qui sotto: P7 → P2-03 → P3 → P6 → P5 → P8. Dentro una fase le voci vanno in ordine. P7-01 va fatta **per prima**: il proprietario vuole il blocco dell'app prima di usarla con i dati veri.
