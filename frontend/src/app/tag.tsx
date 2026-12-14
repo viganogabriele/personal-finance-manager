@@ -25,7 +25,6 @@ import { color, font, radius, space, type } from '@/ui/theme';
  * starts at "Tutto", because a tag usually tells an event, and is not shared with the other screens.
  */
 export default function TagScreen() {
-  const { t } = useLanguage();
   const router = useRouter();
   const { key: rawKey = '' } = useLocalSearchParams<{ key?: string }>();
   const key = tagKey(rawKey);

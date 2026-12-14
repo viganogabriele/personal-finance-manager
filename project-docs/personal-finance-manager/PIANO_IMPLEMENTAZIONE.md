@@ -340,6 +340,8 @@ Tutte funzionano in Expo Go e sul Web, senza build native.
 
 ### P2-03 — Scenari della previsione
 
+**Stato.** Fatta · [PR #99](https://github.com/viganogabriele/personal-finance-manager/pull/99), impilata su P7-06. Tabella `forecast_scenarios` (migrazione nuova), backup versione 22, chiave di sync `id`.
+
 **Perché.** La previsione risponde a "mi bastano i soldi fino allo stipendio?", ma solo per 30 giorni e con un solo "e se". PocketSmith e Monarch permettono di provare più ipotesi.
 
 **Cosa vede l'utente.** In Previsione: orizzonte di 30 giorni, 3, 6 o 12 mesi; più scenari **salvati con un nome** ("Auto nuova", "Senza abbonamenti"), ognuno con spese o entrate ipotetiche, una tantum o ripetute, e abbonamenti tolti; confronto di due scenari sullo stesso grafico con il saldo minimo di ciascuno e il giorno in cui succede; la domanda "**Posso permettermi X il giorno Y?**" con risposta sì/no e il saldo minimo dopo la spesa. Gli scenari non toccano mai il registro.

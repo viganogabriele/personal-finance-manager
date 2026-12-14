@@ -11,11 +11,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
-import { calendarOccurrences, canLinkOccurrence, dayOffset, futureLedgerChanges, projectBalance } from '@/domain/ledger/forecast';
-import type { Occurrence, OccurrenceException, Recurrence, Scenario } from '@/domain/ledger/forecast';
-import { calculateBalances } from '@/domain/ledger/ledger';
+import { calendarOccurrences, canLinkOccurrence, dayOffset } from '@/domain/ledger/forecast';
+import type { Occurrence, OccurrenceException, Recurrence } from '@/domain/ledger/forecast';
 import { parseMoney } from '@/domain/ledger/money';
-import { ForecastBalanceChart } from '@/features/insights/forecast-balance-chart';
+import { ForecastScenarios } from '@/features/insights/forecast-scenarios';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { refreshReminders, remindersAvailable, remindersEnabled, setRemindersEnabled } from '@/features/local-ledger/calendar-reminders';
 import { getLocalArchive } from '@/features/local-ledger/database';
@@ -58,11 +57,6 @@ export default function ForecastScreen() {
   const [endingRule, setEndingRule] = useState<string>();
   const [editAmount, setEditAmount] = useState('');
   const [candidateSearch, setCandidateSearch] = useState('');
-  const [scenarioOpen, setScenarioOpen] = useState(false);
-  const [scenarioDate, setScenarioDate] = useState(today);
-  const [scenarioAmount, setScenarioAmount] = useState('');
-  const [moveId, setMoveId] = useState('');
-  const [scenario, setScenario] = useState<Scenario>();
   const [notify, setNotify] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -124,28 +118,8 @@ export default function ForecastScreen() {
   const occurrenceCounts = new Map<string, number>();
   for (const item of occurrences) occurrenceCounts.set(item.date, (occurrenceCounts.get(item.date) ?? 0) + 1);
   const visibleOccurrences = calendarDay ? occurrences.filter(item => item.date === calendarDay) : occurrences;
-  let balance: ReturnType<typeof parseMoney> | undefined;
-  let base: ReturnType<typeof projectBalance> | undefined;
-  let variant: ReturnType<typeof projectBalance> | undefined;
-  let forecastError = false;
-  if (tab === 'forecast' && data && account) {
-    try {
-      const movements = data.entries.map(item => item.movement);
-      balance = calculateBalances(data.accounts, movements.filter(item => item.date <= from)).get(account.id)!;
-      const registered = futureLedgerChanges(new Map(data.accounts.map(item => [item.id, item])), account.id, movements, from, {
-        transfer: t('Trasferimento'), movement: t('Movimento registrato'),
-      });
-      base = projectBalance(account.id, balance, occurrences, from, through, undefined, registered);
-      if (scenarioOpen && scenario) {
-        variant = projectBalance(account.id, balance, occurrences, from, through, scenario, registered, t('Uscita dello scenario'));
-      }
-    } catch {
-      forecastError = true;
-    }
-  }
-
   async function perform(work: (store: LedgerArchive) => Promise<void>, failure: string, calendarChanged = false) {
-    if (operation.current) return;
+    if (operation.current) return false;
     operation.current = true;
     setBusy(true);
     setError('');
@@ -161,6 +135,7 @@ export default function ForecastScreen() {
           setError(t('Calendario salvato. Impossibile aggiornare i promemoria su questo dispositivo.'));
         }
       }
+      return true;
     } catch {
       setError(failure);
       try {
@@ -168,6 +143,7 @@ export default function ForecastScreen() {
       } catch {
         // Keep the existing calendar visible if reloading also fails.
       }
+      return false;
     } finally {
       operation.current = false;
       setBusy(false);
@@ -192,35 +168,6 @@ export default function ForecastScreen() {
     setCalendarFrom(date);
     setCalendarDay(undefined);
     setSelectedId('');
-  }
-
-  function closeScenario() {
-    setScenarioOpen(false);
-    setScenario(undefined);
-    setMoveId('');
-    setScenarioAmount('');
-    setScenarioDate(today());
-  }
-
-  function previewScenario() {
-    if (!account) return;
-    try {
-      const date = parseAccountingDate(scenarioDate.trim());
-      if (date < from || date > through) throw new Error('Date outside forecast');
-      if (moveId) {
-        if (!occurrences.some(item => item.id === moveId && item.status === 'pending' && item.rule.kind === 'expense')) {
-          throw new Error('Occurrence unavailable');
-        }
-        setScenario({ kind: 'move', id: moveId, date });
-      } else {
-        const { minorUnits } = parseMoney(normalizeAmountInput(scenarioAmount, language, account.currency), account.currency);
-        if (minorUnits <= 0) throw new Error('Expected positive amount');
-        setScenario({ kind: 'add', accountId: account.id, date, amountMinor: minorUnits });
-      }
-      setError('');
-    } catch {
-      setError(t('Usa una data nei 30 giorni della previsione e, per una nuova uscita, un importo positivo.'));
-    }
   }
 
   const addInSchedule = desktop && !visibleOccurrences.length;
@@ -387,7 +334,7 @@ export default function ForecastScreen() {
 
   return (
     <Screen tabBar={false}>
-        <PageHeader title={t('Calendario e previsione')} subtitle={t('Scadenze future e saldo dei prossimi 30 giorni')}
+        <PageHeader title={t('Calendario e previsione')} subtitle={t('Scadenze future e saldo previsto')}
           back={() => (router.canGoBack() ? router.back() : router.replace('/'))}
           actions={desktop ? <Button label={t('Abbonamenti')} icon="subscription" variant="secondary" compact href="/subscriptions" />
             : <IconButton icon="subscription" label={t('Abbonamenti')} href="/subscriptions" />} />
@@ -408,58 +355,14 @@ export default function ForecastScreen() {
             <Card>
               <SelectField label={t('Conto')} value={allAccounts ? '' : account.id} disabled={busy}
                 options={accountOptions(accounts, { balances: data?.balances, all: tab === 'calendar' && accounts.length > 1 ? t('Tutti i conti') : undefined })}
-                onChange={id => { setAccountId(id); setRule(undefined); setSelectedId(''); closeScenario(); }} />
+                onChange={id => { setAccountId(id); setRule(undefined); setSelectedId(''); }} />
             </Card>
             {tab === 'calendar' ? (
               <Columns ratios={[1, 1.6]}>{!desktop && route.occurrence ? [...calendarColumns].reverse() : calendarColumns}</Columns>
-            ) : (
-              <Columns ratios={[1, 1.6]}>{[
-                <View key="forecast-controls" style={styles.stack}>
-                {forecastError && <Text accessibilityRole="alert" style={styles.warning}>{t('Il saldo previsto supera l’intervallo di calcolo.')}</Text>}
-                {base && balance && <Card>
-                  <CardHeader icon="chartUp" title={t('Saldo minimo previsto')} />
-                  <Amount value={base.min} size={36} signed tone="auto" />
-                  <Text style={typography.caption}>{dateLabel(base.minDate)}</Text>
-                  <ListRow title={t('Saldo di partenza')} right={<Amount value={balance} signed />} />
-                  <ListRow title={t('Saldo a 30 giorni')} right={<Amount value={base.days[base.days.length - 1]?.closing ?? balance} signed tone="auto" />} />
-                </Card>}
-                <Button variant="secondary" compact label={scenarioOpen ? t('Chiudi scenario') : t('Prova uno scenario')} onPress={() => {
-                  if (scenarioOpen) closeScenario();
-                  else setScenarioOpen(true);
-                }} />
-                {scenarioOpen && <Card>
-                  <View style={styles.chips}>
-                    <Chip label={t('Aggiungi uscita simulata')} selected={!moveId} onPress={() => setMoveId('')} />
-                    {occurrences.filter(item => item.status === 'pending' && item.rule.kind === 'expense').map(item =>
-                      <Chip key={item.id} label={t('Sposta {0} del {1}', item.rule.name, dateLabel(item.date))} selected={moveId === item.id} onPress={() => setMoveId(item.id)} />)}
-                  </View>
-                  <Text style={typography.label}>{t('Data scenario')}</Text>
-                  <DatePicker label={t('Data scenario')} value={scenarioDate} onChange={setScenarioDate} min={from} max={through} />
-                  {!moveId && <Field label={t('Importo scenario')} value={scenarioAmount} onChangeText={setScenarioAmount} keyboardType="decimal-pad" />}
-                  <Button label={t('Calcola scenario')} onPress={previewScenario} />
-                  {variant && <Inset>
-                    <Text style={typography.caption}>{t('Minimo con scenario il {0}', dateLabel(variant.minDate))}</Text>
-                    <Amount value={variant.min} size={26} signed tone="auto" />
-                  </Inset>}
-                </Card>}
-                </View>,
-                <View key="forecast-results" style={styles.stack}>
-                  {base && balance && <ForecastBalanceChart from={from} through={through}
-                    opening={balance} base={base} scenario={variant} />}
-                  <Card>
-                  <CardHeader icon="list" title={variant ? t('Movimenti nello scenario') : t('Cosa cambia il saldo')} />
-                  {(variant ?? base)?.days.length === 0 && <Text style={typography.caption}>{t('Nessun movimento nei prossimi 30 giorni.')}</Text>}
-                  {(variant ?? base)?.days.map(day => <Inset key={day.date}>
-                    <ListRow title={dateLabel(day.date)} right={<Amount value={day.closing} signed />} />
-                    {day.changes.map(change => (
-                      <ListRow key={change.id} title={change.label}
-                        subtitle={change.estimated ? t('Stima') : change.registered ? t('Nel registro') : t('Programmata')}
-                        right={<Amount value={{ minorUnits: change.delta, currency: account.currency }} signed tone="auto" />} />
-                    ))}
-                  </Inset>)}
-                  </Card>
-                </View>,
-              ]}</Columns>
+            ) : data && (
+              // A new account starts from its own scenarios: nothing chosen on another account carries over.
+              <ForecastScenarios key={account.id} data={data} account={account} busy={busy} onChanged={() => undefined}
+                run={(work, failure) => perform(work, failure)} />
             )}
           </>
         )}

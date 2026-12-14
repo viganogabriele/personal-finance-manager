@@ -192,7 +192,7 @@ for (let version = 1; version <= migrations.length; version++) {
 }
 
 test('rejects backup versions outside the supported range', () => {
-  for (const version of [0, 22, 1.5]) {
+  for (const version of [0, 23, 1.5]) {
     assert.throws(() => parseBackup(JSON.stringify({ format: 'quadra-local-archive', version, tables: {} })), /Unsupported backup version/);
   }
 });
