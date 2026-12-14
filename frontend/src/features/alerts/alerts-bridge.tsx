@@ -1,10 +1,10 @@
 import type { Href } from 'expo-router';
-import { useRouter } from 'expo-router';
+import { useRootNavigationState, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
 import { getArchiveForProfile } from '@/features/local-ledger/database';
-import { subscribeLock } from '@/features/lock/store';
+import { subscribeLock, useLock } from '@/features/lock/store';
 import { useLanguage } from '@/i18n/use-language';
 
 import { alertNotificationsAvailable, refreshAlertNotifications, subscribeAlertTaps } from './notifications';
@@ -17,6 +17,13 @@ import { subscribeAlertSettings } from './settings';
 export default function AlertsBridge() {
   const { language } = useLanguage();
   const router = useRouter();
+  const navigationReady = Boolean(useRootNavigationState()?.key);
+  const { opened, locked } = useLock();
+  useEffect(() => {
+    if (!alertNotificationsAvailable || !navigationReady || !opened || locked) return;
+    return subscribeAlertTaps(href => router.push(href as Href));
+  }, [navigationReady, opened, locked, router]);
+
   useEffect(() => {
     if (!alertNotificationsAvailable) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -29,7 +36,6 @@ export default function AlertsBridge() {
     const settings = subscribeAlertSettings(refresh);
     // Turning the lock on must take the amounts out of what is already scheduled (the Sunday summary).
     const lock = subscribeLock(refresh);
-    const taps = subscribeAlertTaps(href => router.push(href as Href));
     let unsubscribeCommits: (() => void) | undefined;
     let active = true;
     void getArchiveForProfile('personal').then(archive => {
@@ -41,9 +47,8 @@ export default function AlertsBridge() {
       appState.remove();
       settings();
       lock();
-      taps();
       unsubscribeCommits?.();
     };
-  }, [language, router]);
+  }, [language]);
   return null;
 }
