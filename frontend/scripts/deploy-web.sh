@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 1 || "$1" != /* || "$1" == / ]]; then
-  printf 'Uso: bash frontend/scripts/deploy-web.sh /srv/quadra\n' >&2
+if [[ $# != 1 || "$1" != /* || "$1" == / || ! -d "$1" ]]; then
+  printf 'Uso (cartella già creata): bash frontend/scripts/deploy-web.sh /srv/quadra\n' >&2
   exit 2
 fi
 
 frontend="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-mkdir -p -- "$1/releases"
 destination="$(cd "$1" && pwd -P)"
 exec 9>"$destination/.deploy.lock"
 if ! flock -n 9; then
@@ -26,6 +25,7 @@ for file in index.html quadra.webmanifest quadra-sw.js; do
   test -s "$frontend/dist/$file"
 done
 
+install -d -m 0755 -- "$destination/releases"
 release="$(mktemp -d "$destination/releases/$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX")"
 target="releases/${release##*/}"
 cleanup() {

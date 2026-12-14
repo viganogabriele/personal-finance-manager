@@ -46,9 +46,9 @@ Dal checkout della versione che vuoi pubblicare esegui un comando:
 bash frontend/scripts/deploy-web.sh /srv/quadra
 ```
 
-La build precedente resta attiva fino a quando la nuova è pronta. Lo script conserva le versioni in `/srv/quadra/releases` e aggiorna in modo atomico il collegamento `current`. Caddy continua a servire la stessa origine senza essere riavviato. Conserva almeno la versione precedente e rimuovi manualmente le versioni superate controllando prima `readlink /srv/quadra/current`. Questo comando aggiorna l’export Web. Per un aggiornamento dell’API sync usa la procedura di servizio del tuo host.
+Prima di aggiornare esporta un backup cifrato di Quadra. La build precedente resta attiva fino a quando la nuova è pronta. Lo script conserva le versioni in `/srv/quadra/releases` e aggiorna in modo atomico il collegamento `current`. Caddy continua a servire la stessa origine senza essere riavviato. Conserva almeno la versione precedente e rimuovi manualmente le versioni superate controllando prima `readlink /srv/quadra/current`. Questo comando aggiorna l’export Web. Per un aggiornamento dell’API sync usa la procedura di servizio del tuo host.
 
-Se devi tornare indietro, ripunta `current` a una versione effettivamente presente in `releases`. Chiudi tutte le schede di Quadra, riaprila e prova Movimenti.
+Se devi tornare indietro, ripunta `current` a una versione effettivamente presente in `releases`. Apri Quadra online per scaricare il service worker della versione ripristinata. Poi chiudi tutte le schede e le finestre della PWA, riapri e prova Movimenti. In Chromium puoi verificare l’attivazione in **Application › Service Workers** senza cancellare i dati del sito. Se la nuova versione ha già migrato l’archivio locale a uno schema più recente, usa una build compatibile. Puoi provare il backup precedente in un profilo del browser separato prima di decidere come recuperare i dati.
 
 ```bash
 cd /srv/quadra
