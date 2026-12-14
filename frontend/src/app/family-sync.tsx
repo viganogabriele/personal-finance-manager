@@ -25,14 +25,14 @@ export default function FamilySyncScreen() {
 function PersonalFamilySync() {
   const { t } = useLanguage();
   const router = useRouter();
-  const [context, setContext] = useState<{ connection: SyncConnection | null; origin: string }>();
+  const [context, setContext] = useState<{ connection: SyncConnection | null; origin: string; needsUnlock: boolean }>();
   const [loadError, setLoadError] = useState(false);
   useFocusEffect(useCallback(() => {
     let active = true;
     void Promise.all([readConnection(), savedConnectionOrigin()]).then(([connection, savedOrigin]) => {
       if (!active) return;
       const browserOrigin = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : '';
-      setContext({ connection, origin: savedOrigin ?? browserOrigin });
+      setContext({ connection, origin: savedOrigin ?? browserOrigin, needsUnlock: !connection && !!savedOrigin });
       setLoadError(false);
     }).catch(() => { if (active) setLoadError(true); });
     return () => { active = false; };
@@ -44,6 +44,11 @@ function PersonalFamilySync() {
       {loadError ? <Card><Text accessibilityRole="alert" style={typography.body}>{t('Impossibile leggere lo stato di sincronizzazione.')}</Text></Card>
         : !context ? <LoadingState summary={false} />
         : context.connection ? <FamilyAdmin key={context.connection.archiveId} connection={context.connection} />
+        : context.needsUnlock ? <Card>
+          <CardHeader icon="insurance" title={t('Sblocca la sincronizzazione')} />
+          <Text style={typography.body}>{t('Sblocca il dispositivo con la chiave di recupero per gestire gli inviti familiari.')}</Text>
+          <Button label={t('Torna alla sincronizzazione')} icon="sync" fit onPress={() => router.replace('/sync')} />
+        </Card>
         : <FamilyJoin originHint={context.origin} />}
     </Screen>
   );
@@ -141,6 +146,7 @@ function FamilyJoin({ originHint }: { originHint: string }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
+  const pendingUpload = useRef<{ archiveId: string; backup: string }>(null);
 
   async function join() {
     if (running.current) return;
@@ -161,17 +167,20 @@ function FamilyJoin({ originHint }: { originHint: string }) {
         }
         const remote = syncChannel(endpoint, token);
         const archiveId = provisioning.id;
-        const { key } = await connectArchive(archive, remote, recovery, archiveId).catch(async failure => {
+        const claimedBackup = pendingUpload.current?.archiveId === archiveId ? pendingUpload.current.backup : undefined;
+        const { key } = await connectArchive(archive, remote, recovery, { archiveId, claimedBackup }).catch(async failure => {
           if (!(failure instanceof SyncHttpError) || failure.status !== 401) throw failure;
+          pendingUpload.current = { archiveId, backup };
           const claimed = await syncChannel(endpoint, invite).claimFamily(token, provisioning);
           if (claimed.archiveId !== archiveId) throw new Error('Unexpected family archive');
-          return connectArchive(archive, remote, recovery, archiveId);
+          return connectArchive(archive, remote, recovery, { archiveId, claimedBackup: backup });
         });
         try {
           await saveConnection({ origin: endpoint, token, archiveId, keyHex: bytesToHex(key), automatic: false }, recovery);
         } finally { key.fill(0); }
         setRecovery('');
         setGenerated('');
+        pendingUpload.current = null;
         router.replace('/sync');
       });
     } catch (failure) {

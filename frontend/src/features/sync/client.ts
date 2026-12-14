@@ -66,24 +66,29 @@ function openBackup(snapshot: SealedSnapshot, key: Uint8Array) {
   } finally { bytes.fill(0); }
 }
 
-export async function connectArchive(archive: LocalArchive, remote: Transport, recoveryCode: string, expectedArchiveId?: string) {
+export async function connectArchive(archive: LocalArchive, remote: Transport, recoveryCode: string,
+  { archiveId, claimedBackup }: { archiveId?: string; claimedBackup?: string } = {}) {
   const server = await remote.pull();
-  if (expectedArchiveId && server.id !== expectedArchiveId) throw new Error('Unexpected archive');
+  if (archiveId && server.id !== archiveId) throw new Error('Unexpected archive');
   const key = recoverSyncKey(server.recovery, recoveryCode, server.id);
   try {
     const backup = openBackup(server, key);
-    const local = await archive.syncSnapshot();
-    if (local.checkpoint && local.checkpoint.archiveId !== server.id) {
-      throw new Error('Disconnect the previous archive before connecting');
-    }
-    if (!local.checkpoint) {
-      if (!isEmptyArchive(local.backup) && !backupsEqual(local.backup, backup)) throw new ArchiveMergeConflict([]);
+    // The first family claim can use its own authenticated upload as the base, even after local edits.
+    const ownUpload = claimedBackup !== undefined && server.revision === 0 && backupsEqual(claimedBackup, backup);
+    for (let retry = 0; retry < (ownUpload ? 12 : 1); retry++) {
+      const local = await archive.syncSnapshot();
+      if (local.checkpoint) {
+        if (local.checkpoint.archiveId !== server.id) throw new Error('Disconnect the previous archive before connecting');
+        ensureServerRevision(server, local.checkpoint, backup);
+        return { archiveId: server.id, key };
+      }
+      if (!ownUpload && !isEmptyArchive(local.backup) && !backupsEqual(local.backup, backup)) throw new ArchiveMergeConflict([]);
       const checkpoint: SyncCheckpoint = { archiveId: server.id, revision: server.revision, base: backup, attempt: null };
-      if (!await archive.applySyncCheckpoint(local, checkpoint, backup)) throw new Error('The local archive changed. Retry the connection.');
-    } else {
-      ensureServerRevision(server, local.checkpoint, backup);
+      if (await archive.applySyncCheckpoint(local, checkpoint, ownUpload ? local.backup : backup)) {
+        return { archiveId: server.id, key };
+      }
     }
-    return { archiveId: server.id, key };
+    throw new Error('The local archive changed. Retry the connection.');
   } catch (error) {
     key.fill(0);
     throw error;

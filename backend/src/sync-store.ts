@@ -172,6 +172,12 @@ export class SyncStore {
       if (archive.mode !== 'sealed') throw new SyncError(409, 'sealed_archive_required');
       if (!device.can_manage) throw new SyncError(401, 'device_manager_required');
       if (expected !== archive.revision) throw new SyncError(409, 'archive_changed');
+      const { rowCount } = await client.query(
+        `SELECT 1 FROM quadra_sync_family_invites
+         WHERE parent_archive_id = $1 AND member_archive_id IS NOT NULL AND NOT revoked LIMIT 1`,
+        [archive.id],
+      );
+      if (rowCount) throw new SyncError(409, 'family_members_active');
       await client.query('DELETE FROM quadra_sync_pairing WHERE archive_id = $1', [archive.id]);
       await client.query(
         `DELETE FROM quadra_sync_operations AS operation USING quadra_sync_devices AS device

@@ -319,6 +319,10 @@ try {
   await text(family, 'Credenziale o codice non valido, scaduto o revocato.').waitFor();
   await button(a, 'Torna alla sincronizzazione').click();
   await text(a, 'Revisione verificata 6').waitFor();
+  await a.goto(origin + '/family-sync');
+  await text(a, 'Sblocca la sincronizzazione').waitFor();
+  await button(a, 'Torna alla sincronizzazione').click();
+  await reconnect(a, token);
 
   await button(a, 'Mostra dispositivi').click();
   await button(a, 'Prepara eliminazione della copia sul server').click();

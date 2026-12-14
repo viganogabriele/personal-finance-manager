@@ -52,7 +52,7 @@ Per ripetere la prova Web dietro Caddy, avvia Node e Caddy in locale con il data
 1. Da un dispositivo amministratore collegato apri **Sincronizzazione cifrata › Sincronizzazione in famiglia**. Crea un invito e comunica al familiare l’indirizzo HTTPS e il codice. Il codice si usa una volta entro 15 minuti per creare l’archivio.
 2. Sul proprio dispositivo il familiare apre la stessa pagina, inserisce indirizzo e codice e genera una chiave di recupero personale. Conserva la chiave prima di confermare. Se perde la risposta dal server, può riprovare con lo stesso codice e la stessa chiave.
 3. La copia cifrata parte dal registro locale del familiare. Il suo dispositivo diventa amministratore del proprio archivio e può abbinare altri dispositivi. L’amministratore che ha inviato il codice vede l’etichetta e lo stato dell’accesso. Conserva la propria copia separata.
-4. **Revoca accesso** disattiva l’invito e tutti i dispositivi dell’archivio familiare senza cancellare la copia locale o la busta cifrata sul server. L’eliminazione della copia ha un percorso separato nelle impostazioni di sincronizzazione.
+4. **Revoca accesso** disattiva l’invito e tutti i dispositivi dell’archivio familiare senza cancellare la copia locale o la busta cifrata sul server. Revoca gli accessi familiari attivi prima di eliminare la tua copia sincronizzata, così mantieni la gestione degli accessi fino alla revoca.
 
 ### Backup e ripristino del server
 

@@ -155,12 +155,15 @@ test('family invitations provision an independent sealed archive and revoke only
   assert.equal((await family(second, '/invite', { label: 'Senza permesso' }))[0], 401);
   const [, active] = await family(owner.token);
   assert.equal(active.members.find(item => item.id === id).status, 'active');
+  const removeOwner = () => call('/sealed/delete', { token: owner.token, method: 'POST', body: { expected: 0 } });
+  assert.deepEqual(await removeOwner(), [409, { code: 'family_members_active' }]);
   assert.equal((await family(owner.token, '/revoke', { id }))[0], 200);
   for (const token of [winner.token, second]) {
     assert.equal((await call('/sealed', { token }))[0], 401);
   }
   assert.equal((await call('/sealed', { token: owner.token }))[0], 200);
   assert.equal((await claim(deviceInvite.code, second))[0], 401);
+  assert.deepEqual(await removeOwner(), [200, { deleted: true }]);
 });
 
 test('sealed HTTP pairing is single-use, retryable, isolated, expiring, and revocable', { skip: !databaseUrl }, async t => {

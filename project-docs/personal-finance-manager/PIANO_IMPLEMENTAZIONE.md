@@ -247,7 +247,7 @@ Il 13 dicembre 2026 il proprietario ha chiesto di fare **tutto**: le funzioni ch
 
 **P6-05 pronta lato agenti · [PR #105](https://github.com/viganogabriele/personal-finance-manager/pull/105).** Restano la prima pubblicazione sull’homelab e la prova d’installazione su iPhone.
 
-**P6-06 pronta lato agenti.** Restano l’aggiornamento dell’API sull’homelab e la prova di un invito su iPhone.
+**P6-06 pronta lato agenti · [PR #106](https://github.com/viganogabriele/personal-finance-manager/pull/106).** Restano l’aggiornamento dell’API sull’homelab e la prova di un invito su iPhone.
 
 **Ancora da fare (9 voci):** P6-07 rotazione delle chiavi dall'app, P6-08 pipeline di rilascio; P5-01 APK e test, P5-02 lettura scontrini con ML Kit, P5-03 widget e scorciatoie Android, P5-04 firma e distribuzione dell'APK; P8-01 e P8-02 spazi condivisi, P8-04 investimenti.
 
@@ -421,7 +421,7 @@ La Web app servita dall'homelab in HTTPS, installabile come app (PWA) su desktop
 
 #### P6-06 · Account per ogni familiare
 
-**Stato.** Pronta lato agenti. Il familiare crea la chiave e la copia cifrata sul proprio dispositivo. L’amministratore vede gli inviti e può revocare l’accesso. L’aggiornamento dell’API crea la nuova tabella degli inviti su PostgreSQL. [Guida account familiari](../../backend/README.md#account-familiari)
+**Stato.** Pronta lato agenti · [PR #106](https://github.com/viganogabriele/personal-finance-manager/pull/106). Il familiare crea la chiave e la copia cifrata sul proprio dispositivo. L’amministratore vede gli inviti e può revocare l’accesso. L’aggiornamento dell’API crea la nuova tabella degli inviti su PostgreSQL. [Guida account familiari](../../backend/README.md#account-familiari)
 
 Invito di un familiare dal dispositivo amministratore, archivio separato e cifrato per ogni persona, revoca. Pagina in app che spiega a chi riceve l'invito cosa fare. Riusa abbinamento e inviti del sync.
 

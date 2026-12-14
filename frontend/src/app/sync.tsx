@@ -128,6 +128,9 @@ function PersonalSyncScreen() {
         setConflict(true);
         if (saved) publishAutomaticSyncStatus({ phase: 'error', archiveId: saved.archiveId, reason: 'conflict' });
         setError(t('Le copie hanno modifiche in conflitto. I dati sono rimasti intatti. Esporta una copia da Conti e storico prima di risolvere il conflitto.'));
+      } else if (failure instanceof SyncHttpError && failure.code === 'family_members_active') {
+        setDeleteRevision(undefined);
+        setError(t('Revoca gli accessi familiari attivi prima di eliminare questa copia dal server.'));
       } else if (failure instanceof SyncHttpError && failure.status === 401) {
         setRevoked(true);
         if (saved) publishAutomaticSyncStatus({ phase: 'error', archiveId: saved.archiveId, reason: 'revoked' });
