@@ -465,6 +465,29 @@ async function verifyRelease(browser, url) {
   await text('3 movimenti', clean).waitFor();
   await text('Pagamento in valuta estera', clean).first().waitFor();
 
+  // P7-06: a sentence fills the card (Salute from "farmacia", yesterday, the note); a corrected category is learnt.
+  await clean.goto(url + '/movement');
+  await field('Scrivi la spesa', clean).fill('farmacia 7.50 ieri #salute');
+  await button('Categoria: Salute', clean).waitFor();
+  await text('ieri', clean).first().waitFor();
+  await saveEntry(clean);
+  await clean.waitForURL(target => target.pathname !== '/movement');
+  await clean.goto(url + '/movements?period=all');
+  await text('farmacia', clean).first().waitFor();
+  await clean.goto(url + '/movement');
+  await field('Scrivi la spesa', clean).fill('edicola 2');
+  await clean.getByRole('button', { name: /^Categoria: / }).click();
+  await button('Shopping', clean).last().click();
+  // Writing more keeps what was chosen by hand.
+  await field('Scrivi la spesa', clean).fill('edicola 2 #giornali');
+  await button('Categoria: Shopping', clean).waitFor();
+  await saveEntry(clean);
+  await clean.waitForURL(target => target.pathname !== '/movement');
+  await clean.goto(url + '/movement');
+  await field('Scrivi la spesa', clean).fill('edicola 3');
+  await button('Categoria: Shopping', clean).waitFor();
+  await button('Chiudi', clean).click();
+
   // P7-05: "La tua settimana" on Home closes until next week; an alert type is switched off in Impostazioni.
   await clean.goto(url);
   await text('La tua settimana', clean).waitFor();
@@ -537,7 +560,7 @@ async function main() {
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
-  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato, lingua persistente, spesa divisa per categoria, etichette, la tua settimana e blocco con codice riusciti.`);
+  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato, lingua persistente, spesa divisa per categoria, etichette, la tua settimana, spesa scritta a parole e blocco con codice riusciti.`);
 }
 
 main().catch(error => {
