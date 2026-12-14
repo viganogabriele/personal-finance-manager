@@ -86,7 +86,7 @@ struct QuadraShortcuts: AppShortcutsProvider {
   static var appShortcuts: [AppShortcut] {
     AppShortcut(
       intent: AddExpenseIntent(),
-      // Italian in AppShortcuts.xcstrings, next to this file.
+      // Phrases are localized in each language's AppShortcuts.strings.
       phrases: ["Add an expense in \(.applicationName)", "New expense in \(.applicationName)"],
       shortTitle: "Add expense",
       systemImageName: "plus.circle"
