@@ -22,8 +22,11 @@ function dailyBalances(from: string, through: string, opening: Money, projection
   return values;
 }
 
-export function ForecastBalanceChart({ from, through, opening, base, scenario }: {
+export function ForecastBalanceChart({ from, through, opening, base, scenario, labels, accessibilityLabel }: {
   from: string; through: string; opening: Money; base: Projection; scenario?: Projection;
+  /** Names of the two lines when two scenarios are compared (P2-03). */
+  labels?: { base: string; scenario: string };
+  accessibilityLabel?: string;
 }) {
   const { t, language } = useLanguage();
   const expected = dailyBalances(from, through, opening, base);
@@ -44,7 +47,7 @@ export function ForecastBalanceChart({ from, through, opening, base, scenario }:
     <Card>
       <CardHeader icon="chartUp" title={t('Andamento del saldo previsto')} />
       <Inset>
-        <View accessible accessibilityRole="image" accessibilityLabel={t('Grafico del saldo previsto su 30 giorni')} style={styles.plot}>
+        <View accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel ?? t('Grafico del saldo previsto su 30 giorni')} style={styles.plot}>
           <View style={[styles.axis, scale === 0 && styles.flatAxis]}>
             <Text style={type.caption}>{scaleValue(high)}</Text>
             {scale > 0 && <Text style={type.caption}>{scaleValue(low)}</Text>}
@@ -66,8 +69,8 @@ export function ForecastBalanceChart({ from, through, opening, base, scenario }:
       </Inset>
       {scenario && (
         <View style={styles.legend}>
-          <Text style={type.caption}><Text style={styles.expected}>━</Text> {t('Saldo previsto')}</Text>
-          <Text style={type.caption}><Text style={styles.scenario}>┄</Text> {t('Con scenario')}</Text>
+          <Text style={type.caption}><Text style={styles.expected}>━</Text> {labels?.base ?? t('Saldo previsto')}</Text>
+          <Text style={type.caption}><Text style={styles.scenario}>┄</Text> {labels?.scenario ?? t('Con scenario')}</Text>
         </View>
       )}
     </Card>

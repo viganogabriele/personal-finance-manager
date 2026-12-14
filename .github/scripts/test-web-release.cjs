@@ -488,6 +488,24 @@ async function verifyRelease(browser, url) {
   await button('Categoria: Shopping', clean).waitFor();
   await button('Chiudi', clean).click();
 
+  // P2-03: a named scenario with a big what-if, compared with the current forecast, and "Posso permettermelo?".
+  await clean.goto(url + '/forecast');
+  await tab('Previsione', clean).click();
+  await text('Saldo minimo previsto', clean).waitFor();
+  await tab('12 mesi', clean).click();
+  await button('Nuovo scenario', clean).first().click();
+  await field('Nome dello scenario', clean).fill('Spesa grande');
+  await button('Aggiungi voce', clean).click();
+  await clean.getByLabel(/^Importo in /).filter({ visible: true }).fill('100000');
+  await button('Salva scenario', clean).click();
+  await button('Modifica «Spesa grande»', clean).waitFor();
+  await clean.getByRole('button', { name: /^Confronta con/ }).click();
+  await button('Previsione attuale', clean).last().click();
+  await text('Confronto', clean).waitFor();
+  await field('Importo', clean).fill('1');
+  await button('Verifica', clean).click();
+  await text('No, il saldo va sotto zero.', clean).waitFor();
+
   // P7-05: "La tua settimana" on Home closes until next week; an alert type is switched off in Impostazioni.
   await clean.goto(url);
   await text('La tua settimana', clean).waitFor();
@@ -560,7 +578,7 @@ async function main() {
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
-  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato, lingua persistente, spesa divisa per categoria, etichette, la tua settimana, spesa scritta a parole e blocco con codice riusciti.`);
+  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato, lingua persistente, spesa divisa per categoria, etichette, la tua settimana, spesa scritta a parole, scenari della previsione e blocco con codice riusciti.`);
 }
 
 main().catch(error => {

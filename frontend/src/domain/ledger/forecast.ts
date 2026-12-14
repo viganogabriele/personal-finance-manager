@@ -215,8 +215,11 @@ export function projectBalance(
   let min = initial;
   let minDate = from;
   const days = [];
+  // Grouped once by day: a 12-month horizon walks 365 days (P2-03).
+  const byDate = new Map<string, typeof scheduled>();
+  for (const entry of scheduled) byDate.set(entry.date, [...(byDate.get(entry.date) ?? []), entry]);
   for (let date = from; date <= through; date = dayOffset(date, 1)) {
-    const changes = scheduled.filter(entry => entry.date === date);
+    const changes = byDate.get(date) ?? [];
     if (!changes.length) continue;
     for (const change of changes) balance += BigInt(change.delta);
     const closing = moneyFromMinorUnits(Number(balance), initial.currency);

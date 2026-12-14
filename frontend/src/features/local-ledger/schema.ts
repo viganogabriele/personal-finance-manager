@@ -298,4 +298,13 @@ export const migrations = [
     PRIMARY KEY (account_id, date)
   );
   `,
+  // P2-03 · Scenari della previsione: named what-ifs on one account (items and removed subscriptions as JSON in details).
+  `
+  CREATE TABLE forecast_scenarios (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    details TEXT NOT NULL
+  );
+  `,
 ];

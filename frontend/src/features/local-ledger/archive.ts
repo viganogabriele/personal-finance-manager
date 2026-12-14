@@ -1,4 +1,6 @@
 import { postingFingerprint } from '../import-one-money/overlap.ts';
+import { validateScenario } from '../../domain/ledger/scenarios.ts';
+import type { ForecastScenario } from '../../domain/ledger/scenarios.ts';
 import { assertCategoryParts, movementCategoryIds, replaceCategory, withCategoryParts } from '../../domain/ledger/category-parts.ts';
 import { calculateBalances, getMovementPostings } from '../../domain/ledger/ledger.ts';
 import type { LedgerAccount, Movement } from '../../domain/ledger/ledger.ts';
@@ -240,7 +242,34 @@ export class LedgerArchive {
     return { preferences, budgets, valuations, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
       manualRates: await this.db.getAllAsync<{ account_id: string; date: string; currency: string; units_per_eur: string }>(
         "SELECT account_id,date,currency,units_per_eur FROM reference_rates WHERE source='manual'"),
-      quotes: await this.readReferenceQuotes(), ...await this.readCalendar() };
+      quotes: await this.readReferenceQuotes(), ...await this.readCalendar(), scenarios: await this.readScenarios() };
+  }
+
+  private async readScenarios(): Promise<ForecastScenario[]> {
+    const rows = await this.db.getAllAsync<{ id: string; name: string; account_id: string; details: string }>(
+      'SELECT id, name, account_id, details FROM forecast_scenarios ORDER BY name, id');
+    return rows.map(row => {
+      const details = JSON.parse(row.details) as Pick<ForecastScenario, 'items' | 'removed'>;
+      return { id: row.id, name: row.name, accountId: row.account_id, items: details.items, removed: details.removed };
+    });
+  }
+
+  /** P2-03: saves (or replaces) a forecast scenario. It never touches the ledger. */
+  saveScenario(scenario: ForecastScenario) {
+    return this.atomic(async () => {
+      const accounts = new Map((await this.accounts()).filter(account => !account.archived).map(account => [account.id, account]));
+      const clean = validateScenario({ ...scenario, removed: [...new Set(scenario.removed)] }, accounts);
+      const details = JSON.stringify({ items: clean.items, removed: clean.removed });
+      await this.db.runAsync(
+        `INSERT INTO forecast_scenarios (id, name, account_id, details) VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, account_id = excluded.account_id, details = excluded.details`,
+        clean.id, clean.name, clean.accountId, details,
+      );
+    });
+  }
+
+  deleteScenario(id: string) {
+    return this.atomic(() => this.db.runAsync('DELETE FROM forecast_scenarios WHERE id = ?', id));
   }
 
   private async readCalendar() {
@@ -695,7 +724,8 @@ export class LedgerArchive {
          UNION ALL SELECT 1 FROM account_valuations WHERE account_id = ?
          UNION ALL SELECT 1 FROM savings_goals WHERE account_id = ?
          UNION ALL SELECT 1 FROM reconciliations WHERE account_id = ?
-         LIMIT 1`, id, id, id, id,
+         UNION ALL SELECT 1 FROM forecast_scenarios WHERE account_id = ?
+         LIMIT 1`, id, id, id, id, id,
       );
       if (rows.length || account.maturityMinor != null || dependentAmount) throw new Error('Different decimals');
     }

@@ -14,7 +14,7 @@ import { useLanguage } from '@/i18n/use-language';
 import { Amount, Card, CardHeader, IconButton, ListRow } from '@/ui/components';
 import { formatAmount } from '@/ui/format';
 import type { IconName } from '@/ui/icon';
-import { color, space, type } from '@/ui/theme';
+import { color, type } from '@/ui/theme';
 
 import { dismissWeek, useAlertSettings } from './settings';
 import { alertText } from './text';
