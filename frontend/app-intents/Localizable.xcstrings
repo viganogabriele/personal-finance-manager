@@ -80,6 +80,166 @@
           }
         }
       }
+    },
+    "Add expense": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi spesa"
+          }
+        }
+      }
+    },
+    "Opens Quadra with the expense filled in; with amount, category and account it is saved right away.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apre Quadra con la spesa compilata; con importo, categoria e conto la salva subito."
+          }
+        }
+      }
+    },
+    "Category": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Categoria"
+          }
+        }
+      }
+    },
+    "Account": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conto"
+          }
+        }
+      }
+    },
+    "Note": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nota"
+          }
+        }
+      }
+    },
+    "Add ${amount} to ${category} from ${account}": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi ${amount} a ${category} da ${account}"
+          }
+        }
+      }
+    },
+    "Account balance": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saldo di un conto"
+          }
+        }
+      }
+    },
+    "Tells the balance of a Quadra account.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dice il saldo di un conto di Quadra."
+          }
+        }
+      }
+    },
+    "Which account?": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quale conto?"
+          }
+        }
+      }
+    },
+    "Balance of ${account}": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saldo di ${account}"
+          }
+        }
+      }
+    },
+    "Open Quadra to see the balance.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri Quadra per vedere il saldo."
+          }
+        }
+      }
+    },
+    "How much I spent this month": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quanto ho speso questo mese"
+          }
+        }
+      }
+    },
+    "Tells how much you spent this month, your share only.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dice quanto hai speso questo mese, solo la tua parte."
+          }
+        }
+      }
+    },
+    "Open Quadra to see this month's spending.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri Quadra per vedere le spese del mese."
+          }
+        }
+      }
+    },
+    "This month you spent %@.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo mese hai speso %@."
+          }
+        }
+      }
+    },
+    "Spent this month": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speso nel mese"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -1,10 +1,18 @@
-import { getPendingInvocationsAsync, removePendingInvocationAsync, useAppIntents } from 'expo-app-intents';
+import { getPendingInvocationsAsync, removePendingInvocationAsync, setEntityCatalogAsync, useAppIntents } from 'expo-app-intents';
 import type { AppIntentInvocation } from 'expo-app-intents';
+import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState, DeviceEventEmitter } from 'react-native';
 
+import { addExpenseParams, intentCatalogs } from '@/features/intents/catalog';
+import { getLock, subscribeLock } from '@/features/lock/store';
+import { useLanguage } from '@/i18n/use-language';
+
 import { getArchiveForProfile } from './database';
+import { today } from './presentation';
 import { receiveWalletDrafts, walletDraftIntent, walletDraftsUpdated } from './wallet-intake';
+
+const addExpenseIntent = 'quadra.add-expense';
 
 async function receive(invocations: AppIntentInvocation[]) {
   if (!invocations.some(invocation => invocation.name === walletDraftIntent)) return;
@@ -14,10 +22,33 @@ async function receive(invocations: AppIntentInvocation[]) {
   if (result.received > 0) DeviceEventEmitter.emit(walletDraftsUpdated);
 }
 
+/** "Aggiungi spesa" (P3-03): opens the add card, filled; with amount, category and account it saves at once. */
+async function openExpenses(invocations: readonly AppIntentInvocation[]) {
+  for (const invocation of invocations) {
+    if (invocation.name !== addExpenseIntent) continue;
+    const { amount, categoryId, accountId, note } = addExpenseParams(invocation.params);
+    await removePendingInvocationAsync(invocation.id);
+    router.push({ pathname: '/movement', params: {
+      ...(amount !== undefined ? { amount: String(amount) } : {}), ...(categoryId ? { categoryId } : {}),
+      ...(accountId ? { account: accountId } : {}), ...(note ? { note } : {}),
+      // Everything given: saved at once, with "Annulla" in the toast.
+      ...(amount !== undefined && categoryId && accountId ? { autosave: '1' } : {}),
+    } });
+  }
+}
+
+/**
+ * Wallet drafts (P3-02) and the Shortcuts/Siri actions (P3-03): receives what the intents queued, opens the add card
+ * for "Aggiungi spesa" (behind the app lock, which covers every screen) and keeps the catalogs Siri reads up to date.
+ */
 export default function AppIntentsWalletBridge() {
+  const { language } = useLanguage();
+
   useAppIntents(async (pending, recent) => {
+    const invocations = recent && !pending.some(invocation => invocation.id === recent.id) ? [...pending, recent] : pending;
     try {
-      await receive(recent && !pending.some(invocation => invocation.id === recent.id) ? [...pending, recent] : pending);
+      await receive(invocations);
+      await openExpenses(invocations);
     } catch {
       // Initialization can be retried on the next foreground delivery.
     }
@@ -25,9 +56,46 @@ export default function AppIntentsWalletBridge() {
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') void getPendingInvocationsAsync().then(receive).catch(() => {});
+      if (state === 'active') void getPendingInvocationsAsync().then(async invocations => {
+        await receive(invocations);
+        await openExpenses(invocations);
+      }).catch(() => {});
     });
     return () => subscription.remove();
   }, []);
+
+  // Catalogs for Siri: at start, when the app comes back, after every save, when the lock or the language changes.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let active = true;
+    const publish = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void (async () => {
+        const archive = await getArchiveForProfile('personal');
+        if (!archive || !active) return;
+        const snapshot = await archive.snapshot();
+        const catalogs = intentCatalogs({
+          accounts: snapshot.accounts, balances: snapshot.balances, categories: snapshot.categories,
+          movements: snapshot.entries.map(entry => entry.movement), reimbursements: snapshot.reimbursements,
+          preferredCurrency: snapshot.preferences.primary_currency, today: today(), language, locked: getLock().active,
+        });
+        await setEntityCatalogAsync('account', catalogs.account);
+        await setEntityCatalogAsync('category', catalogs.category);
+        await setEntityCatalogAsync('summary', catalogs.summary);
+      })().catch(() => {}), 800);
+    };
+    publish();
+    const appState = AppState.addEventListener('change', state => { if (state === 'active') publish(); });
+    const lock = subscribeLock(publish);
+    let commits: (() => void) | undefined;
+    void getArchiveForProfile('personal').then(archive => { if (active && archive) commits = archive.onCommit(publish); }).catch(() => {});
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+      appState.remove();
+      lock();
+      commits?.();
+    };
+  }, [language]);
   return null;
 }

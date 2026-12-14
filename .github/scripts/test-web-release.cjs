@@ -518,6 +518,24 @@ async function verifyRelease(browser, url) {
   await clean.reload();
   await clean.getByRole('button', { name: 'Carta oro 1234: Conto Corrente' }).waitFor();
 
+  // P3-03: the link "Aggiungi spesa" (Siri/Shortcuts) uses opens the card filled in, without saving it.
+  await clean.goto(url + '/movement?amount=7.5&note=' + encodeURIComponent('Da Siri'));
+  assert.equal(await amountField(clean).inputValue(), '7,50');
+  assert.equal(await field('Nota', clean).inputValue(), 'Da Siri');
+  await button('Chiudi', clean).click();
+  // With amount, category and account it saves at once (ids read from the pages, as the intent passes them).
+  await clean.goto(url + '/accounts');
+  await clean.getByRole('button', { name: /^Conto Corrente/ }).first().click();
+  await clean.waitForURL(target => target.pathname === '/account');
+  const siriAccount = new URL(clean.url()).searchParams.get('id');
+  await clean.goto(url + '/analysis');
+  const salute = await clean.getByRole('link', { name: 'Salute', exact: true }).first().getAttribute('href');
+  const siriCategory = new URL(salute, url).searchParams.get('category');
+  await clean.goto(`${url}/movement?amount=3.2&categoryId=${siriCategory}&account=${siriAccount}&note=Siri&autosave=1`);
+  await clean.waitForURL(target => target.pathname !== '/movement');
+  await clean.goto(url + '/movements?period=all');
+  await text('Siri', clean).first().waitFor();
+
   // P7-05: "La tua settimana" on Home closes until next week; an alert type is switched off in Impostazioni.
   await clean.goto(url);
   await text('La tua settimana', clean).waitFor();
@@ -590,7 +608,7 @@ async function main() {
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
-  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato, lingua persistente, spesa divisa per categoria, etichette, la tua settimana, spesa scritta a parole, scenari della previsione, Apple Pay e blocco con codice riusciti.`);
+  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato, lingua persistente, spesa divisa per categoria, etichette, la tua settimana, spesa scritta a parole, scenari della previsione, Apple Pay, Comandi Rapidi e blocco con codice riusciti.`);
 }
 
 main().catch(error => {

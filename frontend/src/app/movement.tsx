@@ -118,7 +118,13 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   const router = useRouter();
   const { desktop, ready } = useLayout();
   const { height } = useWindowDimensions();
-  const { id, duplicate, account, origin, categoryId, kind: startKind, from, to } = useLocalSearchParams<{ id?: string; duplicate?: string; account?: string; origin?: string; categoryId?: string; kind?: string; from?: string; to?: string }>();
+  const { id, duplicate, account, origin, categoryId, kind: startKind, from, to, amount: linkedAmount, note: linkedNote, autosave } = useLocalSearchParams<{
+    id?: string; duplicate?: string; account?: string; origin?: string; categoryId?: string; kind?: string; from?: string; to?: string;
+    /** P3-03 · from Siri/Shortcuts: the amount as a plain number ("18.4"), a note, and "1" to save at once. */
+    amount?: string; note?: string; autosave?: string;
+  }>();
+  /** Saved once, as soon as the card is filled, when Siri gave amount, category and account. */
+  const autoSave = useRef(autosave === '1');
   const duplicateMode = duplicate === '1';
   const editing = Boolean(id && !duplicateMode);
   const [archive, setArchive] = useState<LedgerArchive | null>();
@@ -264,6 +270,18 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
           const kind = tile?.type ?? (startKind === 'income' ? 'income' : 'expense');
           setType(kind);
           setCategory(tile?.name ?? suggestedCategory(snapshot, saved, kind, suggestedAccount));
+          // From Siri: the amount in the account's currency, and the note.
+          const siriAccount = snapshot.accounts.find(item => item.id === suggestedAccount);
+          const siriAmount = Number(linkedAmount);
+          if (linkedAmount && siriAccount && Number.isFinite(siriAmount) && siriAmount > 0) {
+            try {
+              setAmount(amountInput(parseMoney(String(siriAmount), siriAccount.currency)));
+            } catch {
+              autoSave.current = false;
+            }
+          } else autoSave.current = false;
+          if (linkedNote) setNoteText(linkedNote);
+          if (!tile || account !== suggestedAccount) autoSave.current = false;
         }
       } catch {
         if (active) setError(openFailed);
@@ -272,7 +290,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
     return () => { active = false; };
     // amountInput follows the language: changing it must not reload the form and drop what the person typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [account, categoryId, duplicateMode, id, startKind, from, to, attempt, receipt?.photo, parsed]);
+  }, [account, categoryId, duplicateMode, id, startKind, from, to, attempt, receipt?.photo, parsed, linkedAmount, linkedNote]);
 
   async function run(work: (store: LedgerArchive) => Promise<void>, message: string) {
     if (!archive || operation.current) return;
@@ -513,6 +531,13 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
       showToast(t(savedMessages[type]));
     }
   }
+
+  // P3-03: "Aggiungi spesa" from Siri with everything given is saved as soon as the card is ready.
+  useEffect(() => {
+    if (!autoSave.current || !canSave || busy) return;
+    autoSave.current = false;
+    save();
+  });
 
   function saveAsDraft() {
     if (splitOn) return;

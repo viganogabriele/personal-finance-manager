@@ -1,0 +1,59 @@
+import { isInvestmentAccount } from '../../domain/ledger/investments.ts';
+import type { LedgerAccount, Movement } from '../../domain/ledger/ledger.ts';
+import type { CurrencyCode, Money } from '../../domain/ledger/money.ts';
+import { ownShareMovements } from '../../domain/ledger/reimbursements.ts';
+import type { Reimbursements } from '../../domain/ledger/reimbursements.ts';
+import { formatAmount, monthLabel } from '../../ui/format.ts';
+import type { Language } from '../../ui/format.ts';
+import { flowTotals, monthPeriod, primaryCurrency } from '../insights/summary.ts';
+
+/** The same shape as expo-app-intents' AppIntentEntity, kept here so the catalogs stay testable in Node. */
+export type IntentEntity = { id: string; title: string; subtitle?: string; synonyms?: string[]; metadata?: Record<string, string> };
+
+/**
+ * P3-03 · What Siri and Shortcuts can read without starting Quadra: the open accounts (with their balance), the
+ * expense categories and this month's spending ("di tasca tua"). With the app lock on no amount is published, so
+ * "Saldo del conto" answers "Apri Quadra".
+ */
+export function intentCatalogs(input: {
+  accounts: readonly LedgerAccount[];
+  balances: ReadonlyMap<string, Money>;
+  categories: readonly { id: string; name: string; type: 'expense' | 'income'; archived?: boolean | number }[];
+  movements: readonly Movement[];
+  reimbursements: Reimbursements;
+  preferredCurrency?: string;
+  today: string;
+  language: Language;
+  locked: boolean;
+}) {
+  const money = (value: Money) => formatAmount(value, input.language);
+  const account: IntentEntity[] = input.accounts.filter(item => !item.archived).map(item => {
+    const balance = input.balances.get(item.id);
+    return {
+      id: item.id, title: item.name, subtitle: item.currency,
+      ...(input.locked || !balance ? {} : { metadata: { balance: money(balance) } }),
+    };
+  });
+  const category: IntentEntity[] = input.categories.filter(item => item.type === 'expense' && !item.archived)
+    .map(item => ({ id: item.id, title: item.name }));
+  const currency: CurrencyCode = primaryCurrency(input.accounts.filter(item => !isInvestmentAccount(item)), input.preferredCurrency);
+  const month = input.today.slice(0, 7);
+  const spent = flowTotals(ownShareMovements(input.movements, input.reimbursements), monthPeriod(month), currency).expense;
+  const summary: IntentEntity[] = [{
+    id: 'month', title: monthLabel(month, input.language),
+    ...(input.locked ? {} : { metadata: { spent: formatAmount(spent, input.language) } }),
+  }];
+  return { account, category, summary };
+}
+
+/** The add-expense action's parameters, as the native intent sends them ("18.4", ids, optional note). */
+export function addExpenseParams(params: Record<string, unknown>) {
+  const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+  const amount = Number(text(params.amount));
+  return {
+    amount: Number.isFinite(amount) && amount > 0 ? amount : undefined,
+    categoryId: text(params.categoryId) || undefined,
+    accountId: text(params.accountId) || undefined,
+    note: text(params.note) || undefined,
+  };
+}
