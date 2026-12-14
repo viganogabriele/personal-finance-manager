@@ -10,7 +10,7 @@
 **A local-first personal finance manager for iPhone and the web.**
 
 Fast expense entry, clear spending analysis and a 30-day cash-flow forecast.
-No account, no subscription, no data leaving your device unless you choose to sync.
+No account or subscription. Your financial records stay on your device by default.
 
 [![Expo SDK 58](https://img.shields.io/badge/Expo-SDK%2058-000020?logo=expo&logoColor=white)](https://docs.expo.dev/versions/v58.0.0/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](frontend/tsconfig.json)
@@ -31,7 +31,7 @@ No account, no subscription, no data leaving your device unless you choose to sy
 
 Quadra is a personal finance app built as a replacement for 1Money after a move from Android to iOS. It covers the day-to-day workflow of a manual expense tracker, imports an existing 1Money history, and adds the planning and analysis features that were missing.
 
-The app is a single Expo codebase that runs on iPhone, on the desktop web with a dedicated multi-column layout, and on Android.
+Quadra uses one Expo codebase for iPhone and the web, with a dedicated multi-column layout on desktop. Android distribution is planned.
 
 ## Features
 
@@ -103,7 +103,7 @@ The app is a single Expo codebase that runs on iPhone, on the desktop web with a
 
 | Platform | Status | Notes |
 | --- | --- | --- |
-| **iOS** | Primary target | Expo Go for development; EAS builds and TestFlight for native features (Face ID, Apple Pay capture, Shortcuts, widgets). |
+| **iOS** | Primary target | Expo Go for development; EAS builds and TestFlight for native features (Face ID, Apple Pay capture, Shortcuts, widgets as native features roll out). |
 | **Web** | Supported | Sidebar navigation and multi-column layouts from 1024 px; installable and usable offline after the first visit. |
 | **Android** | Planned | Same codebase; signed APK distribution. |
 
