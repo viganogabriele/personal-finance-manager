@@ -372,7 +372,7 @@ Profilo `development` in `eas.json` sul piano gratuito di EAS (o build locale da
 
 #### P3-03 · Comandi Rapidi e Siri
 
-**Stato.** Fatta lato agenti · PR in revisione (ramo `feat/p3-03-comandi-rapidi`). Restano le prove con Siri sulla build di sviluppo, nella lista di [BUILD_IPHONE.md](./BUILD_IPHONE.md).
+**Stato.** Fatta lato agenti · [PR #102](https://github.com/viganogabriele/personal-finance-manager/pull/102). Restano le prove con Siri sulla build di sviluppo, nella lista di [BUILD_IPHONE.md](./BUILD_IPHONE.md).
 
 Azioni dell'app: **Aggiungi spesa** (importo, categoria, conto: apre la card compilata o salva diretto se tutti i campi ci sono), **Saldo di un conto**, **Quanto ho speso questo mese**. Frasi italiane e inglesi. Rispettano il blocco di P7-01.
 
