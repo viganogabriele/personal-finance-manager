@@ -1,6 +1,5 @@
 import { parseAccountingDate } from '../../domain/ledger/accounting-date.ts';
-import { type CurrencyCode, parseMoney } from '../../domain/ledger/money.ts';
-import { normalizeAmountInput } from '../../ui/format.ts';
+import { parseReportedAmount } from '../../domain/ledger/wallet.ts';
 import type { DraftCapture } from '../../domain/ledger/payment-draft.ts';
 
 export const walletDraftIntent = 'quadra.wallet-draft';
@@ -22,17 +21,14 @@ function detailsFrom(params: Record<string, unknown>): DraftCapture['details'] {
   } catch {
     // Leave an unavailable or unsupported date for review.
   }
-  try {
-    const currency = reportedCurrency.toUpperCase();
-    const candidate = parseMoney(normalizeAmountInput(reportedAmount, 'en', currency as CurrencyCode), currency);
-    if (candidate.minorUnits > 0) amount = candidate;
-  } catch {
-    // Leave an unavailable or unsupported amount for review.
-  }
+  // As Shortcuts shows it ("€18,40", "18,40 €", "EUR 18.40"); unclear amounts stay as text for review.
+  amount = parseReportedAmount(reportedAmount, reportedCurrency);
   const cardAlias = readText(params.cardAlias);
+  const receivedAt = readText(params.receivedAt);
   return {
     date, amount, accountId: null, merchant: readText(params.merchant), category: '', note: '',
     ...(cardAlias ? { cardAlias } : {}),
+    ...(receivedAt && Number.isFinite(Date.parse(receivedAt)) ? { reportedAt: new Date(receivedAt).toISOString() } : {}),
     ...(!amount && reportedAmount ? { reportedAmount } : {}),
     ...(!amount && reportedCurrency ? { reportedCurrency } : {}),
   };

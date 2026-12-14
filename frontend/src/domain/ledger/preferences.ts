@@ -1,3 +1,4 @@
+import { validWalletCards } from './wallet.ts';
 import { parseCurrencyCode } from './money.ts';
 
 /**
@@ -16,6 +17,8 @@ export const preferenceKeys = [
   'investments_enabled',
   /** Ids of the income categories that count as investment returns (interest), separated by commas. */
   'interest_categories',
+  /** P3-02: Wallet cards linked to accounts, as JSON (card key → account id). */
+  'wallet_cards',
 ] as const;
 
 export type PreferenceKey = (typeof preferenceKeys)[number];
@@ -43,6 +46,13 @@ export function parsePreference(key: unknown, value: unknown): string {
       return value;
     case 'interest_categories':
       if (value.length > 2000 || !/^[^,\s]+(,[^,\s]+)*$/.test(value)) throw new Error('Invalid preference');
+      return value;
+    case 'wallet_cards':
+      try {
+        if (!validWalletCards(value)) throw new Error('Invalid preference');
+      } catch {
+        throw new Error('Invalid preference');
+      }
       return value;
     case 'month_start_day': {
       if (!/^\d{1,2}$/.test(value) || Number(value) < 1 || Number(value) > 28) throw new Error('Invalid preference');

@@ -84,6 +84,7 @@ export default function SettingsScreen() {
   const data = (
     <SettingsGroup title={t('Dati')}>
       <SettingRow icon="download" title={t('Importa da 1Money')} href="/import" />
+      <SettingRow icon="contactless" title={t('Collega Apple Pay')} href="/apple-pay" />
       <SettingRow icon="upload" title={t('Backup ed export')} href="/archive" />
       <SettingRow icon="help" title={t('Come proteggere i tuoi dati')} href="/backup-guide" last={profile !== 'personal'} />
       {profile === 'personal' && <SettingRow icon="sync" title={t('Sincronizzazione cifrata')} href="/sync" last

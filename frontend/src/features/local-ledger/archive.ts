@@ -1,5 +1,6 @@
 import { postingFingerprint } from '../import-one-money/overlap.ts';
 import { validateScenario } from '../../domain/ledger/scenarios.ts';
+import { cardKey, isDuplicatePayment, parseWalletCards } from '../../domain/ledger/wallet.ts';
 import type { ForecastScenario } from '../../domain/ledger/scenarios.ts';
 import { assertCategoryParts, movementCategoryIds, replaceCategory, withCategoryParts } from '../../domain/ledger/category-parts.ts';
 import { calculateBalances, getMovementPostings } from '../../domain/ledger/ledger.ts';
@@ -1129,6 +1130,19 @@ export class LedgerArchive {
     return this.atomic(async () => {
       if (!capture.externalId.trim()) throw new Error('Draft source key is required');
       validateDraft(capture.details);
+      if (capture.source === 'wallet') {
+        // P3-02: the same payment delivered twice is one draft; the card picks its account, the shop its category.
+        // Only deliveries without a transaction id can be the same payment twice: with an id, the key already says it.
+        if (capture.externalId.startsWith('invocation:')) {
+          const [existing] = await this.db.getAllAsync<{ id: string }>(
+            "SELECT id FROM payment_drafts WHERE source = 'wallet' AND external_id = ?", capture.externalId);
+          const recent = existing ? [] : await this.db.getAllAsync<DraftRow>(
+            "SELECT * FROM payment_drafts WHERE source = 'wallet' AND external_id LIKE 'invocation:%' ORDER BY rowid DESC LIMIT 50");
+          const twin = recent.find(row => isDuplicatePayment(capture.details, [{ source: row.source, original: JSON.parse(row.original) as DraftDetails }]));
+          if (twin) return twin.id;
+        }
+        capture = { ...capture, details: await this.walletDetails(capture.details) };
+      }
       const payload = JSON.stringify(capture.details);
       await this.db.runAsync(
         `INSERT INTO payment_drafts (id, source, external_id, original, details, created_at, status)
@@ -1143,6 +1157,17 @@ export class LedgerArchive {
       }
       return stored.id;
     });
+  }
+
+  /** Account from the card's link, when the currency matches and the account is open; changeable while reviewing. */
+  private async walletDetails(details: DraftDetails): Promise<DraftDetails> {
+    const preferences = await this.readPreferences();
+    const accountId = details.accountId ?? parseWalletCards(preferences.wallet_cards)[cardKey(details.cardAlias ?? '')] ?? null;
+    const [account] = accountId ? await this.db.getAllAsync<{ currency: string; archived: number }>(
+      'SELECT currency, archived FROM accounts WHERE id = ?', accountId) : [];
+    const usable = account && !account.archived && (!details.amount || details.amount.currency === account.currency);
+    // The category is proposed by the review screen from the shop's rule (with "come l'ultima volta"), not fixed here.
+    return { ...details, accountId: usable ? accountId : details.accountId };
   }
 
   listDrafts() {

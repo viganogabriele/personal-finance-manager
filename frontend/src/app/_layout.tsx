@@ -69,6 +69,7 @@ export default function RootLayout() {
         <Stack.Screen name="settings" />
         <Stack.Screen name="people" />
         <Stack.Screen name="tags" />
+        <Stack.Screen name="apple-pay" />
         <Stack.Screen name="tag" />
         <Stack.Screen name="person" />
         <Stack.Screen name="import" />
