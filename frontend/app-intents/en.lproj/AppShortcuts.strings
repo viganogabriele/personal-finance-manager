@@ -1,0 +1,9 @@
+"Add an expense in ${applicationName}" = "Add an expense in ${applicationName}";
+"New expense in ${applicationName}" = "New expense in ${applicationName}";
+"Account balance in ${applicationName}" = "Account balance in ${applicationName}";
+"Balance of ${account} in ${applicationName}" = "Balance of ${account} in ${applicationName}";
+"How much did I spend this month in ${applicationName}" = "How much did I spend this month in ${applicationName}";
+"Spending this month in ${applicationName}" = "Spending this month in ${applicationName}";
+"Add expense" = "Add expense";
+"Account balance" = "Account balance";
+"Spent this month" = "Spent this month";

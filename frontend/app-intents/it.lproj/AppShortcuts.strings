@@ -1,0 +1,9 @@
+"Add an expense in ${applicationName}" = "Aggiungi una spesa in ${applicationName}";
+"New expense in ${applicationName}" = "Nuova spesa in ${applicationName}";
+"Account balance in ${applicationName}" = "Saldo del conto in ${applicationName}";
+"Balance of ${account} in ${applicationName}" = "Saldo di ${account} in ${applicationName}";
+"How much did I spend this month in ${applicationName}" = "Quanto ho speso questo mese in ${applicationName}";
+"Spending this month in ${applicationName}" = "Spese del mese in ${applicationName}";
+"Add expense" = "Aggiungi spesa";
+"Account balance" = "Saldo di un conto";
+"Spent this month" = "Speso nel mese";
