@@ -236,7 +236,7 @@ export function parsePhrase(text: string, context: PhraseContext): PhraseResult 
       if (tokens[index - 1]?.key === 'the') mark(index - 1, 'date');
       record(index, 'date', 'day before yesterday'); continue;
     }
-    if (token.key in weekdays) {
+    if (Object.hasOwn(weekdays, token.key)) {
       const target = weekdays[token.key]!;
       const current = new Date(`${today}T00:00:00Z`).getUTCDay();
       const before = tokens[index - 1]?.key === 'scorso' || tokens[index - 1]?.key === 'last';
@@ -265,7 +265,7 @@ export function parsePhrase(text: string, context: PhraseContext): PhraseResult 
     // "12 novembre [2025]" and "november 12"
     // A short month that is also a word ("mar", "set", "may") makes a date only when another number is left for the amount.
     const clearMonth = (word: Token, ...used: number[]) => word.key.length > 4 || otherNumber(...used);
-    if (/^\d{1,2}$/.test(raw) && next && next.key in months && clearMonth(next, index, index + 1)) {
+    if (/^\d{1,2}$/.test(raw) && next && Object.hasOwn(months, next.key) && clearMonth(next, index, index + 1)) {
       const yearToken = tokens[index + 2];
       const year = yearToken && /^\d{4}$/.test(yearToken.key) ? Number(yearToken.key) : undefined;
       const date = pastDate(today, months[next.key]!, Number(raw), year);
@@ -275,7 +275,7 @@ export function parsePhrase(text: string, context: PhraseContext): PhraseResult 
         record(index, 'date', `${token.text} ${next.text}`); result.date = date; continue;
       }
     }
-    if (token.key in months && next && /^\d{1,2}(st|nd|rd|th)?$/.test(next.key) && clearMonth(token, index, index + 1)) {
+    if (Object.hasOwn(months, token.key) && next && /^\d{1,2}(st|nd|rd|th)?$/.test(next.key) && clearMonth(token, index, index + 1)) {
       const date = pastDate(today, months[token.key]!, Number(next.key.replace(/\D+$/, '')));
       if (date) { mark(index, 'date'); mark(index + 1, 'date'); record(index, 'date', `${token.text} ${next.text}`); result.date = date; continue; }
     }
@@ -292,7 +292,8 @@ export function parsePhrase(text: string, context: PhraseContext): PhraseResult 
   let currency: CurrencyCode | undefined;
   tokens.forEach((token, index) => {
     if (token.used) return;
-    const code = currencyWords[token.key] ?? (/^[A-Z]{3}$/.test(token.text) && Object.hasOwn(currencyDecimals, token.text) ? token.text as CurrencyCode : undefined);
+    const code = Object.hasOwn(currencyWords, token.key) ? currencyWords[token.key]
+      : /^[A-Z]{3}$/.test(token.text) && Object.hasOwn(currencyDecimals, token.text) ? token.text as CurrencyCode : undefined;
     if (code && !currency) {
       currency = code;
       mark(index, 'amount');

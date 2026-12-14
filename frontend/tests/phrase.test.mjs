@@ -24,6 +24,7 @@ const context = language => ({ language, today, accounts, categories, people, ru
 
 // [phrase, language, expected]. Fields not listed must be empty (no account, no date…), the type defaults to expense.
 const cases = [
+  ['constructor 18,40', 'it', { amount: 1840, note: 'constructor' }],
   ['18,40 esselunga ieri carta', 'it', { amount: 1840, category: 'Spesa alimentare', date: '2026-11-17', account: 'card', note: 'esselunga' }],
   ['12 bar', 'it', { amount: 1200, category: 'Bar e caffè' }],
   ['caffè 1,20', 'it', { amount: 120, category: 'Bar e caffè' }],
