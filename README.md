@@ -45,7 +45,7 @@ Quadra uses one Expo codebase for iPhone and the web, with a dedicated multi-col
 | **Investments** | Savings bonds, term deposits and ETFs with contributions, current value and gross return. |
 | **Debts and refunds** | Loans given and taken, partial repayments, money owed back to you. |
 | **Receipts** | Upload a receipt photo; Quadra reads the amount and you confirm it. |
-| **Import** | 1Money CSV import with duplicate protection, plus a column mapper for other CSV layouts. |
+| **Import** | 1Money CSV import with duplicate protection. |
 | **Security** | App lock with Face ID or passcode, encrypted backups, optional end-to-end encrypted sync. |
 
 ## Screenshots
