@@ -18,6 +18,7 @@ import { StarterCategoriesCard } from '@/features/categories/starter-card';
 import type { CategoryEditorTarget } from '@/features/categories/category-editor';
 import { actionLook, CategoryTile, tileHeight } from '@/features/categories/category-tile';
 import { ReceiveSheet } from '@/features/commitments/receive-sheet';
+import { WeeklyCard } from '@/features/alerts/weekly-card';
 import { occurrenceHref, upcomingOccurrences } from '@/features/commitments/upcoming';
 import { DemoControls } from '@/features/demo/controls';
 import { accountAppearance, lookups, movementVisual } from '@/features/insights/rows';
@@ -298,6 +299,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
         )}
         {starter}
         {categoriesShown}
+        <WeeklyCard snapshot={snapshot} />
         <UpcomingCard snapshot={snapshot} limit={3} />
         {overlays}
       </View>
@@ -309,7 +311,7 @@ function Overview({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; ar
     <View style={styles.stack}>
       {header}
       <View style={styles.columns}>
-        <View style={[styles.main, styles.stack]}>{starter}{categoriesShown}</View>
+        <View style={[styles.main, styles.stack]}>{starter}{categoriesShown}<WeeklyCard snapshot={snapshot} /></View>
         <View style={styles.side}>
           <BalanceCard snapshot={snapshot} currency={currency} />
           <PaceCard movements={movements} currency={code} />

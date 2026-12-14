@@ -125,6 +125,13 @@ export class LedgerArchive {
   private cachedSnapshot?: { revision: number | string; snapshot: Awaited<ReturnType<LedgerArchive['readSnapshot']>> };
   private readonly db: LedgerDatabase;
   private readonly createId: () => string;
+  private readonly commitListeners = new Set<() => void>();
+
+  /** Called after every saved change (P7-05: the alerts are worked out again). Returns the unsubscribe function. */
+  onCommit(listener: () => void) {
+    this.commitListeners.add(listener);
+    return () => { this.commitListeners.delete(listener); };
+  }
 
   constructor(db: LedgerDatabase, createId: () => string) {
     this.db = db;
@@ -145,6 +152,9 @@ export class LedgerArchive {
       try {
         const result = await work();
         await this.db.execAsync('COMMIT');
+        for (const listener of this.commitListeners) {
+          try { listener(); } catch { /* An observer cannot undo a saved change. */ }
+        }
         return result;
       } catch (error) {
         await this.db.execAsync('ROLLBACK');

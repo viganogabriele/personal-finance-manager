@@ -6,6 +6,7 @@ import { DemoControls } from '@/features/demo/controls';
 import { useProfile } from '@/features/demo/profile';
 import { movementTags } from '@/features/insights/tags';
 import type { PreferenceKey, ReimbursementShareChoice } from '@/domain/ledger/preferences';
+import { AlertSettings } from '@/features/alerts/alert-settings';
 import { SecuritySettings } from '@/features/lock/security-settings';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { setInvestmentsEnabled } from '@/features/preferences/use-investments';
@@ -128,9 +129,9 @@ export default function SettingsScreen() {
         // Two columns: what you set while using the app on the left, the app itself and its data on the right.
         <View style={styles.pair}>
           <View style={[styles.cell, styles.column]}>{quick}{organize}<SecuritySettings /></View>
-          <View style={[styles.cell, styles.column]}>{app}{data}</View>
+          <View style={[styles.cell, styles.column]}>{app}{data}<AlertSettings /></View>
         </View>
-      ) : <View style={{ gap: space.lg }}>{quick}{organize}{data}<SecuritySettings />{app}</View>}
+      ) : <View style={{ gap: space.lg }}>{quick}{organize}{data}<SecuritySettings /><AlertSettings />{app}</View>}
       {demo}
 
       <Picker visible={editing === 'account'} onClose={() => setEditing(undefined)} title={t('Conto predefinito')} value={account?.id ?? ''}
