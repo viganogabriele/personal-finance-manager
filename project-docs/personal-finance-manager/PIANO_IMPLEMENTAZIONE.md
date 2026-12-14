@@ -303,7 +303,7 @@ Tutte funzionano in Expo Go e sul Web, senza build native.
 
 #### P7-05 · Riepilogo della settimana e avvisi
 
-**Stato.** Fatta · PR in revisione (ramo `feat/p7-05-avvisi`, impilata su P7-03). Le notifiche su iPhone non esistono in Expo Go: si provano con la build di sviluppo di P3-01; in Expo Go e sul Web gli avvisi sono nella card.
+**Stato.** Fatta · [PR #97](https://github.com/viganogabriele/personal-finance-manager/pull/97), impilata su P7-03. Le notifiche su iPhone non esistono in Expo Go: si provano con la build di sviluppo di P3-01; in Expo Go e sul Web gli avvisi sono nella card.
 
 **Perché.** Emma, Copilot e Monarch dicono cosa sta succedendo senza che tu debba aprire i grafici. Oggi Quadra avvisa solo delle scadenze.
 
