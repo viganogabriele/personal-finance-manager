@@ -81,6 +81,14 @@ Ognuna di queste prove si fa solo con la build di sviluppo. Segna l'esito nella 
 - [ ] Due pagamenti uguali a qualche minuto di distanza (ad esempio due caffè): restano due bozze.
 - [ ] Annota qui come iOS chiama i campi del trigger "Transazione" (Esercente, Importo, Carta o pass…), per correggere la guida se serve.
 
+**P3-03 · Comandi Rapidi e Siri**
+- [ ] «Ehi Siri, aggiungi una spesa in Quadra»: Quadra si apre sulla card (dopo lo sblocco, se il blocco è attivo).
+- [ ] In Comandi Rapidi, «Aggiungi spesa» con importo, categoria e conto: la spesa si salva da sola, con «Annulla» nel messaggio; senza un campo si apre la card compilata.
+- [ ] «Ehi Siri, saldo di Conto Corrente in Quadra»: Siri dice il saldo. Con il blocco di Quadra attivo risponde «Apri Quadra per vedere il saldo».
+- [ ] «Quanto ho speso questo mese in Quadra»: la cifra di tasca tua del mese; il 1° del mese, prima di aprire Quadra, risponde «Apri Quadra…».
+- [ ] Le frasi funzionano con Siri in italiano e in inglese.
+- [ ] Con l'iPhone bloccato Siri chiede di sbloccarlo prima di dire saldo o spese.
+
 **Generale**
 - [ ] L'icona, il nome "Quadra" e la schermata d'avvio sono giusti.
 - [ ] Il tema scuro e il chiaro seguono le impostazioni.

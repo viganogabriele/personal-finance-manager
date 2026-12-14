@@ -31,6 +31,7 @@ import {
 import { Keypad } from '@/features/quick-add/keypad';
 import { joinNoteAndTags, noteAndTagsToSave, splitNoteAndTags } from '@/features/quick-add/note-tags';
 import { partEntries, resolveCategorySplit } from '@/features/quick-add/category-split';
+import { takeAutosaveToken } from '@/features/intents/autosave';
 import { parsePhrase } from '@/features/quick-add/phrase';
 import type { PhrasePart, PhraseResult } from '@/features/quick-add/phrase';
 import type { PartEntry } from '@/features/quick-add/category-split';
@@ -123,8 +124,9 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
     /** P3-03 · from Siri/Shortcuts: the amount as a plain number ("18.4"), a note, and "1" to save at once. */
     amount?: string; note?: string; autosave?: string;
   }>();
-  /** Saved once, as soon as the card is filled, when Siri gave amount, category and account. */
-  const autoSave = useRef(autosave === '1');
+  /** Saved once, as soon as the card is filled, when Siri gave amount, category and account (token from the bridge). */
+  const [autoSaveAllowed] = useState(() => takeAutosaveToken(autosave));
+  const autoSave = useRef(autoSaveAllowed);
   const duplicateMode = duplicate === '1';
   const editing = Boolean(id && !duplicateMode);
   const [archive, setArchive] = useState<LedgerArchive | null>();
@@ -275,13 +277,15 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
           const siriAmount = Number(linkedAmount);
           if (linkedAmount && siriAccount && Number.isFinite(siriAmount) && siriAmount > 0) {
             try {
-              setAmount(amountInput(parseMoney(String(siriAmount), siriAccount.currency)));
+              // Rounded to the currency's decimals: 18.4 yen is 18 yen, 12.345 € is 12,35 €.
+              setAmount(amountInput(parseMoney(siriAmount.toFixed(currencyDecimals[siriAccount.currency]), siriAccount.currency)));
             } catch {
               autoSave.current = false;
             }
           } else autoSave.current = false;
           if (linkedNote) setNoteText(linkedNote);
-          if (!tile || account !== suggestedAccount) autoSave.current = false;
+          // Only an expense category, on the account Siri named.
+          if (!tile || tile.type !== 'expense' || account !== suggestedAccount) autoSave.current = false;
         }
       } catch {
         if (active) setError(openFailed);

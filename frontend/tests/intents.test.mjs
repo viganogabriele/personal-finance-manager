@@ -26,7 +26,7 @@ test('Siri reads open accounts with their balance, expense categories and the mo
   assert.deepEqual(catalogs.account, [{ id: 'cc', title: 'Conto Corrente', subtitle: 'EUR', metadata: { balance: '1.234,50 €' } }]);
   assert.deepEqual(catalogs.category, [{ id: 'food', title: 'Spesa' }]);
   assert.equal(catalogs.summary[0].id, 'month');
-  assert.deepEqual(catalogs.summary[0].metadata, { spent: '30,00 €' });
+  assert.deepEqual(catalogs.summary[0].metadata, { spent: '30,00 €', month: '2026-11' });
 });
 
 test('with the app lock on no amount leaves the app', () => {
@@ -42,4 +42,13 @@ test('the add-expense parameters as the intent sends them', () => {
   assert.deepEqual(addExpenseParams({ amount: null, categoryId: null }), { amount: undefined, categoryId: undefined, accountId: undefined, note: undefined });
   assert.equal(addExpenseParams({ amount: '-3' }).amount, undefined);
   assert.equal(addExpenseParams({ amount: 'abc' }).amount, undefined);
+});
+
+test('only the bridge can ask the card to save by itself, once', async () => {
+  const { issueAutosaveToken, takeAutosaveToken } = await import('../src/features/intents/autosave.ts');
+  const token = issueAutosaveToken();
+  assert.equal(takeAutosaveToken('1'), false);
+  assert.equal(takeAutosaveToken(undefined), false);
+  assert.equal(takeAutosaveToken(token), true);
+  assert.equal(takeAutosaveToken(token), false);
 });

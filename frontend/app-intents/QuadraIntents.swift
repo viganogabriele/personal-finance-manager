@@ -44,6 +44,8 @@ struct AccountBalanceIntent: AppIntent {
   static let title: LocalizedStringResource = "Account balance"
   static let description = IntentDescription("Tells the balance of a Quadra account.")
   static let openAppWhenRun: Bool = false
+  /// Not from the Lock Screen of a locked iPhone.
+  static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
   @Parameter(title: "Account", requestValueDialog: "Which account?")
   var account: QuadraAccountEntity
@@ -66,10 +68,14 @@ struct MonthSpendingIntent: AppIntent {
   static let title: LocalizedStringResource = "How much I spent this month"
   static let description = IntentDescription("Tells how much you spent this month, your share only.")
   static let openAppWhenRun: Bool = false
+  static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
   func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> {
     let summary = try await AppIntentEntityStore.shared.entities(ofKind: "summary", matching: ["month"]).first
-    guard let spent = summary?.metadata["spent"] else {
+    // The figure is the month in which the app last published it: on the 1st, last month's total is not "this month".
+    let today = Calendar.current.dateComponents([.year, .month], from: Date())
+    let current = String(format: "%04d-%02d", today.year ?? 0, today.month ?? 0)
+    guard let spent = summary?.metadata["spent"], summary?.metadata["month"] == current else {
       return .result(value: "", dialog: "Open Quadra to see this month's spending.")
     }
     return .result(value: spent, dialog: "This month you spent \(spent).")
@@ -80,19 +86,20 @@ struct QuadraShortcuts: AppShortcutsProvider {
   static var appShortcuts: [AppShortcut] {
     AppShortcut(
       intent: AddExpenseIntent(),
-      phrases: ["Add an expense in \(.applicationName)", "Aggiungi una spesa in \(.applicationName)", "Nuova spesa in \(.applicationName)"],
+      // Italian in AppShortcuts.xcstrings, next to this file.
+      phrases: ["Add an expense in \(.applicationName)", "New expense in \(.applicationName)"],
       shortTitle: "Add expense",
       systemImageName: "plus.circle"
     )
     AppShortcut(
       intent: AccountBalanceIntent(),
-      phrases: ["Account balance in \(.applicationName)", "Saldo del conto in \(.applicationName)", "Saldo di \(\.$account) in \(.applicationName)"],
+      phrases: ["Account balance in \(.applicationName)", "Balance of \(\.$account) in \(.applicationName)"],
       shortTitle: "Account balance",
       systemImageName: "banknote"
     )
     AppShortcut(
       intent: MonthSpendingIntent(),
-      phrases: ["How much did I spend this month in \(.applicationName)", "Quanto ho speso questo mese in \(.applicationName)"],
+      phrases: ["How much did I spend this month in \(.applicationName)", "Spending this month in \(.applicationName)"],
       shortTitle: "Spent this month",
       systemImageName: "chart.pie"
     )

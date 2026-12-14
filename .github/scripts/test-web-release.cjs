@@ -523,7 +523,7 @@ async function verifyRelease(browser, url) {
   assert.equal(await amountField(clean).inputValue(), '7,50');
   assert.equal(await field('Nota', clean).inputValue(), 'Da Siri');
   await button('Chiudi', clean).click();
-  // With amount, category and account it saves at once (ids read from the pages, as the intent passes them).
+  // A link from outside cannot save by itself: only the Siri bridge holds the one-time token (ids read from the pages).
   await clean.goto(url + '/accounts');
   await clean.getByRole('button', { name: /^Conto Corrente/ }).first().click();
   await clean.waitForURL(target => target.pathname === '/account');
@@ -532,9 +532,13 @@ async function verifyRelease(browser, url) {
   const salute = await clean.getByRole('link', { name: 'Salute', exact: true }).first().getAttribute('href');
   const siriCategory = new URL(salute, url).searchParams.get('category');
   await clean.goto(`${url}/movement?amount=3.2&categoryId=${siriCategory}&account=${siriAccount}&note=Siri&autosave=1`);
-  await clean.waitForURL(target => target.pathname !== '/movement');
+  await button('Categoria: Salute', clean).waitFor();
+  await clean.waitForTimeout(1500);
+  assert.equal(new URL(clean.url()).pathname, '/movement');
+  await button('Chiudi', clean).click();
   await clean.goto(url + '/movements?period=all');
-  await text('Siri', clean).first().waitFor();
+  await text('farmacia', clean).first().waitFor();
+  assert.equal(await text('Siri', clean).count(), 0);
 
   // P7-05: "La tua settimana" on Home closes until next week; an alert type is switched off in Impostazioni.
   await clean.goto(url);

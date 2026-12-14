@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState, DeviceEventEmitter } from 'react-native';
 
+import { issueAutosaveToken } from '@/features/intents/autosave';
 import { addExpenseParams, intentCatalogs } from '@/features/intents/catalog';
 import { getLock, subscribeLock } from '@/features/lock/store';
 import { useLanguage } from '@/i18n/use-language';
@@ -22,18 +23,32 @@ async function receive(invocations: AppIntentInvocation[]) {
   if (result.received > 0) DeviceEventEmitter.emit(walletDraftsUpdated);
 }
 
-/** "Aggiungi spesa" (P3-03): opens the add card, filled; with amount, category and account it saves at once. */
+/** Invocations already turned into a card in this run: the live delivery and a re-read of the queue never open it twice. */
+const opened = new Set<string>();
+
+/** The add card can open only once Quadra is unlocked: before the first unlock no screen exists to navigate to. */
+function ready() {
+  const lock = getLock();
+  return !lock.active || (lock.opened && !lock.locked);
+}
+
+/**
+ * "Aggiungi spesa" (P3-03): opens the add card, filled; with amount, category and account it saves at once. While
+ * Quadra is locked the invocation waits in the queue, and it leaves the queue only after the card opened.
+ */
 async function openExpenses(invocations: readonly AppIntentInvocation[]) {
+  if (!ready()) return;
   for (const invocation of invocations) {
-    if (invocation.name !== addExpenseIntent) continue;
+    if (invocation.name !== addExpenseIntent || opened.has(invocation.id)) continue;
+    opened.add(invocation.id);
     const { amount, categoryId, accountId, note } = addExpenseParams(invocation.params);
-    await removePendingInvocationAsync(invocation.id);
     router.push({ pathname: '/movement', params: {
       ...(amount !== undefined ? { amount: String(amount) } : {}), ...(categoryId ? { categoryId } : {}),
       ...(accountId ? { account: accountId } : {}), ...(note ? { note } : {}),
-      // Everything given: saved at once, with "Annulla" in the toast.
-      ...(amount !== undefined && categoryId && accountId ? { autosave: '1' } : {}),
+      // Everything given: saved at once, with "Annulla" in the toast. The token keeps that power to this bridge.
+      ...(amount !== undefined && categoryId && accountId ? { autosave: issueAutosaveToken() } : {}),
     } });
+    await removePendingInvocationAsync(invocation.id).catch(() => {});
   }
 }
 
@@ -55,13 +70,19 @@ export default function AppIntentsWalletBridge() {
   });
 
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') void getPendingInvocationsAsync().then(async invocations => {
-        await receive(invocations);
-        await openExpenses(invocations);
-      }).catch(() => {});
+    const drain = () => void getPendingInvocationsAsync().then(async invocations => {
+      await receive(invocations);
+      await openExpenses(invocations);
+    }).catch(() => {});
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') drain(); });
+    // An "Aggiungi spesa" that arrived while Quadra was locked opens right after the unlock.
+    let wasReady = ready();
+    const lock = subscribeLock(() => {
+      const now = ready();
+      if (now && !wasReady) drain();
+      wasReady = now;
     });
-    return () => subscription.remove();
+    return () => { subscription.remove(); lock(); };
   }, []);
 
   // Catalogs for Siri: at start, when the app comes back, after every save, when the lock or the language changes.

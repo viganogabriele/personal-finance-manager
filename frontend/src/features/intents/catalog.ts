@@ -41,7 +41,8 @@ export function intentCatalogs(input: {
   const spent = flowTotals(ownShareMovements(input.movements, input.reimbursements), monthPeriod(month), currency).expense;
   const summary: IntentEntity[] = [{
     id: 'month', title: monthLabel(month, input.language),
-    ...(input.locked ? {} : { metadata: { spent: formatAmount(spent, input.language) } }),
+    // The month travels with the figure: Siri does not call last month's total "this month".
+    ...(input.locked ? {} : { metadata: { spent: formatAmount(spent, input.language), month } }),
   }];
   return { account, category, summary };
 }
