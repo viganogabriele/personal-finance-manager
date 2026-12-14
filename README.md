@@ -1,0 +1,187 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/logo-dark.svg">
+  <img src=".github/readme/logo-light.svg" width="72" height="72" alt="Quadra logo">
+</picture>
+
+# Quadra
+
+**A local-first personal finance manager for iPhone and the web.**
+
+Fast expense entry, clear spending analysis and a 30-day cash-flow forecast.
+No account or subscription. Your financial records stay on your device by default.
+
+[![Expo SDK 58](https://img.shields.io/badge/Expo-SDK%2058-000020?logo=expo&logoColor=white)](https://docs.expo.dev/versions/v58.0.0/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](frontend/tsconfig.json)
+[![Platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20Web%20%7C%20Android-8B7CF6)](#platforms)
+[![Local-first](https://img.shields.io/badge/storage-local--first-2EA043)](#privacy-and-security)
+[![End-to-end encrypted sync](https://img.shields.io/badge/sync-end--to--end%20encrypted-555)](backend/README.md)
+
+</div>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/desktop-home-dark.png">
+  <img src=".github/readme/desktop-home-light.png" alt="Quadra home screen on desktop: December spending by category around a donut chart, total balance, month pace and upcoming payments">
+</picture>
+
+<p align="center"><sub>All screenshots use the built-in demo profile with synthetic data and follow your GitHub light or dark theme.</sub></p>
+
+## Overview
+
+Quadra is a personal finance app built as a replacement for 1Money after a move from Android to iOS. It covers the day-to-day workflow of a manual expense tracker, imports an existing 1Money history, and adds the planning and analysis features that were missing.
+
+Quadra uses one Expo codebase for iPhone and the web, with a dedicated multi-column layout on desktop. Android distribution is planned.
+
+## Features
+
+| Area | What it does |
+| --- | --- |
+| **Quick entry** | Numeric keypad with a built-in calculator, category grid, notes and `#tags`, split expenses, drafts for later review. Full keyboard support on desktop. |
+| **Analysis** | Spending by category, month-over-month trend, income vs. expenses vs. savings, monthly budgets with remaining amounts. |
+| **Forecast** | Recurring income, bills and subscriptions on a calendar, with a 30-day projected balance and the lowest point highlighted. What-if scenarios. |
+| **Accounts** | Grouped accounts, net worth over time, reconciliation, transfers, archived accounts. |
+| **Multi-currency** | ISO 4217 currencies with correct precision, ECB exchange rates with source and date, net worth in any currency. |
+| **Investments** | Savings bonds, term deposits and ETFs with contributions, current value and gross return. |
+| **Debts and refunds** | Loans given and taken, partial repayments, money owed back to you. |
+| **Receipts** | Upload a receipt photo; Quadra reads the amount and you confirm it. |
+| **Import** | 1Money CSV import with duplicate protection. |
+| **Security** | App lock with Face ID or passcode, encrypted backups, optional end-to-end encrypted sync. |
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/mobile-home-dark.png">
+        <img src=".github/readme/mobile-home-light.png" alt="Home on iPhone">
+      </picture>
+      <br><sub><b>Home</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/mobile-movement-dark.png">
+        <img src=".github/readme/mobile-movement-light.png" alt="New expense on iPhone">
+      </picture>
+      <br><sub><b>New expense</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/mobile-analysis-dark.png">
+        <img src=".github/readme/mobile-analysis-light.png" alt="Analysis on iPhone">
+      </picture>
+      <br><sub><b>Analysis</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/mobile-accounts-dark.png">
+        <img src=".github/readme/mobile-accounts-light.png" alt="Accounts on iPhone">
+      </picture>
+      <br><sub><b>Accounts</b></sub>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><b>More desktop screenshots</b></summary>
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/desktop-analysis-dark.png">
+  <img src=".github/readme/desktop-analysis-light.png" alt="Analysis on desktop: monthly totals, spending trend against the previous month and category budgets">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/desktop-investments-dark.png">
+  <img src=".github/readme/desktop-investments-light.png" alt="Investments on desktop: value over time, gross return and cash vs. investments split">
+</picture>
+
+</details>
+
+## Platforms
+
+| Platform | Status | Notes |
+| --- | --- | --- |
+| **iOS** | Primary target | Expo Go for development; EAS builds and TestFlight for native features (Face ID, Apple Pay capture, Shortcuts, widgets as native features roll out). |
+| **Web** | Supported | Sidebar navigation and multi-column layouts from 1024 px; installable and usable offline after the first visit. |
+| **Android** | Planned | Same codebase; signed APK distribution. |
+
+Every screen is verified at 390 px and 1280 px, in both dark and light themes. The interface is available in Italian and English.
+
+## Getting started
+
+**Requirements:** Node.js 22 and pnpm.
+
+```bash
+cd frontend
+pnpm install --frozen-lockfile
+
+pnpm web                     # run in the browser
+pnpm exec expo start --go    # or scan the QR code with Expo Go on iPhone
+```
+
+On the empty home screen, choose **Try demo data** to load three years of synthetic transactions across multiple currencies, with investments, budgets, loans and subscriptions. You can switch back to your own data from Settings at any time.
+
+To try the importer, go to **Settings → Import from 1Money** and select the [synthetic fixture](project-docs/personal-finance-manager/fixtures/1money-sample-it.csv).
+
+## Architecture
+
+```text
+.
+├── frontend/            Expo app (iOS, web, Android)
+│   ├── src/app/         Screens and routing (Expo Router)
+│   ├── src/domain/      Ledger core: balances, transactions, currencies (pure TypeScript)
+│   ├── src/features/    Import, budgets, forecast, receipts, sync, app lock, …
+│   ├── src/ui/          Design system: tokens, components, charts, formatting
+│   └── tests/           Unit and integration tests (node:test)
+├── backend/             Optional end-to-end encrypted sync server (Node.js + PostgreSQL)
+├── project-docs/        Implementation plan, design spec, roadmap, research, fixtures
+└── .github/             CI workflow and Playwright end-to-end tests
+```
+
+**Design decisions**
+
+- **Integer money.** Amounts are stored as integers in minor units with an explicit currency. Expenses, income and transfers are never summed together.
+- **Local-first storage.** SQLite on device, IndexedDB on the web. The app is fully functional without a network connection or a server.
+- **One codebase, two layouts.** Responsive layouts are built with shared components in `src/ui/` rather than separate platform screens.
+- **Zero running cost.** No paid APIs or services. Every external service has a free tier and a manual fallback.
+
+## Privacy and security
+
+- **No sign-up.** Data lives on the device by default.
+- **Encrypted backups.** Backups are exported as encrypted JSON files that stay under your control.
+- **Optional sync.** The self-hosted sync server stores only AES-256-GCM encrypted envelopes. The recovery key never leaves your devices. See the [backend README](backend/README.md).
+- **Synthetic data only.** This repository contains no real financial data. Real exports belong in `personal-data/`, which is git-ignored.
+
+## Development
+
+```bash
+cd frontend
+pnpm exec tsc --noEmit   # type check
+pnpm test                # test suite
+pnpm build:web           # static web export to dist/
+```
+
+Screenshots at 390 px and 1280 px are generated from the demo profile with `scripts/screenshots.cjs`. Detailed instructions, including native builds and release, are in the [frontend README](frontend/README.md).
+
+GitHub Actions CI is triggered manually to save build minutes:
+
+```bash
+gh workflow run quadra-ci.yml --ref <branch>
+```
+
+Contributors and coding agents should start with [AGENTS.md](AGENTS.md). Project documentation is written in Italian.
+
+## Roadmap
+
+Work follows an ordered queue in the [implementation plan](project-docs/personal-finance-manager/PIANO_IMPLEMENTAZIONE.md#coda-dal-13-dicembre-2026).
+
+- [x] **P1** Feature parity with 1Money and complete visual redesign
+- [x] **P2, P4, P6** Upcoming payments, sync status, starter categories, data-protection guide, WCAG 2.1 AA accessibility
+- [x] **P7-01** App lock with Face ID or passcode
+- [ ] **P7** Split transactions across categories, tag analysis, weekly summary, natural-language entry
+- [ ] **P3** Native iOS: Apple Pay capture, Shortcuts and Siri, widgets, TestFlight
+- [ ] **P6** Self-hosted web app, per-member accounts, key rotation and recovery, release pipeline
+- [ ] **P5** Android
+- [ ] **P8** Shared household spaces and live security prices
