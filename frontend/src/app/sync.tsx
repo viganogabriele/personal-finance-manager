@@ -487,6 +487,8 @@ function PersonalSyncScreen() {
         </View>
       )}
       <Card padded={false}>
+        <ListRow flat icon="people" title={t('Sincronizzazione in famiglia')} href="/family-sync"
+          right={<Icon name="forward" size={14} tint={color.textMuted} />} />
         <ListRow flat icon="list" title={t('Conti e storico')} subtitle={t('Saldi, movimenti e copie precedenti')} href="/archive"
           right={<Icon name="forward" size={14} tint={color.textMuted} />} />
       </Card>

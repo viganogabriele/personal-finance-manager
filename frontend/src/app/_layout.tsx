@@ -87,6 +87,7 @@ export default function RootLayout() {
         <Stack.Screen name="debts" />
         <Stack.Screen name="drafts" />
         <Stack.Screen name="sync" />
+        <Stack.Screen name="family-sync" />
       </Stack>
       </View>
       <ToastHost />

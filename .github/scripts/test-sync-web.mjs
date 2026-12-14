@@ -295,6 +295,31 @@ try {
   const persisted = await pool.query('SELECT state::text FROM quadra_sync_archives WHERE id = $1', [provisioning.id]);
   assert.equal(persisted.rows[0].state.includes('Revolut'), false);
 
+  await link(a, 'Sincronizzazione in famiglia').click();
+  await field(a, 'Nome per riconoscere l’invito').fill('Familiare demo');
+  await button(a, 'Crea invito familiare').click();
+  const familyCode = await a.getByText(/^[A-Za-z0-9_-]{43}$/).textContent();
+  const family = await open();
+  await link(family, 'Sincronizzazione in famiglia').click();
+  await field(family, 'Indirizzo del server').fill(origin);
+  await field(family, 'Codice dell’invito familiare').fill(familyCode);
+  await button(family, 'Genera la mia chiave').click();
+  const familyRecovery = await family.getByText(/^quadra1-/).textContent();
+  assert.notEqual(familyRecovery, nextRecovery);
+  await button(family, 'Collega archivio familiare').click();
+  await family.getByRole('alertdialog').getByRole('button', { name: 'Collega archivio familiare', exact: true }).click();
+  await button(family, 'Sincronizza ora').waitFor();
+  await text(family, 'Revisione verificata 0').waitFor();
+  await button(a, 'Aggiorna elenco').click();
+  await text(a, 'Accesso attivo').waitFor();
+  await button(a, 'Revoca accesso').click();
+  await a.getByRole('alertdialog').getByRole('button', { name: 'Revoca accesso', exact: true }).click();
+  await text(a, 'Revocato').waitFor();
+  await button(family, 'Sincronizza ora').click();
+  await text(family, 'Credenziale o codice non valido, scaduto o revocato.').waitFor();
+  await button(a, 'Torna alla sincronizzazione').click();
+  await text(a, 'Revisione verificata 6').waitFor();
+
   await button(a, 'Mostra dispositivi').click();
   await button(a, 'Prepara eliminazione della copia sul server').click();
   await text(a, 'Elimina copia sincronizzata').waitFor();
@@ -309,7 +334,7 @@ try {
   assert.equal(removed.rowCount, 0);
 
   assert.deepEqual(errors, []);
-  console.log(`${engine}: abbinamento con riapertura, doppia conferma offline, import, rotazione, conflitto ed eliminazione verificati.`);
+  console.log(`${engine}: abbinamento con riapertura, doppia conferma offline, import, rotazione, conflitto, invito familiare, revoca ed eliminazione verificati.`);
 } finally {
   await browser.close();
   if (server.listening) await new Promise(resolve => server.close(resolve));

@@ -23,6 +23,8 @@ export function endpointOrigin(value: string) {
 }
 
 export type DeviceInfo = { id: string; createdAt: string; revoked: boolean; canManage: boolean };
+export type FamilyMember = { id: string; label: string; status: 'invited' | 'active' | 'expired' | 'revoked'; expiresAt: string };
+export type FamilyInvitation = { code: string; expiresAt: string };
 export type SealedRotation = SealedWrite & { recovery: SyncEnvelope };
 
 export function syncChannel(origin: string, token: string, request: typeof fetch = fetch) {
@@ -71,5 +73,10 @@ export function syncChannel(origin: string, token: string, request: typeof fetch
     claim: (code: string, clientToken: string) =>
       send<{ id: string; archiveId: string }>('/sealed/devices/claim', { code, token: clientToken }, false),
     revoke: (id: string) => send<{ id: string; revoked: true }>('/sealed/devices/revoke', { id }),
+    family: () => send<{ members: FamilyMember[] }>('/sealed/family'),
+    inviteFamily: (label: string) => send<FamilyInvitation>('/sealed/family/invite', { label }),
+    claimFamily: (clientToken: string, provisioning: { id: string; envelope: SyncEnvelope; recovery: SyncEnvelope }) =>
+      send<{ archiveId: string }>('/sealed/family/claim', { ...provisioning, token: clientToken }),
+    revokeFamily: (id: string) => send<{ revoked: true }>('/sealed/family/revoke', { id }),
   };
 }

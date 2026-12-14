@@ -41,6 +41,14 @@ export function createSyncServer(store: SyncStore, { allowPlaintext = true } = {
       }
       const token = /^Bearer ([a-z0-9_-]{43})$/i.exec(request.headers.authorization ?? '')?.[1];
       if (!token) throw new SyncError(401, 'invalid_device');
+      if (request.method === 'POST' && request.url === '/sealed/family/claim') {
+        if (!(await store.isActiveFamilyInvite(token))) throw new SyncError(401, 'invalid_family_invite');
+        const input = await readObject(request, 32 * 1024 * 1024 + 4096) as {
+          token?: unknown; id?: unknown; envelope: unknown; recovery: unknown;
+        };
+        reply(response, 200, await store.claimFamily(token, input.token, input.id, input));
+        return;
+      }
       // Without a valid token the body is never read: a stranger cannot make the server buffer and parse 16 MB.
       if (request.method === 'POST' && !(await store.isActiveDevice(token))) throw new SyncError(401, 'invalid_device');
       if (allowPlaintext && request.method === 'GET' && request.url === '/snapshot') {
@@ -70,6 +78,14 @@ export function createSyncServer(store: SyncStore, { allowPlaintext = true } = {
       } else if (request.method === 'POST' && request.url === '/sealed/devices/revoke') {
         const input = await readObject(request, 1024) as { id?: unknown };
         reply(response, 200, await store.revokeSealedDevice(token, input.id));
+      } else if (request.method === 'GET' && request.url === '/sealed/family') {
+        reply(response, 200, await store.listFamily(token));
+      } else if (request.method === 'POST' && request.url === '/sealed/family/invite') {
+        const { label } = await readObject(request, 1024) as { label?: unknown };
+        reply(response, 200, await store.inviteFamily(token, label));
+      } else if (request.method === 'POST' && request.url === '/sealed/family/revoke') {
+        const { id } = await readObject(request, 1024) as { id?: unknown };
+        reply(response, 200, await store.revokeFamily(token, id));
       } else {
         reply(response, 404, { code: 'not_found' });
       }

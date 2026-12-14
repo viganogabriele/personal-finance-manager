@@ -1,10 +1,15 @@
+import { hmac } from '@noble/hashes/hmac.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
+
 import { parseBackup } from '../local-ledger/backup.ts';
-import { encodeRecoveryKey, openSyncBytes, recoverSyncKey, sealSyncBytes } from '../local-ledger/sync-encryption.ts';
+import { decodeRecoveryKey, encodeRecoveryKey, openSyncBytes, recoverSyncKey, sealSyncBytes } from '../local-ledger/sync-encryption.ts';
 import type { SealedSnapshot, SealedWrite } from '../local-ledger/sync-encryption.ts';
 import type { LedgerArchive } from '../local-ledger/archive.ts';
 import { SyncHttpError } from './channel.ts';
 import type { SealedRotation } from './channel.ts';
 import type { SyncCheckpoint, SyncLocalSnapshot } from './checkpoint.ts';
+import { encodeDeviceToken } from './device-token.ts';
 import { ArchiveMergeConflict, backupsEqual, isEmptyArchive, mergeArchives } from './merge.ts';
 
 const encoder = new TextEncoder();
@@ -19,9 +24,8 @@ function sealBackup(backup: string, key: Uint8Array, nonce: Uint8Array, id: stri
   finally { bytes.fill(0); }
 }
 
-function provisionBackup(backup: string, archiveId: string, revision: number, random: Randomness['random']) {
+function provisionBackup(backup: string, archiveId: string, revision: number, random: Randomness['random'], recoveryKey = random(32)) {
   const archiveKey = random(32);
-  const recoveryKey = random(32);
   try {
     const envelope = sealBackup(backup, archiveKey, random(12), archiveId, revision);
     const recovery = sealSyncBytes(archiveKey, recoveryKey, random(12), archiveId, 'recovery');
@@ -37,6 +41,22 @@ export function prepareArchiveProvisioning(backup: string, { id, random }: Rando
   return provisionBackup(backup, id(), 0, random);
 }
 
+export function prepareFamilyProvisioning(backup: string, origin: string, invitation: string, recoveryCode: string, random: Randomness['random']) {
+  if (!/^[\w-]{43}$/.test(invitation)) throw new Error('Invalid family invitation');
+  parseBackup(backup);
+  const key = decodeRecoveryKey(recoveryCode);
+  try {
+    // The invitee can retry after losing the response with the same invitation and recovery code.
+    const token = encodeDeviceToken(hmac(sha256, key, encoder.encode(`quadra-family-token:${origin}:${invitation}`)));
+    const uuid = hmac(sha256, key, encoder.encode(`quadra-family-archive:${origin}:${invitation}`)).slice(0, 16);
+    uuid[6] = (uuid[6]! & 0x0f) | 0x40;
+    uuid[8] = (uuid[8]! & 0x3f) | 0x80;
+    const hex = bytesToHex(uuid);
+    const id = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+    return { token, ...provisionBackup(backup, id, 0, random, key) };
+  } finally { key.fill(0); }
+}
+
 function openBackup(snapshot: SealedSnapshot, key: Uint8Array) {
   const bytes = openSyncBytes(snapshot.envelope, key, snapshot.id, { revision: snapshot.revision });
   try {
@@ -46,8 +66,9 @@ function openBackup(snapshot: SealedSnapshot, key: Uint8Array) {
   } finally { bytes.fill(0); }
 }
 
-export async function connectArchive(archive: LocalArchive, remote: Transport, recoveryCode: string) {
+export async function connectArchive(archive: LocalArchive, remote: Transport, recoveryCode: string, expectedArchiveId?: string) {
   const server = await remote.pull();
+  if (expectedArchiveId && server.id !== expectedArchiveId) throw new Error('Unexpected archive');
   const key = recoverSyncKey(server.recovery, recoveryCode, server.id);
   try {
     const backup = openBackup(server, key);

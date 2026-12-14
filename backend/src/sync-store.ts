@@ -30,6 +30,16 @@ function checkedEnvelope(value: unknown) {
 }
 type Device = { id: string; archive_id: string; revoked: boolean; can_manage: boolean; created_at: Date };
 type Pairing = { archive_id: string; issued_by: string; redeemed_device_id: string | null };
+type FamilyInvite = {
+  id: string;
+  parent_archive_id: string;
+  member_archive_id: string | null;
+  claimed: boolean;
+  label: string;
+  expires_at: Date;
+  revoked: boolean;
+  expired: boolean;
+};
 type Receipt = { revision: number; movementId: string | null };
 
 export class SyncStore {
@@ -66,6 +76,18 @@ export class SyncStore {
         redeemed_device_id uuid UNIQUE REFERENCES quadra_sync_devices(id)
       );
       CREATE INDEX IF NOT EXISTS quadra_sync_pairing_archive_idx ON quadra_sync_pairing (archive_id);
+      CREATE TABLE IF NOT EXISTS quadra_sync_family_invites (
+        id uuid PRIMARY KEY,
+        parent_archive_id uuid NOT NULL REFERENCES quadra_sync_archives(id) ON DELETE CASCADE,
+        issued_by uuid NOT NULL REFERENCES quadra_sync_devices(id) ON DELETE CASCADE,
+        member_archive_id uuid UNIQUE REFERENCES quadra_sync_archives(id) ON DELETE SET NULL,
+        code_digest text NOT NULL UNIQUE,
+        label text NOT NULL,
+        expires_at timestamptz NOT NULL,
+        claimed boolean NOT NULL DEFAULT false,
+        revoked boolean NOT NULL DEFAULT false
+      );
+      CREATE INDEX IF NOT EXISTS quadra_sync_family_parent_idx ON quadra_sync_family_invites (parent_archive_id);
       CREATE TABLE IF NOT EXISTS quadra_sync_operations (
         device_id uuid NOT NULL REFERENCES quadra_sync_devices(id),
         operation_id text NOT NULL,
@@ -186,6 +208,10 @@ export class SyncStore {
         await client.query('UPDATE quadra_sync_devices SET revoked = true WHERE archive_id = $1 AND id <> $2 AND NOT revoked',
           [archive.id, device.id]);
         await client.query('DELETE FROM quadra_sync_pairing WHERE archive_id = $1', [archive.id]);
+        await client.query(
+          'UPDATE quadra_sync_family_invites SET revoked = true WHERE parent_archive_id = $1 AND NOT claimed',
+          [archive.id],
+        );
       }
       await client.query('INSERT INTO quadra_sync_operations VALUES ($1, $2, $3, $4)', [device.id, operationId, fingerprint, receipt]);
       return receipt;
@@ -310,6 +336,116 @@ export class SyncStore {
       }
       await client.query('UPDATE quadra_sync_devices SET revoked = true WHERE id = $1 AND archive_id = $2', [id, archive.id]);
       return { id, revoked: true };
+    });
+  }
+
+  private withFamilyManager<T>(token: string, run: (client: PoolClient, archiveId: string, deviceId: string) => Promise<T>) {
+    return this.withArchive(token, async (client, archive, device) => {
+      if (archive.mode !== 'sealed') throw new SyncError(409, 'sealed_archive_required');
+      if (!device.can_manage) throw new SyncError(401, 'device_manager_required');
+      return run(client, archive.id, device.id);
+    });
+  }
+
+  listFamily(token: string) {
+    return this.withFamilyManager(token, async (client, archiveId) => {
+      const { rows } = await client.query<FamilyInvite>(
+        `SELECT invitation.*, invitation.expires_at <= clock_timestamp() OR issuer.revoked AS expired
+         FROM quadra_sync_family_invites AS invitation
+         JOIN quadra_sync_devices AS issuer ON issuer.id = invitation.issued_by
+         WHERE invitation.parent_archive_id = $1 ORDER BY invitation.expires_at DESC, invitation.id`,
+        [archiveId],
+      );
+      return { members: rows.map(row => ({
+        id: row.id,
+        label: row.label,
+        status: row.revoked || (row.claimed && !row.member_archive_id) ? 'revoked'
+          : row.claimed ? 'active' : row.expired ? 'expired' : 'invited',
+        expiresAt: row.expires_at.toISOString(),
+      })) };
+    });
+  }
+
+  inviteFamily(token: string, label: unknown) {
+    if (typeof label !== 'string' || !label.trim() || label.trim().length > 60) throw new SyncError(400, 'invalid_family_label');
+    return this.withFamilyManager(token, async (client, archiveId, deviceId) => {
+      const code = randomCredential();
+      const { rows: [invitation] } = await client.query<{ expires_at: Date }>(
+        `INSERT INTO quadra_sync_family_invites (id, parent_archive_id, issued_by, code_digest, label, expires_at)
+         VALUES ($1, $2, $3, $4, $5, clock_timestamp() + interval '15 minutes') RETURNING expires_at`,
+        [randomUUID(), archiveId, deviceId, digest(code), label.trim()],
+      );
+      return { code, expiresAt: invitation!.expires_at.toISOString() };
+    });
+  }
+
+  private async activeFamilyInvite(client: Pool | PoolClient, codeDigest: string) {
+    const { rows } = await client.query<FamilyInvite>(
+      `SELECT invitation.* FROM quadra_sync_family_invites AS invitation
+       JOIN quadra_sync_devices AS issuer ON issuer.id = invitation.issued_by
+       WHERE invitation.code_digest = $1 AND NOT invitation.revoked AND NOT issuer.revoked
+       AND (invitation.claimed OR invitation.expires_at > clock_timestamp())`,
+      [codeDigest],
+    );
+    return rows[0];
+  }
+
+  async isActiveFamilyInvite(code: string) {
+    const invitation = await this.activeFamilyInvite(this.pool, digest(code));
+    return !!invitation && !invitation.claimed;
+  }
+
+  claimFamily(code: string, token: unknown, id: unknown, content: { envelope: unknown; recovery: unknown }) {
+    if (!isSyncCredential(token) || token === code || typeof id !== 'string' || !uuid.test(id)) {
+      throw new SyncError(400, 'invalid_family_invite');
+    }
+    const archiveId = id.toLowerCase();
+    return this.transaction(async client => {
+      const codeDigest = digest(code);
+      const lookup = await this.activeFamilyInvite(client, codeDigest);
+      if (!lookup) throw new SyncError(401, 'invalid_family_invite');
+      await client.query('SELECT id FROM quadra_sync_archives WHERE id = $1 FOR UPDATE', [lookup.parent_archive_id]);
+      const invitation = await this.activeFamilyInvite(client, codeDigest);
+      if (!invitation) throw new SyncError(401, 'invalid_family_invite');
+      if (invitation.claimed) {
+        if (archiveId !== invitation.member_archive_id) throw new SyncError(401, 'invalid_family_invite');
+        const { rowCount } = await client.query(
+          'SELECT 1 FROM quadra_sync_devices WHERE archive_id = $1 AND token_digest = $2 AND NOT revoked',
+          [archiveId, digest(token)],
+        );
+        if (!rowCount) throw new SyncError(401, 'invalid_family_invite');
+        return { archiveId };
+      }
+
+      await this.insertSealedArchive(client, archiveId, content);
+      const created = await client.query(
+        `INSERT INTO quadra_sync_devices (id, archive_id, token_digest, can_manage) VALUES ($1, $2, $3, true)
+         ON CONFLICT (token_digest) DO NOTHING`, [randomUUID(), archiveId, digest(token)],
+      );
+      if (!created.rowCount) throw new SyncError(401, 'invalid_family_invite');
+      await client.query(
+        'UPDATE quadra_sync_family_invites SET claimed = true, member_archive_id = $2 WHERE id = $1',
+        [invitation.id, archiveId],
+      );
+      return { archiveId };
+    });
+  }
+
+  revokeFamily(token: string, id: unknown) {
+    if (typeof id !== 'string' || !uuid.test(id)) throw new SyncError(400, 'invalid_family_invite');
+    return this.withFamilyManager(token, async (client, archiveId) => {
+      const { rows: [invitation] } = await client.query<FamilyInvite>(
+        'SELECT * FROM quadra_sync_family_invites WHERE id = $1 AND parent_archive_id = $2',
+        [id, archiveId],
+      );
+      if (!invitation) throw new SyncError(401, 'invalid_family_invite');
+      if (invitation.member_archive_id) {
+        await client.query('SELECT id FROM quadra_sync_archives WHERE id = $1 FOR UPDATE', [invitation.member_archive_id]);
+        await client.query('UPDATE quadra_sync_devices SET revoked = true WHERE archive_id = $1', [invitation.member_archive_id]);
+        await client.query('DELETE FROM quadra_sync_pairing WHERE archive_id = $1', [invitation.member_archive_id]);
+      }
+      await client.query('UPDATE quadra_sync_family_invites SET revoked = true WHERE id = $1', [id]);
+      return { revoked: true as const };
     });
   }
 
