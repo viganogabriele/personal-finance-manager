@@ -17,6 +17,7 @@ import { getLocalArchive } from '@/features/local-ledger/database';
 import { fetchReferenceQuotes } from '@/features/local-ledger/ecb-rate';
 import { today } from '@/features/local-ledger/presentation';
 import WalletBridge from '@/features/local-ledger/wallet-bridge';
+import WidgetBridge from '@/features/widgets/widget-bridge';
 import { LockGate } from '@/features/lock/lock-gate';
 import PreferencesBridge from '@/features/preferences/preferences-bridge';
 import AutomaticSyncBridge from '@/features/sync/automatic-bridge';
@@ -57,7 +58,7 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={theme}>
       <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
-      {profile === 'personal' && <><WalletBridge /><CalendarReminderBridge /><AlertsBridge /><AutomaticSyncBridge /></>}
+      {profile === 'personal' && <><WalletBridge /><CalendarReminderBridge /><AlertsBridge /><WidgetBridge /><AutomaticSyncBridge /></>}
       <PreferencesBridge key={`${profile}-${profileRevision}`} />
       <DocumentTitle />
       <LockGate>

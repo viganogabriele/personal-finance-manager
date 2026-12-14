@@ -10,7 +10,12 @@
     "ios": {
       "bundleIdentifier": "io.github.viganogabriele.quadra",
       "buildNumber": "1",
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.io.github.viganogabriele.quadra"
+        ]
+      }
     },
     "android": {
       "package": "io.github.viganogabriele.quadra",
@@ -70,7 +75,8 @@
           "cameraPermission": "Quadra usa la fotocamera per leggere gli scontrini sul telefono: la foto non lascia il dispositivo.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "@bacons/apple-targets"
     ],
     "experiments": {
       "typedRoutes": true,
