@@ -96,11 +96,14 @@ struct QuadraProvider: TimelineProvider {
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<QuadraEntry>) -> Void) {
     // The app reloads the widgets at every save; at midnight "oggi" starts again from zero, so ask again then.
-    let tomorrow = Calendar.current.startOfDay(for: Date().addingTimeInterval(86_400))
+    let now = Date()
+    let calendar = Calendar.current
+    let today = calendar.startOfDay(for: now)
+    let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
     // Two entries: now, and midnight with "today" back to zero (the app may not be opened in between).
     let stored = WidgetData.load()
     completion(Timeline(entries: [
-      QuadraEntry(date: Date(), data: stored?.current()),
+      QuadraEntry(date: now, data: stored?.current(at: now)),
       QuadraEntry(date: tomorrow, data: stored?.current(at: tomorrow)),
     ], policy: .after(tomorrow)))
   }
