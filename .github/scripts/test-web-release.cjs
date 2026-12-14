@@ -447,6 +447,24 @@ async function verifyRelease(browser, url) {
   await button('Salute', clean).last().click();
   await button('Scontrino diviso', clean).filter({ hasText: money('−20,00 €') }).waitFor();
 
+  // P7-03: #collaudo-conti (the 2 Revolut USD movements tagged above) merged into #casa, its page, and the "Etichetta"
+  // filter in Movimenti.
+  await clean.goto(url + '/tags');
+  await button('Rinomina #collaudo-conti', clean).click();
+  await field('Nuovo nome', clean).fill('Casa');
+  await text('#collaudo-conti si unisce a #casa: 2 movimenti cambiano.', clean).waitFor();
+  await button('Unisci', clean).click();
+  await text('2 movimenti aggiornati', clean).waitFor();
+  await button('#casa', clean).filter({ hasText: '3 movimenti' }).click();
+  await clean.waitForURL(target => target.pathname === '/tag');
+  await clean.getByRole('heading', { name: '#casa' }).waitFor();
+  await text('Cambio valuta per viaggio', clean).waitFor();
+  await clean.goto(url + '/movements?period=all');
+  await button('Etichetta', clean).click();
+  await button('#casa', clean).last().click();
+  await text('3 movimenti', clean).waitFor();
+  await text('Pagamento in valuta estera', clean).first().waitFor();
+
   // P7-01: with the lock on, a reload shows no amount until the code is typed.
   await clean.goto(url + '/settings');
   await button('Blocca Quadra', clean).click();
@@ -504,7 +522,7 @@ async function main() {
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
-  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato, lingua persistente, spesa divisa per categoria e blocco con codice riusciti.`);
+  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato, lingua persistente, spesa divisa per categoria, etichette e blocco con codice riusciti.`);
 }
 
 main().catch(error => {

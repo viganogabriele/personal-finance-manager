@@ -37,9 +37,9 @@ export function demoCsv(asOf = new Date()) {
     const month = date.getMonth();
     const yearIndex = years - Math.floor(back / 365);
     const weekday = date.getDay();
-    const expense = (account, category, low, high, note = '') => {
+    const expense = (account, category, low, high, note = '', tag = '') => {
       const amount = between(low, high);
-      push(date, 'Spesa', account, category, amount, 'EUR', note);
+      push(date, 'Spesa', account, category, amount, 'EUR', note, tag);
       if (account === 'Carta') cardMonth += amount;
     };
 
@@ -82,8 +82,8 @@ export function demoCsv(asOf = new Date()) {
     if (random() < 0.012) expense('Carta', 'Tecnologia', 25, 260);
     if (month === 11 && dom > 5 && dom < 24 && random() < 0.3) expense('Carta', 'Regali', 15, 80, 'Regali di Natale');
     if (month === 7 && dom === 8) expense('Carta', 'Viaggi', 380, 820, 'Vacanze estive');
-    if (month === 7 && dom > 8 && dom < 20 && random() < 0.5) expense('Carta', 'Viaggi', 25, 90, 'Vacanze');
-    if ((month === 3 || month === 9) && dom === 17) expense('Carta', 'Viaggi', 120, 320, 'Weekend fuori');
+    if (month === 7 && dom > 8 && dom < 20 && random() < 0.5) expense('Carta', 'Viaggi', 25, 90, 'Vacanze', 'vacanza');
+    if ((month === 3 || month === 9) && dom === 17) expense('Carta', 'Viaggi', 120, 320, 'Weekend fuori', 'viaggi');
   }
 
   // The ETF gets monthly contributions. The bond and fixed-term deposit each have one purchase.
@@ -96,15 +96,15 @@ export function demoCsv(asOf = new Date()) {
   push(day(395), 'Spesa', 'Carta', 'Bagagli', 65, 'EUR', 'Zaino da viaggio', 'viaggi');
 
   // Shared expenses and their reimbursements, plus activity in the current month even on the first day.
-  const add = (days, type, from, to, amount, currency, note) => push(day(days), type, from, to, amount, currency, note);
-  add(40, 'Spesa', 'Carta', 'Ristoranti', 90, 'EUR', 'Cena per amici');
+  const add = (days, type, from, to, amount, currency, note, tag) => push(day(days), type, from, to, amount, currency, note, tag);
+  add(40, 'Spesa', 'Carta', 'Ristoranti', 90, 'EUR', 'Cena per amici', 'amici');
   add(37, 'Entrata', 'Conto Corrente', 'Rimborsi', 90, 'EUR', 'Rimborso cena');
-  add(30, 'Spesa', 'Carta', 'Viaggi', 240, 'EUR', 'Volo per Luca');
+  add(30, 'Spesa', 'Carta', 'Viaggi', 240, 'EUR', 'Volo per Luca', 'viaggi');
   add(24, 'Entrata', 'Contanti', 'Rimborsi', 240, 'EUR', 'Rimborso volo');
   add(20, 'Spesa', 'Carta', 'Tecnologia', 800, 'EUR', 'Telefono condiviso');
   add(12, 'Entrata', 'Conto Corrente', 'Rimborsi', 300, 'EUR', 'Quota telefono');
-  add(6, 'Spesa', 'Carta', 'Viaggi', 120, 'EUR', 'Weekend con Luca');
-  add(0, 'Spesa', 'Carta', 'Ristoranti', 76, 'EUR', 'Brunch con Giulia');
+  add(6, 'Spesa', 'Carta', 'Viaggi', 120, 'EUR', 'Weekend con Luca', 'viaggi');
+  add(0, 'Spesa', 'Carta', 'Ristoranti', 76, 'EUR', 'Brunch con Giulia', 'amici');
   add(0, 'Spesa', 'Contanti', 'Spesa alimentare', 6.8, 'EUR', 'Pane e focaccia');
   add(0, 'Entrata', 'Risparmi', 'Interessi', 18.4, 'EUR', 'Interessi del deposito');
   add(10, 'Entrata', 'Dollari', 'Freelance', 500, 'USD', 'Lavoro freelance');

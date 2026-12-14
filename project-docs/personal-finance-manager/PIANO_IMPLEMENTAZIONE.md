@@ -287,6 +287,8 @@ Tutte funzionano in Expo Go e sul Web, senza build native.
 
 #### P7-03 · Analisi per etichetta
 
+**Stato.** Fatta · PR in revisione (ramo `feat/p7-03-etichette`, impilata su P7-02). Il proprietario verifica su iPhone che `#vacanzà` e `#vacanza` risultino la stessa etichetta (dipende da `String.normalize` in Hermes) e il foglio di rinomina con la tastiera.
+
 **Perché.** Le #etichette si scrivono e si cercano, ma non si può sapere quanto è costato un viaggio o un progetto. Actual Budget e Lunch Money hanno i report per etichetta.
 
 **Cosa vede l'utente.**

@@ -11,6 +11,7 @@ import type { CurrencyCode, Money } from '../../domain/ledger/money.ts';
 import { budgetsForMonth, parseMonth, parseReferenceQuote } from '../../domain/ledger/planning.ts';
 import type { Budget, ReferenceQuote, SavingsAllocation, SavingsGoal } from '../../domain/ledger/planning.ts';
 import { normalizeTag } from '../quick-add/note-tags.ts';
+import { movementTags, renameTagText, tagKey, validTagName } from '../insights/tags.ts';
 import { merchantKey } from '../../domain/ledger/merchant-rule.ts';
 import type { MerchantRule } from '../../domain/ledger/merchant-rule.ts';
 import { matchesExpense, validateDraft } from '../../domain/ledger/payment-draft.ts';
@@ -928,6 +929,41 @@ export class LedgerArchive {
       await this.db.runAsync("DELETE FROM local_receipt_photos WHERE owner_type = 'movement' AND owner_id = ?", id);
       const balances = await this.assertBalances();
       this.assertLoanBalances(balances, previousLoanBalances);
+    });
+  }
+
+  /**
+   * P7-03: renames the tag `fromKey` (see tagKey) to `to` in every movement and pending payment, in one transaction.
+   * A movement that already has the target tag keeps it once (merge). Returns how many movements changed.
+   */
+  renameTag(fromKey: string, to: string, generation = 0) {
+    return this.atomic(async () => {
+      await this.assertArchiveGeneration(generation);
+      if (!fromKey || !validTagName(to)) throw new Error('Choose a tag name of one word');
+      const rows = await this.db.getAllAsync<{ id: string; tag: string }>("SELECT id, tag FROM movements WHERE tag <> ''");
+      // Merging into a tag that already exists keeps one of its spellings ("Casa" typed onto #casa stays #casa) unless
+      // the name given is itself one of them (the screen passes the spelling it shows).
+      const targetKey = tagKey(to);
+      if (targetKey !== fromKey) {
+        const spellings = rows.flatMap(row => movementTags(row.tag)).filter(tag => tag.key === targetKey).map(tag => tag.label);
+        if (spellings.length && !spellings.includes(to.replace(/^#+/, '').trim())) to = spellings[0]!;
+      }
+      let changed = 0;
+      for (const row of rows) {
+        if (!movementTags(row.tag).some(tag => tag.key === fromKey)) continue;
+        const tag = renameTagText(row.tag, fromKey, to);
+        if (tag === row.tag) continue;
+        await this.db.runAsync('UPDATE movements SET tag = ? WHERE id = ?', tag, row.id);
+        changed++;
+      }
+      const drafts = await this.db.getAllAsync<Pick<DraftRow, 'id' | 'details'>>("SELECT id, details FROM payment_drafts WHERE status = 'pending'");
+      for (const draft of drafts) {
+        const details = JSON.parse(draft.details) as DraftDetails;
+        if (!details.tag || !movementTags(details.tag).some(tag => tag.key === fromKey)) continue;
+        await this.db.runAsync('UPDATE payment_drafts SET details = ? WHERE id = ?',
+          JSON.stringify({ ...details, tag: renameTagText(details.tag, fromKey, to) }), draft.id);
+      }
+      return changed;
     });
   }
 

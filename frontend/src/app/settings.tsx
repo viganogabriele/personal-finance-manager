@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { DemoControls } from '@/features/demo/controls';
 import { useProfile } from '@/features/demo/profile';
+import { movementTags } from '@/features/insights/tags';
 import type { PreferenceKey, ReimbursementShareChoice } from '@/domain/ledger/preferences';
 import { SecuritySettings } from '@/features/lock/security-settings';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
@@ -37,6 +38,7 @@ export default function SettingsScreen() {
   const preferences = snapshot?.preferences ?? {};
   const accounts = (snapshot?.accounts ?? []).filter(account => !account.archived);
   const people = snapshot?.reimbursements.people ?? [];
+  const tagCount = new Set((snapshot?.entries ?? []).flatMap(entry => movementTags(entry.tag).map(tag => tag.key))).size;
   const person = people.find(candidate => candidate.id === preferences.reimbursement_person);
   const account = accounts.find(candidate => candidate.id === preferences.default_account);
   const share = (preferences.reimbursement_share ?? 'all') as ReimbursementShareChoice;
@@ -73,6 +75,7 @@ export default function SettingsScreen() {
     <SettingsGroup title={t('Organizza')}>
       <SettingRow icon="grid" title={t('Categorie')} value={snapshot ? t('{0} spese, {1} entrate', expenseCategories, incomeCategories) : undefined} href="/categories" />
       <SettingRow icon="people" title={t('Persone')} value={snapshot ? String(people.length) : undefined} href="/people" />
+      <SettingRow icon="tag" title={t('Etichette')} value={snapshot ? String(tagCount) : undefined} href="/tags" />
       <SettingRow icon="chartUp" title={t('Investimenti')} value={preferences.investments_enabled === '1' ? t('Visibili') : t('Nascosti')}
         onPress={() => void save('investments_enabled', preferences.investments_enabled === '1' ? '0' : '1')} last />
     </SettingsGroup>
