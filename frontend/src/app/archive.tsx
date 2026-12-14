@@ -1,3 +1,4 @@
+import { movementCategoryIds, narrowToCategory } from '@/domain/ledger/category-parts';
 import { subscribeToArchiveChanges } from '@/features/local-ledger/archive-changes';
 import { DatePicker } from '@/ui/date-picker';
 import { color, radius, scheme, space, type } from '@/ui/theme';
@@ -197,14 +198,15 @@ export default function ArchiveScreen() {
     if (entryId && movement.id !== entryId) return false;
     if (kind && movement.type !== kind) return false;
     if (period && !movement.date.startsWith(period)) return false;
+    // A split movement matches each of its categories (P7-02).
     if (categoryId && (categoryId === 'none'
       ? ('categoryId' in movement && Boolean(movement.categoryId))
-      : !('categoryId' in movement) || movement.categoryId !== categoryId)) return false;
+      : !movementCategoryIds(movement).includes(categoryId))) return false;
     const main = movement.type === 'transfer' ? movement.fromAccountId : movement.accountId;
     const other = movement.type === 'transfer' ? movement.toAccountId : undefined;
     const value = movement.type === 'transfer' ? movement.fromAmount : movement.amount;
     if (currency && value.currency !== currency && (movement.type !== 'transfer' || movement.toAmount.currency !== currency)) return false;
-    const category = 'categoryId' in movement && movement.categoryId ? categories.get(movement.categoryId) : '';
+    const category = movementCategoryIds(movement).map(id => categories.get(id) ?? '').join(' ');
     return [movement.note, tag, category, accounts.get(main), other ? accounts.get(other) : '']
       .some(value => (value ?? '').toLocaleLowerCase('it-IT').includes(term));
   }).sort((a, b) => b.movement.date.localeCompare(a.movement.date));
@@ -213,9 +215,14 @@ export default function ArchiveScreen() {
   const selectCategory = selection.length > 0
     && selection.every(row => row.movement.type === selection[0].movement.type)
     && (selection[0].movement.type === 'expense' || selection[0].movement.type === 'income');
+  // With a category filter a split movement counts only its part, as in Movimenti and Analisi (P7-02).
+  const forCategory = (movement: Movement): Movement => {
+    if (!categoryId || categoryId === 'none' || (movement.type !== 'expense' && movement.type !== 'income')) return movement;
+    return narrowToCategory(movement, categoryId) ?? movement;
+  };
   const subtotal = new Map<string, { kind: 'expense' | 'income'; currency: CurrencyCode; units: bigint }>();
   for (const { movement } of entries) {
-    const visible = projected.get(movement.id) ?? movement;
+    const visible = forCategory(projected.get(movement.id) ?? movement);
     if (visible.type !== 'expense' && visible.type !== 'income') continue;
     const { currency, minorUnits } = visible.amount;
     const key = `${visible.type}:${currency}`;
@@ -536,6 +543,13 @@ export default function ArchiveScreen() {
                             {bulkPreview.changes.categoryId !== undefined && (
                               <Text style={styles.secondary}>{t('Categoria:')} {categories.get(bulkPreview.changes.categoryId ?? '') ?? t('Da rimuovere')}</Text>
                             )}
+                            {bulkPreview.changes.categoryId !== undefined && (() => {
+                              // A split movement (P7-02) loses its parts: say it before applying.
+                              const split = selection.filter(row => movementCategoryIds(row.movement).length > 1).length;
+                              return split > 0 && <Text style={[styles.secondary, { color: color.warning }]}>
+                                {t(split === 1 ? '1 movimento diviso per categoria tornerà a una sola categoria.' : '{0} movimenti divisi per categoria torneranno a una sola categoria.', String(split))}
+                              </Text>;
+                            })()}
                             <LedgerAction label={t('Applica modifiche')} disabled={busy || selection.length !== bulkPreview.selection.length ||
                               selection.some(row => !bulkPreview.selection.some(item => item.id === row.movement.id))}
                               onPress={() => void perform(async store => {
@@ -570,12 +584,14 @@ export default function ArchiveScreen() {
                 ...movement.amount,
                 minorUnits: movement.type === 'expense' ? -movement.amount.minorUnits : movement.amount.minorUnits,
               });
-          const projectedMovement = projected.get(movement.id);
-          const shown = projectedMovement && projectedMovement.type !== 'transfer'
+          const projectedMovement = forCategory(projected.get(movement.id) ?? movement);
+          const shown = projectedMovement !== movement && projectedMovement.type !== 'transfer'
             ? formatDelta({ ...projectedMovement.amount,
                 minorUnits: projectedMovement.type === 'expense' ? -projectedMovement.amount.minorUnits : projectedMovement.amount.minorUnits })
             : amount;
-          const category = 'categoryId' in movement && movement.categoryId ? categories.get(movement.categoryId) : undefined;
+          const partCount = movementCategoryIds(movement).length;
+          const category = partCount > 1 ? t('{0} categorie', String(partCount))
+            : 'categoryId' in movement && movement.categoryId ? categories.get(movement.categoryId) : undefined;
           const dateLabel = dateFormat.format(new Date(`${movement.date}T00:00:00Z`));
           const title = [t(movementLabels[movement.type]), category].filter(Boolean).join(', ');
           return (

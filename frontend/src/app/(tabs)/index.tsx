@@ -33,7 +33,7 @@ import { accountOptions } from '@/features/pickers/options';
 import { useLanguage } from '@/i18n/use-language';
 import { Donut } from '@/ui/charts';
 import {
-  ArchiveStatus, Amount, Button, Card, CardHeader, EmptyState, HeaderIcons, IconBadge, IconButton, ListRow, PageHeader, ProgressBar, Screen, Segmented, useLayout,
+  ArchiveStatus, Amount, Button, Card, CardHeader, EmptyState, HeaderIcons, IconBadge, IconButton, IconStack, ListRow, PageHeader, ProgressBar, Screen, Segmented, useLayout,
 } from '@/ui/components';
 import { axisAmount, dateWithYear, formatAmount, formatCompact, monthLabel, shiftDay, shortDate, shortDayLabel } from '@/ui/format';
 import { Icon } from '@/ui/icon';
@@ -564,14 +564,15 @@ function LatestCard({ movements, lookup }: { movements: Movement[]; lookup: Look
             const row = (hovered: boolean) => (
               <View style={[styles.tableRow, index > 0 && styles.tableDivider, hovered && styles.tableHover]}>
                 <View style={[styles.colTitle, styles.cellRow]}>
-                  <IconBadge icon={visual.icon} tint={visual.tint} size={34} />
+                  {visual.icons ? <IconStack items={visual.icons} base={hovered ? color.surfaceRaised : color.surface} />
+                    : <IconBadge icon={visual.icon} tint={visual.tint} size={34} />}
                   <Text numberOfLines={1} style={[type.bodyStrong, { flexShrink: 1 }]}>{visual.title}</Text>
                 </View>
                 <View style={[styles.colCategory, styles.cellRow]}>
-                  {visual.category ? (
+                  {visual.categoryText ? (
                     <>
                       <View style={[styles.dot, { backgroundColor: visual.tint }]} />
-                      <Text numberOfLines={1} style={[type.body, { flexShrink: 1 }]}>{visual.category.name}</Text>
+                      <Text numberOfLines={1} style={[type.body, { flexShrink: 1 }]}>{visual.categoryText}</Text>
                     </>
                   ) : movement.type === 'transfer' ? null : <Text numberOfLines={1} style={[type.body, { color: color.textMuted }]}>{t('Senza categoria')}</Text>}
                 </View>

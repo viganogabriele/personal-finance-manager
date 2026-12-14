@@ -20,6 +20,9 @@ export type LedgerAccount = Readonly<{
   openedOn?: AccountingDate;
 }>;
 
+/** One category's share of a split movement, in the movement's own currency. */
+export type CategoryPart = Readonly<{ categoryId: string; minorUnits: number }>;
+
 export type AccountRef = Pick<LedgerAccount, 'id' | 'currency'>;
 
 type MovementDetails = {
@@ -36,6 +39,11 @@ export type Movement = Readonly<
           accountId: string;
           amount: Money;
           categoryId?: string;
+          /**
+           * P7-02: one expense or income split across categories. Present only with two or more parts; the parts add up
+           * to `amount` and `categoryId` is the largest part, so code that reads a single category keeps working.
+           */
+          categoryParts?: readonly CategoryPart[];
           merchant?: string;
         }
       | {

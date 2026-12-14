@@ -1,5 +1,6 @@
 import type { LedgerAccount, Movement } from '../../domain/ledger/ledger.ts';
-import { decimalParts } from '../../domain/ledger/money.ts';
+import { categorySlices } from '../../domain/ledger/category-parts.ts';
+import { decimalParts, moneyFromMinorUnits } from '../../domain/ledger/money.ts';
 import type { Money } from '../../domain/ledger/money.ts';
 
 type CsvEntry = { movement: Movement; tag: string };
@@ -30,20 +31,28 @@ export function exportLedgerCsv(
   const categoryNames = new Map(categories.map(category => [category.id, category.name]));
   const rows: string[][] = [[
     'DATA', 'TIPOLOGIA', 'CONTO', 'DESTINAZIONE', 'CATEGORIA', 'IMPORTO', 'VALUTA',
-    'IMPORTO DESTINAZIONE', 'VALUTA DESTINAZIONE', 'TAG', 'NOTE',
+    'IMPORTO DESTINAZIONE', 'VALUTA DESTINAZIONE', 'TAG', 'NOTE', 'RIFERIMENTO',
   ]];
   for (const { movement, tag } of entries) {
     const transfer = movement.type === 'transfer';
     const accountId = transfer ? movement.fromAccountId : movement.accountId;
     const amount = transfer ? movement.fromAmount : movement.amount;
-    const category = 'categoryId' in movement && movement.categoryId ? categoryNames.get(movement.categoryId) : undefined;
-    rows.push([
-      movement.date, italianType[movement.type], safeText(accountNames.get(accountId) ?? ''),
-      transfer ? safeText(accountNames.get(movement.toAccountId) ?? '') : '',
-      safeText(category ?? ''), decimal(amount), amount.currency,
-      transfer ? decimal(movement.toAmount) : '', transfer ? movement.toAmount.currency : '',
-      safeText(tag), safeText(movement.note ?? ''),
-    ]);
+    // A movement split across categories (P7-02) becomes one row per part, with the same note and a shared reference.
+    const slices = movement.type === 'expense' || movement.type === 'income'
+      ? categorySlices(movement)
+      : [{ categoryId: null, minorUnits: amount.minorUnits }];
+    const split = slices.length > 1;
+    for (const slice of slices) {
+      const category = slice.categoryId ? categoryNames.get(slice.categoryId) : undefined;
+      const value = split ? moneyFromMinorUnits(slice.minorUnits, amount.currency) : amount;
+      rows.push([
+        movement.date, italianType[movement.type], safeText(accountNames.get(accountId) ?? ''),
+        transfer ? safeText(accountNames.get(movement.toAccountId) ?? '') : '',
+        safeText(category ?? ''), decimal(value), amount.currency,
+        transfer ? decimal(movement.toAmount) : '', transfer ? movement.toAmount.currency : '',
+        safeText(tag), safeText(movement.note ?? ''), split ? safeText(movement.id) : '',
+      ]);
+    }
   }
   return rows.map(row => row.map(quote).join(',')).join('\r\n') + '\r\n';
 }

@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { movementCategoryIds } from '@/domain/ledger/category-parts';
 import { parseInterestCategories } from '@/domain/ledger/preferences';
 import { categoryLook } from '@/features/categories/appearance';
 import { CategoryEditor } from '@/features/categories/category-editor';
@@ -38,9 +39,8 @@ export default function CategoriesScreen() {
   const { snapshot, archive } = state;
   const usage = new Map<string, number>();
   for (const { movement } of snapshot.entries) {
-    if ((movement.type === 'expense' || movement.type === 'income') && movement.categoryId) {
-      usage.set(movement.categoryId, (usage.get(movement.categoryId) ?? 0) + 1);
-    }
+    // A split movement is in use by each of its categories (P7-02).
+    for (const id of movementCategoryIds(movement)) usage.set(id, (usage.get(id) ?? 0) + 1);
   }
   const interestIds = parseInterestCategories(snapshot.preferences.interest_categories);
   const categories = snapshot.categories.filter(item => item.type === kind);

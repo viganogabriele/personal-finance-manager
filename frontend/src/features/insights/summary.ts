@@ -1,5 +1,6 @@
 import type { LedgerAccount, Movement } from '@/domain/ledger/ledger';
 import type { CurrencyCode, ExactMoney } from '@/domain/ledger/money';
+import { categorySlices } from '../../domain/ledger/category-parts.ts';
 
 export type Period = { from: string; to: string };
 export type Flow = 'expense' | 'income';
@@ -91,12 +92,14 @@ export function totalsByCategory(movements: readonly Movement[], period: Period,
   let sum = 0n;
   for (const movement of movements) {
     if (movement.type !== flow || movement.amount.currency !== currency || !inPeriod(movement.date, period)) continue;
-    const key = movement.categoryId ?? null;
-    const current = totals.get(key) ?? { minor: 0n, count: 0 };
-    current.minor += BigInt(movement.amount.minorUnits);
-    current.count += 1;
-    totals.set(key, current);
-    sum += BigInt(movement.amount.minorUnits);
+    // A split movement counts in each of its categories with its part only (P7-02).
+    for (const slice of categorySlices(movement)) {
+      const current = totals.get(slice.categoryId) ?? { minor: 0n, count: 0 };
+      current.minor += BigInt(slice.minorUnits);
+      current.count += 1;
+      totals.set(slice.categoryId, current);
+      sum += BigInt(slice.minorUnits);
+    }
   }
   return [...totals.entries()]
     .map(([categoryId, { minor, count }]) => ({ categoryId, amount: { currency, minorUnits: minor }, share: sum ? Number(minor) / Number(sum) : 0, count }))

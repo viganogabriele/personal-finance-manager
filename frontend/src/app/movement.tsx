@@ -30,10 +30,12 @@ import {
 } from '@/features/quick-add/calculator';
 import { Keypad } from '@/features/quick-add/keypad';
 import { joinNoteAndTags, noteAndTagsToSave, splitNoteAndTags } from '@/features/quick-add/note-tags';
+import { partEntries, resolveCategorySplit } from '@/features/quick-add/category-split';
+import type { PartEntry } from '@/features/quick-add/category-split';
 import { defaultRefundEntry, refundSummary, resolveRefundShares } from '@/features/quick-add/refund-split';
 import type { RefundEntry, RefundMode } from '@/features/quick-add/refund-split';
 import { accountOptions, categoryOptions } from '@/features/pickers/options';
-import { Button, Chip, ConfirmDialog, ErrorState, Field, IconBadge, IconButton, Kbd, PersonAvatar, Segmented, Skeleton, useLayout } from '@/ui/components';
+import { Button, Chip, ConfirmDialog, ErrorState, Field, IconBadge, IconButton, IconStack, Kbd, PersonAvatar, Segmented, Skeleton, useLayout } from '@/ui/components';
 import { CalendarGrid } from '@/ui/date-picker';
 import { currencySymbol, dayLabel, normalizeAmountInput, shiftDay, shortDate } from '@/ui/format';
 import { Icon } from '@/ui/icon';
@@ -45,8 +47,8 @@ import { showToast } from '@/ui/toast';
 
 const movementTypes = { expense: 'Spesa', income: 'Entrata', transfer: 'Trasferimento' } as const;
 type Kind = keyof typeof movementTypes;
-type Panel = 'main' | 'newCategory' | 'date' | 'refund';
-type Picking = 'account' | 'destination' | 'category';
+type Panel = 'main' | 'newCategory' | 'date' | 'refund' | 'parts';
+type Picking = 'account' | 'destination' | 'category' | 'part';
 type ArchiveSnapshot = Awaited<ReturnType<LedgerArchive['snapshot']>>;
 
 const titles = { expense: 'Nuova spesa', income: 'Nuova entrata', transfer: 'Nuovo trasferimento' } as const;
@@ -145,6 +147,9 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   const [noteText, setNoteText] = useState('');
   const [loadedNote, setLoadedNote] = useState<{ note: string; tag: string }>();
   const [refund, setRefund] = useState<RefundEntry[]>([]);
+  /** "Dividi per categoria" (P7-02): two or more parts, or none. */
+  const [parts, setParts] = useState<PartEntry[]>([]);
+  const [partIndex, setPartIndex] = useState(0);
   const [newPerson, setNewPerson] = useState<string>();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [amountFocused, setAmountFocused] = useState(false);
@@ -203,6 +208,14 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
             setAccountId(movement.accountId);
             setAmount(amountInput(movement.amount));
             setCategory(snapshot.categories.find(item => item.id === movement.categoryId && (!duplicateMode || !item.archived))?.name ?? '');
+            // A duplicate keeps the parts whose category is still active: the last one takes the rest, so the amount of
+            // an archived category goes there. With one active part left the copy has that single category.
+            const kept = (movement.categoryParts ?? []).filter(part => !duplicateMode || snapshot.categories.some(item => item.id === part.categoryId && !item.archived));
+            if (kept.length > 1) {
+              setParts(partEntries(kept, minorUnits => amountInput({ currency: movement.amount.currency, minorUnits })));
+            } else if (kept.length === 1) {
+              setCategory(snapshot.categories.find(item => item.id === kept[0]!.categoryId)?.name ?? '');
+            }
           }
         } else {
           // Account: the one the person came from, then the default from the settings, then the last used.
@@ -272,6 +285,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
     setType(next);
     
     if (next !== 'expense') setRefund([]);
+    setParts([]);
     setCategory(next === 'transfer' ? '' : suggestedCategory(data, preferences, next, accountId));
   }
 
@@ -321,7 +335,9 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   const refundTotal = refundSummary(total ?? 0, shares);
   const loanOpening = data?.personalLoans.some(loan => loan.account_id === id);
   const invalidRefund = refundOn && shares.some(share => share <= 0);
-  const canSave = Boolean(!invalidRefund && source && (!receipt || !parsed?.total.value || currency === 'EUR' || verified.total) && total !== undefined && total > 0 && (!editing || version) && (type !== 'transfer' || (
+  const splitOn = type !== 'transfer' && parts.length > 1;
+  const split = resolveCategorySplit(total ?? 0, parts, language, currency);
+  const canSave = Boolean(!invalidRefund && (!splitOn || split.parts) && source && (!receipt || !parsed?.total.value || currency === 'EUR' || verified.total) && total !== undefined && total > 0 && (!editing || version) && (type !== 'transfer' || (
     destination && source.id !== destination.id && (source.currency === destination.currency || destinationAmount.trim())
   )));
 
@@ -360,13 +376,14 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
           toAmount: received ?? money,
         };
       } else if (type === 'expense' || type === 'income') {
-        movement = { ...details, type, accountId: source.id, amount: money, ...(receiptMerchant ? { merchant: receiptMerchant } : {}) };
+        movement = { ...details, type, accountId: source.id, amount: money, ...(receiptMerchant ? { merchant: receiptMerchant } : {}),
+          ...(splitOn && split.parts ? { categoryParts: split.parts } : {}) };
       } else {
         return;
       }
       const photo = receipt && attach ? await retainPhoto(receipt.photo) : undefined;
       try {
-        await store.saveMovement(movement, tag, category, editing ? version?.revision : undefined, version?.generation, {
+        await store.saveMovement(movement, tag, splitOn ? '' : category, editing ? version?.revision : undefined, version?.generation, {
           photo,
           rememberMerchant: Boolean(receipt),
           shares: shares.map((share, index) => ({ personId: refund[index].personId, amount: moneyFromMinorUnits(share, source.currency) })),
@@ -384,7 +401,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   async function announceSaved(store: LedgerArchive, movementId: string, photo?: string) {
     try {
       const snapshot = await store.snapshot();
-      if (type !== 'transfer') {
+      if (type !== 'transfer' && !splitOn) {
         const used = snapshot.categories.find(item => item.name === category && item.type === type && !item.archived);
         if (used) await store.savePreference(type === 'expense' ? 'last_category_expense' : 'last_category_income', used.id);
       }
@@ -403,6 +420,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   }
 
   function saveAsDraft() {
+    if (splitOn) return;
     if (invalidTypedAmount) return;
     void run(async store => {
       newMovementId.current ??= randomUUID();
@@ -462,6 +480,31 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   const sourceLook = source ? accountAppearance(source) : undefined;
   const destinationLook = destination ? accountAppearance(destination) : undefined;
   const selectedCategory = categories.find(item => item.name === category);
+  const partCategory = (categoryId: string) => data?.categories.find(item => item.id === categoryId);
+  const partLooks = parts.map(part => categoryLook(partCategory(part.categoryId), type === 'income' ? 'income' : 'expense'));
+  const largestPart = split.amounts.reduce((best, value, index) => (value > split.amounts[best]! ? index : best), 0);
+
+  function startSplit() {
+    verify('category');
+    setParts([{ categoryId: selectedCategory?.id ?? '', amount: '' }, { categoryId: '', amount: '' }]);
+    setPanel('parts');
+  }
+  function updatePart(index: number, change: Partial<PartEntry>) {
+    setParts(current => current.map((part, position) => (position === index ? { ...part, ...change } : part)));
+  }
+  function addPart() {
+    // The new part goes before the last one, which keeps taking the rest.
+    setParts(current => [...current.slice(0, -1), { categoryId: '', amount: '' }, current[current.length - 1]!]);
+  }
+  function removePart(index: number) {
+    setParts(current => current.filter((_, position) => position !== index));
+  }
+  function stopSplit() {
+    const kept = partCategory(parts[largestPart]?.categoryId ?? '');
+    if (kept && !kept.archived) setCategory(kept.name);
+    setParts([]);
+    setPanel('main');
+  }
   const categoryAppearance = selectedCategory ? categoryLook(selectedCategory) : { icon: 'other' as const, color: color.textSecondary };
   const todayDate = today();
   const otherDay = date !== todayDate && date !== shiftDay(todayDate, -1);
@@ -500,7 +543,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   const header = (
     <View style={styles.header}>
       <Text accessibilityRole="header" numberOfLines={1} style={[typography.heading, { flex: 1 }]}>{title}</Text>
-      {!receipt && !editing && !duplicateMode && type === 'expense' && (
+      {!receipt && !editing && !duplicateMode && type === 'expense' && !splitOn && (
         <Pressable accessibilityRole="button" accessibilityLabel={t('Salva come bozza')} disabled={busy || invalidTypedAmount} onPress={saveAsDraft} hitSlop={6}>
           <Text style={styles.headerLink}>{t('Bozza')}</Text>
         </Pressable>
@@ -527,12 +570,42 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
           accessibilityLabel={`${t('A')}: ${destination?.name ?? t('Scegli destinazione')}`}
           icon={destinationLook?.icon ?? 'bank'} tint={destinationLook?.color ?? color.textSecondary} onPress={() => setPicking('destination')} />
       ) : (
-        <ReceiptCheck warn={warn('category')} flex><PickTile label={t('Categoria')} value={category || t('Scegli')}
-          accessibilityLabel={`${t('Categoria')}: ${category || t('Scegli categoria')}`}
-          icon={categoryAppearance.icon} tint={categoryAppearance.color} onPress={() => setPicking('category')} /></ReceiptCheck>
+        <ReceiptCheck warn={warn('category')} flex>{splitOn ? (
+          <PickTile label={t('Categoria')} value={t('{0} categorie', String(parts.length))}
+            accessibilityLabel={`${t('Categoria')}: ${t('{0} categorie', String(parts.length))}`}
+            icon={partLooks[largestPart]?.icon ?? 'other'} tint={partLooks[largestPart]?.color ?? color.textSecondary} onPress={() => setPanel('parts')} />
+        ) : (
+          <PickTile label={t('Categoria')} value={category || t('Scegli')}
+            accessibilityLabel={`${t('Categoria')}: ${category || t('Scegli categoria')}`}
+            icon={categoryAppearance.icon} tint={categoryAppearance.color} onPress={() => setPicking('category')} />
+        )}</ReceiptCheck>
       )}
     </View>
   );
+
+  // "Dividi per categoria" sits under the category (P7-02); once split, one line sums up the parts.
+  const splitRow = type !== 'transfer' && (splitOn ? (
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Dividi per categoria')} accessibilityHint={t('{0} categorie', String(parts.length))}
+      onPress={() => setPanel('parts')} style={[styles.splitSummary, !split.parts && { borderColor: withAlpha(color.negative, 0.5) }]}>
+      <IconStack items={partLooks.map(look => ({ icon: look.icon, tint: look.color }))} size={22} base={color.surfaceInset} />
+      <Text numberOfLines={1} style={[typography.caption, { flex: 1, color: split.parts ? color.textSecondary : color.negative }]}>
+        {split.parts ? parts.map((part, index) => `${partCategory(part.categoryId)?.name ?? '?'} ${amountInput({ currency, minorUnits: split.amounts[index]! })}`).join(' · ')
+          : splitProblemText()}
+      </Text>
+      <Text style={styles.splitLink}>{t('Cambia')}</Text>
+    </Pressable>
+  ) : (
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Dividi per categoria')} onPress={startSplit} hitSlop={6} style={styles.splitAction}>
+      <Icon name="grid" size={14} tint={color.textSecondary} />
+      <Text style={styles.splitLink}>{t('Dividi per categoria')}</Text>
+    </Pressable>
+  ));
+
+  function splitProblemText() {
+    if (split.problem === 'over') return t('Le parti superano il totale di {0} {1}', amountInput({ currency, minorUnits: split.over }), symbol);
+    if (split.problem === 'amount') return t('Scrivi l’importo di ogni parte.');
+    return t('Scegli una categoria diversa per ogni parte.');
+  }
 
   const amountBlock = (
     <View style={styles.amountBlock}>
@@ -645,6 +718,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   const footer = (
     <View style={{ gap: 6 }}>
       {invalidRefund && <Text accessibilityRole="alert" style={styles.error}>{t('Inserisci una quota positiva per ogni persona o rimuovila dal rimborso.')}</Text>}
+      {splitOn && !split.parts && total !== undefined && total > 0 && <Text accessibilityRole="alert" style={styles.error}>{splitProblemText()}</Text>}
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
       <Button label={editing ? t('Salva modifiche') : t(saveLabels[type])} icon="check" variant={receipt ? 'light' : undefined} disabled={busy || !canSave} onPress={save}
         shortcut={receipt ? undefined : t('Invio')} />
@@ -677,6 +751,11 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
         options={categoryOptions(categories, { kind: type === 'transfer' ? '' : type })}
         footer={<Button label={t('Nuova categoria')} icon="plus" variant="secondary" compact
           onPress={() => { setPicking(undefined); setCategory(''); verify('category'); setPanel('newCategory'); }} />} />
+      <Picker visible={picking === 'part'} onClose={() => setPicking(undefined)} title={t('Categoria della parte')}
+        value={parts[partIndex]?.categoryId ?? ''} searchPlaceholder={t('Cerca categoria')}
+        onChange={value => updatePart(partIndex, { categoryId: value })}
+        options={categoryOptions((data.categories).filter(item => !parts.some((part, index) => index !== partIndex && part.categoryId === item.id)),
+          { kind: type === 'transfer' ? '' : type, keep: parts[partIndex]?.categoryId })} />
     </>
   );
 
@@ -709,6 +788,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
         <Field label={t('Esercente')} value={merchant} onChangeText={value => { verify('merchant'); setMerchant(value); }} onBlur={suggestFromMerchant} editable={!busy} />
       </ReceiptCheck>}
       {tiles}
+      {splitRow}
       {!receipt && amountBlock}
       {received}
       {noteField}
@@ -726,8 +806,9 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
             </View>
             <Switch value={attach} onValueChange={setAttach} disabled={busy} accessibilityLabel={t('Allega la foto')} />
           </View>
-          {duplicateCandidate && <Button label={t('È già questo?')} variant="secondary" disabled={busy} onPress={saveAsDraft} />}
-          <Button label={t('Salva per dopo')} variant="secondary" disabled={busy || invalidTypedAmount} onPress={saveAsDraft} />
+          {/* A payment for later holds one category: these stay hidden while the receipt is split (P7-02). */}
+          {duplicateCandidate && !splitOn && <Button label={t('È già questo?')} variant="secondary" disabled={busy} onPress={saveAsDraft} />}
+          {!splitOn && <Button label={t('Salva per dopo')} variant="secondary" disabled={busy || invalidTypedAmount} onPress={saveAsDraft} />}
         </>
       )}
       {!receipt && !keyboardOpen && <Keypad onKey={press} onClear={() => changeAmount('')} separator={decimalSeparator} backLabel={t('Cancella')}
@@ -866,6 +947,56 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
     </View>
   );
 
+  const lastPart = parts.length - 1;
+  const partsPanel = (
+    <View style={{ gap: 12, flex: 1 }}>
+      <Text style={typography.caption}>
+        {t('Totale {0} {1}. L’ultima parte prende il resto.', amountInput({ currency, minorUnits: total ?? 0 }), symbol)}
+      </Text>
+      <View style={styles.refundBox}>
+        {parts.map((part, index) => {
+          const look = partLooks[index]!;
+          const name = partCategory(part.categoryId)?.name;
+          return (
+            <View key={index} style={styles.partRow}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('Parte {0}: {1}', String(index + 1), name ?? t('Scegli categoria'))}
+                onPress={() => { setPartIndex(index); setPicking('part'); }} style={styles.partCategory}>
+                <IconBadge icon={name ? look.icon : 'plus'} tint={name ? look.color : color.textSecondary} size={34} background={name ? undefined : color.surfaceRaised} />
+                <Text numberOfLines={1} style={[typography.bodyStrong, { flex: 1 }, !name && { color: color.textSecondary }]}>{name ?? t('Scegli')}</Text>
+              </Pressable>
+              {index < lastPart ? (
+                <View style={[styles.noteField, styles.partAmount]}>
+                  <TextInput value={part.amount} onChangeText={text => updatePart(index, { amount: normalizeTypedExpression(text) })} inputMode="decimal"
+                    placeholder={placeholder} placeholderTextColor={color.textMuted} accessibilityLabel={t('Importo della parte {0}', String(index + 1))}
+                    style={[styles.noteInput, { textAlign: 'right', minWidth: 0, width: '100%' }]} />
+                  <Text style={typography.caption}>{symbol}</Text>
+                </View>
+              ) : (
+                <View style={styles.partRest} accessibilityLabel={t('Il resto: {0} {1}', amountInput({ currency, minorUnits: Math.max(0, split.amounts[index] ?? 0) }), symbol)}>
+                  <Text style={[typography.bodyStrong, (split.amounts[index] ?? 0) <= 0 && { color: color.negative }]}>
+                    {amountInput({ currency, minorUnits: Math.max(0, split.amounts[index] ?? 0) })} {symbol}
+                  </Text>
+                  <Text style={typography.caption}>{t('il resto')}</Text>
+                </View>
+              )}
+              {parts.length > 2 && <IconButton icon="close" label={t('Rimuovi parte {0}', String(index + 1))} onPress={() => removePart(index)} />}
+            </View>
+          );
+        })}
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Aggiungi parte')} onPress={addPart} style={styles.personRow}>
+          <IconBadge icon="plus" tint={color.textSecondary} size={34} background={color.surfaceRaised} />
+          <Text style={[typography.body, { color: color.textSecondary }]}>{t('Aggiungi parte')}</Text>
+        </Pressable>
+      </View>
+      {!split.parts && <Text accessibilityRole="alert" style={styles.error}>{splitProblemText()}</Text>}
+      <View style={{ flex: 1 }} />
+      <Button label={t('Fatto')} icon="check" variant="light" onPress={() => setPanel('main')} />
+      <Button label={t('Una sola categoria')} variant="secondary" onPress={stopSplit} />
+      {/* The pickers live in the main form: the part's category picker must be mounted here too. */}
+      {pickers}
+    </View>
+  );
+
   const body = !data ? (
     <>
       <View style={styles.header}>
@@ -886,6 +1017,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   ) : panel === 'newCategory' ? subPage(t('Nuova categoria'), newCategoryPage)
     : panel === 'date' ? subPage(t('Data'), calendar)
     : panel === 'refund' ? subPage(t('Chi ti rimborsa?'), refundPanel)
+    : panel === 'parts' ? subPage(t('Dividi per categoria'), partsPanel)
     : main;
 
   const web = Platform.OS === 'web';
@@ -981,6 +1113,14 @@ const styles = StyleSheet.create({
   refundChange: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: radius.chip, backgroundColor: color.surfaceRaised },
   refundBox: { gap: 10, padding: 12, borderRadius: radius.inset, borderWidth: 1, borderColor: color.border, backgroundColor: color.surfaceInset },
   personRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  splitAction: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 28, paddingHorizontal: 4, marginTop: -4 },
+  splitLink: { fontFamily: font.semibold, fontSize: 13, color: color.textSecondary },
+  splitSummary: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, paddingHorizontal: 12, borderRadius: radius.inset,
+    borderWidth: 1, borderColor: color.border, backgroundColor: color.surfaceInset, marginTop: -2 },
+  partRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  partCategory: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  partAmount: { width: 128, minHeight: 44, paddingHorizontal: 10, gap: 6 },
+  partRest: { width: 128, alignItems: 'flex-end', paddingRight: 10 },
   summaryBox: { gap: 6, padding: 14, borderRadius: radius.inset, backgroundColor: color.surfaceInset },
   summaryLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   summaryTotal: { borderTopWidth: 1, borderTopColor: color.border, paddingTop: 8, marginTop: 2 },

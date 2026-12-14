@@ -487,8 +487,37 @@ export function IconBadge({ icon, tint = color.text, size = 38, background }: {
   );
 }
 
-export function ListRow({ icon, tint, title, subtitle, subtitleExtra, right, rightSub, href, onPress, onLongPress, selected, flat }: {
+/**
+ * Category icons side by side (P7-02, a movement split across categories): small badges overlapping a little, at most
+ * three, on an opaque base so the tints do not mix.
+ */
+export function IconStack({ items, size = 24, step = size - 8, base = color.surfaceRaised }: {
+  items: readonly { icon: IconName; tint: string }[];
+  size?: number;
+  /** Horizontal distance between two badges. */
+  step?: number;
+  /** Background the stack sits on: each badge gets a ring of it so the overlap reads clearly. */
+  base?: string;
+}) {
+  const shown = items.slice(0, 3);
+  return (
+    <View aria-hidden style={{ width: size + step * (shown.length - 1), height: size, flexDirection: 'row' }}>
+      {shown.map((item, index) => (
+        <View key={index} style={{ position: 'absolute', left: index * step, width: size, height: size, borderRadius: size * 0.36,
+          backgroundColor: base, borderWidth: 1.5, borderColor: base, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={[styles.badge, { width: size - 3, height: size - 3, borderRadius: size * 0.32, backgroundColor: withAlpha(item.tint, 0.22) }]}>
+            <Icon name={item.icon} size={size * 0.5} tint={item.tint} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function ListRow({ icon, icons, tint, title, subtitle, subtitleExtra, right, rightSub, href, onPress, onLongPress, selected, flat }: {
   icon?: IconName;
+  /** Two or more icons shown side by side instead of `icon` (a movement split across categories). */
+  icons?: readonly { icon: IconName; tint: string }[];
   tint?: string;
   title: string;
   subtitle?: string;
@@ -507,7 +536,9 @@ export function ListRow({ icon, tint, title, subtitle, subtitleExtra, right, rig
   const body = (pressed: boolean) => (
     <View style={[styles.listRow, flat && { backgroundColor: 'transparent' }, pressed && { backgroundColor: color.surfacePressed },
       selected && (flat ? { backgroundColor: color.surfaceRaised } : styles.listRowSelected)]}>
-      {icon && <IconBadge icon={icon} tint={tint ?? color.text} background={tint ? undefined : color.surfacePressed} />}
+      {icons && icons.length > 1 ? <View style={{ minWidth: 38, height: 38, justifyContent: 'center' }}>
+        <IconStack items={icons} size={30} step={14} base={selected && flat ? color.surfaceRaised : flat ? color.surface : color.surfaceRaised} /></View>
+        : icon && <IconBadge icon={icon} tint={tint ?? color.text} background={tint ? undefined : color.surfacePressed} />}
       <View style={styles.listRowCopy}>
         <Text numberOfLines={1} style={type.bodyStrong}>{title}</Text>
         {(!!subtitle || !!subtitleExtra) && (
