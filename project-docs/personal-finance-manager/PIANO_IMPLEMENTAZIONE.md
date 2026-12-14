@@ -362,6 +362,8 @@ Profilo `development` in `eas.json` sul piano gratuito di EAS (o build locale da
 
 #### P3-02 · Spese da Apple Pay in "Da rivedere"
 
+**Stato.** Fatta lato agenti · PR in revisione (ramo `feat/p3-02-apple-pay`). Restano le prove su iPhone vero della lista in [BUILD_IPHONE.md](./BUILD_IPHONE.md), con la build di sviluppo di P3-01.
+
 **Cosa vede l'utente.** In Impostazioni una pagina **Collega Apple Pay** che guida passo passo, con immagini, a creare l'automazione "Transazione" in Comandi Rapidi e a collegare ogni carta di Wallet a un conto di Quadra. Dopo ogni pagamento la spesa compare in **Da rivedere** con negozio, importo, carta, conto e categoria proposta dalle regole; si conferma con un tocco. Un pagamento che arriva due volte crea una sola spesa.
 
 **Dettagli tecnici.** Riusa `AddWalletDraftIntent.swift`, `wallet-bridge` e la coda delle bozze. Prove obbligatorie su iPhone vero: app chiusa, telefono bloccato, senza rete, contactless e online, valuta estera, carta non associata.

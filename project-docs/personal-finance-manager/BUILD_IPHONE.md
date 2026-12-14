@@ -69,9 +69,17 @@ Ognuna di queste prove si fa solo con la build di sviluppo. Segna l'esito nella 
 - [ ] Con il blocco attivo le notifiche non mostrano importi.
 - [ ] I promemoria delle scadenze del calendario arrivano alle 9.
 
-**Wallet e Comandi Rapidi (App Intent, base di P3-02)**
-- [ ] In Comandi Rapidi compare l'azione di Quadra per aggiungere una bozza di pagamento.
-- [ ] Eseguita a mano con un importo di prova, la bozza compare in "Da rivedere".
+**P3-02 · Apple Pay in "Da rivedere"** (prima crea l'automazione seguendo Impostazioni › Collega Apple Pay)
+- [ ] In Comandi Rapidi compare l'azione di Quadra «Aggiungi bozza di spesa».
+- [ ] Un pagamento contactless: la bozza compare in "Da rivedere" con esercente, importo, carta e conto collegato; si conferma con un tocco.
+- [ ] Un pagamento online con Apple Pay.
+- [ ] **App chiusa** (tolta dalle app aperte): alla riapertura la bozza c'è.
+- [ ] **Telefono bloccato** durante il pagamento: la bozza arriva lo stesso.
+- [ ] **Senza rete** (modalità aereo dopo il pagamento): la bozza arriva.
+- [ ] **Valuta estera**: la bozza ha la valuta giusta e nessun conto forzato se la carta è collegata a un conto in euro.
+- [ ] **Carta non associata**: la bozza arriva senza conto; dopo averla collegata in "Carte e conti", la volta dopo arriva con il conto.
+- [ ] Due pagamenti uguali a qualche minuto di distanza (ad esempio due caffè): restano due bozze.
+- [ ] Annota qui come iOS chiama i campi del trigger "Transazione" (Esercente, Importo, Carta o pass…), per correggere la guida se serve.
 
 **Generale**
 - [ ] L'icona, il nome "Quadra" e la schermata d'avvio sono giusti.

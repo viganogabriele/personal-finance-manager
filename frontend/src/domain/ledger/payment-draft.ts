@@ -13,6 +13,8 @@ export type DraftDetails = {
   cardAlias?: string;
   reportedAmount?: string;
   reportedCurrency?: string;
+  /** P3-02: when the Wallet automation ran (ISO 8601), to tell a payment delivered twice from two equal purchases. */
+  reportedAt?: string;
   category: string;
   note: string;
   tag?: string;

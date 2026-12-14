@@ -23,6 +23,9 @@ struct AddWalletDraftIntent: AppIntent {
         "date": accountingDate.map { .string($0) } ?? .null,
         "cardAlias": cardAlias.map { .string($0) } ?? .null,
         "transactionId": transactionId.map { .string($0) } ?? .null,
+        // When the automation ran (the payment), not when Quadra reads it: payments queued while the app was closed
+        // arrive together, and only the time tells a payment delivered twice from two equal purchases.
+        "receivedAt": .string(ISO8601DateFormatter().string(from: Date())),
       ]
     )
     return .result()

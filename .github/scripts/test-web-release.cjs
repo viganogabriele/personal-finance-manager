@@ -506,6 +506,18 @@ async function verifyRelease(browser, url) {
   await button('Verifica', clean).click();
   await text('No, il saldo va sotto zero.', clean).waitFor();
 
+  // P3-02: a Wallet card linked to an account in "Collega Apple Pay" (the link stays after a reload).
+  await clean.goto(url + '/settings');
+  await link('Collega Apple Pay', clean).click();
+  await clean.getByRole('heading', { name: 'Collega Apple Pay' }).waitFor();
+  await field('Nome della carta in Wallet', clean).fill('Carta Oro 1234');
+  await button('Aggiungi carta', clean).click();
+  await clean.getByRole('button', { name: /^Carta oro 1234: / }).click();
+  await button('Conto Corrente', clean).last().click();
+  await clean.getByRole('button', { name: 'Carta oro 1234: Conto Corrente' }).waitFor();
+  await clean.reload();
+  await clean.getByRole('button', { name: 'Carta oro 1234: Conto Corrente' }).waitFor();
+
   // P7-05: "La tua settimana" on Home closes until next week; an alert type is switched off in Impostazioni.
   await clean.goto(url);
   await text('La tua settimana', clean).waitFor();
@@ -578,7 +590,7 @@ async function main() {
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
-  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato, lingua persistente, spesa divisa per categoria, etichette, la tua settimana, spesa scritta a parole, scenari della previsione e blocco con codice riusciti.`);
+  console.log(`${engine}: Home, conti, prestiti, multivaluta, filtri e revisione, movimenti offline, abbonamenti, import concorrente, ricarica offline, reimport, ripristino cifrato, lingua persistente, spesa divisa per categoria, etichette, la tua settimana, spesa scritta a parole, scenari della previsione, Apple Pay e blocco con codice riusciti.`);
 }
 
 main().catch(error => {
