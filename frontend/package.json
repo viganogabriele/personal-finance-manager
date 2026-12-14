@@ -3,6 +3,7 @@
   "main": "expo-router/entry",
   "version": "1.0.0",
   "dependencies": {
+    "@bacons/apple-targets": "5.0.0",
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo/ui": "~58.1.2",
     "@noble/ciphers": "^2.4.0",

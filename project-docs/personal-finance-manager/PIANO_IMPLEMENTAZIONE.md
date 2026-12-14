@@ -378,6 +378,8 @@ Azioni dell'app: **Aggiungi spesa** (importo, categoria, conto: apre la card com
 
 #### P3-04 · Widget
 
+**Stato.** Fatta lato agenti · PR in revisione (ramo `feat/p3-04-widget`). Restano il Team ID in `app.json` e le prove sulla build di sviluppo ([BUILD_IPHONE.md](./BUILD_IPHONE.md)).
+
 Widget piccolo (speso oggi o nel mese, tocco = nuova spesa), medio (saldo dei conti preferiti e prossima scadenza), widget della schermata di blocco (speso del mese). Opzione **Nascondi importi nei widget**, attiva di default quando c'è il blocco. I dati li scrive l'app in un App Group a ogni salvataggio; il widget non legge il database. Modulo nativo locale come `receipt-vision`.
 
 #### P3-05 · TestFlight per il proprietario e la famiglia

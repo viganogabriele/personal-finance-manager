@@ -8,6 +8,7 @@ import { movementTags } from '@/features/insights/tags';
 import type { PreferenceKey, ReimbursementShareChoice } from '@/domain/ledger/preferences';
 import { AlertSettings } from '@/features/alerts/alert-settings';
 import { SecuritySettings } from '@/features/lock/security-settings';
+import { WidgetSettings } from '@/features/widgets/widget-settings';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { setInvestmentsEnabled } from '@/features/preferences/use-investments';
 import { setValuationCurrency } from '@/features/local-ledger/use-valuation-currency';
@@ -129,10 +130,10 @@ export default function SettingsScreen() {
       {desktop ? (
         // Two columns: what you set while using the app on the left, the app itself and its data on the right.
         <View style={styles.pair}>
-          <View style={[styles.cell, styles.column]}>{quick}{organize}<SecuritySettings /></View>
+          <View style={[styles.cell, styles.column]}>{quick}{organize}<SecuritySettings /><WidgetSettings /></View>
           <View style={[styles.cell, styles.column]}>{app}{data}<AlertSettings /></View>
         </View>
-      ) : <View style={{ gap: space.lg }}>{quick}{organize}{data}<SecuritySettings /><AlertSettings />{app}</View>}
+      ) : <View style={{ gap: space.lg }}>{quick}{organize}{data}<SecuritySettings /><WidgetSettings /><AlertSettings />{app}</View>}
       {demo}
 
       <Picker visible={editing === 'account'} onClose={() => setEditing(undefined)} title={t('Conto predefinito')} value={account?.id ?? ''}

@@ -25,6 +25,9 @@ grep -Fq 'Quadra usa la fotocamera per leggere gli scontrini' ios/Quadra/Info.pl
 grep -Fq 'Quadra usa Face ID' ios/Quadra/Info.plist
 ! grep -q 'NSMicrophoneUsageDescription' ios/Quadra/Info.plist
 grep -Eq 'RECORD_AUDIO" tools:node="remove"' android/app/src/main/AndroidManifest.xml
+# P3-04: the widget extension is part of the project and shares the App Group with the app.
+grep -Fq 'QuadraWidget' ios/Quadra.xcodeproj/project.pbxproj
+grep -Fq 'group.io.github.viganogabriele.quadra' ios/Quadra/Quadra.entitlements
 # P3-01: the development build (dev client, internal distribution on the owner's registered iPhone) stays configured.
 node -e "
 const eas = require('$root/frontend/eas.json');

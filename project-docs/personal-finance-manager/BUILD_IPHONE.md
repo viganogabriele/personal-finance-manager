@@ -16,7 +16,8 @@ Dalla cartella `frontend/`, con Node 22 e pnpm installati:
    ```bash
    pnpm dlx eas-cli@latest init
    ```
-3. **Registra il tuo iPhone.** Il comando mostra un link o un QR: aprilo con Safari sull'iPhone e installa il profilo.
+3. **Team ID per i widget.** In `app.json`, sotto `expo.ios`, aggiungi `"appleTeamId": "XXXXXXXXXX"` (lo trovi su developer.apple.com › Membership; non è un segreto). Serve a firmare l'estensione dei widget e l'App Group `group.io.github.viganogabriele.quadra`, che EAS registra da solo alla prima build.
+4. **Registra il tuo iPhone.** Il comando mostra un link o un QR: aprilo con Safari sull'iPhone e installa il profilo.
    ```bash
    pnpm dlx eas-cli@latest device:create
    ```
@@ -88,6 +89,13 @@ Ognuna di queste prove si fa solo con la build di sviluppo. Segna l'esito nella 
 - [ ] «Quanto ho speso questo mese in Quadra»: la cifra di tasca tua del mese; il 1° del mese, prima di aprire Quadra, risponde «Apri Quadra…».
 - [ ] Le frasi funzionano con Siri in italiano e in inglese.
 - [ ] Con l'iPhone bloccato Siri chiede di sbloccarlo prima di dire saldo o spese.
+
+**P3-04 · Widget**
+- [ ] Nella schermata Home, tieni premuto › + › Quadra: ci sono il widget piccolo (speso oggi e nel mese), il medio (conti preferiti e prossima scadenza) e, nella schermata di blocco, quello rettangolare e quello in linea (speso del mese).
+- [ ] Dopo una spesa salvata in Quadra i widget si aggiornano in pochi secondi.
+- [ ] Il widget piccolo, toccato, apre una nuova spesa.
+- [ ] Con il blocco di Quadra attivo gli importi sono «•••»; Impostazioni › Widget › Importi nei widget li mostra o li nasconde.
+- [ ] A mezzanotte «Oggi» riparte da zero.
 
 **Generale**
 - [ ] L'icona, il nome "Quadra" e la schermata d'avvio sono giusti.
