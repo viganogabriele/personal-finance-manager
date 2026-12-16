@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { DemoControls } from '@/features/demo/controls';
 import { useProfile } from '@/features/demo/profile';
@@ -87,7 +87,8 @@ export default function SettingsScreen() {
       <SettingRow icon="download" title={t('Importa da 1Money')} href="/import" />
       <SettingRow icon="contactless" title={t('Collega Apple Pay')} href="/apple-pay" />
       <SettingRow icon="upload" title={t('Backup ed export')} href="/archive" />
-      <SettingRow icon="help" title={t('Come proteggere i tuoi dati')} href="/backup-guide" last={profile !== 'personal'} />
+      <SettingRow icon="help" title={t('Come proteggere i tuoi dati')} href="/backup-guide" last={profile !== 'personal' && Platform.OS !== 'web'} />
+      {Platform.OS === 'web' && <SettingRow icon="phone" title={t('Scarica per Android')} href="/android-download" last={profile !== 'personal'} />}
       {profile === 'personal' && <SettingRow icon="sync" title={t('Sincronizzazione cifrata')} href="/sync" last
         value={sync ? t(sync.short) : undefined} valueTint={sync ? syncTint(sync) : undefined} />}
     </SettingsGroup>
