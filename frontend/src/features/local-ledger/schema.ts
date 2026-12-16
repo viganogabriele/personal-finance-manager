@@ -307,4 +307,25 @@ export const migrations = [
     details TEXT NOT NULL
   );
   `,
+  // P8-01 · Spazi condivisi: shared spaces, members with roles, account ownership and movement creator attribution.
+  `
+  CREATE TABLE spaces (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('personal', 'shared')),
+    created_at TEXT NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1))
+  );
+  CREATE TABLE space_members (
+    space_id TEXT NOT NULL REFERENCES spaces(id),
+    member_id TEXT NOT NULL,
+    label TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('owner', 'editor', 'viewer')),
+    status TEXT NOT NULL CHECK (status IN ('active', 'invited', 'revoked')),
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (space_id, member_id)
+  );
+  ALTER TABLE accounts ADD COLUMN space_id TEXT REFERENCES spaces(id);
+  ALTER TABLE movements ADD COLUMN created_by TEXT;
+  `,
 ];

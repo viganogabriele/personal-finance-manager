@@ -5,6 +5,7 @@ import { backupColumns, backupTables, parseBackup, serializeBackup } from '../lo
 import type { BackupRow, BackupTable, BackupTables } from '../local-ledger/backup.ts';
 
 const rowKeys = {
+  spaces: ['id'], space_members: ['space_id', 'member_id'],
   accounts: ['id'], categories: ['id'], movements: ['id'], movement_links: ['movement_id', 'link_id'],
   import_batches: ['id'], import_rows: ['batch_id', 'line'], reconciliations: ['id'], budgets: ['id'],
   savings_goals: ['id'], savings_allocations: ['movement_id'], people: ['id'], personal_loans: ['account_id'], reimbursement_shares: ['id'],

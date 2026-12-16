@@ -2,6 +2,7 @@ import { postingFingerprint } from '../import-one-money/overlap.ts';
 import { validateScenario } from '../../domain/ledger/scenarios.ts';
 import { cardKey, isDuplicatePayment, parseWalletCards } from '../../domain/ledger/wallet.ts';
 import type { ForecastScenario } from '../../domain/ledger/scenarios.ts';
+import type { Space, SpaceMember } from '../../domain/ledger/spaces.ts';
 import { assertCategoryParts, movementCategoryIds, replaceCategory, withCategoryParts } from '../../domain/ledger/category-parts.ts';
 import { calculateBalances, getMovementPostings } from '../../domain/ledger/ledger.ts';
 import type { LedgerAccount, Movement } from '../../domain/ledger/ledger.ts';
@@ -83,7 +84,7 @@ export type UndoPreview = {
   changes: AccountChange[];
 };
 
-const selectAccounts = `SELECT id, name, currency, type, archived, opened_on AS openedOn, kind, description, icon, color, favorite, include_in_total AS includeInTotal, sort_order AS sortOrder, matures_on AS maturesOn, maturity_minor AS maturityMinor FROM accounts ORDER BY sort_order IS NULL, sort_order, name, id`;
+const selectAccounts = `SELECT id, name, currency, type, archived, opened_on AS openedOn, kind, description, icon, color, favorite, include_in_total AS includeInTotal, sort_order AS sortOrder, matures_on AS maturesOn, maturity_minor AS maturityMinor, space_id AS spaceId FROM accounts ORDER BY sort_order IS NULL, sort_order, name, id`;
 
 function readMovement({ payload }: Pick<StoredMovement, 'payload'>): Movement {
   return JSON.parse(payload) as Movement;
@@ -186,8 +187,12 @@ export class LedgerArchive {
   }
 
   private async movements() {
-    const rows = await this.db.getAllAsync<StoredMovement>('SELECT payload, tag, revision FROM movements ORDER BY rowid DESC');
-    return rows.map(row => ({ movement: readMovement(row), tag: row.tag, revision: row.revision }));
+    const rows = await this.db.getAllAsync<StoredMovement & { created_by: string | null }>('SELECT payload, tag, revision, created_by FROM movements ORDER BY rowid DESC');
+    return rows.map(row => {
+      const parsed = readMovement(row);
+      const movement = row.created_by ? { ...parsed, createdBy: row.created_by } : parsed;
+      return { movement, tag: row.tag, revision: row.revision };
+    });
   }
 
   private async archiveGeneration() {
@@ -240,10 +245,57 @@ export class LedgerArchive {
     const preferences = await this.readPreferences();
     const valuations = await this.db.getAllAsync<AccountValuation>('SELECT account_id, date, value_minor FROM account_valuations ORDER BY account_id, date');
     const budgets = await this.db.getAllAsync<Budget>('SELECT * FROM budgets ORDER BY month DESC, currency, id');
-    return { preferences, budgets, valuations, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
+    const spaces = (await this.db.getAllAsync<{ id: string; name: string; kind: 'personal' | 'shared'; created_at: string; archived: number }>(
+      'SELECT id, name, kind, created_at, archived FROM spaces ORDER BY name, id',
+    )).map(row => ({ id: row.id, name: row.name, kind: row.kind, createdAt: row.created_at, archived: row.archived === 1 } satisfies Space));
+    const spaceMembers = (await this.db.getAllAsync<{ space_id: string; member_id: string; label: string; role: 'owner' | 'editor' | 'viewer'; status: 'active' | 'invited' | 'revoked'; created_at: string }>(
+      'SELECT space_id, member_id, label, role, status, created_at FROM space_members ORDER BY label, member_id',
+    )).map(row => ({ spaceId: row.space_id, memberId: row.member_id, label: row.label, role: row.role, status: row.status, createdAt: row.created_at } satisfies SpaceMember));
+    return { preferences, budgets, valuations, spaces, spaceMembers, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
       manualRates: await this.db.getAllAsync<{ account_id: string; date: string; currency: string; units_per_eur: string }>(
         "SELECT account_id,date,currency,units_per_eur FROM reference_rates WHERE source='manual'"),
       quotes: await this.readReferenceQuotes(), ...await this.readCalendar(), scenarios: await this.readScenarios() };
+  }
+
+  /** P8-01: creates or updates a shared space. */
+  saveSpace(space: { id: string; name: string; kind?: 'personal' | 'shared'; createdAt?: string; archived?: boolean }) {
+    return this.atomic(async () => {
+      const name = space.name.trim();
+      if (!name) throw new Error('Space name is required');
+      const createdAt = space.createdAt ?? new Date().toISOString();
+      await this.db.runAsync(
+        `INSERT INTO spaces (id, name, kind, created_at, archived) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, archived = excluded.archived`,
+        space.id, name, space.kind ?? 'shared', createdAt, space.archived ? 1 : 0,
+      );
+    });
+  }
+
+  /** P8-01: adds or updates a member's role and status inside a shared space. */
+  saveSpaceMember(member: { spaceId: string; memberId: string; label: string; role: 'owner' | 'editor' | 'viewer'; status: 'active' | 'invited' | 'revoked'; createdAt?: string }) {
+    return this.atomic(async () => {
+      const label = member.label.trim();
+      if (!label) throw new Error('Member label is required');
+      await this.db.runAsync(
+        `INSERT INTO space_members (space_id, member_id, label, role, status, created_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(space_id, member_id) DO UPDATE SET label = excluded.label, role = excluded.role, status = excluded.status`,
+        member.spaceId, member.memberId, label, member.role, member.status, member.createdAt ?? new Date().toISOString(),
+      );
+    });
+  }
+
+  /** P8-01: moves an account into a shared space or back to personal (null). */
+  assignAccountSpace(accountId: string, spaceId: string | null) {
+    return this.atomic(async () => {
+      await this.db.runAsync('UPDATE accounts SET space_id = ? WHERE id = ?', spaceId, accountId);
+    });
+  }
+
+  /** P8-01: records which member entered a movement. */
+  setMovementCreator(movementId: string, memberId: string | null) {
+    return this.atomic(async () => {
+      await this.db.runAsync('UPDATE movements SET created_by = ? WHERE id = ?', memberId, movementId);
+    });
   }
 
   private async readScenarios(): Promise<ForecastScenario[]> {
