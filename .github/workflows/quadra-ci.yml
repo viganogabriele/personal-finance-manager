@@ -1,15 +1,13 @@
 name: Quadra CI
 
-# Not run on pull requests: an agent or the owner starts it when it is needed, e.g.
-#   gh workflow run quadra-ci.yml --ref <branch>             (Linux checks, ~5 min)
-#   gh workflow run quadra-ci.yml --ref <branch> -f native=true   (adds Android + iOS builds, very slow)
+# Manual only (no push, merge or pull request trigger): the owner or an agent starts it when it is needed, e.g.
+#   gh workflow run quadra-ci.yml --ref <branch>                  (Linux checks, ~10 min)
+#   gh workflow run quadra-ci.yml --ref <branch> -f native=true   (full run: adds Android APK + iOS compile, ~45 min)
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       native:
-        description: 'Also build the Android APK and compile iOS (slow, billed 10x on macOS)'
+        description: 'Also build the Android APK and compile iOS (slow)'
         type: boolean
         default: false
 
@@ -119,7 +117,7 @@ jobs:
       - name: Verify the published Web release matches the tested build
         run: diff -qr frontend/dist "$RUNNER_TEMP/quadra-web-download"
 
-  # Native builds are slow (Android ~30 min, iOS on macOS billed 10x): run them only when started with native=true, never on pushes or merges.
+  # Native builds are slow (Android ~30 min, iOS ~40 min): run them only when started with native=true.
   android-preview:
     name: Android preview APK
     if: github.event_name == 'workflow_dispatch' && inputs.native

@@ -104,4 +104,4 @@ Ognuna di queste prove si fa solo con la build di sviluppo. Segna l'esito nella 
 
 ## Cosa controlla la CI
 
-`check-native-projects.sh` genera i progetti iOS e Android **senza firma** a ogni avvio della CI. Controlla gli identificativi, l'App Intent e che il profilo `development` resti configurato. La build iOS vera su macOS parte solo con `gh workflow run quadra-ci.yml -f native=true`, perché consuma minuti a tariffa maggiorata.
+`check-native-projects.sh` genera i progetti iOS e Android **senza firma** a ogni avvio della CI. Controlla gli identificativi, l'App Intent e che il profilo `development` resti configurato. La build iOS vera su macOS parte solo con `gh workflow run quadra-ci.yml -f native=true`, perché è lenta.
