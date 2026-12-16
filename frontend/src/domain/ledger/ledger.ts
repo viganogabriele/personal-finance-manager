@@ -33,6 +33,8 @@ type MovementDetails = {
   note?: string;
   /** P8-01: member identifier/label who recorded this movement in a shared space. */
   createdBy?: string | null;
+  /** P8-04: optional security id for dividends, coupons, or broker trades. */
+  securityId?: string | null;
 };
 
 export type Movement = Readonly<

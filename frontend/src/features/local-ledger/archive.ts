@@ -2,6 +2,8 @@ import { postingFingerprint } from '../import-one-money/overlap.ts';
 import { validateScenario } from '../../domain/ledger/scenarios.ts';
 import { cardKey, isDuplicatePayment, parseWalletCards } from '../../domain/ledger/wallet.ts';
 import type { ForecastScenario } from '../../domain/ledger/scenarios.ts';
+import type { PriceSource, SecurityHolding } from '../../domain/ledger/securities.ts';
+import { normalizeIsin } from '../../domain/ledger/securities.ts';
 import type { Space, SpaceMember } from '../../domain/ledger/spaces.ts';
 import { assertCategoryParts, movementCategoryIds, replaceCategory, withCategoryParts } from '../../domain/ledger/category-parts.ts';
 import { calculateBalances, getMovementPostings } from '../../domain/ledger/ledger.ts';
@@ -187,10 +189,16 @@ export class LedgerArchive {
   }
 
   private async movements() {
-    const rows = await this.db.getAllAsync<StoredMovement & { created_by: string | null }>('SELECT payload, tag, revision, created_by FROM movements ORDER BY rowid DESC');
+    const rows = await this.db.getAllAsync<StoredMovement & { created_by: string | null; security_id: string | null }>(
+      'SELECT payload, tag, revision, created_by, security_id FROM movements ORDER BY rowid DESC',
+    );
     return rows.map(row => {
       const parsed = readMovement(row);
-      const movement = row.created_by ? { ...parsed, createdBy: row.created_by } : parsed;
+      const movement = {
+        ...parsed,
+        ...(row.created_by ? { createdBy: row.created_by } : {}),
+        ...(row.security_id ? { securityId: row.security_id } : {}),
+      };
       return { movement, tag: row.tag, revision: row.revision };
     });
   }
@@ -251,7 +259,15 @@ export class LedgerArchive {
     const spaceMembers = (await this.db.getAllAsync<{ space_id: string; member_id: string; label: string; role: 'owner' | 'editor' | 'viewer'; status: 'active' | 'invited' | 'revoked'; created_at: string }>(
       'SELECT space_id, member_id, label, role, status, created_at FROM space_members ORDER BY label, member_id',
     )).map(row => ({ spaceId: row.space_id, memberId: row.member_id, label: row.label, role: row.role, status: row.status, createdAt: row.created_at } satisfies SpaceMember));
-    return { preferences, budgets, valuations, spaces, spaceMembers, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
+    const securities = (await this.db.getAllAsync<{
+      id: string; account_id: string; isin: string; name: string; ticker: string | null; currency: CurrencyCode;
+      quantity_micros: number; last_price_minor: number | null; last_price_date: AccountingDate | null; price_source: PriceSource | null; archived: number;
+    }>('SELECT id, account_id, isin, name, ticker, currency, quantity_micros, last_price_minor, last_price_date, price_source, archived FROM securities ORDER BY name, isin')).map(row => ({
+      id: row.id, accountId: row.account_id, isin: row.isin, name: row.name, ticker: row.ticker, currency: row.currency,
+      quantityMicros: row.quantity_micros, lastPriceMinor: row.last_price_minor, lastPriceDate: row.last_price_date,
+      priceSource: row.price_source, archived: row.archived === 1,
+    } satisfies SecurityHolding));
+    return { preferences, budgets, valuations, spaces, spaceMembers, securities, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
       manualRates: await this.db.getAllAsync<{ account_id: string; date: string; currency: string; units_per_eur: string }>(
         "SELECT account_id,date,currency,units_per_eur FROM reference_rates WHERE source='manual'"),
       quotes: await this.readReferenceQuotes(), ...await this.readCalendar(), scenarios: await this.readScenarios() };
@@ -295,6 +311,47 @@ export class LedgerArchive {
   setMovementCreator(movementId: string, memberId: string | null) {
     return this.atomic(async () => {
       await this.db.runAsync('UPDATE movements SET created_by = ? WHERE id = ?', memberId, movementId);
+    });
+  }
+
+  /** P8-04: creates or updates a security holding inside an investment account. */
+  saveSecurity(holding: {
+    id: string; accountId: string; isin: string; name: string; ticker?: string | null; currency: CurrencyCode;
+    quantityMicros: number; lastPriceMinor?: number | null; lastPriceDate?: AccountingDate | null; priceSource?: PriceSource | null; archived?: boolean;
+  }) {
+    return this.atomic(async () => {
+      const isin = normalizeIsin(holding.isin);
+      const name = holding.name.trim();
+      if (!name) throw new Error('Security name is required');
+      if (!Number.isSafeInteger(holding.quantityMicros) || holding.quantityMicros < 0) throw new Error('Invalid quantity');
+      await this.db.runAsync(
+        `INSERT INTO securities (id, account_id, isin, name, ticker, currency, quantity_micros, last_price_minor, last_price_date, price_source, archived)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, ticker = excluded.ticker, quantity_micros = excluded.quantity_micros,
+           last_price_minor = excluded.last_price_minor, last_price_date = excluded.last_price_date,
+           price_source = excluded.price_source, archived = excluded.archived`,
+        holding.id, holding.accountId, isin, name, holding.ticker ?? null, parseCurrencyCode(holding.currency),
+        holding.quantityMicros, holding.lastPriceMinor ?? null, holding.lastPriceDate ?? null, holding.priceSource ?? null, holding.archived ? 1 : 0,
+      );
+    });
+  }
+
+  /** P8-04: updates the last price and date of a security (manual or on-demand free provider). */
+  updateSecurityPrice(id: string, priceMinor: number, date: AccountingDate, source: PriceSource, ticker?: string | null) {
+    return this.atomic(async () => {
+      if (!Number.isSafeInteger(priceMinor) || priceMinor < 0) throw new Error('Invalid price');
+      parseAccountingDate(date);
+      await this.db.runAsync(
+        'UPDATE securities SET last_price_minor = ?, last_price_date = ?, price_source = ?, ticker = COALESCE(?, ticker) WHERE id = ?',
+        priceMinor, date, source, ticker ?? null, id,
+      );
+    });
+  }
+
+  /** P8-04: links a dividend/coupon income movement to a security so it sums into I7 Interessi. */
+  setMovementSecurity(movementId: string, securityId: string | null) {
+    return this.atomic(async () => {
+      await this.db.runAsync('UPDATE movements SET security_id = ? WHERE id = ?', securityId, movementId);
     });
   }
 

@@ -90,6 +90,7 @@ export default function RootLayout() {
         <Stack.Screen name="key-rotation" />
         <Stack.Screen name="family-sync" />
         <Stack.Screen name="spaces" />
+        <Stack.Screen name="securities" />
         <Stack.Screen name="android-download" />
       </Stack>
       </View>
