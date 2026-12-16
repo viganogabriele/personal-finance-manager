@@ -1,0 +1,174 @@
+name: Quadra Release
+
+# Runs on release tags (v*) or manually for a given tag (P6-08).
+# Quadra CI stays manual-only; this workflow handles full release verification, Web packaging,
+# release notes from merged PRs, and optional EAS / homelab publishing.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag di rilascio da preparare (es. v1.0.0)'
+        type: string
+        required: true
+      trigger_eas:
+        description: 'Avvia anche le build Android e iOS su EAS (richiede EXPO_TOKEN)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+env:
+  CI: 'true'
+  EXPO_NO_TELEMETRY: '1'
+
+jobs:
+  release-web:
+    name: Verify, package Web release and publish GitHub Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Determine release tag and notes
+        id: meta
+        run: |
+          tag="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          prev_tag="$(git tag --list 'v*' --sort=-v:refname | grep -Fxv "$tag" | head -n 1 || true)"
+          node frontend/scripts/release-notes.mjs "$prev_tag" "${tag#v}" > "$RUNNER_TEMP/release-notes.txt"
+          cat "$RUNNER_TEMP/release-notes.txt"
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.15.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.23.2
+          cache: pnpm
+          cache-dependency-path: |
+            frontend/pnpm-lock.yaml
+            backend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: |
+          pnpm --dir frontend install --frozen-lockfile
+          pnpm --dir backend install --frozen-lockfile
+
+      - name: Validate frontend and backend
+        run: |
+          pnpm --dir frontend exec expo install --check
+          pnpm --dir frontend exec tsc --noEmit
+          pnpm --dir frontend test
+          pnpm --dir backend typecheck
+
+      - name: Export Web release
+        working-directory: frontend
+        run: pnpm build:web
+
+      - name: Install Playwright Chromium for release smoke test
+        run: |
+          playwright_dir="$RUNNER_TEMP/quadra-playwright"
+          npm install --prefix "$playwright_dir" --no-save --no-audit --no-fund playwright@1.65.1
+          node "$playwright_dir/node_modules/playwright/cli.js" install --with-deps --only-shell chromium
+
+      - name: Package Web release and run smoke test on unpacked archive
+        run: |
+          QUADRA_PLAYWRIGHT_PATH="$RUNNER_TEMP/quadra-playwright/node_modules/playwright" \
+            bash .github/scripts/package-web-release.sh "${{ steps.meta.outputs.tag }}" "$RUNNER_TEMP/quadra-release"
+
+      - name: Validate encrypted sync against synthetic PostgreSQL
+        run: |
+          QUADRA_PLAYWRIGHT_PATH="$RUNNER_TEMP/quadra-playwright/node_modules/playwright" \
+            bash .github/scripts/test-backend.sh
+
+      - name: Upload release package artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: quadra-web-${{ steps.meta.outputs.tag }}
+          path: |
+            ${{ runner.temp }}/quadra-release/quadra-web-${{ steps.meta.outputs.tag }}.tar.gz
+            ${{ runner.temp }}/quadra-release/SHA256SUMS
+            ${{ runner.temp }}/quadra-release/release-manifest.json
+            ${{ runner.temp }}/release-notes.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ steps.meta.outputs.tag }}"
+          gh release create "$tag" \
+            "$RUNNER_TEMP/quadra-release/quadra-web-${tag}.tar.gz" \
+            "$RUNNER_TEMP/quadra-release/SHA256SUMS" \
+            "$RUNNER_TEMP/quadra-release/release-manifest.json" \
+            --title "Quadra $tag" \
+            --notes-file "$RUNNER_TEMP/release-notes.txt"
+
+  eas-builds:
+    name: Trigger Android and iOS builds with EAS
+    needs: release-web
+    if: ${{ (github.event_name == 'push' || inputs.trigger_eas) && secrets.EXPO_TOKEN != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.15.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.23.2
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Trigger EAS Android and iOS builds
+        working-directory: frontend
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          pnpm install --frozen-lockfile
+          npx --yes eas-cli@27.11.0 build --platform all --profile release --non-interactive --no-wait
+
+  homelab-publish:
+    name: Publish Web package to homelab (optional SSH)
+    needs: release-web
+    if: ${{ vars.QUADRA_HOMELAB_SSH != '' && vars.QUADRA_HOMELAB_DIR != '' && secrets.QUADRA_HOMELAB_SSH_KEY != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: quadra-web-${{ needs.release-web.outputs.tag }}
+          path: ${{ runner.temp }}/quadra-release
+
+      - name: Copy and activate package on homelab
+        env:
+          SSH_KEY: ${{ secrets.QUADRA_HOMELAB_SSH_KEY }}
+          TARGET: ${{ vars.QUADRA_HOMELAB_SSH }}
+          DEST: ${{ vars.QUADRA_HOMELAB_DIR }}
+          TAG: ${{ needs.release-web.outputs.tag }}
+        run: |
+          install -d -m 0700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 0600 ~/.ssh/id_deploy
+          scp -i ~/.ssh/id_deploy -o StrictHostKeyChecking=accept-new \
+            "$RUNNER_TEMP/quadra-release/quadra-web-${TAG}.tar.gz" \
+            "${TARGET}:/tmp/quadra-web-${TAG}.tar.gz"
+          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=accept-new "$TARGET" \
+            "bash ~/personal-finance-manager/frontend/scripts/deploy-web.sh '$DEST' '/tmp/quadra-web-${TAG}.tar.gz' && rm -f '/tmp/quadra-web-${TAG}.tar.gz'"
