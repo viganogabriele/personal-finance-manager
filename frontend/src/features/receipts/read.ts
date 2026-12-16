@@ -5,7 +5,7 @@ import type { ParsedReceipt } from './parser';
 import type { ReceiptPhoto } from './photo';
 import { readVisionReceipt, type ReceiptVision } from './vision';
 
-const vision = Platform.OS === 'ios'
+const vision = Platform.OS === 'ios' || Platform.OS === 'android'
   ? requireOptionalNativeModule<ReceiptVision>('QuadraReceiptVision')
   : null;
 
