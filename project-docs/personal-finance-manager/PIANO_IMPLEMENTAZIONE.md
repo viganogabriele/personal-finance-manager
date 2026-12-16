@@ -249,7 +249,9 @@ Il 13 dicembre 2026 il proprietario ha chiesto di fare **tutto**: le funzioni ch
 
 **P6-06 pronta lato agenti · [PR #106](https://github.com/viganogabriele/personal-finance-manager/pull/106).** Restano l’aggiornamento dell’API sull’homelab e la prova di un invito su iPhone.
 
-**Ancora da fare (9 voci):** P6-07 rotazione delle chiavi dall'app, P6-08 pipeline di rilascio; P5-01 APK e test, P5-02 lettura scontrini con ML Kit, P5-03 widget e scorciatoie Android, P5-04 firma e distribuzione dell'APK; P8-01 e P8-02 spazi condivisi, P8-04 investimenti.
+**P6-07 pronta lato agenti.** Pagina guidata di rotazione chiavi e recupero in *Sync › Dispositivi e sicurezza* (`/key-rotation`), con controllo prima e dopo e prova end-to-end di recupero di un dispositivo perso in `test-sync-web.mjs`. Resta la prova su iPhone reale.
+
+**Ancora da fare (8 voci):** P6-08 pipeline di rilascio; P5-01 APK e test, P5-02 lettura scontrini con ML Kit, P5-03 widget e scorciatoie Android, P5-04 firma e distribuzione dell'APK; P8-01 e P8-02 spazi condivisi, P8-04 investimenti.
 
 ### Regole della coda
 
@@ -426,6 +428,8 @@ La Web app servita dall'homelab in HTTPS, installabile come app (PWA) su desktop
 Invito di un familiare dal dispositivo amministratore, archivio separato e cifrato per ogni persona, revoca. Pagina in app che spiega a chi riceve l'invito cosa fare. Riusa abbinamento e inviti del sync.
 
 #### P6-07 · Rotazione delle chiavi e recupero, dall'app
+
+**Stato.** Pronta lato agenti. Pagina guidata `/key-rotation` raggiungibile da *Sincronizzazione cifrata › Dispositivi e sicurezza*, con controllo prima (permessi amministratore, allineamento con il server, dispositivi che saranno revocati) e controllo dopo (verifica della nuova chiave sul server, revisione e revoca degli altri dispositivi, generazione immediata di un codice di abbinamento), guida al recupero di un dispositivo perso e prova end-to-end completa con dati sintetici in `.github/scripts/test-sync-web.mjs`. Resta la prova su iPhone reale.
 
 Oggi la rotazione è descritta in `backend/README.md`. Portarla in una pagina guidata (in Sync › Dispositivi e sicurezza) con controllo prima e dopo, e una prova completa di recupero di un dispositivo perso, con dati sintetici, nel test del sync.
 
