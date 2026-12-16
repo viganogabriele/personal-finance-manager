@@ -77,6 +77,7 @@ export default function SettingsScreen() {
     <SettingsGroup title={t('Organizza')}>
       <SettingRow icon="grid" title={t('Categorie')} value={snapshot ? t('{0} spese, {1} entrate', expenseCategories, incomeCategories) : undefined} href="/categories" />
       <SettingRow icon="people" title={t('Persone')} value={snapshot ? String(people.length) : undefined} href="/people" />
+      <SettingRow icon="house" title={t('Spazi condivisi')} value={snapshot ? String(snapshot.spaces.filter(s => !s.archived && s.kind === 'shared').length) : undefined} href="/spaces" />
       <SettingRow icon="tag" title={t('Etichette')} value={snapshot ? String(tagCount) : undefined} href="/tags" />
       <SettingRow icon="chartUp" title={t('Investimenti')} value={preferences.investments_enabled === '1' ? t('Visibili') : t('Nascosti')}
         onPress={() => void save('investments_enabled', preferences.investments_enabled === '1' ? '0' : '1')} last />
