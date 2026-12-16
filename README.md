@@ -165,7 +165,7 @@ pnpm build:web           # static web export to dist/
 
 Screenshots at 390 px and 1280 px are generated from the demo profile with `scripts/screenshots.cjs`. Detailed instructions, including native builds and release, are in the [frontend README](frontend/README.md).
 
-GitHub Actions is disabled for this repository. Follow the [local release checks](project-docs/personal-finance-manager/RILASCIO.md#riprodurre-i-controlli) and the [homelab deployment guide](project-docs/personal-finance-manager/HOMELAB.md) to verify and publish from a local checkout.
+The **Quadra CI** workflow runs only when started by hand (`gh workflow run quadra-ci.yml --ref <branch>`, add `-f native=true` for the Android and iOS builds). Follow the [local release checks](project-docs/personal-finance-manager/RILASCIO.md#riprodurre-i-controlli) and the [homelab deployment guide](project-docs/personal-finance-manager/HOMELAB.md) to verify and publish from a local checkout.
 
 Contributors and coding agents should start with [AGENTS.md](AGENTS.md). Project documentation is written in Italian.
 

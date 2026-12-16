@@ -40,7 +40,7 @@ I controlli sotto girano **in locale** (nessun costo): `tsc` e test richiedono s
 3. Una volta prima di aprire la PR (non a ogni modifica): il test end-to-end dalla radice con Playwright temporaneo, `QUADRA_PLAYWRIGHT_PATH=<cartella>/node_modules/playwright node .github/scripts/test-web-release.cjs chromium`.
 4. La PR elenca la voce chiusa, gli screenshot e cosa resta da verificare su iPhone reale.
 
-GitHub Actions è disattivato su richiesta del proprietario. Fai i controlli in locale e usa Docker per le prove del sync. Push e merge restano disponibili. Lascia Actions disattivato finché il proprietario non chiede di riattivarlo.
+GitHub Actions è attivo (la repo è pubblica dal 16 dicembre 2026), ma il workflow **Quadra CI** parte solo a mano: niente avvio automatico su push, merge o PR. Fai sempre i controlli in locale e usa Docker per le prove del sync. Avvia la CI solo quando serve davvero (prima di unire una voce di infrastruttura o nativa, o se manca Docker in locale), una volta per voce: `gh workflow run quadra-ci.yml --ref <ramo>`; aggiungi `-f native=true` solo per le voci che toccano le build native. Non rimettere trigger automatici senza che il proprietario lo chieda.
 
 **Build native.** Sono permesse nelle voci che le richiedono (P3, P5 e le parti native di P7). Usa il piano gratuito di EAS o una build locale. Una build per voce, quando il codice è pronto, non a ogni modifica. Il proprietario ha l'Apple Developer Program: le build iOS si firmano con il suo account, e le credenziali le inserisce solo lui (mai nella repo).
 

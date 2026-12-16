@@ -2,7 +2,7 @@
 
 > Questo documento descrive controlli e criteri per la distribuzione (fasi P3, P5 e P6 del [piano](./PIANO_IMPLEMENTAZIONE.md#coda-dal-13-dicembre-2026)). Il 13 dicembre 2026 il proprietario ha sbloccato build native, firma, pipeline di rilascio e CI: si estendono con le voci P3-05, P5-04 e P6-08.
 
-GitHub Actions è disattivato su richiesta del proprietario. Usa i controlli locali qui sotto. Il workflow **Quadra CI** documenta i controlli di rilascio, compresi Chromium, PostgreSQL, PowerSync e la generazione dei progetti nativi. [Workflow](../../.github/workflows/quadra-ci.yml)
+GitHub Actions è attivo, ma il workflow parte solo a mano (`gh workflow run quadra-ci.yml --ref <ramo>`, con `-f native=true` per aggiungere APK Android e compilazione iOS). Usa prima i controlli locali qui sotto. Il workflow **Quadra CI** documenta i controlli di rilascio, compresi Chromium, PostgreSQL, PowerSync e la generazione dei progetti nativi. [Workflow](../../.github/workflows/quadra-ci.yml)
 
 Per distribuire Quadra a te e alla famiglia con TestFlight (numero di build automatico, note in italiano, guida per i familiari) segui [TestFlight per te e la famiglia](./TESTFLIGHT.md).
 
