@@ -1067,7 +1067,6 @@ const english: Readonly<Record<string, string>> = {
   "Chi ha speso cosa": "Who spent what",
   "Gestisci spazio": "Manage space",
   "Nessuna spesa registrata nei conti di questo spazio.": "No expenses recorded in this space’s accounts yet.",
-  "{0} movimenti": "{0} transactions",
   "Privacy degli spazi": "Space privacy",
   "Ogni spazio condiviso ha una propria chiave di cifratura condivisa solo con i suoi membri. I conti personali non lasciano mai il tuo archivio privato.": "Each shared space has its own encryption key shared only with its members. Personal accounts never leave your private archive.",
   "Tutti i membri": "All members",

@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { parseAccountingDate } from '@/domain/ledger/accounting-date';
 import { isInvestmentAccount } from '@/domain/ledger/investments';
 import { parseMoney } from '@/domain/ledger/money';
 import {
@@ -84,7 +85,7 @@ export default function SecuritiesScreen() {
         currency: account.currency,
         quantityMicros,
         lastPriceMinor: priceMinor,
-        lastPriceDate: priceMinor !== null ? today() : null,
+        lastPriceDate: priceMinor !== null ? parseAccountingDate(today()) : null,
         priceSource: priceMinor !== null ? 'manual' : null,
       });
       setIsin('');
@@ -100,7 +101,7 @@ export default function SecuritiesScreen() {
       const archive = await getLocalArchive();
       if (!archive) throw new Error('Archive unavailable');
       const priceMinor = parseMoney(normalizeAmountInput(editingPriceText, language), holding.currency).minorUnits;
-      await archive.updateSecurityPrice(holding.id, priceMinor, today(), 'manual');
+      await archive.updateSecurityPrice(holding.id, priceMinor, parseAccountingDate(today()), 'manual');
       setEditingPriceId(null);
       setEditingPriceText('');
       setMessage(t('Prezzo aggiornato a mano.'));
@@ -115,7 +116,7 @@ export default function SecuritiesScreen() {
         isin: holding.isin,
         ticker: holding.ticker,
         currency: holding.currency,
-        today: today(),
+        today: parseAccountingDate(today()),
         provider: providerSettings.provider,
         apiKey: providerSettings.apiKey,
       });
@@ -139,7 +140,7 @@ export default function SecuritiesScreen() {
       await archive.saveMovement({
         id,
         type: 'income',
-        date: today(),
+        date: parseAccountingDate(today()),
         accountId: account.id,
         amount,
         note: `${t('Dividendo')} ${target.name} (${target.isin})`,

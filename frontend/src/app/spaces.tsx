@@ -201,7 +201,7 @@ export default function SpacesScreen() {
                         <Text style={typography.bodyStrong}>{row.label}</Text>
                         <Amount value={{ currency: row.currency, minorUnits: row.spentMinor }} />
                       </View>
-                      <ProgressBar ratio={totalSpent > 0 ? row.spentMinor / totalSpent : 0} tint={color.accent} />
+                      <ProgressBar value={totalSpent > 0 ? row.spentMinor / totalSpent : 0} tint={color.accent} />
                       <Text style={typography.caption}>{t('{0} movimenti', row.count)}</Text>
                     </Inset>
                   ))}

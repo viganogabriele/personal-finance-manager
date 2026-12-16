@@ -28,8 +28,9 @@ const server = createServer(async (request, response) => {
     const file = path === '/' ? '/index.html' : extname(path) ? path : path + '.html';
     const target = resolve(dist, '.' + file);
     if (relative(dist, target).startsWith('..')) return response.writeHead(404).end();
+    const body = await readFile(target);
     response.writeHead(200, { 'Content-Type': mime[extname(target)] ?? 'application/octet-stream' });
-    response.end(await readFile(target));
+    response.end(body);
   } catch {
     response.writeHead(404).end();
   }

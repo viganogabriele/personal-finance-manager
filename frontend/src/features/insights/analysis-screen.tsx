@@ -472,7 +472,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
                 <Text style={type.bodyStrong}>{row.label}</Text>
                 <Amount value={{ currency: row.currency, minorUnits: row.spentMinor }} />
               </View>
-              <ProgressBar ratio={memberBreakdownTotal > 0 ? row.spentMinor / memberBreakdownTotal : 0} tint={color.accent} />
+              <ProgressBar value={memberBreakdownTotal > 0 ? row.spentMinor / memberBreakdownTotal : 0} tint={color.accent} />
             </View>
           ))}
         </Card>

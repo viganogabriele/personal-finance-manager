@@ -3,6 +3,7 @@ import type { AccountingDate } from './accounting-date.ts';
 import type { Movement } from './ledger.ts';
 import { currencyDecimals, parseCurrencyCode } from './money.ts';
 import type { CurrencyCode } from './money.ts';
+import { normalizeAmountInput } from '../../ui/format.ts';
 
 export type PriceSource = 'manual' | 'twelvedata' | 'eodhd';
 
@@ -31,7 +32,7 @@ export function normalizeIsin(raw: string): string {
 
 /** Parses a human-entered decimal quantity (comma or dot) into exact integer micros (10^-6). */
 export function parseQuantityMicros(raw: string): number {
-  const cleaned = raw.trim().replace(/\s+/g, '').replace(',', '.');
+  const cleaned = normalizeAmountInput(raw);
   if (!/^\d+(?:\.\d{1,6})?$/.test(cleaned)) throw new Error('Invalid quantity');
   const [whole, frac = ''] = cleaned.split('.');
   const micros = Number(whole) * 1_000_000 + Number(frac.padEnd(6, '0'));
@@ -126,7 +127,7 @@ function parseBrokerDate(raw: string): AccountingDate {
 }
 
 function parseBrokerMinor(raw: string, currency: CurrencyCode): number {
-  const cleaned = raw.trim().replace(/\s+/g, '').replace(',', '.').replace(/^[+-]/, '');
+  const cleaned = normalizeAmountInput(raw).replace(/^[+-]/, '');
   if (!/^\d+(?:\.\d+)?$/.test(cleaned)) throw new Error(`Invalid amount: ${raw}`);
   const decimals = currencyDecimals[currency];
   const [whole, frac = ''] = cleaned.split('.');
