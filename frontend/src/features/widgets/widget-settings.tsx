@@ -8,13 +8,13 @@ import { type } from '@/ui/theme';
 
 import { setWidgetHideAmounts, useWidgetHideAmounts, widgetAmountsHidden } from './settings';
 
-/** "Widget" in Impostazioni (P3-04, iPhone only): whether the widgets show amounts. Until chosen, it follows the lock. */
+/** "Widget" in Impostazioni (P3-04 iOS, P5-03 Android): whether the widgets show amounts. Until chosen, it follows the lock. */
 export function WidgetSettings() {
   const { t } = useLanguage();
   const choice = useWidgetHideAmounts();
   const { active } = useLock();
-  // Widgets exist only in the installed iPhone app, not on the Web, Android or Expo Go.
-  if (Platform.OS !== 'ios' || Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return null;
+  // Widgets exist only in the installed iPhone or Android app, not on the Web or Expo Go.
+  if ((Platform.OS !== 'ios' && Platform.OS !== 'android') || Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return null;
   const hidden = widgetAmountsHidden(active, choice);
   return (
     <SettingsGroup title={t('Widget')}>
