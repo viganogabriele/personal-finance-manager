@@ -254,3 +254,32 @@ export function mergeArchives(common: string, device: string, server: string) {
   catch { throw new ArchiveMergeConflict([]); }
   return backup;
 }
+
+/**
+ * P8-01: rows changed differently on both sides since the common copy (what makes mergeArchives stop).
+ * `keep` chooses a side for exactly those rows and returns both copies adjusted so that the merge goes through:
+ * 'device' writes this device's rows over the server's, 'server' takes the server's rows. Nothing else changes.
+ */
+export function resolveRowConflicts(common: string, device: string, server: string, keep: 'device' | 'server') {
+  const base = parseBackup(common);
+  const local = parseBackup(device);
+  const remote = parseBackup(server);
+  let rows = 0;
+  for (const table of backupTables) {
+    const original = byKey(table, base[table]);
+    const current = byKey(table, local[table]);
+    const received = byKey(table, remote[table]);
+    for (const key of new Set([...received.keys(), ...current.keys()])) {
+      const was = rowValue(table, original.get(key));
+      const here = rowValue(table, current.get(key));
+      const there = rowValue(table, received.get(key));
+      if (here === there || here === was || there === was) continue;
+      rows += 1;
+      const winner = keep === 'device' ? current.get(key) : received.get(key);
+      const target = keep === 'device' ? remote : local;
+      target[table] = target[table].filter(row => rowKey(table, row) !== key);
+      if (winner) target[table].push({ ...winner });
+    }
+  }
+  return { device: serializeBackup(local), server: serializeBackup(remote), rows };
+}

@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { moneyFromMinorUnits, parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode, Money } from '@/domain/ledger/money';
 import type { Budget } from '@/domain/ledger/planning';
-import { memberSpendingBreakdown, movementsInSpace } from '@/domain/ledger/spaces';
+import { memberSpendingBreakdown, movementsInSpace, spendingByCurrency } from '@/domain/ledger/spaces';
 import { SpaceSwitcher, useActiveSpaceId } from '@/features/spaces/use-active-space';
 import { categoryLook } from '@/features/categories/appearance';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
@@ -33,7 +33,7 @@ import { CumulativeChart } from '@/ui/trend-charts';
 import { analysisModel, monthBudgets } from './analysis-model';
 import { change } from './notes';
 import type { Note } from './notes';
-import { primaryCurrency } from './summary';
+import { inPeriod, primaryCurrency } from './summary';
 import { tagSummary } from './tags';
 import type { Flow } from './summary';
 
@@ -99,8 +99,11 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   const resolvedSpaceId = hasSharedSpaces && snapshot.spaces.some(item => !item.archived && item.id === activeSpaceId) ? activeSpaceId : null;
   const allMovements = snapshot.entries.map(entry => entry.movement);
   const movements = hasSharedSpaces ? movementsInSpace(allMovements, snapshot.accounts, resolvedSpaceId) : allMovements;
-  const memberBreakdown = resolvedSpaceId ? memberSpendingBreakdown(movements, snapshot.accounts, snapshot.spaceMembers, resolvedSpaceId) : [];
-  const memberBreakdownTotal = memberBreakdown.reduce((sum, row) => sum + row.spentMinor, 0);
+  // One group per currency: amounts in different currencies are never added together.
+  const spacePeriod = resolvePeriod(selection);
+  const memberBreakdown = resolvedSpaceId ? spendingByCurrency(memberSpendingBreakdown(
+    spacePeriod ? movements.filter(movement => inPeriod(movement.date, spacePeriod)) : movements,
+    snapshot.accounts, snapshot.spaceMembers, resolvedSpaceId)) : [];
   const model = analysisModel({ movements, reimbursements: snapshot.reimbursements, currency, selection, today: todayText });
   const firstYear = movements.reduce((year, movement) => Math.min(year, Number(movement.date.slice(0, 4))),
     Number(todayText.slice(0, 4)));
@@ -466,15 +469,15 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
           <CardHeader icon="people" title={t('Chi ha speso cosa')} action={t('Gestisci spazio')} href="/spaces" />
           {memberBreakdown.length === 0 ? (
             <Text style={type.caption}>{t('Nessuna spesa registrata nei conti di questo spazio.')}</Text>
-          ) : memberBreakdown.map(row => (
+          ) : memberBreakdown.flatMap(group => group.rows.map(row => (
             <View key={`${row.memberId}-${row.currency}`} style={{ gap: 6 }}>
               <View style={styles.line}>
-                <Text style={type.bodyStrong}>{row.label}</Text>
+                <Text style={[type.bodyStrong, { flex: 1 }]} numberOfLines={1}>{row.label ?? t('Non assegnato')}</Text>
                 <Amount value={{ currency: row.currency, minorUnits: row.spentMinor }} />
               </View>
-              <ProgressBar value={memberBreakdownTotal > 0 ? row.spentMinor / memberBreakdownTotal : 0} tint={color.accent} />
+              <ProgressBar value={group.totalMinor > 0 ? row.spentMinor / group.totalMinor : 0} tint={color.accent} />
             </View>
-          ))}
+          )))}
         </Card>
       )}
       {desktop ? (

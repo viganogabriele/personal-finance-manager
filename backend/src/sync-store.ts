@@ -7,6 +7,7 @@ import type { SyncEnvelope } from '../../frontend/src/domain/ledger/sync-envelop
 
 import { execute, SyncError, validId, validateState } from '../../frontend/src/domain/ledger/sync-contract.ts';
 import type { ArchiveState, Command } from '../../frontend/src/domain/ledger/sync-contract.ts';
+import { SpaceStore } from './space-store.ts';
 
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 const randomCredential = () => randomBytes(32).toString('base64url');
@@ -44,8 +45,11 @@ type Receipt = { revision: number; movementId: string | null };
 
 export class SyncStore {
   private readonly pool: Pool;
+  /** P8-01: shared spaces live in the same database and share the schema lock. */
+  readonly spaces: SpaceStore;
   constructor(pool: Pool) {
     this.pool = pool;
+    this.spaces = new SpaceStore(pool);
   }
 
   async initialize() {
@@ -96,6 +100,7 @@ export class SyncStore {
         PRIMARY KEY (device_id, operation_id)
       );
       `);
+      await this.spaces.initialize(client);
     });
   }
 
@@ -184,6 +189,7 @@ export class SyncStore {
          WHERE operation.device_id = device.id AND device.archive_id = $1`,
         [archive.id],
       );
+      await this.spaces.releaseArchive(client, archive.id);
       await client.query('DELETE FROM quadra_sync_devices WHERE archive_id = $1', [archive.id]);
       await client.query('DELETE FROM quadra_sync_archives WHERE id = $1', [archive.id]);
       return { deleted: true as const };

@@ -6,6 +6,9 @@ import type { ImportFile, LedgerArchive } from '../local-ledger/archive.ts';
 import { shiftDay, shiftMonth } from '../../ui/format.ts';
 
 const eur = parseCurrencyCode('EUR');
+/** P8-02: the demo shared space and the member this device is in it (kept in the local link after a restore). */
+export const demoSpaceId = 'demo-space-casa';
+export const demoMemberId = 'demo-member-me';
 const money = (minorUnits: number) => moneyFromMinorUnits(minorUnits, eur);
 
 /** Populate a fresh archive using the same operations as the app. */
@@ -154,6 +157,41 @@ export async function seedDemo(archive: LedgerArchive, date: AccountingDate, inp
     items: [{ id: 'demo-car-rata', kind: 'expense', name: 'Rata auto', date: shifted(10), amountMinor: 32000, repeat: 'monthly' }] });
   await archive.saveScenario({ id: 'demo-holiday-plan', name: 'Vacanza estiva', accountId: cashId, removed: [],
     items: [{ id: 'demo-holiday-trip', kind: 'expense', name: 'Viaggio', date: shifted(60), amountMinor: 180000, repeat: 'once' }] });
+
+  // P8-02: a shared space "Casa" with Marta. One shared account fed every month by both: a transfer from the private
+  // Conto Corrente on this side, Marta's share as an income; groceries and bills recorded by either of them.
+  const spaceId = demoSpaceId;
+  const createdAt = `${shifted(-95)}T09:00:00.000Z`;
+  await archive.saveSpace({ id: spaceId, name: 'Casa', kind: 'shared', createdAt });
+  await archive.saveSpaceMember({ spaceId, memberId: demoMemberId, label: 'Andrea', role: 'owner', status: 'active', createdAt });
+  await archive.saveSpaceMember({ spaceId, memberId: 'demo-member-marta', label: 'Marta', role: 'editor', status: 'active', createdAt });
+  await archive.saveSpaceMember({ spaceId, memberId: 'demo-member-nonna', label: 'Nonna Rita', role: 'viewer', status: 'active', createdAt });
+  const casaId = 'demo-casa';
+  await archive.saveAccountDetails({ id: casaId, name: 'Conto Casa', kind: 'bank', description: 'Spese di casa con Marta', favorite: false,
+    include: true, icon: 'house', color: '#2CCFC0', balance: money(0), date: shifted(-95), manualRate: '' });
+  await archive.assignAccountSpace(casaId, spaceId);
+  const shared = async (id: string, who: string, movement: Parameters<LedgerArchive['saveMovement']>[0], categoryName = '') => {
+    await archive.saveMovement(movement, '', categoryName);
+    await archive.setMovementCreator(id, who);
+  };
+  for (const [index, daysAgo] of [88, 58, 28].entries()) {
+    const on = shifted(-daysAgo);
+    await shared(`demo-casa-in-${index}`, demoMemberId, { id: `demo-casa-in-${index}`, type: 'transfer', date: on, fromAccountId: cashId,
+      toAccountId: casaId, fromAmount: money(45000), toAmount: money(45000), note: 'Quota casa' });
+    await shared(`demo-casa-marta-${index}`, 'demo-member-marta', { id: `demo-casa-marta-${index}`, type: 'income', date: on, accountId: casaId,
+      amount: money(45000), note: 'Quota di Marta' });
+  }
+  for (const [index, [daysAgo, amount, categoryName, note, who]] of ([
+    [86, 8640, 'Spesa alimentare', 'Spesa settimanale', demoMemberId], [80, 6420, 'Spesa alimentare', 'Mercato', 'demo-member-marta'],
+    [74, 9200, 'Casa', 'Bolletta luce', 'demo-member-marta'], [66, 7310, 'Spesa alimentare', 'Spesa settimanale', demoMemberId],
+    [52, 5480, 'Spesa alimentare', 'Mercato', 'demo-member-marta'], [45, 4200, 'Casa', 'Detersivi', demoMemberId],
+    [38, 11800, 'Casa', 'Bolletta gas', 'demo-member-marta'], [30, 7950, 'Spesa alimentare', 'Spesa settimanale', demoMemberId],
+    [21, 3600, 'Ristoranti', 'Pizza a casa', 'demo-member-marta'], [14, 8820, 'Spesa alimentare', 'Spesa settimanale', 'demo-member-marta'],
+    [9, 2450, 'Casa', 'Lampadine', demoMemberId], [3, 6930, 'Spesa alimentare', 'Spesa settimanale', demoMemberId],
+  ] as const).entries()) {
+    await shared(`demo-casa-out-${index}`, who, { id: `demo-casa-out-${index}`, type: 'expense', date: shifted(-daysAgo), accountId: casaId,
+      amount: money(amount), note }, categoryName);
+  }
 
   await archive.saveMerchantRule('Mercato del quartiere', category('Spesa alimentare', 'expense'));
   await archive.captureDraft({ source: 'manual', externalId: 'demo-market',

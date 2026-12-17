@@ -33,9 +33,9 @@ export type Command =
   | { kind: 'put-category'; archiveRevision: number; category: Category };
 
 export class SyncError extends Error {
-  readonly status: 400 | 401 | 409;
+  readonly status: 400 | 401 | 403 | 404 | 409;
   readonly code: string;
-  constructor(status: 400 | 401 | 409, code: string) {
+  constructor(status: 400 | 401 | 403 | 404 | 409, code: string) {
     super(code);
     this.status = status;
     this.code = code;

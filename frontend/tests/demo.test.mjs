@@ -48,6 +48,13 @@ test('the demo backup restores the connected examples even on the first day of a
   assert.ok(shares.some(share => share.received > 0 && share.remaining > 0));
   assert.ok(shares.some(share => share.received > 0 && share.remaining === 0));
   assert.ok(shares.some(share => share.person_id === 'demo-giulia' && share.remaining > 0));
+  // P8-02: the shared space "Casa" with three members and one shared account written by two of them.
+  assert.deepEqual(snapshot.spaces.map(space => space.name), ['Casa']);
+  assert.equal(snapshot.spaceMembers.length, 3);
+  assert.equal(snapshot.accounts.find(account => account.id === 'demo-casa').spaceId, 'demo-space-casa');
+  assert.equal(snapshot.balances.get('demo-casa').minorUnits, 270000 - 82800);
+  assert.deepEqual(new Set(movements.filter(movement => movement.type === 'expense' && movement.accountId === 'demo-casa').map(movement => movement.createdBy)),
+    new Set(['demo-member-me', 'demo-member-marta']));
   assert.equal(snapshot.balances.get('demo-loan').minorUnits, 15000);
   assert.equal(snapshot.balances.get('demo-bank').minorUnits, -200000);
   const calendar = calendarOccurrences(snapshot.recurrences, snapshot.occurrenceExceptions, date, dayOffset(date, 31));

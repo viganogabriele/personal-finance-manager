@@ -54,6 +54,15 @@ Per ripetere la prova Web dietro Caddy, avvia Node e Caddy in locale con il data
 3. La copia cifrata parte dal registro locale del familiare. Il suo dispositivo diventa amministratore del proprio archivio e può abbinare altri dispositivi. L’amministratore che ha inviato il codice vede l’etichetta e lo stato dell’accesso. Conserva la propria copia separata.
 4. **Revoca accesso** disattiva l’invito e tutti i dispositivi dell’archivio familiare senza cancellare la copia locale o la busta cifrata sul server. Revoca gli accessi familiari attivi prima di eliminare la tua copia sincronizzata, così mantieni la gestione degli accessi fino alla revoca.
 
+### Spazi condivisi
+
+1. Da un dispositivo collegato alla sincronizzazione cifrata apri **Spazi condivisi** e crea lo spazio. Solo un dispositivo attivo di un archivio cifrato su questo server può crearne uno.
+2. Sposta nello spazio i conti da tenere in comune e crea un invito per ogni persona, scegliendo *Può modificare* o *Può vedere*. Comunica indirizzo e codice (o il link): il codice vale 24 ore e si usa una volta. Chi lo riceve non ha bisogno di un archivio sul server.
+3. Il server conserva la copia dello spazio cifrata con la chiave dello spazio e la stessa chiave cifrata per ogni membro, con una chiave derivata dal codice che non riceve mai. Tiene ruoli e stati dei membri e li applica: chi può solo vedere non scrive, solo il proprietario invita, cambia ruolo e revoca.
+4. **Revoca** marca il membro come revocato e, nella stessa transazione, sostituisce la chiave dello spazio per chi resta. Gli inviti e le revoche si gestiscono dal dispositivo che ha creato lo spazio, perché conserva le chiavi dei membri.
+
+Le tabelle `quadra_spaces`, `quadra_space_members` e `quadra_space_operations` si creano all'avvio dell'API aggiornata e rientrano nel dump descritto sotto.
+
 ### Backup e ripristino del server
 
 Crea il dump del database dedicato con tutte le tabelle di Quadra. La copia contiene buste cifrate, metadati dei dispositivi, revoche e ricevute usate per riconoscere le scritture ritentate. Custodiscila con accesso riservato. Configura i servizi PostgreSQL `quadra` e `quadra_ripristino` con credenziali fuori dai comandi e punta il secondo a un database vuoto e isolato.

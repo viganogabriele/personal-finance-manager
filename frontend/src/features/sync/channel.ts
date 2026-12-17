@@ -27,6 +27,41 @@ export type FamilyMember = { id: string; label: string; status: 'invited' | 'act
 export type FamilyInvitation = { code: string; expiresAt: string };
 export type SealedRotation = SealedWrite & { recovery: SyncEnvelope };
 
+/** P8-01: a member of a shared space as the server knows it (roles are enforced there). */
+export type SpaceMemberInfo = { id: string; role: 'owner' | 'editor' | 'viewer'; status: 'invited' | 'active' | 'revoked' | 'expired' };
+export type SpaceSnapshot = {
+  id: string;
+  revision: number;
+  keyVersion: number;
+  envelope: SyncEnvelope;
+  memberId: string;
+  role: SpaceMemberInfo['role'];
+  /** The space key wrapped for this member. */
+  key: SyncEnvelope;
+  members: SpaceMemberInfo[];
+  /** Owner only: whether the space is tied to a personal archive (so the owner's other devices can take part). */
+  anchored?: boolean;
+  /** Owner only: member keys handed over by the previous owner, sealed with this member's key. */
+  handoff?: SyncEnvelope | null;
+};
+const roles = ['owner', 'editor', 'viewer'];
+const statuses = ['invited', 'active', 'revoked', 'expired'];
+
+function parseSpaceSnapshot(value: SpaceSnapshot): SpaceSnapshot {
+  if (typeof value.id !== 'string' || typeof value.memberId !== 'string' || !roles.includes(value.role)
+      || !Number.isSafeInteger(value.revision) || value.revision < 0 || !Number.isSafeInteger(value.keyVersion) || value.keyVersion < 1
+      || !Array.isArray(value.members) || value.members.some(member => typeof member?.id !== 'string'
+        || !roles.includes(member.role) || !statuses.includes(member.status))) {
+    throw new Error('Invalid space snapshot');
+  }
+  return {
+    id: value.id, revision: value.revision, keyVersion: value.keyVersion, envelope: parseSyncEnvelope(value.envelope),
+    memberId: value.memberId, role: value.role, key: parseSyncEnvelope(value.key),
+    members: value.members.map(({ id, role, status }) => ({ id, role, status })),
+    ...(value.role === 'owner' ? { anchored: value.anchored === true, handoff: value.handoff ? parseSyncEnvelope(value.handoff) : null } : {}),
+  };
+}
+
 export function syncChannel(origin: string, token: string, request: typeof fetch = fetch) {
   const endpoint = endpointOrigin(origin);
   async function send<T>(path: string, body?: unknown, authenticated = true): Promise<T> {
@@ -78,5 +113,26 @@ export function syncChannel(origin: string, token: string, request: typeof fetch
     claimFamily: (clientToken: string, provisioning: { id: string; envelope: SyncEnvelope; recovery: SyncEnvelope }) =>
       send<{ archiveId: string }>('/sealed/family/claim', { ...provisioning, token: clientToken }),
     revokeFamily: (id: string) => send<{ revoked: true }>('/sealed/family/revoke', { id }),
+    // P8-01 · Shared spaces. `token` is the personal device credential for createSpace, the member credential otherwise.
+    createSpace: (input: { id: string; memberId: string; token: string; envelope: SyncEnvelope; key: SyncEnvelope; vault: SyncEnvelope }) =>
+      send<{ spaceId: string; memberId: string; revision: number }>('/sealed/spaces/create', input),
+    ownedSpaces: () => send<{ spaces: { id: string; memberId: string; vault: SyncEnvelope | null }[] }>('/sealed/spaces/owned'),
+    linkOwnerDevice: (input: { spaceId: string; token: string }) => send<{ memberId: string }>('/sealed/spaces/owner-link', input),
+    saveOwnerVault: (input: { spaceId: string; vault: SyncEnvelope }) => send<{ saved: true }>('/sealed/spaces/vault', input),
+    anchorSpace: (input: { token: string; vault: SyncEnvelope }) => send<{ spaceId: string }>('/sealed/spaces/anchor', input),
+    claimSpace: async (input: { claim: string; token: string }) => {
+      const reply = await send<{ spaceId: string; memberId: string; role: SpaceMemberInfo['role']; invite: SyncEnvelope }>('/sealed/spaces/claim', input, false);
+      return { ...reply, invite: parseSyncEnvelope(reply.invite) };
+    },
+    ackSpace: (input: { invite?: true; handoff?: true }) => send<{ acknowledged: true }>('/sealed/space/ack', input),
+    transferSpace: (input: { memberId: string; handoff: SyncEnvelope }) => send<{ memberId: string }>('/sealed/space/transfer', input),
+    pullSpace: async () => parseSpaceSnapshot(await send<SpaceSnapshot>('/sealed/space')),
+    pushSpace: (write: SealedWrite) => send<{ revision: number }>('/sealed/space', write),
+    inviteToSpace: (input: { memberId: string; role: 'editor' | 'viewer'; claim: string; key: SyncEnvelope; keyVersion: number; invite: SyncEnvelope }) =>
+      send<{ memberId: string; expiresAt: string }>('/sealed/space/invite', input),
+    setSpaceRole: (input: { memberId: string; role: 'editor' | 'viewer' }) =>
+      send<{ memberId: string; role: string }>('/sealed/space/role', input),
+    revokeFromSpace: (input: { id: string; memberId: string; expected: number; keyVersion: number; envelope: SyncEnvelope;
+      keys: { memberId: string; key: SyncEnvelope }[] }) => send<{ revision: number }>('/sealed/space/revoke', input),
   };
 }

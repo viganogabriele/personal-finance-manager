@@ -11,6 +11,7 @@ import { syncChannel, SyncHttpError } from '@/features/sync/channel';
 import type { SyncCheckpoint } from '@/features/sync/checkpoint';
 import { cancelUnsentKeyRotation, finishKeyRotation, prepareKeyRotation, syncArchive } from '@/features/sync/client';
 import { ArchiveMergeConflict } from '@/features/sync/merge';
+import { resealOwnerVaults } from '@/features/spaces/space-service';
 import { checkBeforeKeyRotation, verifyAfterKeyRotation } from '@/features/sync/rotation';
 import type { PostRotationCheck, PreRotationCheck } from '@/features/sync/rotation';
 import { readConnection, savedConnectionOrigin, saveConnection, stageRotationCredential } from '@/features/sync/session';
@@ -154,6 +155,8 @@ function PersonalKeyRotationScreen() {
       const revision = await finishKeyRotation(archive, syncChannel(saved.origin, saved.token).rotate, saved.archiveId, usedRecovery,
         async key => {
           const next = { ...saved, keyHex: bytesToHex(key) };
+          // P8-01: the owner vaults of shared spaces follow the new archive key (best effort; linked devices repair it).
+          await resealOwnerVaults(saved, key).catch(() => undefined);
           await saveConnection(next, usedRecovery);
           activeConnection = next;
           setConnection(next);

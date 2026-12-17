@@ -1,2 +1,2 @@
 // Earlier installs stored the unversioned value "ready".
-export const demoVersion = '2';
+export const demoVersion = '3';

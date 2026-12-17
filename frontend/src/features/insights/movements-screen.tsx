@@ -131,7 +131,9 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
   const activeSpaceId = useActiveSpaceId();
   const hasSharedSpaces = snapshot.spaces.some(item => !item.archived && item.kind === 'shared');
   const resolvedSpaceId = hasSharedSpaces && snapshot.spaces.some(item => !item.archived && item.id === activeSpaceId) ? activeSpaceId : null;
-  const [memberId, setMemberId] = useState<string>();
+  const [memberFilter, setMemberId] = useState<{ spaceId: string | null; memberId: string }>();
+  // The member filter belongs to the space it was chosen in: switching space clears it.
+  const memberId = memberFilter?.spaceId === resolvedSpaceId ? memberFilter.memberId : undefined;
   const spaceAccountIds = useMemo(
     () => (hasSharedSpaces ? new Set(accountsInSpace(snapshot.accounts, resolvedSpaceId).map(a => a.id)) : null),
     [hasSharedSpaces, snapshot.accounts, resolvedSpaceId],
@@ -331,11 +333,11 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
       )} />
       <SpaceSwitcher spaces={snapshot.spaces} />
       {spaceMembers.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', gap: space.sm }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ flexDirection: 'row', gap: space.sm }}>
           <Chip label={t('Tutti i membri')} selected={!memberId} onPress={() => setMemberId(undefined)} />
           {spaceMembers.map(m => (
             <Chip key={m.memberId} icon="people" label={m.label} selected={memberId === m.memberId}
-              onPress={() => setMemberId(memberId === m.memberId ? undefined : m.memberId)} />
+              onPress={() => setMemberId(memberId === m.memberId ? undefined : { spaceId: resolvedSpaceId, memberId: m.memberId })} />
           ))}
         </ScrollView>
       )}

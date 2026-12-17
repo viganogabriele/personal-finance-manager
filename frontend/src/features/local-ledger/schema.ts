@@ -356,4 +356,17 @@ export const migrations = [
     movement_id TEXT
   );
   `,
+  // P8-01 · Spazi condivisi reali: this device's membership of a space on the server (credential, member key and the
+  // space sync checkpoint). Local only: never in backups, in the personal sync or in the shared copy. No foreign key, so
+  // a restore that replaces the spaces table keeps the link.
+  `
+  CREATE TABLE space_links (
+    space_id TEXT PRIMARY KEY NOT NULL,
+    member_id TEXT NOT NULL,
+    origin TEXT,
+    token TEXT,
+    member_key TEXT,
+    state TEXT NOT NULL DEFAULT '{}'
+  );
+  `,
 ];

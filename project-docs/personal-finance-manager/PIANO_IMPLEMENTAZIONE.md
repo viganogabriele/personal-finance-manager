@@ -253,6 +253,8 @@ Il 13 dicembre 2026 il proprietario ha chiesto di fare **tutto**: le funzioni ch
 
 **Tutte le restanti 8 voci della coda (P6-08, P5-01, P5-02, P5-03, P5-04, P8-01, P8-02, P8-04) pronte lato agenti.** Restano i collaudi su iPhone/Android reali, la prima esecuzione del tag `v*` e la firma locale dell'APK con la chiave del proprietario.
 
+**Correzione del 17 dicembre 2026 su P8-01 e P8-02.** La prima consegna (PR #109) le dava per pronte, ma gli spazi erano solo un modello locale: nessun server, nessuna chiave dello spazio condivisa, nessun invito vero, permessi controllati solo dall'app e una fuga di dati privati nei trasferimenti verso conti personali. Le due voci sono state rifatte nella PR "Spazi condivisi reali"; lo stato qui sotto descrive cosa fanno ora.
+
 **Ancora da fare (0 voci lato agenti):** coda svuotata. Restano i collaudi del proprietario (E2, P4-02, P6-04, build native firmate).
 
 ### Regole della coda
@@ -471,13 +473,21 @@ Chiave di firma custodita dal proprietario (dove e come, scritto nella guida), a
 
 #### P8-01 · ⛁ Spazi condivisi: modello e sync
 
-**Stato.** Pronta lato agenti. Migrazione SQLite (`spaces`, `space_members`, `accounts.space_id`, `movements.created_by`), backup v23 retrocompatibile, dominio `spaces.ts`, sync cifrato per spazio `shared-space.ts` con chiave dello spazio e controllo permessi (`owner` / `editor` / `viewer`) e test `spaces.test.mjs` con due utenti che modificano lo stesso conto condiviso mantenendo privati i conti personali.
+**Stato.** Pronta lato agenti (rifatta il 17 dicembre 2026, vedi la correzione sopra). Lo spazio vive sul server della sincronizzazione cifrata del proprietario (`backend/src/space-store.ts`, rotte `/sealed/spaces/*` e `/sealed/space*`):
+
+- **Chiavi.** Ogni spazio ha una chiave casuale da 256 bit. Il server conserva la copia dello spazio cifrata con quella chiave (AES-256-GCM, revisione autenticata) e, per ogni membro, la chiave dello spazio cifrata con una *chiave del membro* che il server non vede mai. La chiave del membro e la *richiesta* dell'invito derivano con HMAC dal codice dell'invito (256 bit casuali consegnati fuori dal server): il server conosce solo l'impronta SHA-256 della richiesta e delle credenziali.
+- **Ruoli applicati dal server.** Proprietario, può modificare, può vedere. Chi può solo vedere riceve ma il server rifiuta le sue scritture (`403 space_read_only`); solo il proprietario invita, cambia ruolo e revoca. Ruoli e stati dei membri nella copia vengono sempre riscritti con quelli del server, quindi un membro non può darsi più permessi modificando i dati.
+- **Revoca = nuova chiave.** Revocare un membro (o un invito) avviene in una sola transazione con la rotazione: nuova chiave, copia cifrata di nuovo, chiave consegnata solo a chi resta. Il revocato riceve `401` e la sua vecchia chiave non apre più nulla.
+- **Niente fughe dall'archivio personale.** Nella copia dello spazio vanno solo lo spazio, le etichette dei membri, i conti spostati nello spazio, i loro movimenti, i titoli di quei conti e le categorie usate (per nome, con aspetto neutro). Un trasferimento tra un conto personale e uno dello spazio arriva agli altri come entrata o uscita sul conto dello spazio, con stesso id, importo, data e autore, ma senza conto personale, nota ed etichetta; chi l'ha fatto conserva il proprio trasferimento intatto. Un conto tolto dallo spazio diventa privato per tutti (ognuno tiene la copia ferma a quel momento), senza cancellare nulla.
+- **Sync.** Stesso schema del sync personale: unione a tre vie dalla copia verificata, scrittura cifrata conservata fino alla ricevuta, controllo di revisione. Sul dispositivo la nuova tabella locale `space_links` (migrazione in coda a `schema.ts`, fuori dai backup e dal sync personale) tiene credenziale, chiave del membro e stato del sync dello spazio. Il formato dei backup non cambia (resta v23/v24).
+- **Autore dei movimenti.** Ogni movimento scritto su un conto dello spazio registra `created_by` = il membro di questo dispositivo; spostando un conto nello spazio, i suoi movimenti senza autore diventano tuoi.
+- **Prove.** `frontend/tests/spaces.test.mjs` (fughe, ruoli, revoca con rotazione, conto tolto dallo spazio, ripristino di un backup v23), `backend/tests/spaces.test.mjs` (server PostgreSQL vero via HTTP) e lo scenario a due persone in `.github/scripts/test-sync-web.mjs`.
 
 Uno **spazio** (per esempio "Casa") condiviso tra più persone: conti condivisi visibili a tutti i membri, conti personali che restano privati. Ogni movimento registra chi l'ha inserito. Permessi: può vedere, può modificare. Lo spazio ha una sua chiave di cifratura, condivisa solo con i membri; il server continua a vedere solo dati cifrati. Test del sync con due utenti che modificano lo stesso conto.
 
 #### P8-02 · Spazi condivisi: interfaccia
 
-**Stato.** Pronta lato agenti. Selettore spazio in alto (`SpaceSwitcher`) in Analisi e Movimenti, analisi "Chi ha speso cosa", filtro per membro nei Movimenti e gestione spazi/membri/permessi/conti in `/spaces` da *Impostazioni › Organizza › Spazi condivisi*.
+**Stato.** Pronta lato agenti (rifatta il 17 dicembre 2026). `/spaces` (da *Impostazioni › Organizza › Spazi condivisi* e da *Sincronizzazione cifrata*): crea uno spazio (serve la sincronizzazione cifrata collegata), invita con codice o link valido 24 ore (stessa esperienza degli inviti familiari), entra in uno spazio con indirizzo e codice, elenco dei membri con ruolo e stato, cambio di ruolo, revoca con spiegazione della nuova chiave, conti dentro e fuori dallo spazio con avvisi chiari, stato del sync per spazio, "Chi ha speso cosa" per valuta. In Analisi "Chi ha speso cosa" segue il periodo scelto e separa le valute; in Movimenti il filtro per membro si azzera cambiando spazio. Chi può solo vedere non trova i conti dello spazio tra quelli del nuovo movimento. Gli spazi si sincronizzano da soli ogni minuto e all'apertura della pagina. Il profilo demo ha uno spazio "Casa" di esempio (solo locale). Screenshot in `screenshots-p8/` (`*_spaces`, `*_analysis-casa`, `*_movements-casa`).
 
 Scelta dello spazio in alto (Personale / Casa), Analisi dello spazio con "chi ha speso cosa", inviti e permessi in Impostazioni, filtro per persona nei Movimenti.
 

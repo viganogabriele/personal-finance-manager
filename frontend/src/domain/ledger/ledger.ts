@@ -35,6 +35,11 @@ type MovementDetails = {
   createdBy?: string | null;
   /** P8-04: optional security id for dividends, coupons, or broker trades. */
   securityId?: string | null;
+  /**
+   * P8-01: another member's transfer between its private account and a shared account, as the space sees it (an income
+   * or expense without the private side). Only its author changes it.
+   */
+  privateTransfer?: boolean;
 };
 
 export type Movement = Readonly<

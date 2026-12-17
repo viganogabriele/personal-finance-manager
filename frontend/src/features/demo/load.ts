@@ -5,7 +5,7 @@ import { today } from '@/features/local-ledger/presentation';
 import { runSyncOperation } from '@/features/sync/automatic';
 import { demoCsv } from './data.mjs';
 import { setProfile } from './profile';
-import { seedDemo } from './seed';
+import { demoMemberId, demoSpaceId, seedDemo } from './seed';
 import { readDemoStatus, withDemoLock, writeDemoStatus } from './status';
 import { demoVersion } from './version';
 
@@ -31,6 +31,9 @@ function openDemo(reset: boolean) {
         return temporary.exportBackup();
       });
       await archive.restoreBackup(backup);
+      // The demo space has no server: the link only says which member this device is, so new movements record it.
+      await archive.saveSpaceLink({ spaceId: demoSpaceId, memberId: demoMemberId, origin: null, token: null, memberKey: null,
+        state: { revision: 0, base: null, attempt: null } });
       await writeDemoStatus(demoVersion);
     }
     setProfile('demo');
