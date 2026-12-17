@@ -119,25 +119,35 @@ jobs:
   eas-builds:
     name: Trigger Android and iOS builds with EAS
     needs: release-web
-    if: ${{ (github.event_name == 'push' || inputs.trigger_eas) && secrets.EXPO_TOKEN != '' }}
+    if: ${{ github.event_name == 'push' || inputs.trigger_eas }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Salta se manca EXPO_TOKEN
+        if: ${{ env.EXPO_TOKEN == '' }}
+        run: echo "::notice::EXPO_TOKEN non impostato, build EAS saltate"
+
+      - if: ${{ env.EXPO_TOKEN != '' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: ${{ env.EXPO_TOKEN != '' }}
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11.15.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - if: ${{ env.EXPO_TOKEN != '' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22.23.2
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
 
       - name: Trigger EAS Android and iOS builds
+        if: ${{ env.EXPO_TOKEN != '' }}
         working-directory: frontend
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -148,18 +158,21 @@ jobs:
   homelab-publish:
     name: Publish Web package to homelab (optional SSH)
     needs: release-web
-    if: ${{ vars.QUADRA_HOMELAB_SSH != '' && vars.QUADRA_HOMELAB_DIR != '' && secrets.QUADRA_HOMELAB_SSH_KEY != '' }}
+    if: ${{ vars.QUADRA_HOMELAB_SSH != '' && vars.QUADRA_HOMELAB_DIR != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      SSH_KEY: ${{ secrets.QUADRA_HOMELAB_SSH_KEY }}
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - if: ${{ env.SSH_KEY != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: quadra-web-${{ needs.release-web.outputs.tag }}
           path: ${{ runner.temp }}/quadra-release
 
       - name: Copy and activate package on homelab
+        if: ${{ env.SSH_KEY != '' }}
         env:
-          SSH_KEY: ${{ secrets.QUADRA_HOMELAB_SSH_KEY }}
           TARGET: ${{ vars.QUADRA_HOMELAB_SSH }}
           DEST: ${{ vars.QUADRA_HOMELAB_DIR }}
           TAG: ${{ needs.release-web.outputs.tag }}
