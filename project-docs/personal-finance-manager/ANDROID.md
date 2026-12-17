@@ -45,9 +45,21 @@ bash frontend/scripts/build-signed-apk.sh
 
 Lo script genera `frontend/dist-apk/quadra-<versione>.apk`, calcola `SHA256SUMS` e aggiorna `apk-manifest.json` (`version`, `versionCode`, `sha256`, `file`, `builtAt`).
 
+Le password arrivano a Gradle come variabili d'ambiente (`ORG_GRADLE_PROJECT_…`), non come argomenti del comando: così non compaiono nell'elenco dei processi (`ps`).
+
+**versionCode.** Android installa un aggiornamento solo se il suo `versionCode` è più alto di quello già installato. Lo script usa i minuti passati dal 1° gennaio 1970 (UTC): ogni build nuova ha un numero più alto della precedente, senza toccare `app.json`. Per ricostruire con un numero preciso imposta `QUADRA_ANDROID_VERSION_CODE` (intero tra 1 e 2100000000).
+
+**Perché non EAS per l'APK firmato.** La chiave resta solo sul computer del proprietario. Il workflow di rilascio (`quadra-release.yml`) avvia su EAS solo la build iOS: l'APK di produzione si firma sempre in locale con questo script.
+
 ## 4. Pubblicazione dell'APK sull'homelab
 
-Copia la cartella `frontend/dist-apk/` nella cartella `/srv/quadra/current/android/` dell'homelab (o usa `bash frontend/scripts/publish-apk.sh /srv/quadra frontend/dist-apk`).
+Sull'homelab, dal checkout della repo, esegui:
+
+```sh
+bash frontend/scripts/publish-apk.sh /srv/quadra frontend/dist-apk
+```
+
+L'APK va in `/srv/quadra/shared/android/`, fuori dalle versioni Web. Ogni versione Web pubblicata con `deploy-web.sh` contiene un collegamento `android` a quella cartella, quindi l'APK resta scaricabile anche dopo un aggiornamento della Web app. Se in passato l'APK era stato copiato a mano in `/srv/quadra/current/android/`, il primo `deploy-web.sh` o `publish-apk.sh` lo sposta in `shared/android`. Se torni a una versione Web pubblicata prima di questa modifica, esegui di nuovo `publish-apk.sh` per ricreare il collegamento.
 
 La Web app dell'homelab espone la pagina **Impostazioni › Scarica per Android** (`/android-download`), che legge `/android/apk-manifest.json`, mostra versione e impronta SHA-256 e offre il pulsante diretto di download/aggiornamento dell'APK.
 

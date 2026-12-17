@@ -437,7 +437,7 @@ Oggi la rotazione è descritta in `backend/README.md`. Portarla in una pagina gu
 
 #### P6-08 · Pipeline di rilascio
 
-**Stato.** Pronta lato agenti. Workflow `.github/workflows/quadra-release.yml` su tag `v*`, script `.github/scripts/package-web-release.sh` (tarball verificato, SHA-256, manifest e smoke test su pacchetto estratto), `deploy-web.sh` con supporto tarball, note in italiano dalle PR (`release-notes.mjs`) e trigger opzionale delle build EAS Android/iOS. Resta la prova sul primo tag `v*`.
+**Stato.** Pronta lato agenti. Workflow `.github/workflows/quadra-release.yml` su tag `v*`, script `.github/scripts/package-web-release.sh` (tarball verificato, SHA-256, manifest e smoke test su pacchetto estratto), `deploy-web.sh` con supporto tarball, note in italiano dalle PR (`release-notes.mjs`) e trigger opzionale della build EAS iOS (l'APK Android si firma in locale, vedi P5-04). Resta la prova sul primo tag `v*`.
 
 Con un tag `v*`: controlli completi, export Web pubblicato sull'homelab (o pacchetto pronto da copiare), build Android e iOS con EAS, note di versione generate dalle PR. Smoke test di rilascio sul pacchetto prodotto.
 
