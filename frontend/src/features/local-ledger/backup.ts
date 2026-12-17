@@ -19,7 +19,7 @@ export const backupColumns = {
   space_members: ['space_id', 'member_id', 'label', 'role', 'status', 'created_at'],
   accounts: ['id', 'name', 'currency', 'type', 'archived', 'opened_on', 'kind', 'include_in_total', 'favorite', 'sort_order', 'description', 'icon', 'color', 'matures_on', 'maturity_minor', 'space_id'],
   // P8-04: securities must stay after accounts and before movements (movements.security_id references securities).
-  securities: ['id', 'account_id', 'isin', 'name', 'ticker', 'currency', 'quantity_micros', 'last_price_minor', 'last_price_date', 'price_source', 'archived'],
+  securities: ['id', 'account_id', 'isin', 'name', 'ticker', 'currency', 'quantity_micros', 'last_price_minor', 'last_price_date', 'price_source', 'archived', 'last_price_micros'],
   categories: ['id', 'name', 'type', 'icon', 'color', 'archived', 'sort_order'],
   movements: ['id', 'account_id', 'other_account_id', 'category_id', 'payload', 'tag', 'revision', 'created_by', 'security_id'],
   movement_links: ['movement_id', 'link_id'],
@@ -44,6 +44,8 @@ export const backupColumns = {
   account_valuations: ['account_id', 'date', 'value_minor'],
   // P2-03, after accounts too. Version 22.
   forecast_scenarios: ['id', 'name', 'account_id', 'details'],
+  // P8-04, after accounts and securities: rows of a broker file already applied. Version 25.
+  broker_imports: ['fingerprint', 'account_id', 'security_id', 'movement_id', 'imported_at'],
 } as const;
 
 export type BackupTable = keyof typeof backupColumns;
@@ -70,6 +72,18 @@ function hasCategoryParts(row: BackupRow) {
 }
 
 export function serializeBackup(tables: BackupTables) {
+  // Version 25 (P8-04 fixes) only when a price has six decimals or a broker file was imported.
+  if (tables.broker_imports.length > 0 || tables.securities.some(row => row.last_price_micros != null)) {
+    return JSON.stringify({ format: 'quadra-local-archive', version: 25, tables }, null, 2);
+  }
+  const { broker_imports: _imports, ...withoutImports } = tables;
+  return serializeBefore25({
+    ...withoutImports,
+    securities: tables.securities.map(({ last_price_micros: _micros, ...row }) => row),
+  } as unknown as BackupTables);
+}
+
+function serializeBefore25(tables: BackupTables) {
   // Version 24 (P8-04) only when securities or movement security links are present.
   if (tables.securities.length > 0 || tables.movements.some(row => row.security_id != null)) {
     return JSON.stringify({ format: 'quadra-local-archive', version: 24, tables }, null, 2);
@@ -215,6 +229,7 @@ function readBackupTables(value: unknown, version: number) {
       || (version < 20 && table === 'account_valuations') || (version < 22 && table === 'forecast_scenarios')
       || (version < 23 && (table === 'spaces' || table === 'space_members'))
       || (version < 24 && table === 'securities')
+      || (version < 25 && table === 'broker_imports')
       || (version < 7 && (table === 'recurrences' || table === 'occurrence_exceptions'));
     const rows = absentFromVersion ? [] : input[table];
     if (!Array.isArray(rows)) fail();
@@ -234,6 +249,7 @@ function readBackupTables(value: unknown, version: number) {
         if (version < 23 && table === 'accounts' && column === 'space_id') return [column, null];
         if (version < 23 && table === 'movements' && column === 'created_by') return [column, null];
         if (version < 24 && table === 'movements' && column === 'security_id') return [column, null];
+        if (version < 25 && table === 'securities' && column === 'last_price_micros') return [column, null];
         if (version < 14 && table === 'accounts' && column in accountDefaults) return [column, accountDefaults[column]];
         if (version < 15 && table === 'categories' && column === 'sort_order') return [column, 0];
         if (version < 17 && table === 'budgets' && column === 'ends_month') return [column, null];
@@ -299,17 +315,20 @@ function validateRows(tables: BackupTables) {
     if (row.matures_on !== null) parseAccountingDate(text(row.matures_on));
     if (row.maturity_minor !== null && integer(row.maturity_minor) < 0) fail();
   }
-  const securityIds = new Set<string>();
+  const securityAccounts = new Map<string, string>();
   for (const row of tables.securities) {
     const id = identifier(row.id);
-    assertUnique(securityIds, id);
-    if (!accounts.has(identifier(row.account_id))) fail();
+    if (securityAccounts.has(id)) fail();
+    const accountId = identifier(row.account_id);
+    securityAccounts.set(id, accountId);
+    if (!accounts.has(accountId)) fail();
     identifier(row.isin);
     identifier(row.name);
     if (row.ticker !== null) text(row.ticker);
     parseCurrencyCode(text(row.currency));
     if (integer(row.quantity_micros) < 0) fail();
     if (row.last_price_minor !== null && integer(row.last_price_minor) < 0) fail();
+    if (row.last_price_micros !== null && integer(row.last_price_micros) < 0) fail();
     if (row.last_price_date !== null) parseAccountingDate(text(row.last_price_date));
     if (row.price_source !== null && row.price_source !== 'manual' && row.price_source !== 'twelvedata' && row.price_source !== 'eodhd') fail();
     const archived = integer(row.archived);
@@ -363,6 +382,8 @@ function validateRows(tables: BackupTables) {
     const id = identifier(row.id);
     if (movements.has(id) || movement.id !== id || integer(row.revision) < 0) fail();
     if (data.note !== undefined) text(data.note);
+    // A dividend or coupon points at a security of the backup: a dangling link would fail later as a raw SQLite error.
+    if (row.security_id !== null && !securityAccounts.has(identifier(row.security_id))) fail();
     text(row.tag);
     if (movement.type === 'transfer') {
       if (row.account_id !== movement.fromAccountId || row.other_account_id !== movement.toAccountId || row.category_id !== null) fail();
@@ -381,6 +402,15 @@ function validateRows(tables: BackupTables) {
     movements.set(id, movement);
   }
   calculateBalances([...accounts.values()], [...movements.values()]);
+
+  const brokerRows = new Set<string>();
+  for (const row of tables.broker_imports) {
+    assertUnique(brokerRows, identifier(row.fingerprint));
+    const accountId = identifier(row.account_id);
+    if (!accounts.has(accountId) || securityAccounts.get(identifier(row.security_id)) !== accountId) fail();
+    if (row.movement_id !== null && !movements.has(identifier(row.movement_id))) fail();
+    if (!Number.isFinite(Date.parse(text(row.imported_at)))) fail();
+  }
 
   const links = new Set<string>();
   for (const row of tables.movement_links) {
@@ -571,7 +601,7 @@ function validateRows(tables: BackupTables) {
 export function parseBackup(textValue: string): BackupTables {
   const value = object(JSON.parse(textValue.replace(/^\uFEFF/, '')));
   if (value.format !== 'quadra-local-archive' || typeof value.version !== 'number' ||
-      !Number.isInteger(value.version) || value.version < 1 || value.version > 24) {
+      !Number.isInteger(value.version) || value.version < 1 || value.version > 25) {
     throw new Error('Unsupported backup version');
   }
   const tables = readBackupTables(value.tables, value.version);

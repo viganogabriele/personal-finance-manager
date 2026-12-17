@@ -11,7 +11,7 @@ const rowKeys = {
   savings_goals: ['id'], savings_allocations: ['movement_id'], people: ['id'], personal_loans: ['account_id'], reimbursement_shares: ['id'],
   reimbursement_receipts: ['payment_id', 'share_id'], payment_drafts: ['id'], merchant_rules: ['merchant_key'],
   recurrences: ['id'], occurrence_exceptions: ['recurrence_id', 'date'], preferences: ['key'], reference_rates: ['account_id'],
-  account_valuations: ['account_id', 'date'], forecast_scenarios: ['id'],
+  account_valuations: ['account_id', 'date'], forecast_scenarios: ['id'], broker_imports: ['fingerprint'],
 } satisfies Record<BackupTable, readonly string[]>;
 
 export class ArchiveMergeConflict extends Error {

@@ -345,4 +345,15 @@ export const migrations = [
   );
   ALTER TABLE movements ADD COLUMN security_id TEXT REFERENCES securities(id);
   `,
+  // P8-04 (correzioni) · Prezzi con sei decimali e righe del broker già importate (l'import non applica due volte la stessa riga).
+  `
+  ALTER TABLE securities ADD COLUMN last_price_micros INTEGER CHECK (last_price_micros IS NULL OR last_price_micros >= 0);
+  CREATE TABLE broker_imports (
+    fingerprint TEXT PRIMARY KEY NOT NULL,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    security_id TEXT NOT NULL REFERENCES securities(id),
+    movement_id TEXT,
+    imported_at TEXT NOT NULL
+  );
+  `,
 ];

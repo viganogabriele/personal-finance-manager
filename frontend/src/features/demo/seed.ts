@@ -59,6 +59,13 @@ export async function seedDemo(archive: LedgerArchive, date: AccountingDate, inp
     const paid = contributedOn(etfId, movements, accountRefs, on);
     if (paid) await archive.saveValuation(etfId, on, money(Math.round(paid * percent / 100)));
   }
+  // P8-04: the brokerage account holds two synthetic ETFs (quantity × price, six decimals) and one dividend.
+  await archive.saveSecurity({ id: 'demo-sec-world', accountId: etfId, isin: 'IE00B4L5Y983', name: 'ETF Azionario Globale', currency: 'EUR',
+    quantityMicros: 42_350_000, lastPriceMicros: 98_412_300, lastPriceDate: shifted(-1), priceSource: 'manual' });
+  await archive.saveSecurity({ id: 'demo-sec-bonds', accountId: etfId, isin: 'IE00B3F81R35', name: 'ETF Obbligazionario Euro', currency: 'EUR',
+    quantityMicros: 15_000_000, lastPriceMicros: 121_870_000, lastPriceDate: shifted(-3), priceSource: 'manual' });
+  await archive.recordDividend({ id: 'demo-dividend', securityId: 'demo-sec-bonds', date: shifted(-40), amount: money(1845),
+    note: 'Dividendo ETF Obbligazionario Euro (IE00B3F81R35)' });
   const bondId = account('Buono fruttifero');
   await archive.saveValuation(bondId, shifted(-180), money(211500));
   await archive.saveValuation(bondId, shifted(-30), money(214800));
