@@ -6,7 +6,8 @@ import type { CurrencyCode } from './money.ts';
 import { currencySymbol, groupDigits, normalizeAmountInput } from '../../ui/format.ts';
 import type { Language } from '../../ui/format.ts';
 
-export type PriceSource = 'manual' | 'twelvedata' | 'eodhd';
+/** 'broker' = trade price read from the broker's file (stored as manual, labelled apart). */
+export type PriceSource = 'manual' | 'twelvedata' | 'eodhd' | 'broker';
 
 /** Quantities and unit prices keep six decimals (fund units, prices such as 82,1234 €). */
 export const MICROS = 1_000_000;
@@ -160,23 +161,50 @@ export function isSecuritiesAccount(
   return holdings.some(holding => !holding.archived && holding.accountId === account.id);
 }
 
-export type BrokerCsvAction = 'buy' | 'sell' | 'dividend';
+
+/** FNV-1a 64-bit: a short stable id from a text (two devices importing the same row get the same ids). */
+export function stableHash(text: string) {
+  let hash = 0xcbf29ce484222325n;
+  for (let index = 0; index < text.length; index++) {
+    hash ^= BigInt(text.charCodeAt(index));
+    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return hash.toString(16).padStart(16, '0');
+}
+
+/** Id of a security created by a broker import: the same account and ISIN always give the same id. */
+export function importedSecurityId(accountId: string, isin: string) {
+  return `sec-${stableHash(`${accountId}|${isin}`)}`;
+}
+
+/** Id of the movement booked for an imported row. */
+export function importedMovementId(fingerprint: string) {
+  return `broker-${stableHash(fingerprint)}`;
+}
+
+/** buy/sell change the quantity; dividend is income; tax (withholding) and fee (commissions, stamp duty) are costs. */
+export type BrokerCsvAction = 'buy' | 'sell' | 'dividend' | 'tax' | 'fee';
 
 export type BrokerCsvRow = Readonly<{
   line: number;
   date: AccountingDate;
-  isin: string;
+  /** Null only for costs not tied to a security (stamp duty on the account). */
+  isin: string | null;
   name: string;
   action: BrokerCsvAction;
   quantityMicros: number;
   priceMicros: number | null;
+  /**
+   * Money of the row in minor units, positive: what was paid or received. For costs it is the cost; a dividend written
+   * with a minus sign is refused (never turned into income).
+   */
   amountMinor: number;
   currency: CurrencyCode;
 }>;
 
 export type BrokerIssueCode =
-  | 'columns' | 'date' | 'isin' | 'action' | 'quantity' | 'price' | 'amount' | 'currency'
-  | 'currencyMismatch' | 'oversell' | 'unknownSecurity';
+  | 'columns' | 'date' | 'dateOrder' | 'isin' | 'quantity' | 'price' | 'amount' | 'currency' | 'negativeDividend'
+  | 'amountMismatch' | 'amountDiffers' | 'currencyMismatch' | 'oversell' | 'unknownSecurity' | 'ignored';
 
 export type BrokerIssue = Readonly<{ line: number; code: BrokerIssueCode; detail?: string }>;
 
@@ -210,57 +238,17 @@ function splitCsvLine(line: string, delimiter: string): string[] {
   return fields;
 }
 
-function parseBrokerDate(raw: string): AccountingDate {
-  const value = raw.trim().slice(0, 10);
-  try {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return parseAccountingDate(value);
-    const dmy = value.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
-    if (dmy) return parseAccountingDate(`${dmy[3]}-${dmy[2]!.padStart(2, '0')}-${dmy[1]!.padStart(2, '0')}`);
-  } catch {
-    // Reported below.
-  }
-  throw new BrokerRowError('date', raw.trim());
-}
-
-/** Number in a broker file: sign ignored, comma or dot, six decimals kept (any further digit rounds half-up). */
-function parseBrokerDecimalMicros(raw: string, code: BrokerIssueCode): number {
-  let value = raw.trim().replace(/^[+\-−]/, '').replace(/[\s€$£]/g, '');
-  let roundUp = false;
-  const extra = value.match(/^(.*[.,])(\d{7,})$/);
-  if (extra) {
-    roundUp = Number(extra[2]![MICRO_DECIMALS]) >= 5;
-    value = `${extra[1]}${extra[2]!.slice(0, MICRO_DECIMALS)}`;
-  }
-  try {
-    return readMicros(value, 'it') + (roundUp ? 1 : 0);
-  } catch {
-    throw new BrokerRowError(code, raw.trim());
-  }
-}
-
-/** Money total of a row: six decimals read exactly, then rounded half-up once to minor units. */
-function parseBrokerMinor(raw: string, currency: CurrencyCode): number {
-  return priceMicrosToMinor(parseBrokerDecimalMicros(raw, 'amount'), currency);
-}
-
-function parseBrokerAction(raw: string): BrokerCsvAction {
-  const normalized = normalizeHeader(raw);
-  if (['a', 'b', 'buy', 'acquisto', 'acquistato', 'purchase', 'acq'].includes(normalized)) return 'buy';
-  if (['v', 's', 'sell', 'vendita', 'venduto', 'sale', 'ven'].includes(normalized)) return 'sell';
-  const words = normalized.split(' ');
-  if (words.some(word => ['acquisto', 'buy', 'purchase', 'sottoscrizione'].includes(word))) return 'buy';
-  if (words.some(word => ['vendita', 'sell', 'sale', 'rimborso', 'redemption'].includes(word))) return 'sell';
-  if (words.some(word => ['dividendo', 'dividendi', 'dividend', 'dividends', 'cedola', 'cedole', 'coupon', 'distribuzione', 'provento', 'proventi'].includes(word))) {
-    return 'dividend';
-  }
-  throw new BrokerRowError('action', raw.trim());
-}
-
 /** Lowercase, accents stripped, punctuation turned into single spaces: "Quantità" → "quantita", "Prezzo (EUR)" → "prezzo eur". */
 function normalizeHeader(raw: string) {
   return raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ').trim();
 }
+
+const englishHeaders = new Set([
+  'trade date', 'operation date', 'execution date', 'date', 'isin code', 'name', 'security', 'instrument', 'description', 'product',
+  'type', 'transaction type', 'action', 'side', 'quantity', 'qty', 'shares', 'units', 'price', 'unit price', 'amount', 'net amount',
+  'total', 'currency', 'ccy',
+]);
 
 /**
  * Header names accepted for each column, in order of preference. A header matches only when it is exactly one of these
@@ -302,39 +290,184 @@ function detectDelimiter(header: string) {
   return best && best[1] > 0 ? best[0] : ',';
 }
 
-export type BrokerCsvParse = { rows: BrokerCsvRow[]; errors: BrokerIssue[]; missingColumns: BrokerColumn[] };
+const taxWords = ['ritenuta', 'ritenute', 'imposta', 'imposte', 'tassa', 'tasse', 'tax', 'taxes', 'withholding', 'capital gain', 'plusvalenza'];
+const feeWords = ['commissione', 'commissioni', 'commission', 'commissions', 'fee', 'fees', 'bollo', 'tobin', 'spese', 'costi', 'costo', 'ftt'];
+const dividendWords = ['dividendo', 'dividendi', 'dividend', 'dividends', 'cedola', 'cedole', 'coupon', 'distribuzione', 'provento', 'proventi'];
+
+/** What a row does, or null when it is something else (a transfer, a deposit): those rows are listed as ignored. */
+export function brokerAction(raw: string): BrokerCsvAction | null {
+  const normalized = normalizeHeader(raw);
+  const has = (words: readonly string[]) => words.some(word => ` ${normalized} `.includes(` ${word} `));
+  // Costs first: "Ritenuta su dividendo" is a tax, "Commissioni acquisto" a fee, never a dividend or a purchase.
+  if (has(taxWords)) return 'tax';
+  if (has(feeWords)) return 'fee';
+  if (['a', 'b', 'buy', 'acquisto', 'acquistato', 'purchase', 'acq'].includes(normalized)) return 'buy';
+  if (['v', 's', 'sell', 'vendita', 'venduto', 'sale', 'ven'].includes(normalized)) return 'sell';
+  if (has(dividendWords)) return 'dividend';
+  if (has(['acquisto', 'buy', 'purchase', 'sottoscrizione', 'bought'])) return 'buy';
+  if (has(['vendita', 'sell', 'sale', 'rimborso', 'redemption', 'sold'])) return 'sell';
+  return null;
+}
+
+export type NumberFormat = 'comma' | 'dot';
+export type DateOrder = 'dmy' | 'mdy';
+
+/** Number of a broker file in its own format: sign kept, six decimals (any further digit rounds half-up). */
+function readFileNumber(raw: string, format: NumberFormat): { negative: boolean; micros: number } | null {
+  let value = raw.trim().replace(/[\s€$£'"]/g, '').replace(/^\((.*)\)$/, '-$1');
+  const negative = /^[-\u2212]/.test(value) || /-$/.test(value);
+  value = value.replace(/^[+\-\u2212]/, '').replace(/-$/, '');
+  const decimal = format === 'comma' ? ',' : '.';
+  const group = format === 'comma' ? '.' : ',';
+  const [whole = '', fraction = '', ...extra] = value.split(decimal);
+  if (extra.length || !/^\d*$/.test(fraction)) return null;
+  if (whole.includes(group) && !new RegExp(`^\\d{1,3}(\\${group}\\d{3})+$`).test(whole)) return null;
+  const digits = whole.split(group).join('');
+  if (!/^\d+$/.test(digits || (fraction ? '0' : ''))) return null;
+  const head = (fraction + '0000000').slice(0, MICRO_DECIMALS + 1);
+  const micros = BigInt(digits || '0') * BigInt(MICROS) + BigInt(head.slice(0, MICRO_DECIMALS)) + (Number(head[MICRO_DECIMALS]) >= 5 ? 1n : 0n);
+  const result = Number(micros);
+  return Number.isSafeInteger(result) ? { negative, micros: result } : null;
+}
+
+/** Decides comma or dot decimals from the values themselves; the header language and delimiter only break ties. */
+export function detectNumberFormat(samples: readonly string[], fallback: NumberFormat): NumberFormat {
+  let comma = 0;
+  let dot = 0;
+  for (const sample of samples) {
+    const value = sample.replace(/[^\d.,]/g, '');
+    const lastComma = value.lastIndexOf(',');
+    const lastDot = value.lastIndexOf('.');
+    if (lastComma >= 0 && lastDot >= 0) {
+      if (lastComma > lastDot) comma++;
+      else dot++;
+    } else if (lastComma >= 0) {
+      // "1,234" could be a thousand in a dot file: only a decimal when it cannot be a group.
+      if (!/^\d{1,3}(,\d{3})+$/.test(value)) comma++;
+    } else if (lastDot >= 0) {
+      if (!/^\d{1,3}(\.\d{3})+$/.test(value)) dot++;
+    }
+  }
+  if (comma !== dot) return comma > dot ? 'comma' : 'dot';
+  return fallback;
+}
+
+const slashDate = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})/;
+
+function readFileDate(raw: string, order: DateOrder): AccountingDate {
+  const value = raw.trim();
+  try {
+    const iso = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) return parseAccountingDate(`${iso[1]}-${iso[2]}-${iso[3]}`);
+    const parts = value.match(slashDate);
+    if (parts) {
+      const [day, month] = order === 'dmy' ? [parts[1]!, parts[2]!] : [parts[2]!, parts[1]!];
+      return parseAccountingDate(`${parts[3]}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`);
+    }
+  } catch {
+    // Reported below.
+  }
+  throw new BrokerRowError('date', value);
+}
+
+export type BrokerCsvParse = {
+  rows: BrokerCsvRow[];
+  /** Blocking problems: the file is not imported while there is one. */
+  errors: BrokerIssue[];
+  /** Shown in the preview, never blocking: amounts that include fees, rows that are not trades. */
+  warnings: BrokerIssue[];
+  missingColumns: BrokerColumn[];
+  numberFormat: NumberFormat;
+  dateOrder: DateOrder | null;
+  /** Dates such as 03/04/2026 could be either order and nothing in the file tells: the person chooses. */
+  dateOrderAmbiguous: boolean;
+  headerLine: number;
+};
+
+function findHeader(lines: readonly string[]) {
+  let best: { index: number; delimiter: string; columns: Record<BrokerColumn, number>; score: number } | null = null;
+  for (let index = 0; index < Math.min(lines.length, 30); index++) {
+    const delimiter = detectDelimiter(lines[index]!);
+    const columns = matchBrokerColumns(splitCsvLine(lines[index]!, delimiter));
+    const score = Object.values(columns).filter(position => position >= 0).length;
+    const complete = columns.date >= 0 && columns.action >= 0 && (columns.quantity >= 0 || columns.amount >= 0);
+    if (complete) return { index, delimiter, columns, complete };
+    if (!best || score > best.score) best = { index, delimiter, columns, score };
+  }
+  return best && { ...best, complete: false };
+}
 
 /**
- * Parses a generic broker CSV export (Italian or English headers, comma, semicolon or tab delimited)
- * into buy/sell/dividend rows ready for preview and import. Rows without a currency column use `defaultCurrency`.
+ * Parses a broker CSV export (Italian or English headers; comma, semicolon or tab; comma or dot decimals detected per
+ * file; lines before the header skipped). Rows without a currency column use `defaultCurrency`.
  */
-export function parseBrokerCsv(csvText: string, defaultCurrency: CurrencyCode = 'EUR'): BrokerCsvParse {
-  const lines = csvText.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim() !== '');
-  if (lines.length === 0) return { rows: [], errors: [], missingColumns: [] };
-  const headerLine = lines[0]!;
-  const delimiter = detectDelimiter(headerLine);
-  const columns = matchBrokerColumns(splitCsvLine(headerLine, delimiter));
-  const missingColumns = (['date', 'isin', 'action'] as const).filter(column => columns[column] < 0) as BrokerColumn[];
-  if (columns.quantity < 0 && columns.amount < 0) missingColumns.push('quantity');
-  if (missingColumns.length) return { rows: [], errors: [{ line: 1, code: 'columns', detail: missingColumns.join(', ') }], missingColumns };
+export function parseBrokerCsv(csvText: string, defaultCurrency: CurrencyCode = 'EUR', options: { dateOrder?: DateOrder } = {}): BrokerCsvParse {
+  const lines = csvText.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const empty: BrokerCsvParse = { rows: [], errors: [], warnings: [], missingColumns: [], numberFormat: 'comma', dateOrder: null, dateOrderAmbiguous: false, headerLine: 1 };
+  if (!lines.some(line => line.trim())) return empty;
+  const header = findHeader(lines);
+  if (!header) return empty;
+  const { columns, delimiter } = header;
+  if (!header.complete) {
+    const missingColumns: BrokerColumn[] = (['date', 'action'] as const).filter(column => columns[column] < 0);
+    if (columns.quantity < 0 && columns.amount < 0) missingColumns.push('amount');
+    return { ...empty, missingColumns, headerLine: header.index + 1, errors: [{ line: header.index + 1, code: 'columns', detail: missingColumns.join(', ') }] };
+  }
+
+  const body = lines.map((text, index) => ({ line: index + 1, text })).slice(header.index + 1).filter(item => item.text.trim());
+  const records = body.map(item => ({ line: item.line, fields: splitCsvLine(item.text, delimiter) }));
+  const field = (fields: string[], column: BrokerColumn) => (columns[column] >= 0 ? fields[columns[column]] ?? '' : '').trim();
+
+  const headerNames = splitCsvLine(lines[header.index]!, delimiter).map(normalizeHeader).filter(Boolean);
+  const english = headerNames.filter(name => englishHeaders.has(name)).length > headerNames.length / 2;
+  const fallback: NumberFormat = delimiter === ',' || english ? 'dot' : 'comma';
+  const numberFormat = detectNumberFormat(records.flatMap(({ fields }) => [field(fields, 'quantity'), field(fields, 'price'), field(fields, 'amount')]).filter(Boolean), fallback);
+
+  const slashDates = records.map(({ fields }) => field(fields, 'date').match(slashDate)).filter(Boolean) as RegExpMatchArray[];
+  const firstOver12 = slashDates.some(parts => Number(parts[1]) > 12);
+  const secondOver12 = slashDates.some(parts => Number(parts[2]) > 12);
+  let dateOrder: DateOrder | null = null;
+  let dateOrderAmbiguous = false;
+  if (slashDates.length) {
+    if (firstOver12 && !secondOver12) dateOrder = 'dmy';
+    else if (secondOver12 && !firstOver12) dateOrder = 'mdy';
+    else if (!firstOver12 && !secondOver12) {
+      dateOrderAmbiguous = true;
+      // An Italian file writes day/month; an English one could be either: the person decides.
+      dateOrder = options.dateOrder ?? (english || numberFormat === 'dot' ? null : 'dmy');
+    } else dateOrder = options.dateOrder ?? 'dmy';
+  }
+  if (slashDates.length && dateOrder === null) {
+    return { ...empty, numberFormat, dateOrderAmbiguous, headerLine: header.index + 1, errors: [{ line: header.index + 1, code: 'dateOrder' }] };
+  }
 
   const rows: BrokerCsvRow[] = [];
   const errors: BrokerIssue[] = [];
-  const field = (fields: string[], column: BrokerColumn) => (columns[column] >= 0 ? fields[columns[column]] ?? '' : '').trim();
+  const warnings: BrokerIssue[] = [];
+  const number = (raw: string, code: BrokerIssueCode) => {
+    const value = readFileNumber(raw, numberFormat);
+    if (!value) throw new BrokerRowError(code, raw);
+    return value;
+  };
 
-  for (let i = 1; i < lines.length; i++) {
-    const fields = splitCsvLine(lines[i]!, delimiter);
-    const line = i + 1;
+  for (const { line, fields } of records) {
     try {
-      const date = parseBrokerDate(field(fields, 'date'));
-      let isin: string;
-      try {
-        isin = normalizeIsin(field(fields, 'isin'));
-      } catch {
-        throw new BrokerRowError('isin', field(fields, 'isin'));
+      const actionText = field(fields, 'action');
+      const action = brokerAction(actionText);
+      if (!action) {
+        warnings.push({ line, code: 'ignored', detail: actionText || '—' });
+        continue;
       }
-      const name = field(fields, 'name') || isin;
-      const action = parseBrokerAction(field(fields, 'action'));
+      const date = readFileDate(field(fields, 'date'), dateOrder ?? 'dmy');
+      const isinText = field(fields, 'isin');
+      let isin: string | null = null;
+      if (isinText || (action !== 'tax' && action !== 'fee')) {
+        try {
+          isin = normalizeIsin(isinText);
+        } catch {
+          throw new BrokerRowError('isin', isinText);
+        }
+      }
       const currencyText = field(fields, 'currency').toUpperCase();
       let currency: CurrencyCode;
       try {
@@ -342,23 +475,38 @@ export function parseBrokerCsv(csvText: string, defaultCurrency: CurrencyCode = 
       } catch {
         throw new BrokerRowError('currency', currencyText);
       }
+      const name = field(fields, 'name') || isin || actionText;
       const quantityText = field(fields, 'quantity');
-      const quantityMicros = quantityText ? parseBrokerDecimalMicros(quantityText, 'quantity') : 0;
-      if (action !== 'dividend' && quantityMicros <= 0) throw new BrokerRowError('quantity', quantityText);
+      const quantityMicros = quantityText ? number(quantityText, 'quantity').micros : 0;
       const priceText = field(fields, 'price');
-      const priceMicros = priceText ? parseBrokerDecimalMicros(priceText, 'price') : null;
+      const priceMicros = priceText ? number(priceText, 'price').micros : null;
       const amountText = field(fields, 'amount');
-      const amountMinor = amountText
-        ? parseBrokerMinor(amountText, currency)
-        : (securityMarketValueMinor(quantityMicros, priceMicros, currency) ?? 0);
-      if (action === 'dividend' && amountMinor <= 0) throw new BrokerRowError('amount', amountText);
-      rows.push({ line, date, isin, name, action, quantityMicros, priceMicros, amountMinor, currency });
+      const amount = amountText ? number(amountText, 'amount') : null;
+      const amountMinor = amount ? priceMicrosToMinor(amount.micros, currency) : null;
+
+      if (action === 'buy' || action === 'sell') {
+        if (quantityMicros <= 0) throw new BrokerRowError('quantity', quantityText);
+        const expected = securityMarketValueMinor(quantityMicros, priceMicros, currency);
+        if (amountMinor !== null && expected !== null && expected > 0) {
+          // Far from quantity × price means a misread file (decimals, columns): blocking. A little off is fees: a note.
+          if (amountMinor * 2 < expected || amountMinor > expected * 2) throw new BrokerRowError('amountMismatch', amountText);
+          if (Math.abs(amountMinor - expected) * 100 > expected) warnings.push({ line, code: 'amountDiffers', detail: amountText });
+        }
+        const total = amountMinor ?? expected;
+        if (total === null) throw new BrokerRowError('amount', amountText);
+        rows.push({ line, date, isin, name, action, quantityMicros, priceMicros, amountMinor: total, currency });
+        continue;
+      }
+      if (amountMinor === null || amountMinor === 0) throw new BrokerRowError('amount', amountText);
+      if (action === 'dividend' && amount!.negative) throw new BrokerRowError('negativeDividend', amountText);
+      // Costs are written with either sign depending on the broker: what counts is how much was paid.
+      rows.push({ line, date, isin, name, action, quantityMicros: 0, priceMicros: null, amountMinor, currency });
     } catch (failure) {
       if (failure instanceof BrokerRowError) errors.push({ line, code: failure.code, detail: failure.detail });
       else errors.push({ line, code: 'amount' });
     }
   }
-  return { rows, errors, missingColumns };
+  return { rows, errors, warnings, missingColumns: [], numberFormat, dateOrder, dateOrderAmbiguous, headerLine: header.index + 1 };
 }
 
 /** Stable key of an imported row: the same row of the same file always gets the same key, so it is never applied twice. */
@@ -366,12 +514,21 @@ export function brokerRowFingerprint(accountId: string, row: BrokerCsvRow, occur
   return JSON.stringify([accountId, row.date, row.isin, row.action, row.quantityMicros, row.priceMicros, row.amountMinor, row.currency, occurrence]);
 }
 
-export type BrokerImportItem = Readonly<{ row: BrokerCsvRow; fingerprint: string; duplicate: boolean }>;
+export type BrokerImportItem = Readonly<{
+  row: BrokerCsvRow;
+  fingerprint: string;
+  duplicate: boolean;
+  /** Dividend: withholding of the same day and security subtracted from it (booked net). */
+  taxMinor?: number;
+  /** Withholding: line of the dividend it is subtracted from. */
+  nettedInto?: number;
+}>;
 
 export type BrokerImportPlan = Readonly<{
   items: BrokerImportItem[];
   /** Parse errors and checks against the account (currency, selling more than held). Any error blocks the whole import. */
   errors: BrokerIssue[];
+  warnings: BrokerIssue[];
   fresh: number;
   duplicates: number;
 }>;
@@ -379,14 +536,15 @@ export type BrokerImportPlan = Readonly<{
 /**
  * Decides what an import would do, without changing anything: the same function runs for the preview and, inside the
  * transaction, for the import itself. Rows already imported (same fingerprint) are skipped; rows in another currency than
- * the account, or selling more than is held, are errors.
+ * the account, or selling more than is held, are errors. A withholding on the same day and security as a dividend of the
+ * file is subtracted from it, so Interessi count what was really received.
  */
 export function planBrokerImport(input: {
   accountId: string;
   accountCurrency: CurrencyCode;
   holdings: readonly SecurityHolding[];
   imported: ReadonlySet<string>;
-  parsed: Pick<BrokerCsvParse, 'rows' | 'errors'>;
+  parsed: Pick<BrokerCsvParse, 'rows' | 'errors'> & Partial<Pick<BrokerCsvParse, 'warnings'>>;
 }): BrokerImportPlan {
   const errors: BrokerIssue[] = [...input.parsed.errors];
   const items: BrokerImportItem[] = [];
@@ -405,12 +563,8 @@ export function planBrokerImport(input: {
     seen.set(base, occurrence + 1);
     const fingerprint = brokerRowFingerprint(input.accountId, row, occurrence);
     const duplicate = input.imported.has(fingerprint);
-    if (row.currency !== input.accountCurrency) {
-      errors.push({ line: row.line, code: 'currencyMismatch', detail: row.currency });
-      continue;
-    }
-    const held = currencies.get(row.isin);
-    if (held && held !== row.currency) {
+    const held = row.isin ? currencies.get(row.isin) : undefined;
+    if (row.currency !== input.accountCurrency || (held && held !== row.currency)) {
       errors.push({ line: row.line, code: 'currencyMismatch', detail: row.currency });
       continue;
     }
@@ -418,17 +572,31 @@ export function planBrokerImport(input: {
       items.push({ row, fingerprint, duplicate });
       continue;
     }
-    const quantity = quantities.get(row.isin);
+    const quantity = row.isin ? quantities.get(row.isin) : undefined;
     if (row.action === 'sell' && (quantity === undefined || quantity < row.quantityMicros)) {
-      errors.push({ line: row.line, code: quantity === undefined ? 'unknownSecurity' : 'oversell', detail: row.isin });
+      errors.push({ line: row.line, code: quantity === undefined ? 'unknownSecurity' : 'oversell', detail: row.isin ?? '' });
       continue;
     }
     items.push({ row, fingerprint, duplicate });
-    currencies.set(row.isin, row.currency);
-    if (row.action === 'buy') quantities.set(row.isin, (quantity ?? 0) + row.quantityMicros);
-    if (row.action === 'sell') quantities.set(row.isin, quantity! - row.quantityMicros);
+    if (row.isin && (row.action === 'buy' || row.action === 'sell' || row.action === 'dividend')) currencies.set(row.isin, row.currency);
+    if (row.isin && row.action === 'buy') quantities.set(row.isin, (quantity ?? 0) + row.quantityMicros);
+    if (row.isin && row.action === 'sell') quantities.set(row.isin, quantity! - row.quantityMicros);
+  }
+  // Withholdings on a new dividend of the same day and security are netted into it.
+  const result = items.map(item => ({ ...item })) as (BrokerImportItem & { taxMinor?: number; nettedInto?: number })[];
+  for (const tax of result) {
+    if (tax.duplicate || tax.row.action !== 'tax' || !tax.row.isin) continue;
+    const dividend = result.find(item => !item.duplicate && item.row.action === 'dividend' && item.row.isin === tax.row.isin && item.row.date === tax.row.date);
+    if (!dividend) continue;
+    tax.nettedInto = dividend.row.line;
+    dividend.taxMinor = (dividend.taxMinor ?? 0) + tax.row.amountMinor;
+  }
+  for (const dividend of result) {
+    if (dividend.taxMinor !== undefined && dividend.taxMinor >= dividend.row.amountMinor) {
+      errors.push({ line: dividend.row.line, code: 'amount', detail: String(dividend.row.amountMinor - dividend.taxMinor) });
+    }
   }
   errors.sort((a, b) => a.line - b.line);
-  const fresh = items.filter(item => !item.duplicate).length;
-  return { items, errors, fresh, duplicates: items.length - fresh };
+  const fresh = result.filter(item => !item.duplicate).length;
+  return { items: result, errors, warnings: [...(input.parsed.warnings ?? [])].sort((a, b) => a.line - b.line), fresh, duplicates: result.length - fresh };
 }

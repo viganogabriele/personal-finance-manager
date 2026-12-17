@@ -3,7 +3,9 @@ import { validateScenario } from '../../domain/ledger/scenarios.ts';
 import { cardKey, isDuplicatePayment, parseWalletCards } from '../../domain/ledger/wallet.ts';
 import type { ForecastScenario } from '../../domain/ledger/scenarios.ts';
 import type { BrokerCsvParse, BrokerImportPlan, PriceSource, SecurityHolding } from '../../domain/ledger/securities.ts';
-import { normalizeIsin, planBrokerImport, priceMicrosToMinor, priceMinorToMicros, SecurityInputError } from '../../domain/ledger/securities.ts';
+import {
+  importedMovementId, importedSecurityId, normalizeIsin, planBrokerImport, priceMicrosToMinor, priceMinorToMicros, SecurityInputError,
+} from '../../domain/ledger/securities.ts';
 import type { Space, SpaceMember } from '../../domain/ledger/spaces.ts';
 import { assertCategoryParts, movementCategoryIds, replaceCategory, withCategoryParts } from '../../domain/ledger/category-parts.ts';
 import { calculateBalances, getMovementPostings } from '../../domain/ledger/ledger.ts';
@@ -106,7 +108,7 @@ function storedPayload(movement: Movement) {
 type SecurityRow = {
   id: string; account_id: string; isin: string; name: string; ticker: string | null; currency: CurrencyCode;
   quantity_micros: number; last_price_minor: number | null; last_price_micros: number | null; last_price_date: AccountingDate | null;
-  price_source: PriceSource | null; archived: number;
+  price_source: Exclude<PriceSource, 'broker'> | null; price_origin: 'broker' | null; archived: number;
 };
 
 function readSecurity(row: SecurityRow): SecurityHolding {
@@ -115,11 +117,11 @@ function readSecurity(row: SecurityRow): SecurityHolding {
     quantityMicros: row.quantity_micros,
     // Prices saved before six decimals existed only have minor units.
     lastPriceMicros: row.last_price_micros ?? (row.last_price_minor === null ? null : priceMinorToMicros(row.last_price_minor, row.currency)),
-    lastPriceDate: row.last_price_date, priceSource: row.price_source, archived: row.archived === 1,
+    lastPriceDate: row.last_price_date, priceSource: row.price_origin === 'broker' ? 'broker' : row.price_source, archived: row.archived === 1,
   };
 }
 
-const selectSecurities = 'SELECT id, account_id, isin, name, ticker, currency, quantity_micros, last_price_minor, last_price_micros, last_price_date, price_source, archived FROM securities';
+const selectSecurities = 'SELECT id, account_id, isin, name, ticker, currency, quantity_micros, last_price_minor, last_price_micros, last_price_date, price_source, price_origin, archived FROM securities';
 
 /** Type, day, accounts and amounts of a movement: what a balance check recorded against it depends on. */
 function bookedFigures(movement: Movement) {
@@ -356,40 +358,54 @@ export class LedgerArchive {
     const [account] = await this.db.getAllAsync<{ currency: string; kind: string | null }>('SELECT currency, kind FROM accounts WHERE id = ?', holding.accountId);
     if (!account || account.kind !== 'investment') throw new Error('Unknown investment account');
     if (account.currency !== currency) throw new Error('Security currency differs from the account');
+    // One holding per ISIN in an account: a second one would split quantities and confuse imports.
+    const [twin] = await this.db.getAllAsync('SELECT 1 FROM securities WHERE account_id = ? AND isin = ? AND id <> ?', holding.accountId, isin, holding.id);
+    if (twin) throw new Error('Security already in account');
+    const source = price === null ? null : holding.priceSource ?? 'manual';
     await this.db.runAsync(
-      `INSERT INTO securities (id, account_id, isin, name, ticker, currency, quantity_micros, last_price_minor, last_price_micros, last_price_date, price_source, archived)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO securities (id, account_id, isin, name, ticker, currency, quantity_micros, last_price_minor, last_price_micros, last_price_date, price_source, price_origin, archived)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET name = excluded.name, ticker = excluded.ticker, quantity_micros = excluded.quantity_micros,
          last_price_minor = excluded.last_price_minor, last_price_micros = excluded.last_price_micros, last_price_date = excluded.last_price_date,
-         price_source = excluded.price_source, archived = excluded.archived`,
-      holding.id, holding.accountId, isin, name, holding.ticker ?? null, currency, holding.quantityMicros,
+         price_source = excluded.price_source, price_origin = excluded.price_origin, archived = excluded.archived`,
+      holding.id, holding.accountId, isin, name, holding.ticker?.trim() || null, currency, holding.quantityMicros,
       price === null ? null : priceMicrosToMinor(price, currency), price, price === null ? null : holding.lastPriceDate ?? null,
-      price === null ? null : holding.priceSource ?? 'manual', holding.archived ? 1 : 0,
+      source === null ? null : source === 'broker' ? 'manual' : source, source === 'broker' ? 'broker' : null, holding.archived ? 1 : 0,
     );
   }
 
   /** P8-04: updates the last price and date of a security (manual or on-demand free provider). */
-  updateSecurityPrice(id: string, priceMicros: number, date: AccountingDate, source: PriceSource, ticker?: string | null) {
+  updateSecurityPrice(id: string, priceMicros: number, date: AccountingDate, source: Exclude<PriceSource, 'broker'>, ticker?: string | null) {
     return this.atomic(async () => {
       if (!Number.isSafeInteger(priceMicros) || priceMicros < 0) throw new SecurityInputError('price');
       parseAccountingDate(date);
       const [row] = await this.db.getAllAsync<{ currency: CurrencyCode }>('SELECT currency FROM securities WHERE id = ?', id);
       if (!row) throw new Error('Unknown security');
       await this.db.runAsync(
-        'UPDATE securities SET last_price_minor = ?, last_price_micros = ?, last_price_date = ?, price_source = ?, ticker = COALESCE(?, ticker) WHERE id = ?',
+        `UPDATE securities SET last_price_minor = ?, last_price_micros = ?, last_price_date = ?, price_source = ?, price_origin = NULL,
+           ticker = COALESCE(?, ticker) WHERE id = ?`,
         priceMicrosToMinor(priceMicros, row.currency), priceMicros, date, source, ticker ?? null, id,
       );
     });
   }
 
+  /** P8-04: symbol used by the online price source ("SWDA:XMIL" for Twelve Data, "SWDA.LSE" for EODHD); empty clears it. */
+  updateSecurityTicker(id: string, ticker: string) {
+    return this.atomic(async () => {
+      await this.db.runAsync('UPDATE securities SET ticker = ? WHERE id = ?', ticker.trim().toUpperCase() || null, id);
+    });
+  }
+
   /**
-   * P8-04: removes a security. Its dividends stay as ordinary income (no longer linked) and the broker rows that built it
-   * are forgotten, so importing the same file again recreates it.
+   * P8-04: removes a security. Its dividends stay as ordinary income (no longer linked). The broker rows of its trades are
+   * forgotten, so importing the same file again recreates the holding; the rows of its dividends and costs stay
+   * remembered (their movements still exist), so they are never booked twice.
    */
   deleteSecurity(id: string) {
     return this.atomic(async () => {
       await this.db.runAsync('UPDATE movements SET security_id = NULL WHERE security_id = ?', id);
-      await this.db.runAsync('DELETE FROM broker_imports WHERE security_id = ?', id);
+      await this.db.runAsync('DELETE FROM broker_imports WHERE security_id = ? AND movement_id IS NULL', id);
+      await this.db.runAsync('UPDATE broker_imports SET security_id = NULL WHERE security_id = ?', id);
       await this.db.runAsync('DELETE FROM securities WHERE id = ?', id);
     });
   }
@@ -427,9 +443,9 @@ export class LedgerArchive {
 
   /** Broker rows already applied whose dividend (if any) still exists: a deleted dividend can be imported again. */
   private async readBrokerImports() {
-    return this.db.getAllAsync<{ fingerprint: string; account_id: string; security_id: string; movement_id: string | null }>(
+    return this.db.getAllAsync<{ fingerprint: string; account_id: string; security_id: string | null; movement_id: string | null }>(
       `SELECT fingerprint, account_id, security_id, movement_id FROM broker_imports
-       WHERE movement_id IS NULL OR movement_id IN (SELECT id FROM movements) ORDER BY imported_at, fingerprint`,
+       WHERE movement_id IS NULL OR movement_id IN (SELECT id FROM movements) ORDER BY fingerprint`,
     );
   }
 
@@ -449,48 +465,72 @@ export class LedgerArchive {
   /**
    * P8-04: applies a broker CSV to an investment account, all or nothing. Any error in the plan (unreadable row, other
    * currency, selling more than held) refuses the whole file; rows already imported are skipped, so importing the same
-   * file twice changes nothing the second time.
+   * file twice changes nothing the second time. Ids come from the account, the ISIN and the row: two devices importing
+   * the same file before syncing write identical rows.
    */
-  importBrokerRows(accountId: string, parsed: Pick<BrokerCsvParse, 'rows' | 'errors'>, options: { dividendNote: (name: string, isin: string) => string; now?: string }) {
+  importBrokerRows(accountId: string, parsed: Pick<BrokerCsvParse, 'rows' | 'errors'>, options: {
+    dividendNote: (name: string, isin: string, taxMinor: number) => string;
+    costNote: (kind: 'tax' | 'fee', name: string) => string;
+    costCategory: (kind: 'tax' | 'fee') => string;
+  }) {
     return this.atomic(async () => {
       const { holdings, plan } = await this.brokerPlan(accountId, parsed);
       if (plan.errors.length) throw new Error('Broker file has errors');
       const byIsin = new Map(holdings.map(holding => [holding.isin, holding]));
-      const now = options.now ?? new Date().toISOString();
+      const movementOf = new Map<number, string>();
       let applied = 0;
-      for (const { row, fingerprint, duplicate } of plan.items) {
+      const record = (fingerprint: string, securityId: string | null, movementId: string | null) => this.db.runAsync(
+        `INSERT INTO broker_imports (fingerprint, account_id, security_id, movement_id) VALUES (?, ?, ?, ?)
+         ON CONFLICT(fingerprint) DO UPDATE SET security_id = excluded.security_id, movement_id = excluded.movement_id`,
+        fingerprint, accountId, securityId, movementId,
+      );
+      // Dividends before the withholdings netted into them, so their movement exists.
+      const ordered = [...plan.items].sort((a, b) => Number(a.nettedInto !== undefined) - Number(b.nettedInto !== undefined));
+      for (const { row, fingerprint, duplicate, taxMinor, nettedInto } of ordered) {
         if (duplicate) continue;
-        let holding = byIsin.get(row.isin);
+        applied++;
+        let holding = row.isin ? byIsin.get(row.isin) : undefined;
+        if (row.action === 'tax' || row.action === 'fee') {
+          if (nettedInto !== undefined) {
+            await record(fingerprint, holding?.id ?? null, movementOf.get(nettedInto) ?? null);
+            continue;
+          }
+          const movementId = importedMovementId(fingerprint);
+          const categoryId = await this.ensureCategory(options.costCategory(row.action), 'expense');
+          await this.insertMovement({ id: movementId, type: 'expense', date: row.date, accountId, categoryId,
+            amount: moneyFromMinorUnits(row.amountMinor, row.currency), note: options.costNote(row.action, holding?.name ?? row.name) }, '');
+          await record(fingerprint, holding?.id ?? null, movementId);
+          continue;
+        }
+        const isin = row.isin!;
         if (!holding) {
           holding = {
-            id: `sec-${this.createId()}`, accountId, isin: row.isin, name: row.name, ticker: null, currency: row.currency,
+            id: importedSecurityId(accountId, isin), accountId, isin, name: row.name, ticker: null, currency: row.currency,
             quantityMicros: 0, lastPriceMicros: null, lastPriceDate: null, priceSource: null, archived: false,
           };
         }
         const quantity = row.action === 'buy' ? holding.quantityMicros + row.quantityMicros
           : row.action === 'sell' ? holding.quantityMicros - row.quantityMicros : holding.quantityMicros;
-        // A trade price replaces the saved one only when it is not older than it.
-        const newerPrice = row.action !== 'dividend' && row.priceMicros !== null
-          && (holding.lastPriceDate === null || row.date >= holding.lastPriceDate);
+        // A trade price replaces the saved one only when it is newer, or of the same day and itself from a file: a price
+        // written by hand or fetched online that day wins.
+        const newerPrice = row.action !== 'dividend' && row.priceMicros !== null && (holding.lastPriceDate === null
+          || row.date > holding.lastPriceDate || (row.date === holding.lastPriceDate && holding.priceSource === 'broker'));
         holding = {
           ...holding, quantityMicros: quantity, archived: false,
-          ...(newerPrice ? { lastPriceMicros: row.priceMicros, lastPriceDate: row.date, priceSource: 'manual' as const } : {}),
+          ...(newerPrice ? { lastPriceMicros: row.priceMicros, lastPriceDate: row.date, priceSource: 'broker' as const } : {}),
         };
         await this.writeSecurity(holding);
-        byIsin.set(row.isin, holding);
+        byIsin.set(isin, holding);
         let movementId: string | null = null;
         if (row.action === 'dividend') {
-          movementId = `broker-div-${this.createId()}`;
+          movementId = importedMovementId(fingerprint);
           await this.insertMovement({ id: movementId, type: 'income', date: row.date, accountId,
-            amount: moneyFromMinorUnits(row.amountMinor, row.currency), note: options.dividendNote(holding.name, holding.isin) }, '');
+            amount: moneyFromMinorUnits(row.amountMinor - (taxMinor ?? 0), row.currency),
+            note: options.dividendNote(holding.name, holding.isin, taxMinor ?? 0) }, '');
           await this.db.runAsync('UPDATE movements SET security_id = ? WHERE id = ?', holding.id, movementId);
+          movementOf.set(row.line, movementId);
         }
-        await this.db.runAsync(
-          `INSERT INTO broker_imports (fingerprint, account_id, security_id, movement_id, imported_at) VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT(fingerprint) DO UPDATE SET security_id = excluded.security_id, movement_id = excluded.movement_id, imported_at = excluded.imported_at`,
-          fingerprint, accountId, holding.id, movementId, now,
-        );
-        applied++;
+        await record(fingerprint, holding.id, movementId);
       }
       await this.assertBalances();
       return { applied, skipped: plan.duplicates };

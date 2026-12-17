@@ -4,14 +4,16 @@ import test from 'node:test';
 import { interestReceived } from '../src/domain/ledger/investments.ts';
 import {
   accountSecuritiesTotalMinor, formatPriceMicros, formatQuantityMicros, isSecuritiesAccount, matchBrokerColumns, normalizeIsin,
-  parseBrokerCsv, parsePriceMicros, parseQuantityMicros, planBrokerImport, securityMarketValueMinor,
+  parseBrokerCsv, parsePriceMicros, parseQuantityMicros, planBrokerImport, securityMarketValueMinor, brokerAction, detectNumberFormat,
 } from '../src/domain/ledger/securities.ts';
 import { fetchSecurityPriceByIsin, quoteToMicros } from '../src/features/investments/market-prices.ts';
+import { mergeArchives } from '../src/features/sync/merge.ts';
 import { parseBackup } from '../src/features/local-ledger/backup.ts';
 import { openLedger } from './audit-ledger-helpers.mjs';
 
 // Synthetic data only: public ETF ISINs, invented quantities and prices.
 const WORLD = 'IE00B4L5Y983';
+const importOptions = { dividendNote: (name, isin, tax) => `Dividendo ${name} (${isin})${tax ? ` netto ${tax}` : ''}`, costNote: (kind, name) => `${kind} ${name}`, costCategory: kind => (kind === 'tax' ? 'Tasse' : 'Commissioni') };
 const BONDS = 'IE00B3F81R35';
 
 async function brokerageAccount(archive, id = 'inv-1', currency = 'EUR') {
@@ -89,7 +91,8 @@ test('broker CSV parser reads Italian exports with "Data operazione", A/V signs,
   ].join('\n');
   const parsed = parseBrokerCsv(csv);
   assert.equal(parsed.rows.length, 3);
-  assert.deepEqual(parsed.errors, [{ line: 5, code: 'action', detail: 'Giroconto' }]);
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(parsed.warnings, [{ line: 5, code: 'ignored', detail: 'Giroconto' }]);
   const [buy, dividend, sell] = parsed.rows;
   assert.equal(buy.date, '2026-01-10');
   assert.equal(buy.action, 'buy');
@@ -133,7 +136,7 @@ test('import plan: other currencies and sales beyond the holding are errors, alr
 test('broker import is one transaction: all or nothing, and importing the same file twice changes nothing', async t => {
   const { archive } = await openLedger(t);
   await brokerageAccount(archive);
-  const note = (name, isin) => `Dividendo ${name} (${isin})`;
+  const note = { dividendNote: (name, isin) => `Dividendo ${name} (${isin})`, costNote: (kind, name) => `${kind} ${name}`, costCategory: kind => (kind === 'tax' ? 'Tasse' : 'Commissioni') };
   const csv = [
     'Data operazione;ISIN;Titolo;Operazione;Quantità;Prezzo;Importo;Valuta',
     '10/01/2026;IE00B4L5Y983;ETF Globale;Acquisto;10,5;92,4012;970,21;EUR',
@@ -144,13 +147,13 @@ test('broker import is one transaction: all or nothing, and importing the same f
 
   // A broken row refuses the whole file.
   const broken = parseBrokerCsv(`${csv}\n22/11/2026;IE00B3F81R35;ETF Obbligazioni;Acquisto;1;120;120;USD`);
-  await assert.rejects(archive.importBrokerRows('inv-1', broken, { dividendNote: note }), /Broker file has errors/);
+  await assert.rejects(archive.importBrokerRows('inv-1', broken, note), /Broker file has errors/);
   let snap = await archive.snapshot();
   assert.equal(snap.securities.length, 0);
   assert.equal(snap.entries.length, 0);
 
   const parsed = parseBrokerCsv(csv);
-  assert.deepEqual(await archive.importBrokerRows('inv-1', parsed, { dividendNote: note }), { applied: 4, skipped: 0 });
+  assert.deepEqual(await archive.importBrokerRows('inv-1', parsed, note), { applied: 4, skipped: 0 });
   snap = await archive.snapshot();
   const world = snap.securities.find(holding => holding.isin === 'IE00B4L5Y983');
   assert.equal(world.quantityMicros, 8_000_000);
@@ -163,7 +166,7 @@ test('broker import is one transaction: all or nothing, and importing the same f
   // 8 × 100.1234 = 800.9872 → 800.99; 3 × 121.87 = 365.61
   assert.equal(accountSecuritiesTotalMinor(snap.securities, 'inv-1', 'EUR'), 80099 + 36561);
 
-  assert.deepEqual(await archive.importBrokerRows('inv-1', parsed, { dividendNote: note }), { applied: 0, skipped: 4 });
+  assert.deepEqual(await archive.importBrokerRows('inv-1', parsed, note), { applied: 0, skipped: 4 });
   const after = await archive.snapshot();
   assert.deepEqual(after.securities, snap.securities);
   assert.equal(after.entries.length, 1);
@@ -171,7 +174,7 @@ test('broker import is one transaction: all or nothing, and importing the same f
   // A dividend deleted by hand comes back with the next import of the same file; nothing else changes.
   const [dividend] = after.entries;
   await archive.deleteMovement(dividend.movement.id, dividend.revision, after.generation);
-  assert.deepEqual(await archive.importBrokerRows('inv-1', parsed, { dividendNote: note }), { applied: 1, skipped: 3 });
+  assert.deepEqual(await archive.importBrokerRows('inv-1', parsed, note), { applied: 1, skipped: 3 });
   const restored = await archive.snapshot();
   assert.equal(restored.entries.length, 1);
   assert.equal(restored.securities.find(holding => holding.isin === 'IE00B4L5Y983').quantityMicros, 8_000_000);
@@ -240,7 +243,7 @@ test('backup v25 round trip, v24 and v23 (with shared spaces) restore into the c
   await archive.saveSecurity({ id: 'sec-1', accountId: 'inv-1', isin: WORLD, name: 'ETF Globale', currency: 'EUR',
     quantityMicros: 12_345_000, lastPriceMicros: 82_123_400, lastPriceDate: '2026-12-10', priceSource: 'manual' });
   await archive.importBrokerRows('inv-1', parseBrokerCsv('Data;ISIN;Titolo;Operazione;Quantità;Prezzo;Importo;Valuta\n2026-06-15;IE00B4L5Y983;ETF Globale;Dividendo;;;24,50;EUR'),
-    { dividendNote: () => 'Dividendo' });
+    importOptions);
   const v25 = await archive.exportBackup();
   const backup = JSON.parse(v25);
   assert.equal(backup.version, 25);
@@ -312,27 +315,189 @@ test('free price lookup checks the quote currency, converts pence and rounds', a
   assert.equal(quoteToMicros('NA'), null);
 
   const base = { isin: WORLD, currency: 'EUR', today: '2026-12-16', provider: 'twelvedata', apiKey: 'chiave-sintetica' };
-  const twelve = (quote, search = [{ symbol: 'SWDA', mic_code: 'XMIL', currency: 'EUR' }]) => async url => {
-    if (String(url).includes('symbol_search')) return { ok: true, json: async () => ({ data: search }) };
+  const calls = [];
+  const twelve = (quote, figi = [{ ticker: 'SWDA', exchCode: 'LN' }, { ticker: 'SWDA', exchCode: 'IM' }]) => async (url, init) => {
+    calls.push(String(url));
+    if (String(url).includes('openfigi')) {
+      assert.equal(init.method, 'POST');
+      return { ok: true, json: async () => [{ data: figi }] };
+    }
+    assert.equal(String(url).includes('isin='), false, 'Twelve Data ISIN lookups are a paid add-on: never used');
     return { ok: true, json: async () => quote };
   };
+  // No symbol saved: OpenFIGI (free) gives the euro line on Borsa Italiana.
   assert.deepEqual(await fetchSecurityPriceByIsin({ ...base, fetchImpl: twelve({ close: '104.3456', currency: 'EUR', datetime: '2026-12-15' }) }),
     { ok: true, priceMicros: 104_345_600, date: '2026-12-15', source: 'twelvedata', ticker: 'SWDA:XMIL' });
-  assert.deepEqual(await fetchSecurityPriceByIsin({ ...base, fetchImpl: twelve({ close: '112.10', currency: 'USD' }, [{ symbol: 'IWDA', currency: 'USD' }]) }),
+  assert.ok(calls.some(url => url.includes('symbol=SWDA&mic_code=XMIL')));
+  // A symbol typed by the person skips OpenFIGI.
+  calls.length = 0;
+  await fetchSecurityPriceByIsin({ ...base, ticker: 'IWDA:XAMS', fetchImpl: twelve({ close: '99', currency: 'EUR' }) });
+  assert.deepEqual(calls.map(url => url.includes('openfigi')), [false]);
+  assert.deepEqual(await fetchSecurityPriceByIsin({ ...base, ticker: 'IWDA', fetchImpl: twelve({ close: '112.10', currency: 'USD' }) }),
     { ok: false, reason: 'currency', quoteCurrency: 'USD' });
   // London quotes in pence: 8215.5 GBp = 82.155 GBP.
-  assert.deepEqual(await fetchSecurityPriceByIsin({ ...base, currency: 'GBP', fetchImpl: twelve({ close: '8215.5', currency: 'GBp', datetime: '2026-12-15' }, [{ symbol: 'SWDA', mic_code: 'XLON', currency: 'GBp' }]) }),
+  assert.deepEqual(await fetchSecurityPriceByIsin({ ...base, currency: 'GBP', fetchImpl: twelve({ close: '8215.5', currency: 'GBp', datetime: '2026-12-15' }) }),
     { ok: true, priceMicros: 82_155_000, date: '2026-12-15', source: 'twelvedata', ticker: 'SWDA:XLON' });
-  assert.deepEqual(await fetchSecurityPriceByIsin({ ...base, fetchImpl: twelve({ status: 'error', code: 404 }) }), { ok: false, reason: 'notFound' });
+  assert.deepEqual(await fetchSecurityPriceByIsin({ ...base, fetchImpl: twelve({ status: 'error', code: 404, message: 'symbol not found' }) }), { ok: false, reason: 'notFound' });
+  assert.deepEqual(await fetchSecurityPriceByIsin({ ...base, fetchImpl: twelve({ status: 'error', code: 403, message: 'available starting with Grow plan' }) }), { ok: false, reason: 'paidOnly' });
+  assert.deepEqual(await fetchSecurityPriceByIsin({ ...base, currency: 'JPY', fetchImpl: twelve({}) }), { ok: false, reason: 'needsTicker' });
 
-  const eodhd = async url => String(url).includes('/search/')
-    ? { ok: true, json: async () => [{ Code: 'SWDA', Exchange: 'LSE', Currency: 'GBX', previousClose: 8200, previousCloseDate: '2026-12-14' }, { Code: 'EUNL', Exchange: 'XETRA', Currency: 'EUR', previousClose: 99.5, previousCloseDate: '2026-12-14' }] }
-    : { ok: true, json: async () => ({ close: 'NA' }) };
+  // EODHD: one call (the free search by ISIN), last close and currency of the chosen line.
+  const eodhd = async url => {
+    assert.ok(String(url).includes('/search/'));
+    return { ok: true, json: async () => [{ Code: 'SWDA', Exchange: 'LSE', Currency: 'GBX', previousClose: 8200, previousCloseDate: '2026-12-14' }, { Code: 'EUNL', Exchange: 'XETRA', Currency: 'EUR', previousClose: 99.5, previousCloseDate: '2026-12-14' }] };
+  };
   assert.deepEqual(await fetchSecurityPriceByIsin({ ...base, provider: 'eodhd', fetchImpl: eodhd }),
     { ok: true, priceMicros: 99_500_000, date: '2026-12-14', source: 'eodhd', ticker: 'EUNL.XETRA' });
+  assert.deepEqual(await fetchSecurityPriceByIsin({ ...base, provider: 'eodhd', currency: 'GBP', fetchImpl: eodhd }),
+    { ok: true, priceMicros: 82_000_000, date: '2026-12-14', source: 'eodhd', ticker: 'SWDA.LSE' });
   assert.deepEqual(await fetchSecurityPriceByIsin({ ...base, provider: 'eodhd', currency: 'USD', fetchImpl: eodhd }),
     { ok: false, reason: 'currency', quoteCurrency: 'GBX' });
 
   assert.deepEqual(await fetchSecurityPriceByIsin({ ...base, apiKey: '', fetchImpl: twelve({}) }), { ok: false, reason: 'noKey' });
-  assert.deepEqual(await fetchSecurityPriceByIsin({ ...base, fetchImpl: async () => { throw new Error('offline'); } }), { ok: false, reason: 'network' });
+  assert.deepEqual(await fetchSecurityPriceByIsin({ ...base, ticker: 'SWDA:XMIL', fetchImpl: async () => { throw new Error('offline'); } }), { ok: false, reason: 'network' });
+});
+
+test('withholding and fee lines: never a dividend, signs kept, withholding netted into the dividend, fees booked as expenses', async t => {
+  assert.equal(brokerAction('Ritenuta su dividendo'), 'tax');
+  assert.equal(brokerAction('Imposta di bollo'), 'tax');
+  assert.equal(brokerAction('Withholding tax'), 'tax');
+  assert.equal(brokerAction('Commissioni'), 'fee');
+  assert.equal(brokerAction('Tobin tax'), 'tax');
+  assert.equal(brokerAction('Fee'), 'fee');
+  assert.equal(brokerAction('Dividendo'), 'dividend');
+  assert.equal(brokerAction('Bonifico in entrata'), null);
+
+  const csv = [
+    'Data operazione;ISIN;Titolo;Operazione;Quantità;Prezzo;Importo;Valuta',
+    '10/06/2026;IE00B4L5Y983;ETF Globale;Acquisto;10;100,00;1.000,00;EUR',
+    '10/06/2026;IE00B4L5Y983;ETF Globale;Commissioni;;;-2,95;EUR',
+    '15/06/2026;IE00B4L5Y983;ETF Globale;Dividendo;;;24,50;EUR',
+    '15/06/2026;IE00B4L5Y983;ETF Globale;Ritenuta su dividendo;;;-6,37;EUR',
+    '30/06/2026;;;Imposta di bollo;;;-5,00;EUR',
+    '01/07/2026;;;Bonifico in entrata;;;500,00;EUR',
+  ].join('\n');
+  const parsed = parseBrokerCsv(csv);
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(parsed.warnings, [{ line: 7, code: 'ignored', detail: 'Bonifico in entrata' }]);
+  assert.deepEqual(parsed.rows.map(row => [row.action, row.amountMinor]), [['buy', 100000], ['fee', 295], ['dividend', 2450], ['tax', 637], ['tax', 500]]);
+
+  const { archive } = await openLedger(t);
+  await brokerageAccount(archive);
+  assert.deepEqual(await archive.importBrokerRows('inv-1', parsed, importOptions), { applied: 5, skipped: 0 });
+  const snap = await archive.snapshot();
+  const movements = snap.entries.map(entry => entry.movement);
+  const dividend = movements.find(movement => movement.type === 'income');
+  // 24,50 − 6,37 = 18,13 received: that is what Interessi count.
+  assert.equal(dividend.amount.minorUnits, 1813);
+  assert.ok(dividend.securityId);
+  assert.equal(interestReceived(movements, new Set(), '2026-12-31').get('EUR'), 1813n);
+  const expenses = movements.filter(movement => movement.type === 'expense').map(movement => movement.amount.minorUnits).sort((a, b) => a - b);
+  assert.deepEqual(expenses, [295, 500]);
+  const categories = new Map(snap.categories.map(category => [category.id, category.name]));
+  assert.deepEqual(movements.filter(movement => movement.type === 'expense').map(movement => categories.get(movement.categoryId)).sort(), ['Commissioni', 'Tasse']);
+  assert.deepEqual(await archive.importBrokerRows('inv-1', parsed, importOptions), { applied: 0, skipped: 5 });
+  assert.equal((await archive.snapshot()).entries.length, 3);
+
+  // A dividend with a minus sign is refused, never turned into income.
+  const negative = parseBrokerCsv('Data;ISIN;Titolo;Operazione;Importo;Valuta\n15/06/2026;IE00B4L5Y983;ETF;Dividendo;-24,50;EUR');
+  assert.equal(negative.errors[0].code, 'negativeDividend');
+});
+
+test('English exports: dot decimals detected per file, ambiguous dates asked, preamble lines skipped, amounts cross-checked', () => {
+  assert.equal(detectNumberFormat(['1,234.50', '99.875'], 'comma'), 'dot');
+  assert.equal(detectNumberFormat(['1.234,50'], 'dot'), 'comma');
+  assert.equal(detectNumberFormat(['99.875'], 'dot'), 'dot');
+
+  const csv = [
+    'Account statement',
+    'Generated on 2026-12-01',
+    '',
+    'Trade Date,ISIN,Name,Type,Quantity,Price,Amount,Currency',
+    '03/04/2026,IE00B4L5Y983,Global ETF,Buy,"1,000",99.875,"99,875.00",EUR',
+    '03/05/2026,IE00B4L5Y983,Global ETF,Sell,10,101.5,1030.00,EUR',
+  ].join('\n');
+  const ask = parseBrokerCsv(csv);
+  assert.equal(ask.numberFormat, 'dot');
+  assert.equal(ask.headerLine, 4);
+  assert.equal(ask.dateOrderAmbiguous, true);
+  assert.equal(ask.rows.length, 0);
+  assert.equal(ask.errors[0].code, 'dateOrder');
+
+  const us = parseBrokerCsv(csv, 'EUR', { dateOrder: 'mdy' });
+  assert.deepEqual(us.errors, []);
+  assert.deepEqual(us.rows.map(row => [row.date, row.quantityMicros, row.priceMicros, row.amountMinor]), [
+    ['2026-03-04', 1_000_000_000, 99_875_000, 9_987_500],
+    ['2026-03-05', 10_000_000, 101_500_000, 103_000],
+  ]);
+  // 1030.00 vs 10 × 101.5 = 1015.00: a little off (fees), noted but not blocking.
+  assert.deepEqual(us.warnings.map(issue => [issue.line, issue.code]), [[6, 'amountDiffers']]);
+  assert.equal(parseBrokerCsv(csv, 'EUR', { dateOrder: 'dmy' }).rows[0].date, '2026-04-03');
+
+  // A day above 12 settles the order; a total far from quantity × price blocks (a misread file).
+  const clear = parseBrokerCsv('Date,ISIN,Type,Quantity,Price,Amount\n12/31/2026,IE00B4L5Y983,Buy,2,10.00,2000.00');
+  assert.equal(clear.dateOrder, 'mdy');
+  assert.equal(clear.errors[0].code, 'amountMismatch');
+  // Italian files keep day/month without asking.
+  assert.equal(parseBrokerCsv('Data;ISIN;Operazione;Quantità;Prezzo\n03/04/2026;IE00B4L5Y983;Acquisto;1;10').rows[0].date, '2026-04-03');
+});
+
+test('deleting a security keeps its imported dividends remembered: importing the file again never books them twice', async t => {
+  const { archive } = await openLedger(t);
+  await brokerageAccount(archive);
+  const parsed = parseBrokerCsv([
+    'Data;ISIN;Titolo;Operazione;Quantità;Prezzo;Importo;Valuta',
+    '10/01/2026;IE00B4L5Y983;ETF Globale;Acquisto;2;100;200;EUR',
+    '15/06/2026;IE00B4L5Y983;ETF Globale;Dividendo;;;24,50;EUR',
+  ].join('\n'));
+  await archive.importBrokerRows('inv-1', parsed, importOptions);
+  const [holding] = (await archive.snapshot()).securities;
+  await archive.deleteSecurity(holding.id);
+  assert.deepEqual(await archive.importBrokerRows('inv-1', parsed, importOptions), { applied: 1, skipped: 1 });
+  const snap = await archive.snapshot();
+  assert.equal(snap.securities.length, 1);
+  assert.equal(snap.securities[0].quantityMicros, 2_000_000);
+  assert.deepEqual(snap.entries.map(entry => entry.movement.amount.minorUnits), [2450]);
+});
+
+test('one holding per ISIN; a file price never overwrites a same-day manual price and is labelled as from the broker', async t => {
+  const { archive } = await openLedger(t);
+  await brokerageAccount(archive);
+  await archive.saveSecurity({ id: 'sec-a', accountId: 'inv-1', isin: WORLD, name: 'ETF', currency: 'EUR', quantityMicros: 1_000_000,
+    lastPriceMicros: 90_000_000, lastPriceDate: '2026-06-10', priceSource: 'manual' });
+  await assert.rejects(archive.saveSecurity({ id: 'sec-b', accountId: 'inv-1', isin: WORLD, name: 'Doppio', currency: 'EUR', quantityMicros: 1 }), /already in account/);
+  await archive.importBrokerRows('inv-1', parseBrokerCsv('Data;ISIN;Titolo;Operazione;Quantità;Prezzo;Valuta\n10/06/2026;IE00B4L5Y983;ETF;Acquisto;1;95;EUR'), importOptions);
+  let [holding] = (await archive.snapshot()).securities;
+  assert.equal(holding.quantityMicros, 2_000_000);
+  assert.equal(holding.lastPriceMicros, 90_000_000);
+  assert.equal(holding.priceSource, 'manual');
+  await archive.importBrokerRows('inv-1', parseBrokerCsv('Data;ISIN;Titolo;Operazione;Quantità;Prezzo;Valuta\n11/06/2026;IE00B4L5Y983;ETF;Acquisto;1;96,5;EUR'), importOptions);
+  [holding] = (await archive.snapshot()).securities;
+  assert.equal(holding.lastPriceMicros, 96_500_000);
+  assert.equal(holding.priceSource, 'broker');
+  assert.equal(JSON.parse(await archive.exportBackup()).tables.securities[0].price_origin, 'broker');
+});
+
+test('two devices importing the same broker file before syncing merge without conflict', async t => {
+  const { archive } = await openLedger(t);
+  await brokerageAccount(archive);
+  const common = await archive.exportBackup();
+  const parsed = parseBrokerCsv([
+    'Data;ISIN;Titolo;Operazione;Quantità;Prezzo;Importo;Valuta',
+    '10/01/2026;IE00B4L5Y983;ETF Globale;Acquisto;2;100;200;EUR',
+    '15/06/2026;IE00B4L5Y983;ETF Globale;Dividendo;;;24,50;EUR',
+    '15/06/2026;IE00B4L5Y983;ETF Globale;Ritenuta;;;-6,37;EUR',
+    '30/06/2026;;;Commissioni;;;-1,00;EUR',
+  ].join('\n'));
+  const device = async () => {
+    const { archive: copy } = await openLedger(t);
+    await copy.restoreBackup(common);
+    await copy.importBrokerRows('inv-1', parsed, importOptions);
+    return copy.exportBackup();
+  };
+  const [phone, laptop] = [await device(), await device()];
+  const merged = JSON.parse(mergeArchives(common, phone, laptop));
+  assert.equal(merged.tables.securities.length, 1);
+  assert.equal(merged.tables.broker_imports.length, 4);
+  assert.equal(merged.tables.movements.length, 2);
 });

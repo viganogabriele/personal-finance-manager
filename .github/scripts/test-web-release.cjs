@@ -609,13 +609,21 @@ async function verifySecurities(browser, url) {
   const brokerCsv = Buffer.from([
     'Data operazione;Data valuta;ISIN;Titolo;Operazione;Quantità;Prezzo;Importo;Valuta',
     '10/11/2026;12/11/2026;IE00B4L5Y983;ETF Globale di prova;Acquisto;2,655;91,00;241,61;EUR',
+    '10/11/2026;12/11/2026;IE00B4L5Y983;ETF Globale di prova;Commissioni;;;-2,95;EUR',
     '01/12/2026;01/12/2026;IE00B3F81R35;ETF Obbligazioni di prova;Acquisto;4;120,00;480,00;EUR',
     '05/12/2026;05/12/2026;IE00B3F81R35;ETF Obbligazioni di prova;Dividendo;;;6,40;EUR',
+    '05/12/2026;05/12/2026;IE00B3F81R35;ETF Obbligazioni di prova;Ritenuta su dividendo;;;-1,66;EUR',
   ].join('\n'));
-  const chooseBrokerCsv = async () => {
+  // English export: a line before the header, comma delimiter, dot decimals and a date that could be either order.
+  const englishCsv = Buffer.from([
+    'Broker statement (synthetic)',
+    'Trade Date,ISIN,Name,Type,Quantity,Price,Amount,Currency',
+    '12/03/2026,IE00B3F81R35,ETF Obbligazioni di prova,Buy,1,99.875,99.88,EUR',
+  ].join('\n'));
+  const chooseBrokerCsv = async (buffer = brokerCsv, name = 'broker-sintetico.csv') => {
     const chooser = page.waitForEvent('filechooser');
     await button('Scegli il CSV del broker').click();
-    await (await chooser).setFiles({ name: 'broker-sintetico.csv', mimeType: 'text/csv', buffer: brokerCsv });
+    await (await chooser).setFiles({ name, mimeType: 'text/csv', buffer });
   };
 
   await page.goto(url);
@@ -646,14 +654,21 @@ async function verifySecurities(browser, url) {
   await text('12,345 quote × 90,50 €').waitFor();
   await amount('1.117,22 €').waitFor();
 
+  // The price sheet closes with an animation that gives focus back: fill the dividend only once it is gone.
+  await page.getByRole('dialog', { name: 'Prezzo di ETF Globale di prova' }).waitFor({ state: 'hidden' });
   await field('Importo lordo (EUR)').fill('12,50');
+  await page.waitForFunction(() => [...document.querySelectorAll('input')].some(input => input.value === '12,50'));
   await button('Registra dividendo').click();
   await text('Dividendo registrato e sommato agli Interessi.').waitFor();
 
   await chooseBrokerCsv();
   await text('broker-sintetico.csv').waitFor();
-  await button('Importa 3 righe').click();
-  await text('Importate 3 righe dal CSV del broker.').waitFor();
+  // The withholding is subtracted from the dividend (6,40 − 1,66 = 4,74), the fee is an expense of the account.
+  await amount('4,74 €').waitFor();
+  await amount('−1,66 €').waitFor();
+  await amount('−2,95 €').waitFor();
+  await button('Importa 5 righe').click();
+  await text('Importate 5 righe dal CSV del broker.').waitFor();
   // The older trade price (10 Nov) does not replace the price written today.
   await text('15 quote × 90,50 €').waitFor();
   await text('4 quote × 120,00 €').waitFor();
@@ -668,6 +683,17 @@ async function verifySecurities(browser, url) {
   await text('15 quote × 90,50 €').waitFor();
   await text('4 quote × 120,00 €').waitFor();
   await amount('1.837,50 €').waitFor();
+
+  await chooseBrokerCsv(englishCsv, 'broker-english.csv');
+  await text('Numeri letti con il punto per i decimali (1,234.56).').waitFor();
+  await text('Come sono scritte le date?').waitFor();
+  assert.equal(await button('Importa 0 righe').count(), 1);
+  await page.getByRole('tab', { name: 'Mese/giorno', exact: true }).click();
+  await button('Importa 1 riga').click();
+  await text('Importata 1 riga dal CSV del broker.').waitFor();
+  // 99.875 is read as a decimal (a newer trade price): 5 × 99,875 = 499,375 → 499,38.
+  await text('5 quote × 99,875 €').waitFor();
+  await amount('1.856,88 €').waitFor();
 
   assert.deepEqual(errors, []);
   await context.close();

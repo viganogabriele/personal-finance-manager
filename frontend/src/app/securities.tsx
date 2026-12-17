@@ -1,5 +1,6 @@
+import { randomUUID } from 'expo-crypto';
 import { useRouter } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
@@ -9,11 +10,10 @@ import {
   accountSecuritiesTotalMinor, formatPriceMicros, formatQuantityMicros, isSecuritiesAccount, normalizeIsin, parseBrokerCsv,
   parsePriceMicros, parseQuantityMicros, planBrokerImport, priceMicrosInput, securityMarketValueMinor, SecurityInputError,
 } from '@/domain/ledger/securities';
-import type { BrokerColumn, BrokerCsvAction, BrokerIssue, SecurityHolding } from '@/domain/ledger/securities';
-import {
-  fetchSecurityPriceByIsin, readPriceProviderSettings, savePriceProviderSettings,
-} from '@/features/investments/market-prices';
-import type { MarketPriceProvider, PriceLookup } from '@/features/investments/market-prices';
+import type { BrokerColumn, BrokerCsvAction, BrokerIssue, DateOrder, SecurityHolding } from '@/domain/ledger/securities';
+import { fetchSecurityPriceByIsin } from '@/features/investments/market-prices';
+import type { MarketPriceProvider, PriceLookupFailure, PriceProviderSettings } from '@/features/investments/market-prices';
+import { loadPriceProviderSettings, storePriceProviderSettings } from '@/features/investments/price-settings';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { pickLocalTextFile } from '@/features/local-ledger/pick-file';
 import { today } from '@/features/local-ledger/presentation';
@@ -24,7 +24,7 @@ import {
   Screen, Segmented, Sheet, useLayout,
 } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
-import { dateWithYear, normalizeAmountInput } from '@/ui/format';
+import { dateWithYear, formatAmount, normalizeAmountInput } from '@/ui/format';
 import { showToast } from '@/ui/toast';
 import { color, radius, space, type as typography } from '@/ui/theme';
 
@@ -54,6 +54,7 @@ function failureMessage(failure: unknown, t: Translate) {
   if (/amount|decimal|minor units/i.test(message)) return t('Importo non valido.');
   if (message === 'Security currency differs from the account') return t('Il titolo deve essere nella valuta del conto.');
   if (message === 'Broker file has errors') return t('Il file ha righe da correggere: non è stato importato nulla.');
+  if (message === 'Security already in account') return t('Questo ISIN è già nel conto: modifica il titolo che c’è.');
   return t('Non sono riuscito a salvare. Riprova.');
 }
 
@@ -71,8 +72,12 @@ function issueMessage(issue: BrokerIssue, accountCurrency: string, t: Translate)
     case 'columns': return t('Intestazione non riconosciuta: mancano le colonne {0}.',
       (issue.detail ?? '').split(', ').map(column => columnName(column as BrokerColumn, t)).join(', '));
     case 'date': return t('Riga {0}: data non valida ({1}).', issue.line, detail);
+    case 'dateOrder': return t('Le date possono essere giorno/mese o mese/giorno: scegli qui sotto come sono scritte.');
+    case 'negativeDividend': return t('Riga {0}: dividendo con il segno meno ({1}). Controlla il file.', issue.line, detail);
+    case 'amountMismatch': return t('Riga {0}: l’importo ({1}) è molto diverso da quantità per prezzo. Controlla decimali e colonne.', issue.line, detail);
+    case 'amountDiffers': return t('Riga {0}: l’importo ({1}) è un po’ diverso da quantità per prezzo, forse include le commissioni. Conta la quantità.', issue.line, detail);
+    case 'ignored': return t('Riga {0}: «{1}» non è un acquisto, una vendita, un dividendo o un costo: ignorata.', issue.line, detail);
     case 'isin': return t('Riga {0}: codice ISIN non valido ({1}).', issue.line, detail);
-    case 'action': return t('Riga {0}: operazione sconosciuta ({1}). Usa Acquisto, Vendita o Dividendo.', issue.line, detail);
     case 'quantity': return t('Riga {0}: quantità non valida ({1}).', issue.line, detail);
     case 'price': return t('Riga {0}: prezzo non valido ({1}).', issue.line, detail);
     case 'amount': return t('Riga {0}: importo non valido ({1}).', issue.line, detail);
@@ -83,8 +88,10 @@ function issueMessage(issue: BrokerIssue, accountCurrency: string, t: Translate)
   }
 }
 
-function lookupMessage(result: Exclude<PriceLookup, { ok: true }>, currency: string, t: Translate) {
+function lookupMessage(result: PriceLookupFailure, currency: string, t: Translate) {
   switch (result.reason) {
+    case 'needsTicker': return t('Scrivi il simbolo del titolo per Twelve Data (per esempio SWDA:XMIL) in Modifica prezzo, oppure usa EODHD.');
+    case 'paidOnly': return t('Questo titolo non è nel piano gratuito della fonte. Usa l’altra fonte o il prezzo a mano.');
     case 'noKey': return t('Inserisci prima la chiave della fonte prezzi.');
     case 'notFound': return t('La fonte online non ha un prezzo per questo ISIN. Rimane l’ultimo prezzo salvato.');
     case 'currency': return t('La fonte online dà il prezzo in {0}, ma il titolo è in {1}. Rimane l’ultimo prezzo salvato.', result.quoteCurrency, currency);
@@ -92,10 +99,12 @@ function lookupMessage(result: Exclude<PriceLookup, { ok: true }>, currency: str
   }
 }
 
-const actionLook: Record<BrokerCsvAction, { label: string; icon: 'arrowDown' | 'arrowUp' | 'money'; tint: string }> = {
+const actionLook: Record<BrokerCsvAction, { label: string; icon: 'arrowDown' | 'arrowUp' | 'money' | 'tax' | 'receipt'; tint: string }> = {
   buy: { label: 'Acquisto', icon: 'arrowDown', tint: color.blue },
   sell: { label: 'Vendita', icon: 'arrowUp', tint: color.orange },
   dividend: { label: 'Dividendo', icon: 'money', tint: color.positive },
+  tax: { label: 'Ritenuta', icon: 'tax', tint: color.negative },
+  fee: { label: 'Commissioni', icon: 'receipt', tint: color.negative },
 };
 
 const providerName = { twelvedata: 'Twelve Data', eodhd: 'EODHD' } as const;
@@ -119,10 +128,23 @@ export default function SecuritiesScreen() {
   const [dividendDate, setDividendDate] = useState(today());
   const [brokerFile, setBrokerFile] = useState<{ name: string; text: string } | null>(null);
   const [pasting, setPasting] = useState(false);
-  const [providerSettings, setProviderSettings] = useState(readPriceProviderSettings);
+  const [providerSettings, setProviderSettings] = useState<PriceProviderSettings>({ provider: 'twelvedata', apiKey: '' });
+  const [tickerText, setTickerText] = useState('');
+  const [dateOrder, setDateOrder] = useState<DateOrder | undefined>(undefined);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const picking = useRef(false);
+
+  useEffect(() => {
+    let alive = true;
+    void loadPriceProviderSettings().then(saved => { if (alive) setProviderSettings(saved); });
+    return () => { alive = false; };
+  }, []);
+
+  function changeProviderSettings(next: PriceProviderSettings) {
+    setProviderSettings(next);
+    void storePriceProviderSettings(next).catch(() => setError(t('Non sono riuscito a salvare la chiave su questo dispositivo.')));
+  }
   const { desktop } = useLayout();
 
   const snapshot = state.status === 'ready' ? state.snapshot : undefined;
@@ -135,8 +157,8 @@ export default function SecuritiesScreen() {
   const dividendTarget = holdings.find(h => h.id === dividendSecurityId) ?? holdings[0];
   const currentYear = today().slice(0, 4);
 
-  const parsed = useMemo(() => (brokerFile?.text.trim() && account ? parseBrokerCsv(brokerFile.text, account.currency) : null),
-    [brokerFile, account]);
+  const parsed = useMemo(() => (brokerFile?.text.trim() && account ? parseBrokerCsv(brokerFile.text, account.currency, { dateOrder }) : null),
+    [brokerFile, account, dateOrder]);
   const plan = useMemo(() => {
     if (!parsed || !account || !snapshot) return null;
     const imported = new Set(snapshot.brokerImports.filter(row => row.account_id === account.id).map(row => row.fingerprint));
@@ -165,7 +187,7 @@ export default function SecuritiesScreen() {
       const archive = await openArchive();
       const priceMicros = form.price.trim() ? parsePriceMicros(form.price, language) : null;
       await archive.saveSecurity({
-        id: `sec-${Date.now()}`,
+        id: `sec-${randomUUID()}`,
         accountId: account.id,
         isin: normalizeIsin(form.isin),
         name: form.name.trim(),
@@ -188,7 +210,9 @@ export default function SecuritiesScreen() {
     if (!holding) return;
     const ok = await run(async () => {
       const archive = await openArchive();
-      await archive.updateSecurityPrice(holding.id, parsePriceMicros(priceText, language), parseAccountingDate(today()), 'manual');
+      const priceMicros = parsePriceMicros(priceText, language);
+      if (tickerText.trim().toUpperCase() !== (holding.ticker ?? '')) await archive.updateSecurityTicker(holding.id, tickerText);
+      if (priceMicros !== holding.lastPriceMicros) await archive.updateSecurityPrice(holding.id, priceMicros, parseAccountingDate(today()), 'manual');
     });
     if (ok) {
       setPricing(null);
@@ -230,7 +254,7 @@ export default function SecuritiesScreen() {
       const archive = await openArchive();
       const amount = parseMoney(normalizeAmountInput(dividendAmount, language, account.currency), account.currency);
       await archive.recordDividend({
-        id: `div-${Date.now()}`, securityId: target.id, date: parseAccountingDate(dividendDate), amount,
+        id: `div-${randomUUID()}`, securityId: target.id, date: parseAccountingDate(dividendDate), amount,
         note: `${t('Dividendo')} ${target.name} (${target.isin})`,
       });
     });
@@ -248,6 +272,7 @@ export default function SecuritiesScreen() {
       const selected = await pickLocalTextFile();
       if (selected) {
         setBrokerFile(selected);
+        setDateOrder(undefined);
         setPasting(false);
       }
     } catch {
@@ -262,14 +287,20 @@ export default function SecuritiesScreen() {
     let outcome = { applied: 0, skipped: 0 };
     const ok = await run(async () => {
       const archive = await openArchive();
-      outcome = await archive.importBrokerRows(account.id, parsed, { dividendNote: (name, isin) => `${t('Dividendo')} ${name} (${isin})` });
+      outcome = await archive.importBrokerRows(account.id, parsed, {
+        dividendNote: (name, isin, taxMinor) => (taxMinor
+          ? t('Dividendo {0} ({1}), netto della ritenuta di {2}', name, isin, formatAmount({ currency: account.currency, minorUnits: taxMinor }, language))
+          : `${t('Dividendo')} ${name} (${isin})`),
+        costNote: (kind, name) => `${t(kind === 'tax' ? 'Ritenuta' : 'Commissioni')} ${name}`,
+        costCategory: kind => t(kind === 'tax' ? 'Tasse' : 'Commissioni'),
+      });
     });
     if (ok) {
       setBrokerFile(null);
       setPasting(false);
       showToast(outcome.skipped
         ? t('Importate {0} righe dal CSV del broker, {1} già presenti.', outcome.applied, outcome.skipped)
-        : t('Importate {0} righe dal CSV del broker.', outcome.applied));
+        : outcome.applied === 1 ? t('Importata 1 riga dal CSV del broker.') : t('Importate {0} righe dal CSV del broker.', outcome.applied));
     }
   }
 
@@ -314,7 +345,8 @@ export default function SecuritiesScreen() {
         <View style={styles.list}>
           {holdings.map(holding => {
             const valueMinor = securityMarketValueMinor(holding.quantityMicros, holding.lastPriceMicros, holding.currency);
-            const source = holding.priceSource === 'twelvedata' || holding.priceSource === 'eodhd' ? providerName[holding.priceSource] : t('a mano');
+            const source = holding.priceSource === 'twelvedata' || holding.priceSource === 'eodhd' ? providerName[holding.priceSource]
+              : holding.priceSource === 'broker' ? t('dal file del broker') : t('a mano');
             return (
               <Inset key={holding.id} style={styles.holding}>
                 <View accessibilityLabel={holding.name} style={styles.holdingTop}>
@@ -346,6 +378,7 @@ export default function SecuritiesScreen() {
                     disabled={busy} onPress={() => {
                       setError('');
                       setPricing(holding);
+                      setTickerText(holding.ticker ?? '');
                       setPriceText(holding.lastPriceMicros !== null ? priceMicrosInput(holding.lastPriceMicros, holding.currency, language) : '');
                     }} />
                   {!!providerSettings.apiKey.trim() && (
@@ -416,6 +449,17 @@ export default function SecuritiesScreen() {
       {parsed && plan && (
         <View style={styles.preview}>
           <Text style={typography.bodyStrong} numberOfLines={1}>{brokerFile?.name || t('Testo incollato')}</Text>
+          <Text style={typography.caption}>
+            {parsed.numberFormat === 'comma' ? t('Numeri letti con la virgola per i decimali (1.234,56).') : t('Numeri letti con il punto per i decimali (1,234.56).')}
+          </Text>
+          {parsed.dateOrderAmbiguous && (
+            <View style={{ gap: space.sm }}>
+              <Text style={typography.label}>{t('Come sono scritte le date?')}</Text>
+              <Segmented value={parsed.dateOrder ?? 'none'}
+                onChange={value => { if (value !== 'none') setDateOrder(value); }}
+                options={[{ value: 'dmy', label: t('Giorno/mese') }, { value: 'mdy', label: t('Mese/giorno') }]} />
+            </View>
+          )}
           <View style={styles.stats}>
             <Inset style={styles.stat}>
               <Text style={typography.label}>{t('Nuove')}</Text>
@@ -438,8 +482,17 @@ export default function SecuritiesScreen() {
               {plan.errors.length > 8 && <Text style={typography.caption}>{t('…e altri {0} errori.', plan.errors.length - 8)}</Text>}
             </View>
           )}
-          {plan.items.filter(item => !item.duplicate).slice(0, 8).map(({ row }) => {
+          {plan.warnings.length > 0 && (
+            <View style={styles.errors}>
+              {plan.warnings.slice(0, 6).map((issue, index) => (
+                <Text key={`w-${issue.line}-${index}`} style={typography.caption}>{issueMessage(issue, account.currency, t)}</Text>
+              ))}
+              {plan.warnings.length > 6 && <Text style={typography.caption}>{t('…e altre {0} note.', plan.warnings.length - 6)}</Text>}
+            </View>
+          )}
+          {plan.items.filter(item => !item.duplicate).slice(0, 8).map(({ row, taxMinor, nettedInto }) => {
             const look = actionLook[row.action];
+            const cost = row.action === 'tax' || row.action === 'fee';
             return (
               <View key={row.line} style={styles.previewRow}>
                 <IconBadge icon={look.icon} tint={look.tint} size={32} />
@@ -447,12 +500,15 @@ export default function SecuritiesScreen() {
                   <Text numberOfLines={1} style={typography.bodyStrong}>{t(look.label)} · {row.name}</Text>
                   <Text numberOfLines={1} style={typography.caption}>
                     {dateWithYear(row.date, language, currentYear)}
-                    {row.action !== 'dividend'
+                    {row.action === 'buy' || row.action === 'sell'
                       ? ` · ${t('{0} quote', formatQuantityMicros(row.quantityMicros, language))}${row.priceMicros !== null ? ` × ${formatPriceMicros(row.priceMicros, row.currency, language)}` : ''}`
-                      : ''}
+                      : nettedInto !== undefined ? ` · ${t('sottratta dal dividendo')}`
+                        : taxMinor ? ` · ${t('netto della ritenuta')}`
+                          : cost ? ` · ${t('spesa del conto')}` : ''}
                   </Text>
                 </View>
-                <Amount value={{ currency: row.currency, minorUnits: row.amountMinor }} tone={row.action === 'dividend' ? 'positive' : undefined} />
+                <Amount value={{ currency: row.currency, minorUnits: cost ? -row.amountMinor : row.action === 'dividend' ? row.amountMinor - (taxMinor ?? 0) : row.amountMinor }}
+                  tone={row.action === 'dividend' ? 'positive' : cost ? 'negative' : undefined} />
               </View>
             );
           })}
@@ -477,18 +533,10 @@ export default function SecuritiesScreen() {
       <CardHeader icon="key" title={t('Fonte prezzi gratuita')} />
       <Text style={typography.caption}>{t('Aggiornamento solo a richiesta, senza scraping. La chiave resta solo su questo dispositivo. Se la fonte non risponde rimane l’ultimo prezzo salvato.')}</Text>
       <Segmented value={providerSettings.provider}
-        onChange={value => {
-          const next = { ...providerSettings, provider: value as MarketPriceProvider };
-          setProviderSettings(next);
-          savePriceProviderSettings(next);
-        }}
+        onChange={value => changeProviderSettings({ ...providerSettings, provider: value as MarketPriceProvider })}
         options={[{ value: 'twelvedata', label: 'Twelve Data' }, { value: 'eodhd', label: 'EODHD' }]} />
       <Field label={t('Chiave API personale gratuita')} value={providerSettings.apiKey}
-        onChangeText={apiKey => {
-          const next = { ...providerSettings, apiKey };
-          setProviderSettings(next);
-          savePriceProviderSettings(next);
-        }}
+        onChangeText={apiKey => changeProviderSettings({ ...providerSettings, apiKey })}
         autoCapitalize="none" autoComplete="off" secureTextEntry placeholder={t('Facoltativa: i prezzi a mano funzionano sempre')} />
     </Card>
   );
@@ -540,6 +588,9 @@ export default function SecuritiesScreen() {
             <Field label={t('Prezzo unitario ({0})', pricing.currency)} value={priceText} onChangeText={setPriceText} inputMode="decimal" autoFocus
               placeholder={language === 'it' ? '82,1234' : '82.1234'} />
             <Text style={typography.caption}>{t('Fino a 6 decimali. Il prezzo vale da oggi e resta finché non lo cambi.')}</Text>
+            <Field label={t('Simbolo per la fonte online (facoltativo)')} value={tickerText} onChangeText={setTickerText} autoCapitalize="characters"
+              autoComplete="off" placeholder="SWDA:XMIL" />
+            <Text style={typography.caption}>{t('Twelve Data vuole simbolo e mercato (SWDA:XMIL); EODHD trova il titolo dall’ISIN (SWDA.LSE). Se lo lasci vuoto, Quadra lo cerca gratis con OpenFIGI.')}</Text>
             <Button label={t('Salva prezzo')} icon="check" disabled={busy || !priceText.trim()} onPress={() => void saveManualPrice()} />
           </>
         )}
@@ -547,7 +598,7 @@ export default function SecuritiesScreen() {
 
       <ConfirmDialog visible={deleting !== null} onClose={() => setDeleting(null)} onConfirm={() => void deleteSecurity()} busy={busy}
         title={deleting ? t('Eliminare {0}?', deleting.name) : ''}
-        body={t('I dividendi già registrati restano tra le entrate, senza collegamento al titolo.')} confirmLabel={t('Elimina titolo')} />
+        body={t('I dividendi già registrati restano tra le entrate, senza collegamento al titolo. Se importi di nuovo lo stesso file del broker, acquisti e vendite ricreano il titolo; dividendi e costi non si ripetono.')} confirmLabel={t('Elimina titolo')} />
     </Screen>
   );
 }

@@ -1,48 +1,13 @@
 import { parseAccountingDate } from '../../domain/ledger/accounting-date.ts';
 import type { AccountingDate } from '../../domain/ledger/accounting-date.ts';
 import type { CurrencyCode } from '../../domain/ledger/money.ts';
-import type { PriceSource } from '../../domain/ledger/securities.ts';
 
-export type MarketPriceProvider = Exclude<PriceSource, 'manual'>;
+export type MarketPriceProvider = 'twelvedata' | 'eodhd';
 
 export type PriceProviderSettings = {
   provider: MarketPriceProvider;
   apiKey: string;
 };
-
-const STORAGE_KEY = 'quadra-market-price-provider-v1';
-let memorySettings: PriceProviderSettings = { provider: 'twelvedata', apiKey: '' };
-
-/**
- * Reads device-local market price API settings (DP4).
- * The API key is never stored in the repo, backup, or sync archive.
- */
-export function readPriceProviderSettings(): PriceProviderSettings {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<PriceProviderSettings>;
-        const provider: MarketPriceProvider = parsed.provider === 'eodhd' ? 'eodhd' : 'twelvedata';
-        return { provider, apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey : '' };
-      }
-    }
-  } catch {
-    // Fall back to in-memory settings.
-  }
-  return memorySettings;
-}
-
-export function savePriceProviderSettings(next: PriceProviderSettings) {
-  memorySettings = { provider: next.provider, apiKey: next.apiKey.trim() };
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(memorySettings));
-    }
-  } catch {
-    // Storage unavailable.
-  }
-}
 
 /** Decimal from a JSON quote ("104.35", 104.35, "82.12345678") → micros of the main unit, rounded half-up. */
 export function quoteToMicros(value: unknown): number | null {
@@ -80,7 +45,7 @@ export type FetchedPrice = {
 
 export type PriceLookup =
   | ({ ok: true } & FetchedPrice)
-  | { ok: false; reason: 'noKey' | 'notFound' | 'network' }
+  | { ok: false; reason: 'noKey' | 'notFound' | 'network' | 'needsTicker' | 'paidOnly' }
   | { ok: false; reason: 'currency'; quoteCurrency: string };
 
 function quoteDate(value: unknown, fallback: AccountingDate): AccountingDate {
@@ -101,20 +66,50 @@ function quoteDate(value: unknown, fallback: AccountingDate): AccountingDate {
   return fallback;
 }
 
-/** Twelve Data stores the line as "SYMBOL:MIC" so later updates ask for the same exchange. */
+/** Twelve Data line written as "SYMBOL:MIC" (SWDA:XMIL), so later updates ask for the same exchange. */
 function splitTicker(ticker: string) {
   const [symbol = '', exchange = ''] = ticker.split(':');
-  return { symbol, exchange };
+  return { symbol: symbol.trim(), exchange: exchange.trim() };
 }
 
 const sameCurrency = (raw: unknown, currency: CurrencyCode) => quoteCurrency(raw)?.currency === currency;
 
+/** Bloomberg exchange codes returned by OpenFIGI → MIC used by Twelve Data, with the currency usually traded there. */
+const figiExchanges: Record<string, { mic: string; currency: string }> = {
+  IM: { mic: 'XMIL', currency: 'EUR' }, GY: { mic: 'XETR', currency: 'EUR' }, GR: { mic: 'XFRA', currency: 'EUR' },
+  NA: { mic: 'XAMS', currency: 'EUR' }, FP: { mic: 'XPAR', currency: 'EUR' }, BB: { mic: 'XBRU', currency: 'EUR' },
+  SM: { mic: 'XMAD', currency: 'EUR' }, ID: { mic: 'XDUB', currency: 'EUR' }, LN: { mic: 'XLON', currency: 'GBP' },
+  SW: { mic: 'XSWX', currency: 'CHF' }, US: { mic: '', currency: 'USD' }, UN: { mic: 'XNYS', currency: 'USD' },
+  UW: { mic: 'XNAS', currency: 'USD' }, UQ: { mic: 'XNAS', currency: 'USD' },
+};
+
 /**
- * On-demand free market quote lookup by ISIN (DP4).
- * - Default: Twelve Data free tier (no credit card required, personal use allowed, European ISIN support).
- * - Alternative: EODHD free tier.
- * - Zero web scraping. The quote currency must be the holding's currency (pence are converted to pounds): otherwise the
- *   price is refused and the app keeps the last saved price and date.
+ * ISIN → "SYMBOL:MIC" with OpenFIGI (free, no key, no card). Twelve Data sells ISIN lookups as a paid add-on, so the free
+ * path is this mapping or the symbol typed by the person. Null when nothing fits the holding's currency.
+ */
+export async function tickerFromOpenFigi(isin: string, currency: CurrencyCode, http: typeof fetch): Promise<string | null> {
+  const response = await http('https://api.openfigi.com/v3/mapping', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify([{ idType: 'ID_ISIN', idValue: isin }]),
+  });
+  if (!response.ok) return null;
+  const [result] = await response.json() as { data?: { ticker?: string; exchCode?: string }[] }[];
+  const lines = (result?.data ?? []).filter(item => item.ticker && item.exchCode && figiExchanges[item.exchCode]);
+  const chosen = lines.find(item => figiExchanges[item.exchCode!]!.currency === currency);
+  if (!chosen) return null;
+  const { mic } = figiExchanges[chosen.exchCode!]!;
+  return mic ? `${chosen.ticker}:${mic}` : chosen.ticker!;
+}
+
+export type PriceLookupFailure = Exclude<PriceLookup, { ok: true }>;
+
+/**
+ * On-demand free market quote (DP4), never scraping.
+ * - Twelve Data (free plan): quote by symbol. The symbol is the one typed by the person or found by ISIN through
+ *   OpenFIGI; exchanges outside the free plan answer with an error and the app says so.
+ * - EODHD (free plan, 20 calls a day): one call, the ISIN search, which also gives the last close and its currency.
+ * The quote currency must be the holding's currency (pence become pounds): otherwise the price is refused and the app keeps
+ * the last saved price and date.
  */
 export async function fetchSecurityPriceByIsin(input: {
   isin: string;
@@ -133,23 +128,23 @@ export async function fetchSecurityPriceByIsin(input: {
   try {
     if (input.provider === 'twelvedata') {
       let ticker = input.ticker?.trim() || '';
-      if (!ticker || !ticker.includes(':')) {
-        const searchRes = await http(`https://api.twelvedata.com/symbol_search?isin=${encodeURIComponent(input.isin)}&apikey=${token}`);
-        if (!searchRes.ok) return { ok: false, reason: 'network' };
-        const searchJson = await searchRes.json() as { data?: { symbol?: string; mic_code?: string; currency?: string }[] };
-        const list = (searchJson.data ?? []).filter(item => item.symbol?.trim());
-        const chosen = list.find(item => ticker && item.symbol === ticker && sameCurrency(item.currency, input.currency))
-          ?? list.find(item => sameCurrency(item.currency, input.currency)) ?? list[0];
-        if (!chosen?.symbol) return { ok: false, reason: 'notFound' };
-        ticker = chosen.mic_code ? `${chosen.symbol.trim()}:${chosen.mic_code}` : chosen.symbol.trim();
+      if (!ticker) {
+        try {
+          ticker = await tickerFromOpenFigi(input.isin, input.currency, http) ?? '';
+        } catch {
+          ticker = '';
+        }
+        if (!ticker) return { ok: false, reason: 'needsTicker' };
       }
       const { symbol, exchange } = splitTicker(ticker);
       const quoteRes = await http(
         `https://api.twelvedata.com/quote?symbol=${encodeURIComponent(symbol)}${exchange ? `&mic_code=${encodeURIComponent(exchange)}` : ''}&apikey=${token}`,
       );
       if (!quoteRes.ok) return { ok: false, reason: 'network' };
-      const quote = await quoteRes.json() as { status?: string; close?: unknown; price?: unknown; currency?: unknown; datetime?: unknown };
-      if (quote.status === 'error') return { ok: false, reason: 'notFound' };
+      const quote = await quoteRes.json() as { status?: string; code?: number; message?: string; close?: unknown; price?: unknown; currency?: unknown; datetime?: unknown };
+      if (quote.status === 'error') {
+        return { ok: false, reason: quote.code === 403 || /plan|upgrade|pricing/i.test(quote.message ?? '') ? 'paidOnly' : 'notFound' };
+      }
       const currency = quoteCurrency(quote.currency);
       if (!currency) return { ok: false, reason: 'notFound' };
       if (currency.currency !== input.currency) return { ok: false, reason: 'currency', quoteCurrency: String(quote.currency) };
@@ -158,26 +153,20 @@ export async function fetchSecurityPriceByIsin(input: {
       return { ok: true, priceMicros: inHoldingCurrency(micros, currency), date: quoteDate(quote.datetime, input.today), source: 'twelvedata', ticker };
     }
 
-    // EODHD free API: the search says the line's currency, the real-time endpoint the last price.
     const searchRes = await http(`https://eodhd.com/api/search/${encodeURIComponent(input.isin)}?api_token=${token}&fmt=json`);
-    if (!searchRes.ok) return { ok: false, reason: 'network' };
+    if (!searchRes.ok) return { ok: false, reason: searchRes.status === 402 || searchRes.status === 403 ? 'paidOnly' : 'network' };
     const list = (await searchRes.json() as { Code?: string; Exchange?: string; Currency?: string; previousClose?: unknown; previousCloseDate?: unknown }[]) ?? [];
     const symbolOf = (item: { Code?: string; Exchange?: string }) => (item.Exchange ? `${item.Code}.${item.Exchange}` : item.Code ?? '');
-    const cached = input.ticker?.trim();
-    const chosen = list.find(item => item.Code && cached && symbolOf(item) === cached)
+    const cached = input.ticker?.trim().toUpperCase();
+    const chosen = list.find(item => item.Code && cached && symbolOf(item).toUpperCase() === cached)
       ?? list.find(item => item.Code && sameCurrency(item.Currency, input.currency)) ?? list.find(item => item.Code);
     if (!chosen?.Code) return { ok: false, reason: 'notFound' };
     const currency = quoteCurrency(chosen.Currency);
     if (!currency) return { ok: false, reason: 'notFound' };
     if (currency.currency !== input.currency) return { ok: false, reason: 'currency', quoteCurrency: String(chosen.Currency) };
-    const symbol = symbolOf(chosen);
-    const quoteRes = await http(`https://eodhd.com/api/real-time/${encodeURIComponent(symbol)}?api_token=${token}&fmt=json`);
-    const quote = quoteRes.ok ? await quoteRes.json() as { close?: unknown; timestamp?: unknown } : {};
-    const live = quoteToMicros(quote.close);
-    const micros = live ?? quoteToMicros(chosen.previousClose);
-    if (micros === null) return { ok: false, reason: quoteRes.ok ? 'notFound' : 'network' };
-    const date = live !== null ? quoteDate(quote.timestamp, input.today) : quoteDate(chosen.previousCloseDate, input.today);
-    return { ok: true, priceMicros: inHoldingCurrency(micros, currency), date, source: 'eodhd', ticker: symbol };
+    const micros = quoteToMicros(chosen.previousClose);
+    if (micros === null) return { ok: false, reason: 'notFound' };
+    return { ok: true, priceMicros: inHoldingCurrency(micros, currency), date: quoteDate(chosen.previousCloseDate, input.today), source: 'eodhd', ticker: symbolOf(chosen) };
   } catch {
     return { ok: false, reason: 'network' };
   }
