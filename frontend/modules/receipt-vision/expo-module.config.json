@@ -1,7 +1,10 @@
 {
-  "platforms": ["ios"],
+  "platforms": ["ios", "android"],
   "apple": {
     "modules": ["QuadraReceiptVisionModule"],
     "podspecPath": "ios/QuadraReceiptVision.podspec"
+  },
+  "android": {
+    "modules": ["io.github.viganogabriele.quadra.receiptvision.QuadraReceiptVisionModule"]
   }
 }

@@ -17,6 +17,8 @@ export type LedgerAccount = Readonly<{
   /** Investment accounts: the maturity date and the amount the person expects then (a reminder, not part of any total). */
   maturesOn?: AccountingDate | null;
   maturityMinor?: number | null;
+  /** P8-01: optional shared space id; null/undefined means a private personal account. */
+  spaceId?: string | null;
   openedOn?: AccountingDate;
 }>;
 
@@ -29,6 +31,10 @@ type MovementDetails = {
   id: string;
   date: AccountingDate;
   note?: string;
+  /** P8-01: member identifier/label who recorded this movement in a shared space. */
+  createdBy?: string | null;
+  /** P8-04: optional security id for dividends, coupons, or broker trades. */
+  securityId?: string | null;
 };
 
 export type Movement = Readonly<

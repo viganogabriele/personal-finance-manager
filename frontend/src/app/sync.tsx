@@ -12,15 +12,14 @@ import { automaticSyncProblem, clearAutomaticSyncProblem, onAutomaticSync, runSy
   syncAutomatically, syncRandomness as randomness } from '@/features/sync/automatic';
 import { endpointOrigin, syncChannel, SyncHttpError } from '@/features/sync/channel';
 import type { DeviceInfo } from '@/features/sync/channel';
-import { adoptRemoteCopy, cancelUnsentKeyRotation, connectArchive, finishKeyRotation, prepareArchiveProvisioning,
-  prepareKeyRotation, reviewRemoteCopy, syncArchive } from '@/features/sync/client';
+import { adoptRemoteCopy, connectArchive, prepareArchiveProvisioning, reviewRemoteCopy, syncArchive } from '@/features/sync/client';
 import type { SyncCheckpoint } from '@/features/sync/checkpoint';
 import { encodeDeviceToken } from '@/features/sync/device-token';
 import { ArchiveMergeConflict, backupsEqual } from '@/features/sync/merge';
 import { getAutomaticSyncStatus, publishAutomaticSyncStatus, subscribeAutomaticSyncStatus } from '@/features/sync/status';
 import { describeConnectedSync } from '@/features/sync/status-view';
 import { readConnection, readPendingClaim, savedAutomaticSync, savedConnectionOrigin, saveConnection, savePendingClaim,
-  stageRotationCredential, unlockSavedToken } from '@/features/sync/session';
+  unlockSavedToken } from '@/features/sync/session';
 import type { SyncConnection } from '@/features/sync/session';
 import { useLanguage } from '@/i18n/use-language';
 import { Button, Card, CardHeader, Columns, Field, IconBadge, Inset, ListRow, LoadingState, PageHeader, Screen, Segmented, syncTint, useLayout, Confirmed } from '@/ui/components';
@@ -50,8 +49,6 @@ function PersonalSyncScreen() {
   const [usePairing, setUsePairing] = useState(false);
   const [revision, setRevision] = useState<number | null>(null);
   const [rotation, setRotation] = useState<SyncCheckpoint['rotation']>();
-  const [newRecovery, setNewRecovery] = useState('');
-  const [showNewRecovery, setShowNewRecovery] = useState(false);
   const [prepared, setPrepared] = useState<ReturnType<typeof prepareArchiveProvisioning> | null>(null);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [currentDevice, setCurrentDevice] = useState('');
@@ -276,45 +273,6 @@ function PersonalSyncScreen() {
     await reportArchiveUpdate(t('Copia del server adottata. La copia precedente è disponibile da Conti e storico.'));
   }
 
-  async function beginRotation(saved: SyncConnection) {
-    const archive = await localArchive();
-    const key = hexToBytes(saved.keyHex);
-    try {
-      const preparedRotation = await prepareKeyRotation(archive, syncChannel(saved.origin, saved.token), key, saved.archiveId, randomness);
-      setNewRecovery(preparedRotation.recoveryCode);
-      setShowNewRecovery(true);
-      setRotation(preparedRotation.rotation);
-      setInvitation(null);
-    } finally { key.fill(0); }
-  }
-
-  async function confirmRotation(saved: SyncConnection) {
-    const archive = await localArchive();
-    try {
-      await stageRotationCredential(saved, newRecovery);
-      const revision = await finishKeyRotation(archive, syncChannel(saved.origin, saved.token).rotate, saved.archiveId, newRecovery,
-        async key => {
-          const next = { ...saved, keyHex: bytesToHex(key) };
-          await saveConnection(next, newRecovery);
-          setConnection(next);
-        });
-      setRevision(revision);
-      setNewRecovery('');
-      setShowNewRecovery(false);
-      setDevices([]);
-      setMessage(t('Chiave aggiornata. Abbina di nuovo gli altri dispositivi.'));
-    } finally {
-      setRotation((await archive.syncSnapshot()).checkpoint?.rotation);
-    }
-  }
-
-  async function cancelRotation(saved: SyncConnection) {
-    await cancelUnsentKeyRotation(await localArchive(), saved.archiveId);
-    setRotation(undefined);
-    setNewRecovery('');
-    setShowNewRecovery(false);
-  }
-
   const setupColumns = desktop && revision === null;
   const reviewedLocal = review && parseBackup(review.expected.backup);
   const reviewedRemote = review && parseBackup(review.backup);
@@ -378,11 +336,11 @@ function PersonalSyncScreen() {
           <Text style={typography.caption}>{t('Gli altri dispositivi si collegano con un codice di abbinamento e la chiave di recupero.')}</Text>
           <View style={styles.actions}>
             <Button label={t('Mostra dispositivi')} icon="people" variant="secondary" compact fit disabled={busy} onPress={() => void perform(() => loadDevices(connection))} />
+            <Button label={t('Rotazione chiave e recupero')} icon="key" variant="secondary" compact fit disabled={busy} href="/key-rotation" />
             {devices.find(device => device.id === currentDevice)?.canManage && !rotation && <>
               <Button label={t('Genera codice di abbinamento')} variant="secondary" compact fit disabled={busy} onPress={() => void perform(async () => {
                 setInvitation(await syncChannel(connection.origin, connection.token).invitation());
               })} />
-              <Button label={t('Prepara rotazione della chiave')} variant="secondary" compact fit disabled={busy} onPress={() => void perform(() => beginRotation(connection))} />
               {deleteRevision === undefined && (
                 <Button label={t('Prepara eliminazione della copia sul server')} variant="secondary" compact fit disabled={busy}
                   onPress={() => void perform(() => reviewServerDeletion(connection))} />
@@ -402,17 +360,8 @@ function PersonalSyncScreen() {
           )}
           {rotation && <Inset style={styles.stack}>
             <Text accessibilityRole="header" style={typography.cardTitle}>{t('Rotazione della chiave')}</Text>
-            <Text style={typography.body}>{t('Conserva la nuova chiave prima di confermare. Gli altri dispositivi e gli inviti saranno revocati.')}</Text>
-            {showNewRecovery ? <Text style={typography.body} selectable>{newRecovery}</Text> : (
-              <Field label={t('Nuova chiave di recupero')} value={newRecovery} onChangeText={setNewRecovery} autoCapitalize="none" autoComplete="off" secureTextEntry
-                placeholder="quadra1-…" />
-            )}
-            <View style={styles.actions}>
-              <Button label={t('Conferma rotazione e revoca')} variant="danger" compact fit disabled={busy || !newRecovery}
-                onPress={() => void perform(() => confirmRotation(connection))} />
-              {!rotation.started && <Button label={t('Annulla rotazione')} variant="secondary" compact fit disabled={busy}
-                onPress={() => void perform(() => cancelRotation(connection))} />}
-            </View>
+            <Text style={typography.body}>{t('C’è una rotazione della chiave in sospeso. Completala o annullala nella pagina guidata.')}</Text>
+            <Button label={t('Apri rotazione guidata')} icon="key" compact fit href="/key-rotation" />
           </Inset>}
           {invitation && <Inset style={styles.stack}>
             <Text style={typography.body} selectable>{invitation.code}</Text>

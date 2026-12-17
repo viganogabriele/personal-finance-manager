@@ -307,4 +307,42 @@ export const migrations = [
     details TEXT NOT NULL
   );
   `,
+  // P8-01 · Spazi condivisi: shared spaces, members with roles, account ownership and movement creator attribution.
+  `
+  CREATE TABLE spaces (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('personal', 'shared')),
+    created_at TEXT NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1))
+  );
+  CREATE TABLE space_members (
+    space_id TEXT NOT NULL REFERENCES spaces(id),
+    member_id TEXT NOT NULL,
+    label TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('owner', 'editor', 'viewer')),
+    status TEXT NOT NULL CHECK (status IN ('active', 'invited', 'revoked')),
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (space_id, member_id)
+  );
+  ALTER TABLE accounts ADD COLUMN space_id TEXT REFERENCES spaces(id);
+  ALTER TABLE movements ADD COLUMN created_by TEXT;
+  `,
+  // P8-04 · Investimenti: titoli/fondi con ISIN, quantità, ultimo prezzo e collegamento dividendi/cedole.
+  `
+  CREATE TABLE securities (
+    id TEXT PRIMARY KEY NOT NULL,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    isin TEXT NOT NULL,
+    name TEXT NOT NULL,
+    ticker TEXT,
+    currency TEXT NOT NULL,
+    quantity_micros INTEGER NOT NULL CHECK (quantity_micros >= 0),
+    last_price_minor INTEGER CHECK (last_price_minor IS NULL OR last_price_minor >= 0),
+    last_price_date TEXT,
+    price_source TEXT CHECK (price_source IS NULL OR price_source IN ('manual', 'twelvedata', 'eodhd')),
+    archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1))
+  );
+  ALTER TABLE movements ADD COLUMN security_id TEXT REFERENCES securities(id);
+  `,
 ];

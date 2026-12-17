@@ -14,9 +14,14 @@ import { parsePreference } from '../../domain/ledger/preferences.ts';
 import { assertReimbursements, parseReimbursementTreatment } from '../../domain/ledger/reimbursements.ts';
 
 export const backupColumns = {
-  accounts: ['id', 'name', 'currency', 'type', 'archived', 'opened_on', 'kind', 'include_in_total', 'favorite', 'sort_order', 'description', 'icon', 'color', 'matures_on', 'maturity_minor'],
+  // P8-01: spaces must stay before accounts (accounts.space_id references spaces).
+  spaces: ['id', 'name', 'kind', 'created_at', 'archived'],
+  space_members: ['space_id', 'member_id', 'label', 'role', 'status', 'created_at'],
+  accounts: ['id', 'name', 'currency', 'type', 'archived', 'opened_on', 'kind', 'include_in_total', 'favorite', 'sort_order', 'description', 'icon', 'color', 'matures_on', 'maturity_minor', 'space_id'],
+  // P8-04: securities must stay after accounts and before movements (movements.security_id references securities).
+  securities: ['id', 'account_id', 'isin', 'name', 'ticker', 'currency', 'quantity_micros', 'last_price_minor', 'last_price_date', 'price_source', 'archived'],
   categories: ['id', 'name', 'type', 'icon', 'color', 'archived', 'sort_order'],
-  movements: ['id', 'account_id', 'other_account_id', 'category_id', 'payload', 'tag', 'revision'],
+  movements: ['id', 'account_id', 'other_account_id', 'category_id', 'payload', 'tag', 'revision', 'created_by', 'security_id'],
   movement_links: ['movement_id', 'link_id'],
   import_batches: ['id', 'filename', 'created_at'],
   import_rows: ['batch_id', 'line', 'state', 'fingerprint', 'source', 'movement_id'],
@@ -65,6 +70,35 @@ function hasCategoryParts(row: BackupRow) {
 }
 
 export function serializeBackup(tables: BackupTables) {
+  // Version 24 (P8-04) only when securities or movement security links are present.
+  if (tables.securities.length > 0 || tables.movements.some(row => row.security_id != null)) {
+    return JSON.stringify({ format: 'quadra-local-archive', version: 24, tables }, null, 2);
+  }
+  const { securities: _sec, ...withoutSecurities } = tables;
+  const before24 = {
+    ...withoutSecurities,
+    movements: tables.movements.map(({ security_id: _sid, ...row }) => row),
+  } as unknown as BackupTables;
+  return serializeBefore24(before24);
+}
+
+function serializeBefore24(tables: BackupTables) {
+  // Version 23 (P8-01) only when shared spaces or creator attribution are present.
+  if (tables.spaces.length > 0 || tables.space_members.length > 0
+      || tables.accounts.some(row => row.space_id != null)
+      || tables.movements.some(row => row.created_by != null)) {
+    return JSON.stringify({ format: 'quadra-local-archive', version: 23, tables }, null, 2);
+  }
+  const { spaces: _s, space_members: _sm, ...withoutSpaces } = tables;
+  const legacy = {
+    ...withoutSpaces,
+    accounts: tables.accounts.map(({ space_id: _sid, ...row }) => row),
+    movements: tables.movements.map(({ created_by: _cb, ...row }) => row),
+  } as unknown as BackupTables;
+  return serializeBefore23(legacy);
+}
+
+function serializeBefore23(tables: BackupTables) {
   // Version 22 (P2-03) only when a forecast scenario is saved; older formats have no such table.
   if (tables.forecast_scenarios.length > 0) {
     return JSON.stringify({ format: 'quadra-local-archive', version: 22, tables }, null, 2);
@@ -179,6 +213,8 @@ function readBackupTables(value: unknown, version: number) {
       || (version < 16 && table === 'reference_rates') || (version < 6 && table === 'merchant_rules')
       || (version < 9 && table === 'personal_loans') || (version < 13 && table === 'preferences')
       || (version < 20 && table === 'account_valuations') || (version < 22 && table === 'forecast_scenarios')
+      || (version < 23 && (table === 'spaces' || table === 'space_members'))
+      || (version < 24 && table === 'securities')
       || (version < 7 && (table === 'recurrences' || table === 'occurrence_exceptions'));
     const rows = absentFromVersion ? [] : input[table];
     if (!Array.isArray(rows)) fail();
@@ -195,6 +231,9 @@ function readBackupTables(value: unknown, version: number) {
         if (version < 12 && table === 'categories' && column === 'archived') return [column, 0];
         if (version < 13 && table === 'people' && column === 'color') return [column, null];
         if (version < 20 && table === 'accounts' && investmentAccountColumns.includes(column)) return [column, null];
+        if (version < 23 && table === 'accounts' && column === 'space_id') return [column, null];
+        if (version < 23 && table === 'movements' && column === 'created_by') return [column, null];
+        if (version < 24 && table === 'movements' && column === 'security_id') return [column, null];
         if (version < 14 && table === 'accounts' && column in accountDefaults) return [column, accountDefaults[column]];
         if (version < 15 && table === 'categories' && column === 'sort_order') return [column, 0];
         if (version < 17 && table === 'budgets' && column === 'ends_month') return [column, null];
@@ -219,15 +258,39 @@ function chainBudgets(rows: BackupRow[]) {
 }
 
 function validateRows(tables: BackupTables) {
+  const spaceIds = new Set<string>();
+  for (const row of tables.spaces) {
+    const id = identifier(row.id);
+    identifier(row.name);
+    if (row.kind !== 'personal' && row.kind !== 'shared') fail();
+    if (!Number.isFinite(Date.parse(text(row.created_at)))) fail();
+    const archived = integer(row.archived);
+    if (archived !== 0 && archived !== 1) fail();
+    assertUnique(spaceIds, id);
+  }
+  const spaceMemberKeys = new Set<string>();
+  for (const row of tables.space_members) {
+    const spaceId = identifier(row.space_id);
+    const memberId = identifier(row.member_id);
+    identifier(row.label);
+    if (!spaceIds.has(spaceId)) fail();
+    if (row.role !== 'owner' && row.role !== 'editor' && row.role !== 'viewer') fail();
+    if (row.status !== 'active' && row.status !== 'invited' && row.status !== 'revoked') fail();
+    if (!Number.isFinite(Date.parse(text(row.created_at)))) fail();
+    assertUnique(spaceMemberKeys, JSON.stringify([spaceId, memberId]));
+  }
+
   const accounts = new Map<string, LedgerAccount>();
   for (const row of tables.accounts) {
     const id = identifier(row.id);
     const archived = integer(row.archived);
     if (accounts.has(id) || (archived !== 0 && archived !== 1)) fail();
     if (row.type !== 'asset' && row.type !== 'liability' && row.type !== 'unclassified') fail();
+    if (row.space_id !== null && !spaceIds.has(identifier(row.space_id))) fail();
     accounts.set(id, {
       id, name: identifier(row.name), type: row.type, archived: archived === 1,
       currency: parseCurrencyCode(text(row.currency)),
+      spaceId: row.space_id === null ? null : identifier(row.space_id),
       openedOn: row.opened_on === null ? undefined : parseAccountingDate(text(row.opened_on)),
     });
   }
@@ -235,6 +298,22 @@ function validateRows(tables: BackupTables) {
   for (const row of tables.accounts) {
     if (row.matures_on !== null) parseAccountingDate(text(row.matures_on));
     if (row.maturity_minor !== null && integer(row.maturity_minor) < 0) fail();
+  }
+  const securityIds = new Set<string>();
+  for (const row of tables.securities) {
+    const id = identifier(row.id);
+    assertUnique(securityIds, id);
+    if (!accounts.has(identifier(row.account_id))) fail();
+    identifier(row.isin);
+    identifier(row.name);
+    if (row.ticker !== null) text(row.ticker);
+    parseCurrencyCode(text(row.currency));
+    if (integer(row.quantity_micros) < 0) fail();
+    if (row.last_price_minor !== null && integer(row.last_price_minor) < 0) fail();
+    if (row.last_price_date !== null) parseAccountingDate(text(row.last_price_date));
+    if (row.price_source !== null && row.price_source !== 'manual' && row.price_source !== 'twelvedata' && row.price_source !== 'eodhd') fail();
+    const archived = integer(row.archived);
+    if (archived !== 0 && archived !== 1) fail();
   }
   const scenarioIds = new Set<string>();
   for (const row of tables.forecast_scenarios) {
@@ -492,7 +571,7 @@ function validateRows(tables: BackupTables) {
 export function parseBackup(textValue: string): BackupTables {
   const value = object(JSON.parse(textValue.replace(/^\uFEFF/, '')));
   if (value.format !== 'quadra-local-archive' || typeof value.version !== 'number' ||
-      !Number.isInteger(value.version) || value.version < 1 || value.version > 22) {
+      !Number.isInteger(value.version) || value.version < 1 || value.version > 24) {
     throw new Error('Unsupported backup version');
   }
   const tables = readBackupTables(value.tables, value.version);

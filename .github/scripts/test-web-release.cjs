@@ -6,7 +6,7 @@ const { extname, join, relative, resolve } = require('node:path');
 const { chromium, webkit } = require(process.env.QUADRA_PLAYWRIGHT_PATH ?? 'playwright');
 
 const workspace = resolve(__dirname, '../..');
-const dist = join(workspace, 'frontend/dist');
+const dist = resolve(process.env.QUADRA_WEB_DIST ?? join(workspace, 'frontend/dist'));
 const fixture = join(workspace, 'project-docs/personal-finance-manager/fixtures/1money-sample-it.csv');
 const mimeTypes = {
   '.css': 'text/css',

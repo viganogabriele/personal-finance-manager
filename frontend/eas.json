@@ -29,6 +29,17 @@
       "autoIncrement": true,
       "ios": {
         "credentialsSource": "remote"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "android-preview": {
+      "distribution": "internal",
+      "node": "22.23.2",
+      "pnpm": "11.15.1",
+      "android": {
+        "buildType": "apk"
       }
     },
     "release": {

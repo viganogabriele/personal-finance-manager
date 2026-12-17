@@ -7,6 +7,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { moneyFromMinorUnits, parseMoney } from '@/domain/ledger/money';
 import type { CurrencyCode, Money } from '@/domain/ledger/money';
 import type { Budget } from '@/domain/ledger/planning';
+import { memberSpendingBreakdown, movementsInSpace } from '@/domain/ledger/spaces';
+import { SpaceSwitcher, useActiveSpaceId } from '@/features/spaces/use-active-space';
 import { categoryLook } from '@/features/categories/appearance';
 import type { LedgerArchive } from '@/features/local-ledger/archive';
 import { amountInput, today } from '@/features/local-ledger/presentation';
@@ -92,8 +94,13 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
   const mainCurrency = currencies.includes(primary) ? primary : currencies[0] ?? 'EUR';
   const currency = currencyChoice && currencies.includes(currencyChoice) ? currencyChoice : mainCurrency;
 
-  // Memoized by the React Compiler.
-  const movements = snapshot.entries.map(entry => entry.movement);
+  const activeSpaceId = useActiveSpaceId();
+  const hasSharedSpaces = snapshot.spaces.some(item => !item.archived && item.kind === 'shared');
+  const resolvedSpaceId = hasSharedSpaces && snapshot.spaces.some(item => !item.archived && item.id === activeSpaceId) ? activeSpaceId : null;
+  const allMovements = snapshot.entries.map(entry => entry.movement);
+  const movements = hasSharedSpaces ? movementsInSpace(allMovements, snapshot.accounts, resolvedSpaceId) : allMovements;
+  const memberBreakdown = resolvedSpaceId ? memberSpendingBreakdown(movements, snapshot.accounts, snapshot.spaceMembers, resolvedSpaceId) : [];
+  const memberBreakdownTotal = memberBreakdown.reduce((sum, row) => sum + row.spentMinor, 0);
   const model = analysisModel({ movements, reimbursements: snapshot.reimbursements, currency, selection, today: todayText });
   const firstYear = movements.reduce((year, movement) => Math.min(year, Number(movement.date.slice(0, 4))),
     Number(todayText.slice(0, 4)));
@@ -452,7 +459,24 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
     <>
       {header}
       {!desktop && currencyChip && <View style={styles.phoneChips}>{currencyChip}</View>}
+      <SpaceSwitcher spaces={snapshot.spaces} />
       {summary}
+      {resolvedSpaceId && (
+        <Card>
+          <CardHeader icon="people" title={t('Chi ha speso cosa')} action={t('Gestisci spazio')} href="/spaces" />
+          {memberBreakdown.length === 0 ? (
+            <Text style={type.caption}>{t('Nessuna spesa registrata nei conti di questo spazio.')}</Text>
+          ) : memberBreakdown.map(row => (
+            <View key={`${row.memberId}-${row.currency}`} style={{ gap: 6 }}>
+              <View style={styles.line}>
+                <Text style={type.bodyStrong}>{row.label}</Text>
+                <Amount value={{ currency: row.currency, minorUnits: row.spentMinor }} />
+              </View>
+              <ProgressBar value={memberBreakdownTotal > 0 ? row.spentMinor / memberBreakdownTotal : 0} tint={color.accent} />
+            </View>
+          ))}
+        </Card>
+      )}
       {desktop ? (
         <Columns ratios={[1.6, 1]}>
           {[

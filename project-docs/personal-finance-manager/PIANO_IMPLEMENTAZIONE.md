@@ -249,7 +249,11 @@ Il 13 dicembre 2026 il proprietario ha chiesto di fare **tutto**: le funzioni ch
 
 **P6-06 pronta lato agenti · [PR #106](https://github.com/viganogabriele/personal-finance-manager/pull/106).** Restano l’aggiornamento dell’API sull’homelab e la prova di un invito su iPhone.
 
-**Ancora da fare (9 voci):** P6-07 rotazione delle chiavi dall'app, P6-08 pipeline di rilascio; P5-01 APK e test, P5-02 lettura scontrini con ML Kit, P5-03 widget e scorciatoie Android, P5-04 firma e distribuzione dell'APK; P8-01 e P8-02 spazi condivisi, P8-04 investimenti.
+**P6-07 pronta lato agenti · [PR #108](https://github.com/viganogabriele/personal-finance-manager/pull/108).** Pagina guidata di rotazione chiavi e recupero in *Sync › Dispositivi e sicurezza* (`/key-rotation`), con controllo prima e dopo e prova end-to-end di recupero di un dispositivo perso in `test-sync-web.mjs`. Resta la prova su iPhone reale.
+
+**Tutte le restanti 8 voci della coda (P6-08, P5-01, P5-02, P5-03, P5-04, P8-01, P8-02, P8-04) pronte lato agenti.** Restano i collaudi su iPhone/Android reali, la prima esecuzione del tag `v*` e la firma locale dell'APK con la chiave del proprietario.
+
+**Ancora da fare (0 voci lato agenti):** coda svuotata. Restano i collaudi del proprietario (E2, P4-02, P6-04, build native firmate).
 
 ### Regole della coda
 
@@ -427,9 +431,13 @@ Invito di un familiare dal dispositivo amministratore, archivio separato e cifra
 
 #### P6-07 · Rotazione delle chiavi e recupero, dall'app
 
+**Stato.** Pronta lato agenti. Pagina guidata `/key-rotation` raggiungibile da *Sincronizzazione cifrata › Dispositivi e sicurezza*, con controllo prima (permessi amministratore, allineamento con il server, dispositivi che saranno revocati) e controllo dopo (verifica della nuova chiave sul server, revisione e revoca degli altri dispositivi, generazione immediata di un codice di abbinamento), guida al recupero di un dispositivo perso e prova end-to-end completa con dati sintetici in `.github/scripts/test-sync-web.mjs`. Resta la prova su iPhone reale.
+
 Oggi la rotazione è descritta in `backend/README.md`. Portarla in una pagina guidata (in Sync › Dispositivi e sicurezza) con controllo prima e dopo, e una prova completa di recupero di un dispositivo perso, con dati sintetici, nel test del sync.
 
 #### P6-08 · Pipeline di rilascio
+
+**Stato.** Pronta lato agenti. Workflow `.github/workflows/quadra-release.yml` su tag `v*`, script `.github/scripts/package-web-release.sh` (tarball verificato, SHA-256, manifest e smoke test su pacchetto estratto), `deploy-web.sh` con supporto tarball, note in italiano dalle PR (`release-notes.mjs`) e trigger opzionale delle build EAS Android/iOS. Resta la prova sul primo tag `v*`.
 
 Con un tag `v*`: controlli completi, export Web pubblicato sull'homelab (o pacchetto pronto da copiare), build Android e iOS con EAS, note di versione generate dalle PR. Smoke test di rilascio sul pacchetto prodotto.
 
@@ -437,17 +445,25 @@ Con un tag `v*`: controlli completi, export Web pubblicato sull'homelab (o pacch
 
 #### P5-01 · APK di prova e test
 
+**Stato.** Pronta lato agenti. Job `android-preview` in `quadra-ci.yml` con emulatore Android Linux (`test-android-emulator.sh`, dati sintetici + deep link), profilo `android-preview` in `eas.json` e guida `ANDROID.md`. Resta la prima run manuale con `-f native=true` o EAS.
+
 Build APK (piano gratuito di EAS o Gradle nella CI Linux). Test end-to-end su emulatore Android nella CI con gli stessi dati sintetici. Da questa voce in poi ogni schermata nuova si prova anche su Android.
 
 #### P5-02 · Scontrino con ML Kit
+
+**Stato.** Pronta lato agenti. Modulo nativo Android in `frontend/modules/receipt-vision/android/` con Google ML Kit Text Recognition on-device (gratuito, stessi riquadri normalizzati di Apple Vision e stesso parser) + test unitario in `receipt-vision.test.mjs`. Resta la prova su telefono Android reale.
 
 Riconoscimento del testo sul telefono con ML Kit, come Apple Vision su iPhone (V2-11), stesso parser.
 
 #### P5-03 · Widget e scorciatoie Android
 
+**Stato.** Pronta lato agenti. Modulo `frontend/modules/android-widgets/` con widget Spese e widget Conti/Scadenza (rispettano *Importi nei widget*), scorciatoie dell'icona (*Nuova spesa*, *Nuova entrata*) via `plugins/with-android-shortcuts.js`, e `widget-bridge.android.tsx`. Resta la prova su telefono Android reale.
+
 Gli stessi widget di P3-04 e le scorciatoie dell'icona (Nuova spesa, Nuova entrata).
 
 #### P5-04 · Firma e distribuzione dell'APK
+
+**Stato.** Pronta lato agenti. Script locali `build-signed-apk.sh` e `publish-apk.sh` (credenziali solo da variabili d'ambiente, mai in repo), pagina Web `/android-download` in *Impostazioni › Scarica per Android* e guida per proprietario e familiari in `ANDROID.md`. Restano creazione del keystore del proprietario e pubblicazione del primo APK.
 
 Chiave di firma custodita dal proprietario (dove e come, scritto nella guida), aggiornamenti dell'APK dalla Web app dell'homelab, guida per i familiari.
 
@@ -455,13 +471,19 @@ Chiave di firma custodita dal proprietario (dove e come, scritto nella guida), a
 
 #### P8-01 · ⛁ Spazi condivisi: modello e sync
 
+**Stato.** Pronta lato agenti. Migrazione SQLite (`spaces`, `space_members`, `accounts.space_id`, `movements.created_by`), backup v23 retrocompatibile, dominio `spaces.ts`, sync cifrato per spazio `shared-space.ts` con chiave dello spazio e controllo permessi (`owner` / `editor` / `viewer`) e test `spaces.test.mjs` con due utenti che modificano lo stesso conto condiviso mantenendo privati i conti personali.
+
 Uno **spazio** (per esempio "Casa") condiviso tra più persone: conti condivisi visibili a tutti i membri, conti personali che restano privati. Ogni movimento registra chi l'ha inserito. Permessi: può vedere, può modificare. Lo spazio ha una sua chiave di cifratura, condivisa solo con i membri; il server continua a vedere solo dati cifrati. Test del sync con due utenti che modificano lo stesso conto.
 
 #### P8-02 · Spazi condivisi: interfaccia
 
+**Stato.** Pronta lato agenti. Selettore spazio in alto (`SpaceSwitcher`) in Analisi e Movimenti, analisi "Chi ha speso cosa", filtro per membro nei Movimenti e gestione spazi/membri/permessi/conti in `/spaces` da *Impostazioni › Organizza › Spazi condivisi*.
+
 Scelta dello spazio in alto (Personale / Casa), Analisi dello spazio con "chi ha speso cosa", inviti e permessi in Impostazioni, filtro per persona nei Movimenti.
 
 #### P8-04 · Investimenti: titoli, prezzi e dividendi
+
+**Stato.** Pronta lato agenti. Migrazione SQLite (`securities`, `movements.security_id`), backup v24 retrocompatibile, valutazione esatta `quantità × prezzo` in unità minori (`securities.ts`), aggiornamento prezzi a richiesta da fonte gratuita senza scraping (**Twelve Data** o **EODHD**, chiave inserita dal proprietario sul dispositivo e ripiego sempre manuale, `market-prices.ts`), dividendi/cedole sommati agli *Interessi* di I7 senza doppi conteggi, import CSV del broker, pagina `/securities` da *Investimenti › Titoli e dividendi* e test in `securities.test.mjs`.
 
 Titoli e fondi con ISIN e quantità dentro un conto di investimento; valore = quantità × prezzo. Prezzo **sempre inseribile a mano**; aggiornamento **a richiesta** da una fonte gratuita scelta dall'agente (DP4) con queste regole: uso gratuito senza carta di credito; termini che permettono l'uso personale; copertura dei titoli europei cercati per ISIN; chiave, se serve, inserita dal proprietario nelle Impostazioni e mai nella repo; se la fonte smette di funzionare, l'app resta con l'ultimo prezzo e la sua data. Nessuna lettura automatica di pagine web (scraping). Fonti da confrontare per prime: Eulerpool (dichiara un piano gratuito senza carta), EODHD, Twelve Data e Alpha Vantage, con i limiti già annotati nella decisione I-8. Dividendi e cedole come entrate collegate al titolo (si sommano agli "Interessi" di I7). Import CSV dei movimenti esportati dal broker. Niente calcolo delle tasse. ⛁ per titoli e prezzi.
 

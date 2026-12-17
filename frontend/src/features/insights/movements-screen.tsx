@@ -8,6 +8,8 @@ import { currencyDecimals } from '@/domain/ledger/money';
 import type { CurrencyCode } from '@/domain/ledger/money';
 import { categorySlices, narrowToCategory } from '@/domain/ledger/category-parts';
 import { ownShareMovements } from '@/domain/ledger/reimbursements';
+import { accountsInSpace } from '@/domain/ledger/spaces';
+import { SpaceSwitcher, useActiveSpaceId } from '@/features/spaces/use-active-space';
 import { categoryLook } from '@/features/categories/appearance';
 import { movementTags, tagKey } from '@/features/insights/tags';
 import { PendingDraftsSection } from '@/features/drafts/pending-drafts-section';
@@ -126,8 +128,24 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
   const people = snapshot.reimbursements.people;
   const peopleById = useMemo(() => new Map(people.map(person => [person.id, person])), [people]);
   const involved = useMemo(() => movementPeople(snapshot.reimbursements), [snapshot.reimbursements]);
+  const activeSpaceId = useActiveSpaceId();
+  const hasSharedSpaces = snapshot.spaces.some(item => !item.archived && item.kind === 'shared');
+  const resolvedSpaceId = hasSharedSpaces && snapshot.spaces.some(item => !item.archived && item.id === activeSpaceId) ? activeSpaceId : null;
+  const [memberId, setMemberId] = useState<string>();
+  const spaceAccountIds = useMemo(
+    () => (hasSharedSpaces ? new Set(accountsInSpace(snapshot.accounts, resolvedSpaceId).map(a => a.id)) : null),
+    [hasSharedSpaces, snapshot.accounts, resolvedSpaceId],
+  );
+  const spaceMembers = useMemo(
+    () => (resolvedSpaceId ? snapshot.spaceMembers.filter(m => m.spaceId === resolvedSpaceId && m.status !== 'revoked') : []),
+    [resolvedSpaceId, snapshot.spaceMembers],
+  );
   const term = query.trim().toLocaleLowerCase('it-IT');
   const filtered = useMemo(() => snapshot.entries.filter(({ movement, tag }) => {
+    if (spaceAccountIds && (movement.type === 'transfer'
+      ? !spaceAccountIds.has(movement.fromAccountId) && !spaceAccountIds.has(movement.toAccountId)
+      : !spaceAccountIds.has(movement.accountId))) return false;
+    if (memberId && movement.createdBy !== memberId) return false;
     if (kind && movement.type !== kind) return false;
     if (period && !inPeriod(movement.date, period)) return false;
     if (accountId && (movement.type === 'transfer'
@@ -157,7 +175,7 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
     });
     return [movement.note, tag, category, ...accounts, ...amounts].some(value => (value ?? '').toLocaleLowerCase('it-IT').includes(term));
   }).sort((a, b) => b.movement.date.localeCompare(a.movement.date)),
-  [snapshot.entries, kind, period, accountId, categoryId, personId, tagFilter, currency, term, lookup, involved, language]);
+  [snapshot.entries, kind, period, accountId, categoryId, personId, tagFilter, currency, term, lookup, involved, language, spaceAccountIds, memberId]);
 
   // The summary and the bars describe the filtered set before the day filter; the list is narrowed by the day.
   const projected = useMemo(() => {
@@ -302,14 +320,26 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
   );
 
   const header = (
-    <PageHeader title={t('Movimenti')} actions={desktop ? (
-      <View style={styles.headerActions}>
-        {periodControl}
-        <Button label={t('Modifica in blocco')} variant="secondary" compact icon="edit" href="/archive" />
-      </View>
-    ) : (
-      <IconButton icon="search" label={t('Cerca')} filled={searchOpen || !!query} onPress={() => setSearchOpen(!searchOpen)} />
-    )} />
+    <>
+      <PageHeader title={t('Movimenti')} actions={desktop ? (
+        <View style={styles.headerActions}>
+          {periodControl}
+          <Button label={t('Modifica in blocco')} variant="secondary" compact icon="edit" href="/archive" />
+        </View>
+      ) : (
+        <IconButton icon="search" label={t('Cerca')} filled={searchOpen || !!query} onPress={() => setSearchOpen(!searchOpen)} />
+      )} />
+      <SpaceSwitcher spaces={snapshot.spaces} />
+      {spaceMembers.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', gap: space.sm }}>
+          <Chip label={t('Tutti i membri')} selected={!memberId} onPress={() => setMemberId(undefined)} />
+          {spaceMembers.map(m => (
+            <Chip key={m.memberId} icon="people" label={m.label} selected={memberId === m.memberId}
+              onPress={() => setMemberId(memberId === m.memberId ? undefined : m.memberId)} />
+          ))}
+        </ScrollView>
+      )}
+    </>
   );
 
   // Desktop: one row under the title, search first and the filters after it. Phone: the period, then the filters in a

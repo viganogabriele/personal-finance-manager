@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { DemoControls } from '@/features/demo/controls';
 import { useProfile } from '@/features/demo/profile';
@@ -77,6 +77,7 @@ export default function SettingsScreen() {
     <SettingsGroup title={t('Organizza')}>
       <SettingRow icon="grid" title={t('Categorie')} value={snapshot ? t('{0} spese, {1} entrate', expenseCategories, incomeCategories) : undefined} href="/categories" />
       <SettingRow icon="people" title={t('Persone')} value={snapshot ? String(people.length) : undefined} href="/people" />
+      <SettingRow icon="house" title={t('Spazi condivisi')} value={snapshot ? String(snapshot.spaces.filter(s => !s.archived && s.kind === 'shared').length) : undefined} href="/spaces" />
       <SettingRow icon="tag" title={t('Etichette')} value={snapshot ? String(tagCount) : undefined} href="/tags" />
       <SettingRow icon="chartUp" title={t('Investimenti')} value={preferences.investments_enabled === '1' ? t('Visibili') : t('Nascosti')}
         onPress={() => void save('investments_enabled', preferences.investments_enabled === '1' ? '0' : '1')} last />
@@ -87,7 +88,8 @@ export default function SettingsScreen() {
       <SettingRow icon="download" title={t('Importa da 1Money')} href="/import" />
       <SettingRow icon="contactless" title={t('Collega Apple Pay')} href="/apple-pay" />
       <SettingRow icon="upload" title={t('Backup ed export')} href="/archive" />
-      <SettingRow icon="help" title={t('Come proteggere i tuoi dati')} href="/backup-guide" last={profile !== 'personal'} />
+      <SettingRow icon="help" title={t('Come proteggere i tuoi dati')} href="/backup-guide" last={profile !== 'personal' && Platform.OS !== 'web'} />
+      {Platform.OS === 'web' && <SettingRow icon="phone" title={t('Scarica per Android')} href="/android-download" last={profile !== 'personal'} />}
       {profile === 'personal' && <SettingRow icon="sync" title={t('Sincronizzazione cifrata')} href="/sync" last
         value={sync ? t(sync.short) : undefined} valueTint={sync ? syncTint(sync) : undefined} />}
     </SettingsGroup>

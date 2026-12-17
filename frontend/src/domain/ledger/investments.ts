@@ -170,6 +170,11 @@ export function interestReceived(movements: readonly Movement[], categoryIds: Re
   const totals = new Map<CurrencyCode, bigint>();
   for (const movement of movements) {
     if (movement.type !== 'income' || !movement.date.startsWith(`${year}-`) || movement.date > through) continue;
+    // P8-04: dividends and coupons linked to a security count directly toward Interessi (no double-counting).
+    if (movement.securityId != null) {
+      totals.set(movement.amount.currency, (totals.get(movement.amount.currency) ?? 0n) + BigInt(movement.amount.minorUnits));
+      continue;
+    }
     // A split income counts only its parts in the interest categories (P7-02).
     for (const slice of categorySlices(movement)) {
       if (!slice.categoryId || !categoryIds.has(slice.categoryId)) continue;

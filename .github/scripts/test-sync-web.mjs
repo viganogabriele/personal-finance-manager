@@ -235,14 +235,46 @@ try {
   await button(c, 'Collega archivio').click();
   await text(c, 'Dispositivo collegato.').waitFor();
 
+  // Device c represents a phone that is later lost; a runs the guided rotation and recovers onto a new device.
+  await link(a, 'Rotazione chiave e recupero').click();
+  await text(a, 'Controllo prima della rotazione').waitFor();
+  await text(a, 'Questo dispositivo è amministratore').waitFor();
+  await text(a, 'Revisione verificata 4').waitFor();
+  await text(a, '1 altro dispositivo sarà revocato').waitFor();
   await button(a, 'Prepara rotazione della chiave').click();
   const nextRecovery = await a.getByText(/^quadra1-/).textContent();
   assert.notEqual(nextRecovery, recovery);
   await button(a, 'Conferma rotazione e revoca').click();
   await text(a, 'Chiave aggiornata. Abbina di nuovo gli altri dispositivi.').waitFor();
+  await text(a, 'Controllo dopo la rotazione').waitFor();
+  await text(a, 'Nuova chiave verificata sul server').waitFor();
   await text(a, 'Revisione verificata 5').waitFor();
+  await text(a, 'Nessun altro dispositivo attivo').waitFor();
+
+  // The lost device (c) can no longer sync with the old token and key.
   await button(c, 'Sincronizza ora').click();
   await text(c, 'Credenziale o codice non valido, scaduto o revocato.').waitFor();
+
+  // Recover the archive onto a brand-new replacement device using a fresh pairing code and the new recovery key.
+  await button(a, 'Genera codice di abbinamento').click();
+  const recoveryInvite = await a.getByText(/^[A-Za-z0-9_-]{43}$/).filter({ visible: true }).textContent();
+  assert.notEqual(recoveryInvite, thirdInvite);
+  const recovered = await open();
+  await tab(recovered, 'Abbinamento').click();
+  await field(recovered, 'Indirizzo del server').fill(origin);
+  await field(recovered, 'Codice di abbinamento').fill(recoveryInvite);
+  await field(recovered, 'Chiave di recupero').fill(nextRecovery);
+  await button(recovered, 'Collega archivio').click();
+  await text(recovered, 'Dispositivo collegato.').waitFor();
+  await text(recovered, 'Revisione verificata 5').waitFor();
+  await link(recovered, 'Conti e storico').click();
+  await text(recovered, '+83,51 USD').waitFor();
+  await recovered.getByRole('button', { name: /Bozza offline sintetica/ }).filter({ visible: true }).waitFor();
+  await recovered.close();
+
+  // The admin device returns to sync, reloads, rejects the old key, and unlocks with the new key.
+  await button(a, 'Torna alla sincronizzazione').click();
+  await a.waitForURL(url => url.pathname === '/sync');
   await a.reload();
   await field(a, 'Indirizzo del server').fill(origin);
   await field(a, 'Token del dispositivo').fill(token);
@@ -338,7 +370,7 @@ try {
   assert.equal(removed.rowCount, 0);
 
   assert.deepEqual(errors, []);
-  console.log(`${engine}: abbinamento con riapertura, doppia conferma offline, import, rotazione, conflitto, invito familiare, revoca ed eliminazione verificati.`);
+  console.log(`${engine}: abbinamento con riapertura, doppia conferma offline, import, rotazione guidata con recupero di dispositivo perso, conflitto, invito familiare, revoca ed eliminazione verificati.`);
 } finally {
   await browser.close();
   if (server.listening) await new Promise(resolve => server.close(resolve));
