@@ -363,6 +363,14 @@ try {
   await field(a, 'Il tuo nome nello spazio').fill('Proprietario sintetico');
   await button(a, 'Crea spazio').click();
   await text(a, 'Spazio creato. Ora sposta un conto e invita chi vuoi.').waitFor();
+  // The backend tests may have left other spaces in the same database: every check below names this one.
+  const e2eSpace = (await pool.query('SELECT id FROM quadra_spaces ORDER BY created_at DESC LIMIT 1')).rows[0].id;
+  // Optional pictures of states the demo cannot show (a linked space): QUADRA_SPACE_SHOTS=<folder>.
+  const shot = async (target, name) => {
+    if (!process.env.QUADRA_SPACE_SHOTS) return;
+    await target.evaluate(() => { for (const element of document.querySelectorAll('*')) if (element.scrollTop) element.scrollTop = 0; });
+    await target.screenshot({ path: `${process.env.QUADRA_SPACE_SHOTS}/${name}.png` });
+  };
   await button(a, 'Conto Corrente').click();
   await a.getByRole('alertdialog').getByRole('button', { name: 'Sposta nello spazio', exact: true }).click();
   await text(a, 'Condiviso con lo spazio').waitFor();
@@ -388,6 +396,7 @@ try {
   await text(partner, 'Invito accettato. Lo spazio si apre appena il proprietario conferma il tuo ingresso.').waitFor({ timeout: 60000 }).catch(async error => {
     throw new Error(`The partner did not join: ${(await partner.getByRole('alert').allTextContents()).join(' ')}`, { cause: error });
   });
+  await shot(partner, 'mobile_spaces-awaiting');
   // The partner's own key pair is registered; the owner's app checks it and gives the space key at its next sync.
   await syncSpaceOn(a);
   await button(partner, 'Controlla di nuovo').click();
@@ -442,10 +451,6 @@ try {
   await syncSpaceOn(partner);
   await a.goto(origin + '/spaces');
   await text(a, 'Modifiche in conflitto').waitFor();
-  // Optional pictures of states the demo cannot show (a linked space): QUADRA_SPACE_SHOTS=<folder>.
-  const shot = async (target, name) => {
-    if (process.env.QUADRA_SPACE_SHOTS) await target.screenshot({ path: `${process.env.QUADRA_SPACE_SHOTS}/${name}.png`, fullPage: true });
-  };
   await shot(a, 'mobile_spaces-conflict');
   await button(a, 'Tieni la mia versione').click();
   await text(a, 'Conflitto risolto: gli altri riceveranno la tua versione.').waitFor();
@@ -455,7 +460,7 @@ try {
 
   // The owner's device adopts the personal server copy (written by another of its devices, without the space): the
   // space adopts its own server copy instead of sending the missing rows as deletions.
-  const spaceRevision = async () => (await pool.query('SELECT revision FROM quadra_spaces')).rows[0].revision;
+  const spaceRevision = async () => (await pool.query('SELECT revision FROM quadra_spaces WHERE id = $1', [e2eSpace])).rows[0].revision;
   await d.goto(origin + '/sync');
   await reconnect(d, secondToken);
   await link(d, 'Conti e storico').click();
@@ -477,10 +482,9 @@ try {
   await text(a, 'Seconda persona').first().waitFor();
   await a.goto(origin + '/archive');
   await a.getByRole('button', { name: /Spesa della seconda persona/ }).filter({ visible: true }).waitFor();
-  // The background sync may legitimately send unrelated writes meanwhile, so the check is on content: nothing the
-  // others wrote was deleted (here and on the partner below), and the owner's own shared rows are intact.
   await a.getByRole('button', { name: /Spesa del proprietario/ }).filter({ visible: true }).waitFor();
-  assert.ok(await spaceRevision() >= beforeAdopt);
+  // Adopting the personal copy sent nothing to the space: the missing rows were not taken as deletions.
+  assert.equal(await spaceRevision(), beforeAdopt);
   await syncSpaceOn(partner);
   await partner.goto(origin + '/archive');
   await partner.getByRole('button', { name: /Spesa della seconda persona/ }).filter({ visible: true }).waitFor();
@@ -523,7 +527,10 @@ try {
   await text(partner, 'Accesso revocato').waitFor();
   await a.goto(origin + '/spaces');
   await text(a, 'Il proprietario ha revocato il tuo accesso. Restano i dati ricevuti fino alla revoca.').waitFor();
-  const rotated = await pool.query('SELECT key_version, envelope::text, owner_archive FROM quadra_spaces');
+  const rotated = await pool.query('SELECT key_version, envelope::text, owner_archive FROM quadra_spaces WHERE id = $1', [e2eSpace]);
+  const stale = await pool.query(`SELECT 1 FROM quadra_space_member_keys AS key JOIN quadra_space_members AS member ON member.id = key.member_id
+    WHERE member.space_id = $1 AND member.status = 'revoked' AND key.version = $2`, [e2eSpace, rotated.rows[0].key_version]);
+  assert.equal(stale.rowCount, 0);
   // One rotation when the partner took over, one when it revoked the previous owner.
   assert.equal(rotated.rows[0].key_version, 3);
   assert.equal(rotated.rows[0].owner_archive, null);

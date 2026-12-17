@@ -617,3 +617,26 @@ test('joining: the pending claim survives a crash, and a space this device is al
     memberKey: 'ab'.repeat(32), state: { revision: 0, base: null, attempt: null } }), /already in this space/);
   assert.equal((await archive.spaceLinks())[0].memberId, 'm1');
 });
+
+test('another device of the same person, with a copy older than the space, adopts the space without sending anything back', async t => {
+  const server = fakeServer();
+  const alice = await owner(t, server);
+  await account(alice.archive, 'acc-casa', 'Conto Casa', 50000);
+  await account(alice.archive, 'acc-alice', 'Privato Alice', 100000);
+  await alice.archive.saveMovement({ id: 'mov-cross', type: 'transfer', date: '2026-12-02', fromAccountId: 'acc-alice', toAccountId: 'acc-casa',
+    fromAmount: { currency: 'EUR', minorUnits: 20000 }, toAmount: { currency: 'EUR', minorUnits: 20000 } }, '', '');
+  // The second device got the personal archive before the account joined the space.
+  const older = await alice.archive.exportBackup();
+  await alice.archive.assignAccountSpace('acc-casa', alice.spaceId);
+  await sync(server, alice);
+  const { archive: second } = await openLedger(t);
+  await second.restoreBackup(older);
+  const link = (await alice.archive.spaceLinks())[0];
+  await second.saveSpaceLink({ ...link, state: { ...link.state, base: null, attempt: null } });
+  const revision = server.spaces.get(alice.spaceId).revision;
+  const side = { archive: second, spaceId: alice.spaceId, token: alice.token };
+  await sync(server, side);
+  await sync(server, side);
+  assert.equal(server.spaces.get(alice.spaceId).revision, revision);
+  assert.equal((await second.snapshot()).entries.find(entry => entry.movement.id === 'mov-cross').movement.createdBy, alice.memberId);
+});

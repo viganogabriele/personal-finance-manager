@@ -177,7 +177,13 @@ export function applySharedSpaceBackup(localFullBackup: string, sharedSpaceBacku
   const ownAccounts = local.accounts.filter(row => !spaceAccountIds.has(String(row.id)))
     .map(row => row.space_id === spaceId ? { ...row, space_id: null } : row);
   const ownIds = new Set(ownAccounts.map(row => String(row.id)));
-  const kept = local.movements.filter(row => !touches(row, spaceAccountIds) || touches(row, ownIds));
+  const sharedById = new Map(shared.movements.map(row => [String(row.id), row]));
+  // This person's own transfers stay as they are here; only their author, recorded in the space, is taken when this
+  // copy has none (a copy made before the account joined the space), so the next extract does not send it back empty.
+  const kept = local.movements.filter(row => !touches(row, spaceAccountIds) || touches(row, ownIds)).map(row => {
+    const twin = sharedById.get(String(row.id));
+    return twin && row.created_by === null && twin.created_by !== null ? { ...row, created_by: twin.created_by } : row;
+  });
   const keptIds = new Set(kept.map(row => String(row.id)));
 
   const byName = new Map(local.categories.map(row => [JSON.stringify([row.type, row.name]), String(row.id)]));
