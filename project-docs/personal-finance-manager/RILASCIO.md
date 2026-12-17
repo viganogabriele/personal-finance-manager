@@ -10,6 +10,8 @@ Per installare Quadra sul tuo iPhone come app di sviluppo (Face ID, Apple Vision
 
 Per pubblicare, aggiornare e ripristinare Quadra Web segui [Quadra Web sull’homelab](./HOMELAB.md).
 
+**Workflow di rilascio.** Il workflow **Quadra Release** parte da solo su un tag `v*` (per esempio `v1.0.0`) oppure a mano per un tag esistente: `gh workflow run quadra-release.yml -f tag=v1.0.0`. Anche a mano compila il codice del tag, non quello del ramo da cui lo avvii, e rifiuta nomi che non seguono il formato `vX.Y.Z`. Verifica e impacchetta la Web app, scrive le note di rilascio e, se `EXPO_TOKEN` è impostato, avvia su EAS solo la build iOS. L’APK Android firmato non passa da EAS: lo firma il proprietario in locale con la sua chiave ([Quadra su Android](./ANDROID.md#3-firma-locale-dellapk)).
+
 ## Riprodurre i controlli
 
 Esegui dalla radice del repository con Node 22.23.2 e pnpm 11.15.1.

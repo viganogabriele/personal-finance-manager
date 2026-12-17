@@ -42,6 +42,15 @@ fi
 for file in index.html quadra.webmanifest quadra-sw.js; do
   test -s "$release/$file"
 done
+# The Android APK (publish-apk.sh) lives outside the releases: link it into every new release.
+# An APK published with the old layout (a real android/ folder in the active release) moves to shared/ first.
+if [[ ! -e "$destination/shared/android" && -d "$current/android" && ! -L "$current/android" ]]; then
+  install -d -m 0755 -- "$destination/shared"
+  cp -a -- "$current/android" "$destination/shared/android"
+fi
+if [[ -d "$destination/shared/android" && ! -e "$release/android" ]]; then
+  ln -s -- ../../shared/android "$release/android"
+fi
 chmod -R a+rX -- "$release"
 ln -s -- "$target" "$release/.current-link"
 mv -Tf -- "$release/.current-link" "$current"

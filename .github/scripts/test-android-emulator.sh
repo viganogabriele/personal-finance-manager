@@ -3,7 +3,7 @@ set -euo pipefail
 
 # End-to-end smoke test of the Android APK on an Android Emulator with synthetic data (P5-01).
 # Usage: bash .github/scripts/test-android-emulator.sh <path-to-apk> [package-name] [out-dir]
-apk="${1:?Passa il percorso dell'APK}"
+apk="${1:?Passa il percorso del file APK}"
 pkg="${2:-dev.quadra.preview}"
 out="${3:-/tmp/quadra-android-e2e}"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -30,7 +30,7 @@ sleep 6
 pid="$(adb shell pidof "$pkg" | tr -d '\r')"
 if [[ -z "$pid" ]]; then
   adb logcat -d -t 200 >&2
-  printf 'Quadra (%s) non è in esecuzione dopo l’avvio.\n' "$pkg" >&2
+  printf 'Quadra (%s) non è in esecuzione dopo il lancio.\n' "$pkg" >&2
   exit 1
 fi
 
@@ -39,6 +39,7 @@ adb shell uiautomator dump /sdcard/quadra-ui.xml >/dev/null
 adb pull /sdcard/quadra-ui.xml "$out/01-launch.xml" >/dev/null
 
 # Enter the synthetic demo profile when the welcome button is shown.
+# shellcheck disable=SC2016 # JavaScript template literal, not shell.
 coords="$(node -e '
   const fs = require("node:fs");
   const xml = fs.readFileSync(process.argv[1], "utf8");

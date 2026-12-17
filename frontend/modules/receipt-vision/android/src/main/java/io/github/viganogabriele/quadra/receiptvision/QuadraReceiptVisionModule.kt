@@ -44,7 +44,7 @@ class QuadraReceiptVisionModule : Module() {
             val box = line.boundingBox ?: continue
             val text = line.text.trim()
             if (text.isEmpty()) continue
-            val confidence = (line.confidence ?: 0.9f).toDouble().coerceIn(0.0, 1.0)
+            val confidence = line.confidence.toDouble().coerceIn(0.0, 1.0)
             // Convert Android top-left coordinates to Apple Vision bottom-left normalized coordinates.
             blocks.add(
               mapOf(
