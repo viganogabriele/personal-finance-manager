@@ -56,12 +56,13 @@ Per ripetere la prova Web dietro Caddy, avvia Node e Caddy in locale con il data
 
 ### Spazi condivisi
 
-1. Da un dispositivo collegato alla sincronizzazione cifrata apri **Spazi condivisi** e crea lo spazio. Solo un dispositivo attivo di un archivio cifrato su questo server può crearne uno.
-2. Sposta nello spazio i conti da tenere in comune e crea un invito per ogni persona, scegliendo *Può modificare* o *Può vedere*. Comunica indirizzo e codice (o il link): il codice vale 24 ore e si usa una volta. Chi lo riceve non ha bisogno di un archivio sul server.
-3. Il server conserva la copia dello spazio cifrata con la chiave dello spazio e la stessa chiave cifrata per ogni membro, con una chiave derivata dal codice che non riceve mai. Tiene ruoli e stati dei membri e li applica: chi può solo vedere non scrive, solo il proprietario invita, cambia ruolo e revoca.
-4. **Revoca** marca il membro come revocato e, nella stessa transazione, sostituisce la chiave dello spazio per chi resta. Gli inviti e le revoche si gestiscono dal dispositivo che ha creato lo spazio, perché conserva le chiavi dei membri.
+1. Da un dispositivo collegato alla sincronizzazione cifrata apri **Spazi condivisi** e crea lo spazio. Solo un dispositivo attivo di un archivio cifrato su questo server può crearne uno; lo spazio appartiene a quell'archivio.
+2. Sposta nello spazio i conti da tenere in comune e crea un invito per ogni persona, scegliendo *Può modificare* o *Può vedere*. Comunica indirizzo e codice (o il link, che porta il codice dopo `#` e quindi non arriva nei log del server). Il codice vale 24 ore e si usa una volta. Chi lo riceve non ha bisogno di un archivio sul server.
+3. Il server conserva la copia dello spazio cifrata con la chiave dello spazio e, per ogni membro, la stessa chiave cifrata con la chiave casuale del membro. Dal codice derivano la richiesta dell'invito (il server ne tiene solo l'impronta) e la chiave di una busta monouso con la chiave del membro: il server cancella la busta appena il membro conferma di averla salvata. Credenziali solo come impronte SHA-256. Ruoli e stati sono applicati dal server: chi può solo vedere non scrive, solo il proprietario invita, cambia ruolo, revoca e passa la proprietà.
+4. **Revoca** marca il membro come revocato e, nella stessa transazione, sostituisce la chiave dello spazio per chi resta.
+5. Le chiavi del proprietario stanno in una cassaforte cifrata con una chiave derivata dalla chiave dell'archivio personale, che il server non ha. Ogni dispositivo dell'archivio del proprietario riceve una propria credenziale da proprietario, legata al dispositivo: revocarlo (o ruotare le chiavi personali) gliela toglie subito.
 
-Le tabelle `quadra_spaces`, `quadra_space_members` e `quadra_space_operations` si creano all'avvio dell'API aggiornata e rientrano nel dump descritto sotto.
+Le tabelle `quadra_spaces`, `quadra_space_members`, `quadra_space_credentials` e `quadra_space_operations` si creano all'avvio dell'API aggiornata e rientrano nel dump descritto sotto.
 
 ### Backup e ripristino del server
 

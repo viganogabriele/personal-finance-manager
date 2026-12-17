@@ -339,6 +339,7 @@ test('an extracted copy never names a private account, and it always passes the 
   assert.equal(slice.includes('Conto Personale'), false);
   assert.equal(slice.includes('Rimborso privato'), false);
   assert.equal(slice.includes('Pranzo'), false);
+  assert.equal(tables.broker_imports.length, 0);
   assert.deepEqual(tables.movements.map(row => [JSON.parse(row.payload).type]).sort(), [['opening'], ['expense']].sort());
 });
 

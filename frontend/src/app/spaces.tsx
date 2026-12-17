@@ -344,16 +344,14 @@ function MemberRow({ member, me, tint, manage, busy, onRole, onRevoke, onTransfe
         </View>
       </View>
       {manage && (
-        <View style={styles.actions}>
-          <View style={styles.flex}>
-            <Segmented value={member.role === 'viewer' ? 'viewer' : 'editor'} onChange={value => { if (!busy && value !== member.role) onRole(value); }}
-              options={[{ value: 'editor', label: t('Può modificare') }, { value: 'viewer', label: t('Può vedere') }]} />
+        <>
+          <Segmented value={member.role === 'viewer' ? 'viewer' : 'editor'} onChange={value => { if (!busy && value !== member.role) onRole(value); }}
+            options={[{ value: 'editor', label: t('Può modificare') }, { value: 'viewer', label: t('Può vedere') }]} />
+          <View style={styles.actions}>
+            {member.status === 'active' && <Button label={t('Rendi proprietario')} icon="key" variant="secondary" compact fit disabled={busy} onPress={onTransfer} />}
+            <Button label={t('Revoca')} variant="danger" compact fit disabled={busy} onPress={onRevoke} />
           </View>
-          <Button label={t('Revoca')} variant="danger" compact disabled={busy} onPress={onRevoke} />
-        </View>
-      )}
-      {manage && member.status === 'active' && (
-        <Button label={t('Rendi proprietario')} icon="key" variant="ghost" compact fit disabled={busy} onPress={onTransfer} />
+        </>
       )}
     </Inset>
   );

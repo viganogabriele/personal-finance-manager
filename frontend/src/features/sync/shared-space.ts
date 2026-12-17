@@ -55,7 +55,8 @@ const touches = (row: BackupRow, ids: ReadonlySet<string>) =>
   ids.has(String(row.account_id)) || (row.other_account_id !== null && ids.has(String(row.other_account_id)));
 
 /**
- * Extracts ONLY what belongs to one shared space. Nothing about other accounts is included: a transfer from or to a
+ * Extracts ONLY what belongs to one shared space. Broker import bookkeeping (`broker_imports`, fingerprints of the
+ * importer's own files) never does: each member keeps its own. Nothing about other accounts is included: a transfer from or to a
  * private account becomes an income or expense on the space account (see the module comment).
  */
 export function extractSharedSpaceBackup(fullBackup: string, spaceId: string): string {
@@ -140,6 +141,14 @@ export function pruneDanglingRows(tables: BackupTables) {
   tables.reference_rates = tables.reference_rates.filter(row => hasAccount(row.account_id));
   tables.account_valuations = tables.account_valuations.filter(row => hasAccount(row.account_id));
   tables.forecast_scenarios = tables.forecast_scenarios.filter(row => hasAccount(row.account_id));
+  // P8-04: rows already imported from the broker stay with the member who imported them (they never enter the shared
+  // copy); here they only lose what no longer exists.
+  const securityAccounts = new Map(tables.securities.map(row => [String(row.id), String(row.account_id)]));
+  tables.broker_imports = tables.broker_imports.filter(row => hasAccount(row.account_id)).map(row => ({
+    ...row,
+    security_id: row.security_id !== null && securityAccounts.get(String(row.security_id)) === String(row.account_id) ? row.security_id : null,
+    movement_id: row.movement_id !== null && hasMovement(row.movement_id) ? row.movement_id : null,
+  }));
 }
 
 /**

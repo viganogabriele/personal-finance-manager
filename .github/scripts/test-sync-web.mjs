@@ -439,6 +439,11 @@ try {
   await syncSpaceOn(partner);
   await a.goto(origin + '/spaces');
   await text(a, 'Modifiche in conflitto').waitFor();
+  // Optional pictures of states the demo cannot show (a linked space): QUADRA_SPACE_SHOTS=<folder>.
+  const shot = async (target, name) => {
+    if (process.env.QUADRA_SPACE_SHOTS) await target.screenshot({ path: `${process.env.QUADRA_SPACE_SHOTS}/${name}.png`, fullPage: true });
+  };
+  await shot(a, 'mobile_spaces-conflict');
   await button(a, 'Tieni la mia versione').click();
   await text(a, 'Conflitto risolto: gli altri riceveranno la tua versione.').waitFor();
   await syncSpaceOn(partner);
@@ -499,6 +504,7 @@ try {
   await field(a, 'Nome della persona').fill('Terza persona');
   await button(a, 'Crea invito').click();
   await a.getByText(/^[A-Za-z0-9_-]{43}$/).filter({ visible: true }).waitFor();
+  await shot(a, 'mobile_spaces-owner');
   await button(a, 'Rendi proprietario').first().click();
   await a.getByRole('alertdialog').getByRole('button', { name: 'Trasferisci la proprietà', exact: true }).click();
   await text(a, 'Il tuo ruolo: Può modificare').waitFor();
