@@ -10,8 +10,20 @@ export type SpaceLinkState = {
   base: string | null;
   /** A sealed write sent (or about to be sent) and not yet confirmed: retried as is after a lost response. */
   attempt: null | { local: string; merged: string; write: SpaceWrite };
-  /** Owner only: the member key of each invited member (hex), to wrap a new space key when someone is revoked. */
-  ownerKeys?: Record<string, string>;
+  /** The last space key this device checked (hex), the start of the chain it accepts newer keys from. */
+  spaceKey?: { version: number; key: string };
+  /** Member, until the first space key arrives: the invitation secret that proves that key came from the owner. */
+  inviteAuth?: string;
+  /** The member joined and waits for the owner to give it the space key. */
+  awaiting?: boolean;
+  /** Owner: the members' public keys it checked (registration proof, or the previous owner's hand-over). */
+  members?: Record<string, string>;
+  /** Owner: the secret of each pending invitation, until that member got the space key. */
+  invites?: Record<string, string>;
+  /** Owner: a new private key kept aside while its replacement is on its way to the server. */
+  pendingOwnerKey?: string;
+  /** Owner: the server asks for a new space key (after a hand-over, or after an owner device was revoked). */
+  rotationRequired?: 'transfer' | 'device' | null;
   /** The server refused this device's credential: the owner revoked it. */
   problem?: 'revoked' | null;
   /** When the last sync finished (ISO time). */
@@ -31,7 +43,7 @@ export type SpaceLink = {
   /** Server origin and member credential: null for a space that only exists on this device (the demo). */
   origin: string | null;
   token: string | null;
-  /** Member key (hex) that unwraps the space key on the server. */
+  /** This member's X25519 private key (hex): it opens the space key sealed to its public key. Never sent anywhere. */
   memberKey: string | null;
   state: SpaceLinkState;
 };

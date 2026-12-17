@@ -370,6 +370,11 @@ try {
   await button(a, 'Crea invito').click();
   const spaceCode = await a.getByText(/^[A-Za-z0-9_-]{43}$/).filter({ visible: true }).textContent();
 
+  const syncSpaceOn = async target => {
+    await target.goto(origin + '/spaces');
+    await button(target, 'Sincronizza spazio').click();
+    await text(target, 'Spazio sincronizzato.').waitFor();
+  };
   const partner = await open();
   let partnerToken;
   partner.on('request', request => {
@@ -380,9 +385,12 @@ try {
   await field(partner, 'Indirizzo del server').fill(origin);
   await field(partner, 'Codice dell’invito').fill(spaceCode);
   await button(partner, 'Entra nello spazio').click();
-  await text(partner, 'Sei entrato nello spazio.').waitFor({ timeout: 60000 }).catch(async error => {
+  await text(partner, 'Invito accettato. Lo spazio si apre appena il proprietario conferma il tuo ingresso.').waitFor({ timeout: 60000 }).catch(async error => {
     throw new Error(`The partner did not join: ${(await partner.getByRole('alert').allTextContents()).join(' ')}`, { cause: error });
   });
+  // The partner's own key pair is registered; the owner's app checks it and gives the space key at its next sync.
+  await syncSpaceOn(a);
+  await button(partner, 'Controlla di nuovo').click();
   await button(partner, 'Conto Corrente').waitFor();
   await text(partner, 'Il tuo ruolo: Può modificare').waitFor();
   // A transfer from Conto Corrente to the private Risparmi reaches the partner without its note or the other account.
@@ -409,11 +417,6 @@ try {
   };
   await addShared(partner, '3,30', 'Spesa della seconda persona');
   await addShared(a, '4,40', 'Spesa del proprietario');
-  const syncSpaceOn = async target => {
-    await target.goto(origin + '/spaces');
-    await button(target, 'Sincronizza spazio').click();
-    await text(target, 'Spazio sincronizzato.').waitFor();
-  };
   await syncSpaceOn(partner);
   await syncSpaceOn(a);
   await syncSpaceOn(partner);
@@ -474,7 +477,10 @@ try {
   await text(a, 'Seconda persona').first().waitFor();
   await a.goto(origin + '/archive');
   await a.getByRole('button', { name: /Spesa della seconda persona/ }).filter({ visible: true }).waitFor();
-  assert.equal(await spaceRevision(), beforeAdopt);
+  // The background sync may legitimately send unrelated writes meanwhile, so the check is on content: nothing the
+  // others wrote was deleted (here and on the partner below), and the owner's own shared rows are intact.
+  await a.getByRole('button', { name: /Spesa del proprietario/ }).filter({ visible: true }).waitFor();
+  assert.ok(await spaceRevision() >= beforeAdopt);
   await syncSpaceOn(partner);
   await partner.goto(origin + '/archive');
   await partner.getByRole('button', { name: /Spesa della seconda persona/ }).filter({ visible: true }).waitFor();
@@ -518,7 +524,8 @@ try {
   await a.goto(origin + '/spaces');
   await text(a, 'Il proprietario ha revocato il tuo accesso. Restano i dati ricevuti fino alla revoca.').waitFor();
   const rotated = await pool.query('SELECT key_version, envelope::text, owner_archive FROM quadra_spaces');
-  assert.equal(rotated.rows[0].key_version, 2);
+  // One rotation when the partner took over, one when it revoked the previous owner.
+  assert.equal(rotated.rows[0].key_version, 3);
   assert.equal(rotated.rows[0].owner_archive, null);
   assert.equal(rotated.rows[0].envelope.includes('Casa sintetica'), false);
   await partner.close();

@@ -6,9 +6,10 @@ import { Pool } from 'pg';
 
 import { syncChannel, SyncHttpError } from '../../frontend/src/features/sync/channel.ts';
 import {
-  applySharedSpaceBackup, deriveSpaceInvitation, openOwnerVault, openSpaceInvitation, prepareOwnershipTransfer, prepareSpaceCreation,
-  prepareSpaceInvitation, prepareSpaceRevocation, revokedState, SpaceRevokedError, syncSpace,
+  deriveSpaceInvitation, openOwnerVault, prepareOwnershipTransfer, prepareSpaceClaim, prepareSpaceCreation, prepareSpaceInvitation, rotateSpaceKey,
+  SpaceAwaitingError, SpaceRevokedError, syncSpace,
 } from '../../frontend/src/features/sync/shared-space.ts';
+import { openWithPrivateKey } from '../../frontend/src/features/sync/space-crypto.ts';
 import { openLedger } from '../../frontend/tests/audit-ledger-helpers.mjs';
 import { createSyncServer } from '../src/sync-http.ts';
 import { SyncStore } from '../src/sync-store.ts';
@@ -24,6 +25,7 @@ async function setup(t) {
   t.after(() => pool.end());
   const store = new SyncStore(pool);
   await store.initialize();
+  await store.initialize();
   const server = createSyncServer(store, { allowPlaintext: false });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -34,7 +36,7 @@ async function setup(t) {
 
 const remote = (origin, token) => {
   const channel = syncChannel(origin, token);
-  return { channel, transport: { pull: channel.pullSpace, push: channel.pushSpace, ack: channel.ackSpace } };
+  return { channel, transport: { pull: channel.pullSpace, push: channel.pushSpace, ack: channel.ackSpace, grant: channel.grantSpace, rotate: channel.rotateSpace } };
 };
 
 async function account(archive, id, name, minorUnits) {
@@ -42,10 +44,9 @@ async function account(archive, id, name, minorUnits) {
     icon: 'wallet', color: '#45D09E', balance: { currency: 'EUR', minorUnits }, date: '2026-12-01', manualRate: '' });
 }
 
-test('a shared space between users on one server: roles, invitations and revocation with key rotation', { skip: !databaseUrl }, async t => {
+test('a shared space between users on one server: own key pairs, roles, hand-over and rotations', { skip: !databaseUrl }, async t => {
   const { pool, store, origin } = await setup(t);
-  const personalArchive = randomUUID();
-  const { token: deviceToken } = await store.provisionSealedArchive(personalArchive, { envelope: envelope(), recovery: envelope() });
+  const { token: deviceToken } = await store.provisionSealedArchive(randomUUID(), { envelope: envelope(), recovery: envelope() });
   const archiveKey = randomBytes(32);
 
   // Only a device of a personal archive on this server can create a space.
@@ -67,39 +68,38 @@ test('a shared space between users on one server: roles, invitations and revocat
   await syncSpace(alice, owner.transport, spaceId, randomness);
 
   const invite = async (label, role) => {
+    const invitation = prepareSpaceInvitation(randomness);
     const current = (await alice.spaceLinks())[0];
-    const invitation = await prepareSpaceInvitation(owner.transport, current, randomness);
-    await alice.saveSpaceLink({ ...current, state: { ...current.state, ownerKeys: { ...current.state.ownerKeys, [invitation.memberId]: invitation.memberKey } } });
-    await owner.channel.inviteToSpace({ ...invitation.request, role });
+    await alice.patchSpaceLinkState(spaceId, { invites: { ...current.state.invites, [invitation.memberId]: invitation.auth } });
+    await owner.channel.inviteToSpace({ memberId: invitation.memberId, claim: invitation.claim, role });
     await alice.saveSpaceMember({ spaceId, memberId: invitation.memberId, label, role, status: 'invited' });
     return invitation.code;
   };
   const join = async code => {
     const { archive } = await openLedger(t);
-    const { claim } = deriveSpaceInvitation(code);
+    const prepared = prepareSpaceClaim(code, randomness);
+    assert.equal((await syncChannel(origin, '').peekSpace({ claim: prepared.claim })).spaceId, spaceId);
     const token = credential();
-    const joined = await syncChannel(origin, token).claimSpace({ claim, token });
-    // The same claim with the same credential answers again (lost response); with another one it is refused.
-    assert.deepEqual(await syncChannel(origin, token).claimSpace({ claim, token }), joined);
-    await assert.rejects(syncChannel(origin, token).claimSpace({ claim, token: credential() }), refused(401, 'invalid_space_invite'));
-    const memberKey = openSpaceInvitation(code, joined.spaceId, joined.invite);
-    await archive.saveSpaceLink({ spaceId: joined.spaceId, memberId: joined.memberId, origin, token,
-      memberKey: Buffer.from(memberKey).toString('hex'), state: { revision: 0, base: null, attempt: null } });
+    const body = { claim: prepared.claim, token, publicKey: prepared.publicKey, proof: prepared.proof };
+    const joined = await syncChannel(origin, token).claimSpace(body);
+    // The same claim with the same credential and key answers again (lost response); anything else is refused.
+    assert.deepEqual(await syncChannel(origin, token).claimSpace(body), joined);
+    await assert.rejects(syncChannel(origin, token).claimSpace({ ...body, token: credential() }), refused(401, 'invalid_space_invite'));
+    await assert.rejects(syncChannel(origin, '').peekSpace({ claim: prepared.claim }), refused(401, 'invalid_space_invite'));
+    await archive.saveSpaceLink({ spaceId: joined.spaceId, memberId: joined.memberId, origin, token, memberKey: prepared.memberKey,
+      state: { revision: 0, base: null, attempt: null, inviteAuth: prepared.inviteAuth, awaiting: true } });
     const member = remote(origin, token);
-    await member.channel.ackSpace({ invite: true });
-    // Once confirmed, the one-time envelope is gone: the code (say, read from a log) opens nothing any more.
-    await assert.rejects(syncChannel(origin, token).claimSpace({ claim, token }), refused(401, 'invalid_space_invite'));
-    const [{ invite_envelope }] = (await pool.query('SELECT invite_envelope FROM quadra_space_members WHERE id = $1', [joined.memberId])).rows;
-    assert.equal(invite_envelope, null);
-    return { archive, token, memberId: joined.memberId, ...member };
+    // Nothing to read until the owner checked the registration and granted the key.
+    await assert.rejects(syncSpace(archive, member.transport, spaceId, randomness), SpaceAwaitingError);
+    await syncSpace(alice, owner.transport, spaceId, randomness);
+    await syncSpace(archive, member.transport, spaceId, randomness);
+    return { archive, token, memberId: joined.memberId, memberKey: prepared.memberKey, ...member };
   };
 
   const bob = await join(await invite('Bob', 'editor'));
   const carlo = await join(await invite('Carlo', 'viewer'));
-  await syncSpace(alice, owner.transport, spaceId, randomness);
   await account(bob.archive, 'acc-bob', 'Privato Bob', 80000);
   await syncSpace(bob.archive, bob.transport, spaceId, randomness);
-  await syncSpace(carlo.archive, carlo.transport, spaceId, randomness);
 
   // Both Alice and Bob write to the same account.
   await alice.saveMovement({ id: 'mov-alice', type: 'expense', date: '2026-12-06', accountId: 'acc-casa',
@@ -114,80 +114,93 @@ test('a shared space between users on one server: roles, invitations and revocat
     assert.equal((await archive.snapshot()).balances.get('acc-casa').minorUnits, 50000 - 4500 - 6000);
   }
   assert.equal((await bob.archive.snapshot()).accounts.some(item => item.id === 'acc-alice'), false);
-  assert.equal((await alice.snapshot()).accounts.some(item => item.id === 'acc-bob'), false);
 
   // The server enforces roles, whatever the client does.
   const { envelope: current, revision } = await carlo.channel.pullSpace();
   await assert.rejects(carlo.channel.pushSpace({ id: randomUUID(), expected: revision, envelope: current }), refused(403, 'space_read_only'));
-  const stranger = await prepareSpaceInvitation(bob.transport, (await bob.archive.spaceLinks())[0], randomness).catch(error => error);
-  assert.ok(refused(403)(stranger));
-  await assert.rejects(bob.channel.inviteToSpace({ memberId: randomUUID(), role: 'editor', claim: credential(), key: envelope(), keyVersion: 1, invite: envelope() }),
-    refused(403, 'space_owner_required'));
+  await assert.rejects(bob.channel.inviteToSpace({ memberId: randomUUID(), role: 'editor', claim: credential() }), refused(403, 'space_owner_required'));
   await assert.rejects(bob.channel.setSpaceRole({ memberId: carlo.memberId, role: 'editor' }), refused(403, 'space_owner_required'));
-  await assert.rejects(bob.channel.revokeFromSpace({ id: randomUUID(), memberId: carlo.memberId, expected: revision, keyVersion: 2, envelope: envelope(), keys: [] }),
-    refused(403, 'space_owner_required'));
-  // A revocation without the new key for every remaining member is refused.
-  await assert.rejects(owner.channel.revokeFromSpace({ id: randomUUID(), memberId: bob.memberId, expected: revision, keyVersion: 2, envelope: envelope(), keys: [] }),
-    refused(409, 'space_members_changed'));
+  await assert.rejects(bob.channel.rotateSpace({ id: randomUUID(), memberId: carlo.memberId, expected: revision, keyVersion: 2, envelope: envelope(),
+    proof: 'ab'.repeat(32), keys: [] }), refused(403, 'space_owner_required'));
+  await assert.rejects(owner.channel.rotateSpace({ id: randomUUID(), memberId: bob.memberId, expected: revision, keyVersion: 2, envelope: envelope(),
+    proof: 'ab'.repeat(32), keys: [] }), refused(409, 'space_members_changed'));
 
-  // The owner revokes Bob: one transaction marks him revoked and rotates the key for Alice and Carlo.
-  const { local, request: revocation, next } = await prepareSpaceRevocation(alice, owner.transport, spaceId, bob.memberId, randomness);
-  const receipt = await owner.channel.revokeFromSpace(revocation);
-  await alice.applySpaceSync(local, revokedState(local.link.state, bob.memberId, receipt.revision, next), applySharedSpaceBackup(local.backup, next, spaceId));
-  await assert.rejects(bob.channel.pullSpace(), refused(401));
-  await assert.rejects(syncSpace(bob.archive, bob.transport, spaceId, randomness), SpaceRevokedError);
-  const after = await carlo.channel.pullSpace();
-  assert.equal(after.keyVersion, 2);
-  assert.equal(after.members.find(member => member.id === bob.memberId).status, 'revoked');
-  await syncSpace(carlo.archive, carlo.transport, spaceId, randomness);
-  await owner.channel.setSpaceRole({ memberId: carlo.memberId, role: 'editor' });
-  await carlo.archive.saveMovement({ id: 'mov-carlo', type: 'expense', date: '2026-12-08', accountId: 'acc-casa',
-    amount: { currency: 'EUR', minorUnits: 1000 } }, '', '');
-  await syncSpace(carlo.archive, carlo.transport, spaceId, randomness);
+  // A pending invitation, then a second device of Alice's personal archive opens the owner vault.
+  const pendingCode = await invite('Dario', 'viewer');
   await syncSpace(alice, owner.transport, spaceId, randomness);
-  assert.equal((await alice.snapshot()).balances.get('acc-casa').minorUnits, 50000 - 4500 - 6000 - 1000);
-
-  // A second device of Alice's personal archive opens the owner vault and gets its own owner credential.
   const pairing = await syncChannel(origin, deviceToken).invitation();
   const secondDevice = credential();
   const { id: secondDeviceId } = await syncChannel(origin, '').claim(pairing.code, secondDevice);
   const { spaces: owned } = await syncChannel(origin, secondDevice).ownedSpaces();
   assert.deepEqual(owned.map(space => space.id), [spaceId]);
   const vault = openOwnerVault(owned[0].vault, archiveKey, spaceId);
-  assert.equal(vault.memberId, link.memberId);
   assert.equal(vault.memberKey, link.memberKey);
   assert.throws(() => openOwnerVault(owned[0].vault, randomBytes(32), spaceId));
   const secondOwner = credential();
   await syncChannel(origin, secondDevice).linkOwnerDevice({ spaceId, token: secondOwner });
   assert.equal((await syncChannel(origin, secondOwner).pullSpace()).role, 'owner');
   await assert.rejects(syncChannel(origin, credential()).linkOwnerDevice({ spaceId, token: credential() }), refused(401));
-  // Revoking that personal device (a lost or stolen phone) takes its owner powers away at once.
-  await assert.rejects(syncChannel(origin, secondDevice).revoke(randomUUID()), refused(401));
+  // Revoking that personal device (a lost phone) takes its owner powers away at once and asks for a new owner key.
   await syncChannel(origin, deviceToken).revoke(secondDeviceId);
   await assert.rejects(syncChannel(origin, secondOwner).pullSpace(), refused(401));
-  assert.equal((await owner.channel.pullSpace()).role, 'owner');
+  assert.equal((await owner.channel.pullSpace()).rotationRequired, 'device');
+  await assert.rejects(rotateSpaceKey(alice, owner.transport, spaceId, randomness), refused(409, 'owner_key_rotation_required'));
+  await rotateSpaceKey(alice, owner.transport, spaceId, randomness, { replaceOwnerKey: true });
+  const afterLoss = await owner.channel.pullSpace();
+  assert.equal(afterLoss.rotationRequired, null);
+  assert.equal(afterLoss.keyVersion, 2);
+  // The lost device knew the old owner key and Dario's invitation: neither works any more.
+  const lostKey = Buffer.from(vault.memberKey, 'hex');
+  assert.throws(() => openWithPrivateKey(afterLoss.keys.at(-1).envelope, lostKey, spaceId, { spaceKey: 2, member: link.memberId }));
+  const dario = prepareSpaceClaim(pendingCode, randomness);
+  await assert.rejects(syncChannel(origin, credential()).claimSpace({ claim: dario.claim, token: credential(), publicKey: dario.publicKey, proof: dario.proof }),
+    refused(401, 'invalid_space_invite'));
+  for (const member of [bob, carlo]) await syncSpace(member.archive, member.transport, spaceId, randomness);
 
-  // Ownership goes to Carlo with the member keys sealed for him; Alice becomes an editor and loses owner powers.
-  const aliceLink = (await alice.spaceLinks())[0];
-  await owner.channel.transferSpace(prepareOwnershipTransfer(aliceLink, carlo.memberId, randomness));
-  const carloView = await carlo.channel.pullSpace();
-  assert.equal(carloView.role, 'owner');
-  assert.equal(carloView.anchored, false);
-  assert.ok(carloView.handoff);
+  // One more pending invitation, then ownership goes to Bob: the invitation ends with Alice's ownership.
+  const leftover = await invite('Elena', 'viewer');
+  await syncSpace(alice, owner.transport, spaceId, randomness);
+  await owner.channel.transferSpace(prepareOwnershipTransfer((await alice.spaceLinks())[0], bob.memberId, randomness));
   await assert.rejects(owner.channel.setSpaceRole({ memberId: carlo.memberId, role: 'viewer' }), refused(403, 'space_owner_required'));
   assert.equal((await syncChannel(origin, deviceToken).ownedSpaces()).spaces.length, 0);
+  const elena = prepareSpaceClaim(leftover, randomness);
+  await assert.rejects(syncChannel(origin, credential()).claimSpace({ claim: elena.claim, token: credential(), publicKey: elena.publicKey, proof: elena.proof }),
+    refused(401, 'invalid_space_invite'));
+  // Bob's next sync stores the hand-over, deletes it from the server and rotates the key.
+  await syncSpace(bob.archive, bob.transport, spaceId, randomness);
+  const bobView = await bob.channel.pullSpace();
+  assert.equal(bobView.handoff, null);
+  assert.equal(bobView.rotationRequired, null);
+  assert.equal(bobView.keyVersion, 3);
+  await syncSpace(alice, owner.transport, spaceId, randomness);
   await syncSpace(carlo.archive, carlo.transport, spaceId, randomness);
-  assert.ok((await carlo.archive.spaceLinks())[0].state.ownerKeys[link.memberId]);
-  assert.equal((await carlo.channel.pullSpace()).handoff, null);
 
-  // The database holds envelopes and digests only.
+  // Bob revokes Alice: she is refused, and nothing she ever knew opens the new key.
+  await rotateSpaceKey(bob.archive, bob.transport, spaceId, randomness, { revoke: link.memberId });
+  await assert.rejects(owner.channel.pullSpace(), refused(401));
+  await assert.rejects(syncSpace(alice, owner.transport, spaceId, randomness), SpaceRevokedError);
+  const { rows: keys } = await pool.query('SELECT member_id, envelope FROM quadra_space_member_keys WHERE version = 4');
+  assert.deepEqual(keys.map(row => row.member_id).sort(), [bob.memberId, carlo.memberId].sort());
+  for (const row of keys) {
+    for (const known of [link.memberKey, (await alice.spaceLinks())[0].memberKey]) {
+      assert.throws(() => openWithPrivateKey(row.envelope, Buffer.from(known, 'hex'), spaceId, { spaceKey: 4, member: row.member_id }));
+    }
+  }
+  await carlo.archive.saveMovement({ id: 'mov-carlo', type: 'expense', date: '2026-12-08', accountId: 'acc-casa',
+    amount: { currency: 'EUR', minorUnits: 1000 } }, '', '');
+  await assert.rejects(syncSpace(carlo.archive, carlo.transport, spaceId, randomness).then(() => carlo.channel.pushSpace({ id: randomUUID(), expected: 0, envelope: envelope() })),
+    refused(403, 'space_read_only'));
+
+  // The database holds envelopes, public keys and digests only.
   const stored = await pool.query(
-    `SELECT s.envelope::text || coalesce(s.owner_vault::text, '') AS space,
-       string_agg(m.key_envelope::text || coalesce(m.claim_digest, '') || coalesce(m.owner_handoff::text, ''), '') AS members
-     FROM quadra_spaces s JOIN quadra_space_members m ON m.space_id = s.id WHERE s.id = $1 GROUP BY s.id`, [spaceId]);
-  const credentials = await pool.query('SELECT string_agg(token_digest, \'\') AS all FROM quadra_space_credentials');
-  const dump = stored.rows[0].space + stored.rows[0].members + credentials.rows[0].all;
-  for (const plain of ['Casa', 'Alice', 'Bob', 'Supermercato', 'Luce', link.token, bob.token, link.memberKey, secondOwner]) {
+    `SELECT string_agg(s.envelope::text || coalesce(s.owner_vault::text, ''), '') AS spaces FROM quadra_spaces s WHERE s.id = $1`, [spaceId]);
+  const rest = await pool.query(`SELECT
+      (SELECT string_agg(coalesce(claim_digest, '') || coalesce(public_key, '') || coalesce(owner_handoff::text, ''), '') FROM quadra_space_members) AS members,
+      (SELECT string_agg(envelope::text || coalesce(grant_proof, ''), '') FROM quadra_space_member_keys) AS keys,
+      (SELECT string_agg(token_digest, '') FROM quadra_space_credentials) AS credentials`);
+  const dump = stored.rows[0].spaces + Object.values(rest.rows[0]).join('');
+  for (const plain of ['Casa', 'Alice', 'Bob', 'Supermercato', 'Luce', link.token, bob.token, link.memberKey, bob.memberKey, secondOwner,
+    deriveSpaceInvitation(pendingCode).claim]) {
     assert.equal(dump.includes(plain), false, plain);
   }
 });

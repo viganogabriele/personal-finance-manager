@@ -48,8 +48,10 @@ async function serveSpace(store: SyncStore, token: string, request: IncomingMess
     reply(response, 200, await spaces.transfer(token, await readObject(request, 256 * 1024)));
   } else if (request.method === 'POST' && request.url === '/sealed/space/role') {
     reply(response, 200, await spaces.setRole(token, await readObject(request, 1024)));
-  } else if (request.method === 'POST' && request.url === '/sealed/space/revoke') {
-    reply(response, 200, await spaces.revoke(token, await readObject(request, 16 * 1024 * 1024 + 256 * 1024)));
+  } else if (request.method === 'POST' && request.url === '/sealed/space/rotate') {
+    reply(response, 200, await spaces.rotate(token, await readObject(request, 16 * 1024 * 1024 + 256 * 1024)));
+  } else if (request.method === 'POST' && request.url === '/sealed/space/grant') {
+    reply(response, 200, await spaces.grant(token, await readObject(request, 8192)));
   } else {
     reply(response, 404, { code: 'not_found' });
   }
@@ -65,6 +67,10 @@ export function createSyncServer(store: SyncStore, { allowPlaintext = true } = {
       }
       if (request.method === 'POST' && request.url === '/sealed/spaces/claim') {
         reply(response, 200, await store.spaces.claim(await readObject(request, 1024)));
+        return;
+      }
+      if (request.method === 'POST' && request.url === '/sealed/spaces/peek') {
+        reply(response, 200, await store.spaces.peek(await readObject(request, 1024)));
         return;
       }
       const token = /^Bearer ([a-z0-9_-]{43})$/i.exec(request.headers.authorization ?? '')?.[1];

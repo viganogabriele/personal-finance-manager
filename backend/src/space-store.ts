@@ -10,33 +10,42 @@ import type { SyncEnvelope } from '../../frontend/src/domain/ledger/sync-envelop
  * P8-01 · Shared spaces on the owner's server.
  *
  * The server keeps, for each space, one sealed copy of the shared accounts (AES-256-GCM with the space key) and, for
- * each member, the space key wrapped with that member's random member key. It never receives the space key, a member
- * key or an invitation code:
+ * each member and key version, the space key sealed to that member's X25519 public key. Members create their key pairs
+ * on their own devices: the server and the owner only ever see public keys. Nothing the server stores opens a space:
  *
- * - an invitation stores the digest of a claim derived from the code and a one-time envelope (the member key sealed
- *   with another key derived from the code); the envelope is deleted as soon as the new member confirms it has it;
+ * - an invitation stores the digest of a claim derived from the code. The invitee registers its public key with a proof
+ *   made with another secret derived from the code (which only the owner and the invitee know); the owner checks the
+ *   proof before granting the space key. A code read later (a log) cannot be used: the invitation is already claimed.
+ * - each new space key comes with a proof made with the previous one, so a member only accepts a key chain that starts
+ *   from a key it already trusted (its first grant, proven with the invitation secret).
  * - credentials are stored as SHA-256 digests. The owner's credentials are bound to devices of the owner's personal
- *   archive: revoking such a device (or rotating the personal keys) disables its owner credential at once;
+ *   archive: revoking such a device (or rotating the personal keys) disables its owner credential at once and asks the
+ *   owner to rotate the space key and its own key pair.
  * - the owner's secrets travel between the owner's own devices in a vault sealed with a key derived from the personal
  *   archive key, which the server never has.
  *
- * Roles are enforced here: a viewer cannot write, only the owner invites, changes roles, revokes and hands ownership
- * over, and a revocation always rotates the space key in the same transaction.
+ * Roles are enforced here: a viewer cannot write; only the owner invites, grants, changes roles, rotates, revokes and
+ * hands ownership over. Revoking a member, handing the space over and losing an owner device all end in a key rotation
+ * that leaves out everyone who should no longer read it.
  */
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const credential = /^[A-Za-z0-9_-]{43}$/;
+const publicKey = /^[0-9a-f]{64}$/;
+const proof = /^[0-9a-f]{64}$/;
 
 export type SpaceRole = 'owner' | 'editor' | 'viewer';
-type Space = { id: string; revision: number; key_version: number; envelope: SyncEnvelope; owner_archive: string | null; owner_vault: SyncEnvelope | null };
+type Space = {
+  id: string; revision: number; key_version: number; envelope: SyncEnvelope; owner_archive: string | null; owner_vault: SyncEnvelope | null;
+  rotation_required: 'transfer' | 'device' | null;
+};
 type Member = {
   id: string;
   space_id: string;
   role: SpaceRole;
   status: 'invited' | 'active' | 'revoked';
-  key_envelope: SyncEnvelope;
-  key_version: number;
-  invite_envelope: SyncEnvelope | null;
+  public_key: string | null;
+  registration_proof: string | null;
   owner_handoff: SyncEnvelope | null;
   expired: boolean;
 };
@@ -70,6 +79,11 @@ function token(value: unknown, code = 'invalid_space_credential') {
   return value;
 }
 
+function hex(value: unknown, pattern: RegExp, code: string) {
+  if (typeof value !== 'string' || !pattern.test(value)) throw new SyncError(400, code);
+  return value;
+}
+
 const fingerprint = (command: unknown) => ({ sha256: createHash('sha256').update(JSON.stringify(command)).digest('hex') });
 
 export class SpaceStore {
@@ -88,6 +102,7 @@ export class SpaceStore {
         envelope jsonb NOT NULL,
         owner_archive uuid,
         owner_vault jsonb,
+        rotation_required text CHECK (rotation_required IN ('transfer', 'device')),
         created_at timestamptz NOT NULL DEFAULT now()
       );
       CREATE INDEX IF NOT EXISTS quadra_spaces_owner_idx ON quadra_spaces (owner_archive);
@@ -97,14 +112,26 @@ export class SpaceStore {
         role text NOT NULL CHECK (role IN ('owner', 'editor', 'viewer')),
         status text NOT NULL CHECK (status IN ('invited', 'active', 'revoked')),
         claim_digest text UNIQUE,
-        key_envelope jsonb NOT NULL,
-        key_version integer NOT NULL,
-        invite_envelope jsonb,
+        public_key text,
+        registration_proof text,
         owner_handoff jsonb,
         expires_at timestamptz,
         created_at timestamptz NOT NULL DEFAULT now()
       );
       CREATE INDEX IF NOT EXISTS quadra_space_members_space_idx ON quadra_space_members (space_id);
+      CREATE TABLE IF NOT EXISTS quadra_space_member_keys (
+        member_id uuid NOT NULL REFERENCES quadra_space_members(id) ON DELETE CASCADE,
+        version integer NOT NULL,
+        envelope jsonb NOT NULL,
+        grant_proof text,
+        PRIMARY KEY (member_id, version)
+      );
+      CREATE TABLE IF NOT EXISTS quadra_space_key_proofs (
+        space_id uuid NOT NULL REFERENCES quadra_spaces(id) ON DELETE CASCADE,
+        version integer NOT NULL,
+        proof text NOT NULL,
+        PRIMARY KEY (space_id, version)
+      );
       CREATE TABLE IF NOT EXISTS quadra_space_credentials (
         token_digest text PRIMARY KEY,
         member_id uuid NOT NULL REFERENCES quadra_space_members(id) ON DELETE CASCADE,
@@ -134,6 +161,23 @@ export class SpaceStore {
     return !!rowCount;
   }
 
+  /**
+   * Personal devices were revoked (one device, a key rotation, a family access): their owner credentials go, and every
+   * space they could manage needs a new space key and a new owner key pair, which the remaining owner devices create.
+   */
+  async personalDevicesRevoked(client: PoolClient) {
+    await client.query(
+      `UPDATE quadra_spaces SET rotation_required = 'device' WHERE id IN (
+         SELECT member.space_id FROM quadra_space_credentials AS credential
+         JOIN quadra_space_members AS member ON member.id = credential.member_id
+         JOIN quadra_sync_devices AS device ON device.id = credential.personal_device_id
+         WHERE device.revoked AND member.role = 'owner')`,
+    );
+    await client.query(
+      `DELETE FROM quadra_space_credentials WHERE personal_device_id IN (SELECT id FROM quadra_sync_devices WHERE revoked)`,
+    );
+  }
+
   /** The personal device behind a bearer token, with its archive. */
   private async personalDevice(client: PoolClient, deviceToken: string) {
     const [device] = (await client.query<{ id: string; archive_id: string }>(
@@ -158,11 +202,12 @@ export class SpaceStore {
    * Creates a space. Only a device of a sealed personal archive on this server can do it: the space belongs to that
    * archive, so the owner's other devices can take part as owner and a revoked device loses it.
    */
-  create(deviceToken: string, input: { id?: unknown; memberId?: unknown; token?: unknown; envelope?: unknown; key?: unknown; vault?: unknown }) {
+  create(deviceToken: string, input: { id?: unknown; memberId?: unknown; token?: unknown; publicKey?: unknown; envelope?: unknown; key?: unknown; vault?: unknown }) {
     const spaceId = uuidOf(input.id, 'invalid_space');
     const owner = uuidOf(input.memberId);
     const ownerToken = token(input.token);
     if (ownerToken === deviceToken) throw new SyncError(400, 'invalid_space_credential');
+    const ownerPublic = hex(input.publicKey, publicKey, 'invalid_public_key');
     const sealed = envelope(input.envelope);
     const key = envelope(input.key);
     const vault = envelope(input.vault);
@@ -185,9 +230,10 @@ export class SpaceStore {
       );
       if (!created.rowCount) throw new SyncError(409, 'space_exists');
       await client.query(
-        `INSERT INTO quadra_space_members (id, space_id, role, status, key_envelope, key_version) VALUES ($1, $2, 'owner', 'active', $3, 1)`,
-        [owner, spaceId, key],
+        `INSERT INTO quadra_space_members (id, space_id, role, status, public_key) VALUES ($1, $2, 'owner', 'active', $3)`,
+        [owner, spaceId, ownerPublic],
       );
+      await client.query('INSERT INTO quadra_space_member_keys (member_id, version, envelope) VALUES ($1, 1, $2)', [owner, key]);
       await this.addCredential(client, owner, ownerToken, device.id);
       return { spaceId, memberId: owner, revision: 0 };
     });
@@ -197,13 +243,13 @@ export class SpaceStore {
   owned(deviceToken: string) {
     return this.transaction(async client => {
       const device = await this.personalDevice(client, deviceToken);
-      const { rows } = await client.query<{ id: string; member_id: string; owner_vault: SyncEnvelope | null }>(
-        `SELECT space.id, member.id AS member_id, space.owner_vault FROM quadra_spaces AS space
+      const { rows } = await client.query<{ id: string; member_id: string; owner_vault: SyncEnvelope | null; rotation_required: string | null }>(
+        `SELECT space.id, member.id AS member_id, space.owner_vault, space.rotation_required FROM quadra_spaces AS space
          JOIN quadra_space_members AS member ON member.space_id = space.id AND member.role = 'owner'
          WHERE space.owner_archive = $1 ORDER BY space.created_at, space.id`,
         [device.archive_id],
       );
-      return { spaces: rows.map(row => ({ id: row.id, memberId: row.member_id, vault: row.owner_vault })) };
+      return { spaces: rows.map(row => ({ id: row.id, memberId: row.member_id, vault: row.owner_vault, rotationRequired: row.rotation_required })) };
     });
   }
 
@@ -228,7 +274,7 @@ export class SpaceStore {
     });
   }
 
-  /** The owner's devices replace the sealed vault (after an invitation, a hand-off or a personal key rotation). */
+  /** The owner's devices replace the sealed vault (after an invitation, a grant, a rotation or a personal key rotation). */
   saveOwnerVault(deviceToken: string, input: { spaceId?: unknown; vault?: unknown }) {
     const spaceId = uuidOf(input.spaceId, 'invalid_space');
     const vault = envelope(input.vault);
@@ -244,8 +290,7 @@ export class SpaceStore {
 
   /**
    * The owner of a space without a personal archive behind it (after a hand-over) ties it to the personal archive of
-   * the calling device: from then on that archive's devices can take part as owner. The member credential proves the
-   * ownership and becomes bound to the calling device.
+   * the calling device. The member credential proves the ownership and becomes bound to the calling device.
    */
   anchor(deviceToken: string, input: { token?: unknown; vault?: unknown }) {
     const memberToken = token(input.token);
@@ -264,14 +309,27 @@ export class SpaceStore {
     });
   }
 
+  /** Which space an unused invitation leads to, without using it (the app refuses to join a space twice). */
+  async peek(input: { claim?: unknown }) {
+    const claimDigest = digest(token(input.claim, 'invalid_space_invite'));
+    const { rows: [member] } = await this.pool.query<{ space_id: string }>(
+      `SELECT space_id FROM quadra_space_members WHERE claim_digest = $1 AND status = 'invited'
+       AND expires_at > clock_timestamp()`, [claimDigest],
+    );
+    if (!member) throw new SyncError(401, 'invalid_space_invite');
+    return { spaceId: member.space_id };
+  }
+
   /**
-   * The invitee proves the invitation with the claim (an HMAC of the code) and registers its own credential. The reply
-   * carries the one-time envelope with its member key; it stays on the server only until the member confirms it.
+   * The invitee proves the invitation with the claim (an HMAC of the code), registers its credential and its public key
+   * with a proof only the owner can check. It receives the space key once the owner granted it.
    */
-  claim(input: { claim?: unknown; token?: unknown }) {
+  claim(input: { claim?: unknown; token?: unknown; publicKey?: unknown; proof?: unknown }) {
     const claim = token(input.claim, 'invalid_space_invite');
     const memberToken = token(input.token, 'invalid_space_invite');
     if (claim === memberToken) throw new SyncError(400, 'invalid_space_invite');
+    const memberPublic = hex(input.publicKey, publicKey, 'invalid_public_key');
+    const registration = hex(input.proof, proof, 'invalid_space_invite');
     const claimDigest = digest(claim);
     const tokenDigest = digest(memberToken);
     return this.transaction(async client => {
@@ -286,27 +344,38 @@ export class SpaceStore {
       )).rows;
       if (!member) throw new SyncError(401, 'invalid_space_invite');
       if (member.status === 'active') {
-        // A retry after a lost response, with the same credential, before the member confirmed the envelope.
+        // A retry after a lost response, with the same credential and key.
         const { rowCount } = await client.query(
           'SELECT 1 FROM quadra_space_credentials WHERE token_digest = $1 AND member_id = $2', [tokenDigest, member.id],
         );
-        if (!rowCount || !member.invite_envelope) throw new SyncError(401, 'invalid_space_invite');
+        if (!rowCount || member.public_key !== memberPublic) throw new SyncError(401, 'invalid_space_invite');
       } else {
-        if (member.status !== 'invited' || member.expired || !member.invite_envelope) throw new SyncError(401, 'invalid_space_invite');
-        await client.query("UPDATE quadra_space_members SET status = 'active', expires_at = NULL WHERE id = $1", [member.id]);
+        if (member.status !== 'invited' || member.expired) throw new SyncError(401, 'invalid_space_invite');
+        await client.query(
+          "UPDATE quadra_space_members SET status = 'active', expires_at = NULL, public_key = $2, registration_proof = $3 WHERE id = $1",
+          [member.id, memberPublic, registration],
+        );
         await this.addCredential(client, member.id, memberToken, null).catch(() => { throw new SyncError(401, 'invalid_space_invite'); });
       }
-      return { spaceId: member.space_id, memberId: member.id, role: member.role, invite: member.invite_envelope };
+      return { spaceId: member.space_id, memberId: member.id, role: member.role };
     });
   }
 
   pull(value: string) {
     return this.withMember(value, async (client, space, member) => {
-      const { rows } = await client.query<Member>(
-        `SELECT id, role, status, expires_at IS NOT NULL AND expires_at <= clock_timestamp() AS expired
-         FROM quadra_space_members WHERE space_id = $1 ORDER BY created_at, id`,
-        [space.id],
+      const { rows } = await client.query<Member & { current: boolean }>(
+        `SELECT member.id, member.role, member.status, member.public_key, member.registration_proof,
+           member.expires_at IS NOT NULL AND member.expires_at <= clock_timestamp() AS expired,
+           EXISTS (SELECT 1 FROM quadra_space_member_keys AS key WHERE key.member_id = member.id AND key.version = $2) AS current
+         FROM quadra_space_members AS member WHERE member.space_id = $1 ORDER BY member.created_at, member.id`,
+        [space.id, space.key_version],
       );
+      const keys = (await client.query<{ version: number; envelope: SyncEnvelope; grant_proof: string | null }>(
+        'SELECT version, envelope, grant_proof FROM quadra_space_member_keys WHERE member_id = $1 ORDER BY version', [member.id],
+      )).rows;
+      const proofs = (await client.query<{ version: number; proof: string }>(
+        'SELECT version, proof FROM quadra_space_key_proofs WHERE space_id = $1 ORDER BY version', [space.id],
+      )).rows;
       return {
         id: space.id,
         revision: space.revision,
@@ -314,22 +383,29 @@ export class SpaceStore {
         envelope: space.envelope,
         memberId: member.id,
         role: member.role,
-        key: member.key_envelope,
-        // Owner only: whether a personal archive stands behind the ownership, and the secrets handed over to it.
-        ...(member.role === 'owner' ? { anchored: !!space.owner_archive, handoff: member.owner_handoff } : {}),
+        keys: keys.map(row => ({ version: row.version, envelope: row.envelope, grantProof: row.grant_proof })),
+        proofs: Object.fromEntries(proofs.map(row => [row.version, row.proof])),
+        ...(member.role === 'owner' ? {
+          anchored: !!space.owner_archive,
+          handoff: member.owner_handoff,
+          rotationRequired: space.rotation_required,
+          pending: rows.filter(row => row.status === 'active' && !row.current && row.public_key)
+            .map(row => ({ memberId: row.id, publicKey: row.public_key, proof: row.registration_proof })),
+          publicKeys: Object.fromEntries(rows.filter(row => row.public_key).map(row => [row.id, row.public_key])),
+        } : {}),
         members: rows.map(row => ({
           id: row.id,
           role: row.role,
           status: row.status === 'invited' && row.expired ? 'expired' : row.status,
+          granted: row.current,
         })),
       };
     });
   }
 
-  /** The member confirms it stored what the one-time envelopes carried: they are deleted from the server. */
-  acknowledge(value: string, input: { invite?: unknown; handoff?: unknown }) {
+  /** The new owner confirms it stored the hand-over: the envelope is deleted. */
+  acknowledge(value: string, input: { handoff?: unknown }) {
     return this.withMember(value, async (client, _space, member) => {
-      if (input.invite === true) await client.query('UPDATE quadra_space_members SET invite_envelope = NULL WHERE id = $1', [member.id]);
       if (input.handoff === true) await client.query('UPDATE quadra_space_members SET owner_handoff = NULL WHERE id = $1', [member.id]);
       return { acknowledged: true as const };
     });
@@ -353,23 +429,38 @@ export class SpaceStore {
     });
   }
 
-  invite(value: string, input: { memberId?: unknown; role?: unknown; claim?: unknown; key?: unknown; keyVersion?: unknown; invite?: unknown }) {
+  invite(value: string, input: { memberId?: unknown; role?: unknown; claim?: unknown }) {
     const id = uuidOf(input.memberId);
     const role = invitedRole(input.role);
     const claimDigest = digest(token(input.claim, 'invalid_space_invite'));
-    const key = envelope(input.key);
-    const invite = envelope(input.invite);
-    const keyVersion = revision(input.keyVersion);
     return this.withOwner(value, async (client, space) => {
-      if (keyVersion !== space.key_version) throw new SyncError(409, 'space_key_changed');
       const created = await client.query<{ expires_at: Date }>(
-        `INSERT INTO quadra_space_members (id, space_id, role, status, claim_digest, key_envelope, key_version, invite_envelope, expires_at)
-         VALUES ($1, $2, $3, 'invited', $4, $5, $6, $7, clock_timestamp() + interval '24 hours')
+        `INSERT INTO quadra_space_members (id, space_id, role, status, claim_digest, expires_at)
+         VALUES ($1, $2, $3, 'invited', $4, clock_timestamp() + interval '24 hours')
          ON CONFLICT DO NOTHING RETURNING expires_at`,
-        [id, space.id, role, claimDigest, key, keyVersion, invite],
+        [id, space.id, role, claimDigest],
       );
       if (!created.rowCount) throw new SyncError(409, 'member_exists');
       return { memberId: id, expiresAt: created.rows[0]!.expires_at.toISOString() };
+    });
+  }
+
+  /** The owner, after checking the registration proof, gives a new member the current space key. */
+  grant(value: string, input: { memberId?: unknown; keyVersion?: unknown; key?: unknown; proof?: unknown }) {
+    const id = uuidOf(input.memberId);
+    const keyVersion = revision(input.keyVersion);
+    const key = envelope(input.key);
+    const grantProof = hex(input.proof, proof, 'invalid_grant');
+    return this.withOwner(value, async (client, space) => {
+      if (keyVersion !== space.key_version) throw new SyncError(409, 'space_key_changed');
+      const { rowCount } = await client.query(
+        `INSERT INTO quadra_space_member_keys (member_id, version, envelope, grant_proof)
+         SELECT id, $3, $4, $5 FROM quadra_space_members WHERE id = $1 AND space_id = $2 AND status = 'active' AND public_key IS NOT NULL
+         ON CONFLICT DO NOTHING`,
+        [id, space.id, keyVersion, key, grantProof],
+      );
+      if (!rowCount) throw new SyncError(409, 'member_not_waiting');
+      return { memberId: id };
     });
   }
 
@@ -387,10 +478,22 @@ export class SpaceStore {
     });
   }
 
+  /** Members waiting for an invitation or a key: only the owner holds their secrets, so they end with the owner. */
+  private async dropPending(client: PoolClient, space: Space) {
+    const { rows } = await client.query<{ id: string }>(
+      `UPDATE quadra_space_members AS member SET status = 'revoked', public_key = NULL, registration_proof = NULL
+       WHERE member.space_id = $1 AND member.role <> 'owner' AND (member.status = 'invited' OR (member.status = 'active'
+         AND NOT EXISTS (SELECT 1 FROM quadra_space_member_keys AS key WHERE key.member_id = member.id AND key.version = $2)))
+       RETURNING member.id`,
+      [space.id, space.key_version],
+    );
+    for (const row of rows) await client.query('DELETE FROM quadra_space_credentials WHERE member_id = $1', [row.id]);
+  }
+
   /**
-   * Hands ownership to another active member. The previous owner becomes an editor and keeps its credentials as such;
-   * the new owner receives the member keys sealed with its own member key (the server cannot open them) and no longer
-   * depends on the previous owner's personal archive.
+   * Hands ownership to another member that already has the space key. The previous owner becomes an editor; pending
+   * invitations (whose secrets only the previous owner holds) are cancelled; the new owner receives the members'
+   * public keys, proven with the current space key, and must rotate the key before anything else.
    */
   transfer(value: string, input: { memberId?: unknown; handoff?: unknown }) {
     const id = uuidOf(input.memberId);
@@ -398,28 +501,36 @@ export class SpaceStore {
     return this.withOwner(value, async (client, space, owner) => {
       if (id === owner.id) throw new SyncError(400, 'invalid_member');
       const { rowCount } = await client.query(
-        `UPDATE quadra_space_members SET role = 'owner', owner_handoff = $3 WHERE id = $1 AND space_id = $2 AND status = 'active'`,
-        [id, space.id, handoff],
+        `UPDATE quadra_space_members SET role = 'owner', owner_handoff = $3 WHERE id = $1 AND space_id = $2 AND status = 'active'
+         AND EXISTS (SELECT 1 FROM quadra_space_member_keys WHERE member_id = $1 AND version = $4)`,
+        [id, space.id, handoff, space.key_version],
       );
       if (!rowCount) throw new SyncError(404, 'member_not_found');
       await client.query("UPDATE quadra_space_members SET role = 'editor', owner_handoff = NULL WHERE id = $1", [owner.id]);
-      // The previous owner's devices keep editor access only through credentials not tied to its personal archive.
-      await client.query('UPDATE quadra_spaces SET owner_archive = NULL, owner_vault = NULL WHERE id = $1', [space.id]);
+      await this.dropPending(client, space);
+      // The previous owner's devices keep editor access only; the space no longer belongs to its personal archive.
+      await client.query(
+        "UPDATE quadra_spaces SET owner_archive = NULL, owner_vault = NULL, rotation_required = 'transfer' WHERE id = $1", [space.id],
+      );
       return { memberId: id };
     });
   }
 
   /**
-   * Revokes a member (or a pending invitation) and rotates the space key in one transaction. The owner sends the copy
-   * sealed with the new key and the new key wrapped for every member that keeps access: the revoked member gets
-   * nothing, and the server refuses its credentials from now on.
+   * A new space key, proven with the previous one, sealed to the public key of every member that keeps access; the
+   * copy is sealed with it. With `memberId` the member (or invitation) is revoked in the same transaction. With
+   * `publicKey` the owner also replaces its own key pair (after an owner device was lost) and pending members end.
    */
-  revoke(value: string, input: { id?: unknown; memberId?: unknown; expected?: unknown; keyVersion?: unknown; envelope?: unknown; keys?: unknown }) {
+  rotate(value: string, input: {
+    id?: unknown; memberId?: unknown; expected?: unknown; keyVersion?: unknown; envelope?: unknown; proof?: unknown; keys?: unknown; publicKey?: unknown;
+  }) {
     if (typeof input.id !== 'string' || !validId(input.id)) throw new SyncError(400, 'invalid_operation_id');
-    const target = uuidOf(input.memberId);
+    const target = input.memberId === undefined || input.memberId === null ? null : uuidOf(input.memberId);
     const expected = revision(input.expected);
     const keyVersion = revision(input.keyVersion);
     const sealed = envelope(input.envelope);
+    const rotationProof = hex(input.proof, proof, 'invalid_rotation');
+    const ownerPublic = input.publicKey === undefined || input.publicKey === null ? null : hex(input.publicKey, publicKey, 'invalid_public_key');
     if (!Array.isArray(input.keys) || input.keys.length > 200) throw new SyncError(400, 'invalid_space_keys');
     const keys = new Map<string, SyncEnvelope>();
     for (const item of input.keys as unknown[]) {
@@ -428,36 +539,45 @@ export class SpaceStore {
       if (keys.has(id) || id === target) throw new SyncError(400, 'invalid_space_keys');
       keys.set(id, envelope(entry?.key));
     }
-    const command = { target, expected, keyVersion, envelope: sealed, keys: [...keys].sort(([a], [b]) => a.localeCompare(b)) };
+    const command = { target, expected, keyVersion, envelope: sealed, proof: rotationProof, ownerPublic, keys: [...keys].sort(([a], [b]) => a.localeCompare(b)) };
     return this.withOwner(value, async (client, space, owner) => {
       const previous = await this.receipt(client, owner.id, input.id as string, command);
       if (previous) return previous;
       if (expected !== space.revision) throw new SyncError(409, 'archive_changed');
       if (keyVersion !== space.key_version + 1) throw new SyncError(409, 'space_key_changed');
-      const { rows } = await client.query<Member>(
-        `SELECT id, role, status, expires_at IS NOT NULL AND expires_at <= clock_timestamp() AS expired
-         FROM quadra_space_members WHERE space_id = $1`, [space.id],
-      );
-      const subject = rows.find(row => row.id === target);
-      if (!subject || subject.role === 'owner' || subject.status === 'revoked') throw new SyncError(404, 'member_not_found');
-      const keeping = rows.filter(row => row.id !== target && row.status !== 'revoked');
-      const required = keeping.filter(row => row.status === 'active' || !row.expired);
-      // Every member that keeps access needs the new key; an expired invitation may get one or not.
-      if (required.some(row => !keys.has(row.id)) || [...keys.keys()].some(id => !keeping.some(row => row.id === id))) {
-        throw new SyncError(409, 'space_members_changed');
+      if (space.rotation_required === 'device' && !ownerPublic) throw new SyncError(409, 'owner_key_rotation_required');
+      if (target) {
+        const [subject] = (await client.query<Member>(
+          'SELECT id, role, status FROM quadra_space_members WHERE id = $1 AND space_id = $2', [target, space.id],
+        )).rows;
+        if (!subject || subject.role === 'owner' || subject.status === 'revoked') throw new SyncError(404, 'member_not_found');
+        await client.query(
+          "UPDATE quadra_space_members SET status = 'revoked', public_key = NULL, registration_proof = NULL WHERE id = $1", [target],
+        );
+        await client.query('DELETE FROM quadra_space_credentials WHERE member_id = $1', [target]);
+        await client.query('DELETE FROM quadra_space_operations WHERE member_id = $1', [target]);
       }
-      await client.query(
-        `UPDATE quadra_space_members SET status = 'revoked', key_envelope = '{}'::jsonb, invite_envelope = NULL, owner_handoff = NULL
-         WHERE id = $1`, [target],
+      if (ownerPublic) {
+        await this.dropPending(client, space);
+        await client.query('UPDATE quadra_space_members SET public_key = $2 WHERE id = $1', [owner.id, ownerPublic]);
+      }
+      // Every member that holds the current key and keeps access gets the new one; nobody else.
+      const { rows } = await client.query<{ id: string }>(
+        `SELECT member.id FROM quadra_space_members AS member WHERE member.space_id = $1 AND member.status = 'active'
+         AND EXISTS (SELECT 1 FROM quadra_space_member_keys AS key WHERE key.member_id = member.id AND key.version = $2)`,
+        [space.id, space.key_version],
       );
-      await client.query('DELETE FROM quadra_space_credentials WHERE member_id = $1', [target]);
-      await client.query('DELETE FROM quadra_space_operations WHERE member_id = $1', [target]);
+      const required = new Set(rows.map(row => row.id));
+      if (required.size !== keys.size || [...keys.keys()].some(id => !required.has(id))) throw new SyncError(409, 'space_members_changed');
       for (const [id, key] of keys) {
-        await client.query('UPDATE quadra_space_members SET key_envelope = $2, key_version = $3 WHERE id = $1', [id, key, keyVersion]);
+        await client.query('INSERT INTO quadra_space_member_keys (member_id, version, envelope) VALUES ($1, $2, $3)', [id, keyVersion, key]);
       }
+      await client.query('INSERT INTO quadra_space_key_proofs (space_id, version, proof) VALUES ($1, $2, $3)', [space.id, keyVersion, rotationProof]);
       const receipt = { revision: space.revision + 1 };
-      await client.query('UPDATE quadra_spaces SET revision = $2, key_version = $3, envelope = $4 WHERE id = $1',
-        [space.id, receipt.revision, keyVersion, sealed]);
+      await client.query(
+        'UPDATE quadra_spaces SET revision = $2, key_version = $3, envelope = $4, rotation_required = NULL WHERE id = $1',
+        [space.id, receipt.revision, keyVersion, sealed],
+      );
       await client.query('INSERT INTO quadra_space_operations VALUES ($1, $2, $3, $4)',
         [owner.id, input.id, fingerprint(command), receipt]);
       return receipt;
@@ -469,10 +589,7 @@ export class SpaceStore {
    * the device rows, and the spaces stop belonging to the deleted archive.
    */
   async releaseArchive(client: PoolClient, archiveId: string) {
-    await client.query(
-      `DELETE FROM quadra_space_credentials WHERE personal_device_id IN
-       (SELECT id FROM quadra_sync_devices WHERE archive_id = $1 AND revoked)`, [archiveId],
-    );
+    await this.personalDevicesRevoked(client);
     await client.query(
       `UPDATE quadra_space_credentials SET personal_device_id = NULL WHERE personal_device_id IN
        (SELECT id FROM quadra_sync_devices WHERE archive_id = $1)`, [archiveId],

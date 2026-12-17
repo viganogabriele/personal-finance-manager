@@ -6,17 +6,19 @@ import { memberSpendingBreakdown, spaceMemberRows } from '../src/domain/ledger/s
 import { parseBackup } from '../src/features/local-ledger/backup.ts';
 import { SyncHttpError } from '../src/features/sync/channel.ts';
 import {
-  applySharedSpaceBackup, deriveSpaceInvitation, extractSharedSpaceBackup, openSpaceInvitation, prepareOwnershipTransfer, prepareSpaceCreation,
-  prepareSpaceInvitation, prepareSpaceRevocation, revokedState, SpaceConflictError, SpaceRevokedError, syncSpace,
+  extractSharedSpaceBackup, prepareOwnershipTransfer, prepareSpaceClaim, prepareSpaceCreation, prepareSpaceInvitation, rotateSpaceKey,
+  SpaceAwaitingError, SpaceConflictError, SpaceRevokedError, syncSpace,
 } from '../src/features/sync/shared-space.ts';
+import { openWithPrivateKey } from '../src/features/sync/space-crypto.ts';
 import { csvHeader, importFile, openLedger } from './audit-ledger-helpers.mjs';
 
 const randomness = { id: randomUUID, random: size => new Uint8Array(randomBytes(size)) };
 const digest = value => createHash('sha256').update(value).digest('hex');
 
 /**
- * In-memory stand-in for backend/src/space-store.ts with the same rules: it keeps only envelopes and digests, a
- * viewer cannot write, only the owner invites/changes roles/revokes, and a revocation rotates the key.
+ * In-memory stand-in for backend/src/space-store.ts with the same rules: it keeps only envelopes, public keys and
+ * digests; a viewer cannot write; only the owner invites, grants, changes roles, rotates and hands over; a hand-over
+ * cancels pending members and asks for a rotation; each rotation must cover exactly the members holding the key.
  */
 function fakeServer() {
   const spaces = new Map();
@@ -27,29 +29,48 @@ function fakeServer() {
     const member = [...members.values()].find(item => item.token === digest(token) && item.status === 'active');
     return member ?? fail(401, 'invalid_device');
   };
+  const inSpace = space => [...members.values()].filter(item => item.space === space);
+  const dropPending = space => {
+    for (const member of inSpace(space.id)) {
+      if (member.role !== 'owner' && (member.status === 'invited' || (member.status === 'active' && !member.keys.has(space.keyVersion)))) {
+        Object.assign(member, { status: 'revoked', token: null, publicKey: null });
+      }
+    }
+  };
   return {
     seen,
     spaces,
+    members,
     create(input) {
       seen.push(JSON.stringify(input));
-      spaces.set(input.id, { id: input.id, revision: 0, keyVersion: 1, envelope: input.envelope });
-      members.set(input.memberId, { id: input.memberId, space: input.id, role: 'owner', status: 'active', token: digest(input.token), key: input.key });
+      spaces.set(input.id, { id: input.id, revision: 0, keyVersion: 1, envelope: input.envelope, proofs: {}, rotationRequired: null });
+      members.set(input.memberId, { id: input.memberId, space: input.id, role: 'owner', status: 'active', token: digest(input.token),
+        publicKey: input.publicKey, keys: new Map([[1, { envelope: input.key, grantProof: null }]]) });
     },
-    claim({ claim, token }) {
+    claim({ claim, token, publicKey, proof }) {
       const member = [...members.values()].find(item => item.claim === digest(claim)) ?? fail(401, 'invalid_space_invite');
-      if (member.status !== 'invited' || !member.invite) fail(401, 'invalid_space_invite');
-      Object.assign(member, { status: 'active', token: digest(token) });
-      return { spaceId: member.space, memberId: member.id, role: member.role, invite: member.invite };
+      if (member.status !== 'invited') fail(401, 'invalid_space_invite');
+      Object.assign(member, { status: 'active', token: digest(token), publicKey, proof });
+      return { spaceId: member.space, memberId: member.id, role: member.role };
     },
-    members,
     channel(token) {
+      const owner = () => { const member = memberOf(token); if (member.role !== 'owner') fail(403, 'space_owner_required'); return member; };
       return {
         pull: async () => {
           const member = memberOf(token);
           const space = spaces.get(member.space);
-          return { ...space, memberId: member.id, role: member.role, key: member.key,
-            ...(member.role === 'owner' ? { anchored: true, handoff: member.handoff ?? null } : {}),
-            members: [...members.values()].filter(item => item.space === space.id).map(({ id, role, status }) => ({ id, role, status })) };
+          const all = inSpace(space.id);
+          return {
+            id: space.id, revision: space.revision, keyVersion: space.keyVersion, envelope: space.envelope, memberId: member.id, role: member.role,
+            keys: [...member.keys].sort(([a], [b]) => a - b).map(([version, key]) => ({ version, ...key })), proofs: { ...space.proofs },
+            ...(member.role === 'owner' ? {
+              anchored: true, handoff: member.handoff ?? null, rotationRequired: space.rotationRequired,
+              pending: all.filter(item => item.status === 'active' && !item.keys.has(space.keyVersion) && item.publicKey)
+                .map(item => ({ memberId: item.id, publicKey: item.publicKey, proof: item.proof })),
+              publicKeys: Object.fromEntries(all.filter(item => item.publicKey).map(item => [item.id, item.publicKey])),
+            } : {}),
+            members: all.map(item => ({ id: item.id, role: item.role, status: item.status, granted: item.keys.has(space.keyVersion) })),
+          };
         },
         push: async write => {
           seen.push(JSON.stringify(write));
@@ -62,36 +83,49 @@ function fakeServer() {
         },
         invite: async input => {
           seen.push(JSON.stringify(input));
-          const owner = memberOf(token);
-          if (owner.role !== 'owner') fail(403, 'space_owner_required');
-          members.set(input.memberId, { id: input.memberId, space: owner.space, role: input.role, status: 'invited', claim: digest(input.claim), key: input.key, invite: input.invite });
+          const me = owner();
+          members.set(input.memberId, { id: input.memberId, space: me.space, role: input.role, status: 'invited', claim: digest(input.claim), keys: new Map() });
+        },
+        grant: async input => {
+          seen.push(JSON.stringify(input));
+          const me = owner();
+          const space = spaces.get(me.space);
+          const member = members.get(input.memberId);
+          if (input.keyVersion !== space.keyVersion || member.status !== 'active' || member.keys.has(input.keyVersion)) fail(409, 'member_not_waiting');
+          member.keys.set(input.keyVersion, { envelope: input.key, grantProof: input.proof });
         },
         ack: async input => {
           const member = memberOf(token);
-          if (input.invite) member.invite = null;
           if (input.handoff) member.handoff = null;
         },
         transfer: async ({ memberId, handoff }) => {
           seen.push(JSON.stringify(handoff));
-          const owner = memberOf(token);
-          if (owner.role !== 'owner') fail(403, 'space_owner_required');
-          Object.assign(members.get(memberId), { role: 'owner', handoff });
-          owner.role = 'editor';
+          const me = owner();
+          const space = spaces.get(me.space);
+          const target = members.get(memberId);
+          if (!target || target.status !== 'active' || !target.keys.has(space.keyVersion)) fail(404, 'member_not_found');
+          Object.assign(target, { role: 'owner', handoff });
+          me.role = 'editor';
+          dropPending(space);
+          space.rotationRequired = 'transfer';
         },
         role: async ({ memberId, role }) => {
-          const owner = memberOf(token);
-          if (owner.role !== 'owner') fail(403, 'space_owner_required');
+          owner();
           members.get(memberId).role = role;
         },
-        revoke: async input => {
+        rotate: async input => {
           seen.push(JSON.stringify(input));
-          const owner = memberOf(token);
-          if (owner.role !== 'owner') fail(403, 'space_owner_required');
-          const space = spaces.get(owner.space);
+          const me = owner();
+          const space = spaces.get(me.space);
           if (input.expected !== space.revision || input.keyVersion !== space.keyVersion + 1) fail(409, 'archive_changed');
-          Object.assign(members.get(input.memberId), { status: 'revoked', token: null, key: null });
-          for (const { memberId, key } of input.keys) members.get(memberId).key = key;
-          Object.assign(space, { revision: space.revision + 1, keyVersion: input.keyVersion, envelope: input.envelope });
+          if (space.rotationRequired === 'device' && !input.publicKey) fail(409, 'owner_key_rotation_required');
+          if (input.memberId) Object.assign(members.get(input.memberId), { status: 'revoked', token: null, publicKey: null });
+          if (input.publicKey) { dropPending(space); me.publicKey = input.publicKey; }
+          const required = inSpace(space.id).filter(item => item.status === 'active' && item.keys.has(space.keyVersion)).map(item => item.id).sort();
+          assert.deepEqual(input.keys.map(item => item.memberId).sort(), required);
+          for (const { memberId, key } of input.keys) members.get(memberId).keys.set(input.keyVersion, { envelope: key, grantProof: null });
+          space.proofs[input.keyVersion] = input.proof;
+          Object.assign(space, { revision: space.revision + 1, keyVersion: input.keyVersion, envelope: input.envelope, rotationRequired: null });
           return { revision: space.revision };
         },
       };
@@ -104,6 +138,11 @@ async function account(archive, id, name, minorUnits) {
     icon: 'wallet', color: '#45D09E', balance: { currency: 'EUR', minorUnits }, date: '2026-12-01', manualRate: '' });
 }
 
+const transportOf = (server, token) => {
+  const channel = server.channel(token);
+  return { pull: channel.pull, push: channel.push, ack: channel.ack, grant: channel.grant, rotate: channel.rotate };
+};
+
 async function owner(t, server) {
   const { archive } = await openLedger(t);
   const createdAt = '2026-12-01T10:00:00.000Z';
@@ -115,31 +154,29 @@ async function owner(t, server) {
 }
 
 async function invite(server, ownerSide, label, role) {
+  const invitation = prepareSpaceInvitation(randomness);
   const link = (await ownerSide.archive.spaceLinks())[0];
-  const channel = server.channel(ownerSide.token);
-  const invitation = await prepareSpaceInvitation({ pull: channel.pull, push: channel.push }, link, randomness);
-  await ownerSide.archive.saveSpaceLink({ ...link, state: { ...link.state, ownerKeys: { ...link.state.ownerKeys, [invitation.memberId]: invitation.memberKey } } });
-  await channel.invite({ ...invitation.request, role });
+  await ownerSide.archive.patchSpaceLinkState(ownerSide.spaceId, { invites: { ...link.state.invites, [invitation.memberId]: invitation.auth } });
+  await server.channel(ownerSide.token).invite({ memberId: invitation.memberId, claim: invitation.claim, role });
   await ownerSide.archive.saveSpaceMember({ spaceId: ownerSide.spaceId, memberId: invitation.memberId, label, role, status: 'invited' });
   return invitation.code;
 }
 
-async function join(t, server, code) {
+/** The invitee claims with its own key pair; the owner's next sync checks the proof and grants the space key. */
+async function join(t, server, code, ownerSide) {
   const { archive, db } = await openLedger(t);
-  const { claim } = deriveSpaceInvitation(code);
+  const prepared = prepareSpaceClaim(code, randomness);
   const token = randomBytes(32).toString('base64url');
-  const joined = server.claim({ claim, token });
-  const memberKey = openSpaceInvitation(code, joined.spaceId, joined.invite);
+  const joined = server.claim({ claim: prepared.claim, token, publicKey: prepared.publicKey, proof: prepared.proof });
   await archive.saveSpaceLink({ spaceId: joined.spaceId, memberId: joined.memberId, origin: 'https://quadra.example', token,
-    memberKey: Buffer.from(memberKey).toString('hex'), state: { revision: 0, base: null, attempt: null } });
-  await server.channel(token).ack({ invite: true });
-  return { archive, db, spaceId: joined.spaceId, memberId: joined.memberId, token };
+    memberKey: prepared.memberKey, state: { revision: 0, base: null, attempt: null, inviteAuth: prepared.inviteAuth, awaiting: true } });
+  const side = { archive, db, spaceId: joined.spaceId, memberId: joined.memberId, token };
+  await assert.rejects(sync(server, side), SpaceAwaitingError);
+  await sync(server, ownerSide);
+  return side;
 }
 
-const sync = (server, side, options) => {
-  const channel = server.channel(side.token);
-  return syncSpace(side.archive, { pull: channel.pull, push: channel.push, ack: channel.ack }, side.spaceId, randomness, options);
-};
+const sync = (server, side, options) => syncSpace(side.archive, transportOf(server, side.token), side.spaceId, randomness, options);
 
 test('two members share one account through the space key while private accounts never leave the device', async t => {
   const server = fakeServer();
@@ -153,7 +190,7 @@ test('two members share one account through the space key while private accounts
   const code = await invite(server, alice, 'Bob', 'editor');
   await sync(server, alice);
 
-  const bob = await join(t, server, code);
+  const bob = await join(t, server, code, alice);
   await account(bob.archive, 'acc-bob', 'Privato Bob', 80000);
   await sync(server, bob);
 
@@ -215,7 +252,7 @@ test('the server role wins: a viewer cannot write, and its local edits to the sp
   await alice.archive.assignAccountSpace('acc-casa', alice.spaceId);
   const code = await invite(server, alice, 'Carlo', 'viewer');
   await sync(server, alice);
-  const carlo = await join(t, server, code);
+  const carlo = await join(t, server, code, alice);
   assert.equal((await sync(server, carlo)).role, 'viewer');
 
   await carlo.archive.saveMovement({ id: 'mov-carlo', type: 'expense', date: '2026-12-07', accountId: 'acc-casa',
@@ -250,24 +287,19 @@ test('revoking a member rotates the space key: the others keep syncing, the revo
   const bobCode = await invite(server, alice, 'Bob', 'editor');
   const carloCode = await invite(server, alice, 'Carlo', 'editor');
   await sync(server, alice);
-  const bob = await join(t, server, bobCode);
-  const carlo = await join(t, server, carloCode);
+  const bob = await join(t, server, bobCode, alice);
+  const carlo = await join(t, server, carloCode, alice);
   await sync(server, bob);
   await sync(server, carlo);
   const oldKey = server.spaces.get(alice.spaceId).keyVersion;
 
-  const channel = server.channel(alice.token);
-  const { local, request, next } = await prepareSpaceRevocation(alice.archive, { pull: channel.pull, push: channel.push }, alice.spaceId, bob.memberId, randomness);
-  assert.equal(request.keys.some(item => item.memberId === bob.memberId), false);
-  assert.deepEqual(request.keys.map(item => item.memberId).sort(), [alice.memberId, carlo.memberId].sort());
-  const { revision } = await channel.revoke(request);
-  assert.equal(await alice.archive.applySpaceSync(local, revokedState(local.link.state, bob.memberId, revision, next),
-    applySharedSpaceBackup(local.backup, next, alice.spaceId)), true);
-  assert.equal(server.spaces.get(alice.spaceId).keyVersion, oldKey + 1);
+  const before = server.spaces.get(alice.spaceId).keyVersion;
+  await rotateSpaceKey(alice.archive, transportOf(server, alice.token), alice.spaceId, randomness, { revoke: bob.memberId });
+  assert.equal(server.spaces.get(alice.spaceId).keyVersion, before + 1);
 
   await assert.rejects(sync(server, bob), SpaceRevokedError);
   assert.equal((await bob.archive.snapshot()).spaceIdentities[0].problem, 'revoked');
-  // Carlo unwraps the new key with his own member key and keeps writing.
+  // Carlo opens the new key with his own private key and keeps writing.
   await carlo.archive.saveMovement({ id: 'mov-carlo', type: 'expense', date: '2026-12-08', accountId: 'acc-casa',
     amount: { currency: 'EUR', minorUnits: 1000 } }, '', '');
   await sync(server, carlo);
@@ -275,11 +307,12 @@ test('revoking a member rotates the space key: the others keep syncing, the revo
   assert.equal((await alice.archive.snapshot()).balances.get('acc-casa').minorUnits, 49000);
   const rows = spaceMemberRows((await alice.archive.snapshot()).spaceMembers, alice.spaceId);
   assert.equal(rows.find(row => row.memberId === bob.memberId).status, 'revoked');
-  // Bob's old member key cannot open the new key envelope.
-  const linkBob = (await bob.archive.spaceLinks())[0];
-  const { unwrapSpaceKey } = await import('../src/features/sync/shared-space.ts');
-  const carloView = await server.channel(carlo.token).pull();
-  assert.throws(() => unwrapSpaceKey({ ...carloView, memberId: bob.memberId }, Buffer.from(linkBob.memberKey, 'hex')));
+  // Bob's private key (plus a dump of the database) opens none of the new key envelopes.
+  const bobKey = Buffer.from((await bob.archive.spaceLinks())[0].memberKey, 'hex');
+  for (const member of server.members.values()) {
+    const entry = member.keys.get(before + 1);
+    if (entry) assert.throws(() => openWithPrivateKey(entry.envelope, bobKey, alice.spaceId, { spaceKey: before + 1, member: member.id }));
+  }
 });
 
 test('moving an account out of a space stops sharing it: every member keeps a private copy, nothing is deleted', async t => {
@@ -289,7 +322,7 @@ test('moving an account out of a space stops sharing it: every member keeps a pr
   await alice.archive.assignAccountSpace('acc-casa', alice.spaceId);
   const code = await invite(server, alice, 'Bob', 'editor');
   await sync(server, alice);
-  const bob = await join(t, server, code);
+  const bob = await join(t, server, code, alice);
   await account(bob.archive, 'acc-bob', 'Privato Bob', 80000);
   await sync(server, bob);
   // Bob transfers from his private account and splits a shared expense with a friend (local-only links).
@@ -367,7 +400,7 @@ test('restoring an old personal backup never pushes the old shared copy over wha
   const code = await invite(server, alice, 'Bob', 'editor');
   await sync(server, alice);
   const old = await alice.archive.exportBackup();
-  const bob = await join(t, server, code);
+  const bob = await join(t, server, code, alice);
   await sync(server, bob);
   await bob.archive.saveMovement({ id: 'mov-bob', type: 'expense', date: '2026-12-07', accountId: 'acc-casa',
     amount: { currency: 'EUR', minorUnits: 6000 } }, '', '');
@@ -389,7 +422,7 @@ async function pair(t) {
   await alice.archive.assignAccountSpace('acc-casa', alice.spaceId);
   const code = await invite(server, alice, 'Bob', 'editor');
   await sync(server, alice);
-  const bob = await join(t, server, code);
+  const bob = await join(t, server, code, alice);
   await sync(server, bob);
   return { server, alice, bob };
 }
@@ -480,26 +513,107 @@ test('two members change the same row: the sync stops on a recorded conflict unt
   assert.equal((await alice.archive.snapshot()).balances.get('acc-casa').minorUnits, 50000 - 2700);
 });
 
-test('the owner hands the space over: the new owner gets the member keys and can revoke, the old one cannot', async t => {
+test('the owner hands the space over: pending invitations end, the new owner rotates, the old one can be revoked', async t => {
   const { server, alice, bob } = await pair(t);
-  await invite(server, alice, 'Carlo', 'viewer');
+  const carloCode = await invite(server, alice, 'Carlo', 'viewer');
   await sync(server, alice);
   const link = (await alice.archive.spaceLinks())[0];
   await server.channel(alice.token).transfer(prepareOwnershipTransfer(link, bob.memberId, randomness));
-  await sync(server, alice);
+  // The previous owner cannot use the invitation it created to come back later.
+  assert.throws(() => server.claim({ ...prepareSpaceClaim(carloCode, randomness), token: randomBytes(32).toString('base64url') }), SyncHttpError);
   await sync(server, bob);
   const bobLink = (await bob.archive.spaceLinks())[0];
-  assert.deepEqual(Object.keys(bobLink.state.ownerKeys).sort(), [alice.memberId, link.state.ownerKeys && Object.keys(link.state.ownerKeys).find(id => id !== bob.memberId)].sort());
+  assert.equal(bobLink.state.members[alice.memberId], server.members.get(alice.memberId).publicKey);
   assert.equal(server.members.get(bob.memberId).handoff, null);
-  // The handed-over keys are sealed for Bob alone.
-  for (const payload of server.seen) assert.equal(payload.includes(link.memberKey), false);
+  assert.equal(server.spaces.get(bob.spaceId).rotationRequired, null);
+  assert.equal(server.spaces.get(bob.spaceId).keyVersion, 2);
+  await sync(server, alice);
 
-  // Bob revokes Alice: the new key reaches Carlo's pending invitation too, which needs the handed-over key.
-  const bobChannel = server.channel(bob.token);
-  const { local, request, next } = await prepareSpaceRevocation(bob.archive, { pull: bobChannel.pull, push: bobChannel.push }, bob.spaceId, alice.memberId, randomness);
-  assert.equal(request.keys.length, 2);
-  const { revision } = await bobChannel.revoke(request);
-  await bob.archive.applySpaceSync(local, revokedState(local.link.state, alice.memberId, revision, next), applySharedSpaceBackup(local.backup, next, bob.spaceId));
+  await rotateSpaceKey(bob.archive, transportOf(server, bob.token), bob.spaceId, randomness, { revoke: alice.memberId });
   await assert.rejects(sync(server, alice), SpaceRevokedError);
   await assert.rejects(server.channel(alice.token).role({ memberId: bob.memberId, role: 'viewer' }), error => error.status === 401);
+  // Everything Alice ever knew (her private key, the old space keys) opens no current key envelope.
+  const aliceKey = Buffer.from(link.memberKey, 'hex');
+  const entry = server.members.get(bob.memberId).keys.get(3);
+  assert.throws(() => openWithPrivateKey(entry.envelope, aliceKey, bob.spaceId, { spaceKey: 3, member: bob.memberId }));
+});
+
+test('the hand-over envelope is deleted only after its keys are stored, even when the user writes during the sync', async t => {
+  const { server, alice, bob } = await pair(t);
+  const link = (await alice.archive.spaceLinks())[0];
+  await server.channel(alice.token).transfer(prepareOwnershipTransfer(link, bob.memberId, randomness));
+  await bob.archive.saveMovement({ id: 'mov-bob', type: 'expense', date: '2026-12-07', accountId: 'acc-casa',
+    amount: { currency: 'EUR', minorUnits: 6000 } }, '', '');
+  let edited = false;
+  const racing = {
+    spaceSyncSnapshot: id => bob.archive.spaceSyncSnapshot(id),
+    patchSpaceLinkState: (id, patch) => bob.archive.patchSpaceLinkState(id, patch),
+    applySpaceSync: async (expected, state, backup, memberKey) => {
+      if (state.attempt && !edited) {
+        edited = true; // the user adds a movement while the pull was on the network
+        await bob.archive.saveMovement({ id: 'mov-bob-2', type: 'expense', date: '2026-12-08', accountId: 'acc-casa',
+          amount: { currency: 'EUR', minorUnits: 100 } }, '', '');
+      }
+      return bob.archive.applySpaceSync(expected, state, backup, memberKey);
+    },
+  };
+  await syncSpace(racing, transportOf(server, bob.token), bob.spaceId, randomness);
+  const bobLink = (await bob.archive.spaceLinks())[0];
+  assert.equal(edited, true);
+  assert.ok(bobLink.state.members?.[alice.memberId], 'the handed-over keys are stored');
+  assert.equal(server.members.get(bob.memberId).handoff, null);
+});
+
+test('a revoked owner device: new space key and new owner key pair, pending invitations end', async t => {
+  const { server, alice, bob } = await pair(t);
+  const code = await invite(server, alice, 'Carlo', 'viewer');
+  await sync(server, alice);
+  const lost = (await alice.archive.spaceLinks())[0];
+  server.spaces.get(alice.spaceId).rotationRequired = 'device';
+  await assert.rejects(rotateSpaceKey(alice.archive, transportOf(server, alice.token), alice.spaceId, randomness), error => error.code === 'owner_key_rotation_required');
+  await rotateSpaceKey(alice.archive, transportOf(server, alice.token), alice.spaceId, randomness, { replaceOwnerKey: true });
+  const current = (await alice.archive.spaceLinks())[0];
+  assert.notEqual(current.memberKey, lost.memberKey);
+  assert.equal(current.state.pendingOwnerKey, undefined);
+  assert.deepEqual(current.state.invites, {});
+  assert.throws(() => server.claim({ ...prepareSpaceClaim(code, randomness), token: randomBytes(32).toString('base64url') }), SyncHttpError);
+  // The lost device's private key opens nothing of the new version.
+  const version = server.spaces.get(alice.spaceId).keyVersion;
+  for (const member of server.members.values()) {
+    const entry = member.keys.get(version);
+    if (entry) assert.throws(() => openWithPrivateKey(entry.envelope, Buffer.from(lost.memberKey, 'hex'), alice.spaceId, { spaceKey: version, member: member.id }));
+  }
+  await sync(server, alice);
+  await sync(server, bob);
+  assert.equal((await bob.archive.snapshot()).balances.get('acc-casa').minorUnits, 50000);
+});
+
+test('a key the server makes up is refused: members only accept a chain of keys they can check', async t => {
+  const { server, alice, bob } = await pair(t);
+  const space = server.spaces.get(alice.spaceId);
+  const forged = randomBytes(32);
+  const { sealToPublicKey } = await import('../src/features/sync/space-crypto.ts');
+  const { sealSharedSpaceBackup } = await import('../src/features/sync/shared-space.ts');
+  const bobMember = server.members.get(bob.memberId);
+  bobMember.keys.set(2, { envelope: sealToPublicKey(forged, bobMember.publicKey, randomness.random, alice.spaceId, { spaceKey: 2, member: bob.memberId }), grantProof: null });
+  space.proofs[2] = 'ab'.repeat(32);
+  Object.assign(space, { keyVersion: 2, revision: space.revision + 1,
+    envelope: sealSharedSpaceBackup(extractSharedSpaceBackup(await bob.archive.exportBackup(), bob.spaceId), forged, randomness.random(12), bob.spaceId, space.revision + 1) });
+  await assert.rejects(sync(server, bob), /Unverified space key/);
+});
+
+test('joining: the pending claim survives a crash, and a space this device is already in is refused', async t => {
+  const { archive } = await openLedger(t);
+  await archive.savePendingSpaceClaim('claim-1', { token: 't', memberKey: 'ab'.repeat(32), origin: 'https://quadra.example', inviteAuth: 'cd'.repeat(32),
+    publicKey: 'ef'.repeat(32), proof: '01'.repeat(32) });
+  assert.equal((await archive.pendingSpaceClaim('claim-1')).token, 't');
+  assert.deepEqual(await archive.spaceLinks(), []);
+  await archive.completeSpaceClaim('claim-1', { spaceId: 'space-1', memberId: 'm1', origin: 'https://quadra.example', token: 't', memberKey: 'ab'.repeat(32),
+    state: { revision: 0, base: null, attempt: null } });
+  assert.equal(await archive.pendingSpaceClaim('claim-1'), null);
+  await archive.savePendingSpaceClaim('claim-2', { token: 'u', memberKey: 'ab'.repeat(32), origin: 'https://quadra.example', inviteAuth: 'cd'.repeat(32),
+    publicKey: 'ef'.repeat(32), proof: '01'.repeat(32) });
+  await assert.rejects(archive.completeSpaceClaim('claim-2', { spaceId: 'space-1', memberId: 'm2', origin: 'https://quadra.example', token: 'u',
+    memberKey: 'ab'.repeat(32), state: { revision: 0, base: null, attempt: null } }), /already in this space/);
+  assert.equal((await archive.spaceLinks())[0].memberId, 'm1');
 });

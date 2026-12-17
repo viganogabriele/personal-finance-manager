@@ -13,7 +13,7 @@ import {
 import { setActiveSpaceId, useActiveSpaceId } from '@/features/spaces/use-active-space';
 import { SyncHttpError } from '@/features/sync/channel';
 import { readConnection } from '@/features/sync/session';
-import { MissingMemberKeyError, SpaceConflictError, SpaceRevokedError } from '@/features/sync/shared-space';
+import { MissingMemberKeyError, SpaceAlreadyJoinedError, SpaceAwaitingError, SpaceConflictError, SpaceRevokedError } from '@/features/sync/shared-space';
 import { useLanguage } from '@/i18n/use-language';
 import { Icon } from '@/ui/icon';
 import type { IconName } from '@/ui/icon';
@@ -83,6 +83,8 @@ export default function SpacesScreen() {
     if (failure instanceof SpaceRevokedError) return t('Il proprietario ha revocato il tuo accesso a questo spazio.');
     if (failure instanceof MissingMemberKeyError) return t('Su questo dispositivo mancano le chiavi dei membri: apri la sincronizzazione cifrata per riceverle dai tuoi altri dispositivi.');
     if (failure instanceof SpaceConflictError) return t('Tu e un altro membro avete cambiato gli stessi dati: scegli quale versione tenere.');
+    if (failure instanceof SpaceAwaitingError) return t('Il proprietario non ha ancora confermato il tuo ingresso.');
+    if (failure instanceof SpaceAlreadyJoinedError) return t('Questo dispositivo è già in questo spazio: l’invito non è stato usato.');
     if (failure instanceof SyncHttpError && failure.code === 'invalid_space_invite') return t('L’invito è scaduto, è stato revocato o è già stato usato.');
     if (failure instanceof SyncHttpError && failure.status === 403) return t('Il tuo ruolo in questo spazio non permette questa operazione.');
     if (failure instanceof SyncHttpError && failure.status === 409) return t('Lo spazio è cambiato nel frattempo. Riprova.');
@@ -130,6 +132,14 @@ export default function SpacesScreen() {
         subtitle={t('Conti in comune con chi scegli tu, sul tuo server. I conti che non sposti restano solo tuoi.')} back={back} />
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
       {!!notice && <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text>}
+      {snapshot?.spaceIdentities.filter(item => item.awaiting && !spaces.some(space => space.id === item.spaceId)).map(item => (
+        <Card key={item.spaceId}>
+          <CardHeader icon="people" title={t('Invito accettato')} />
+          <Text style={typography.body}>{t('Lo spazio compare qui appena il proprietario apre Quadra e conferma il tuo ingresso.')}</Text>
+          <Button label={t('Controlla di nuovo')} icon="sync" variant="secondary" compact fit disabled={busy}
+            onPress={() => void run(() => syncSharedSpace(item.spaceId).then(() => select(item.spaceId)))} />
+        </Card>
+      ))}
       {!snapshot ? <LoadingState summary={false} rows={3} /> : selected ? (
         <SpaceDetail key={selected.id} snapshot={snapshot} spaceId={selected.id} spaces={spaces} select={select}
           busy={busy} run={run} ask={setPending} demo={profile === 'demo'} connected={!!connected} params={params} />
@@ -186,6 +196,7 @@ function SpaceDetail({ snapshot, spaceId, spaces, select, busy, run, ask, demo, 
   const status: { icon: IconName; tint: string; text: string } = revoked
     ? { icon: 'close', tint: color.negative, text: t('Il proprietario ha revocato il tuo accesso. Restano i dati ricevuti fino alla revoca.') }
     : conflict !== null ? { icon: 'help', tint: color.warning, text: t('Sincronizzazione ferma: modifiche in conflitto.') }
+    : linked && identity?.rotationRequired === 'device' ? { icon: 'key', tint: color.warning, text: t('Un dispositivo del proprietario è stato revocato: apri qui la sincronizzazione cifrata per cambiare la chiave dello spazio.') }
     : linked && identity?.lastError ? { icon: 'close', tint: color.warning, text: t('L’ultima sincronizzazione automatica non è riuscita. Riprova con Sincronizza spazio.') }
     : !identity ? { icon: 'sync', tint: color.textSecondary, text: t('Questo dispositivo non è collegato allo spazio: le modifiche arrivano dai tuoi altri dispositivi con la sincronizzazione personale.') }
     : !identity.linked ? { icon: 'note', tint: color.textSecondary, text: demo ? t('Spazio di esempio: vive solo su questo dispositivo.') : t('Spazio solo su questo dispositivo.') }
@@ -275,7 +286,7 @@ function SpaceDetail({ snapshot, spaceId, spaces, select, busy, run, ask, demo, 
           onRole={next => void run(() => changeSpaceRole(spaceId, member.memberId, next))}
           onTransfer={() => ask({
             title: t('Rendere {0} proprietario di {1}?', member.label, space_.name),
-            body: t('Riceve, cifrate per lui, le chiavi per gestire membri e inviti. Tu resti nello spazio e puoi modificare, ma non gestisci più i membri.'),
+            body: t('Riceve le chiavi pubbliche dei membri che hai verificato e cambia la chiave dello spazio. Gli inviti in attesa vengono annullati. Tu resti nello spazio e puoi modificare, ma non gestisci più i membri.'),
             label: t('Trasferisci la proprietà'), destructive: false,
             run: () => transferSpaceOwnership(spaceId, member.memberId),
           })}
@@ -387,7 +398,7 @@ function InviteForm({ spaceId, busy, run }: { spaceId: string; busy: boolean; ru
             <Text style={typography.caption}>{t('Oppure il link')}</Text>
             <Text selectable style={typography.caption}>{link}</Text>
           </>}
-          <Text style={typography.caption}>{t('Il codice vale 24 ore e si usa una volta: apre una busta che il server cancella appena la persona entra. Mandalo solo a lei.')}</Text>
+          <Text style={typography.caption}>{t('Il codice vale 24 ore e si usa una volta. Non contiene chiavi: serve a confermare la persona, poi la tua app le dà la chiave dello spazio. Mandalo solo a lei.')}</Text>
           <Button label={t('Nascondi invito')} variant="secondary" compact fit onPress={() => setInvitation(undefined)} />
         </Inset>
       )}
@@ -447,7 +458,7 @@ function JoinSpaceCard({ busy, demo, run, onJoined, params, compact }: {
         const id = await joinSharedSpace(origin, code);
         setCode('');
         onJoined(id);
-      }, t('Sei entrato nello spazio.'))} />
+      }, t('Invito accettato. Lo spazio si apre appena il proprietario conferma il tuo ingresso.'))} />
     </Card>
   );
 }
@@ -455,11 +466,11 @@ function JoinSpaceCard({ busy, demo, run, onJoined, params, compact }: {
 function PrivacyCard() {
   const { t } = useLanguage();
   const lines = [
-    t('Il server vede solo dati cifrati: la chiave dello spazio è nota solo ai membri.'),
+    t('Il server vede solo dati cifrati: la chiave dello spazio è nota solo ai membri, e ogni membro la riceve cifrata con una chiave che solo il suo dispositivo conosce.'),
     t('Gli altri vedono solo i conti che sposti nello spazio, con i loro movimenti e chi li ha inseriti.'),
     t('Un trasferimento tra un tuo conto personale e lo spazio appare agli altri come entrata o uscita, senza nota e senza il conto personale.'),
     t('Il proprietario decide chi può modificare e chi può solo vedere; il server applica i permessi.'),
-    t('Revocare un membro cambia la chiave dello spazio: chi è stato revocato non riceve più nulla.'),
+    t('Revocare un membro, passare la proprietà o perdere un dispositivo del proprietario cambia la chiave dello spazio: chi è uscito non può leggere i dati nuovi.'),
   ];
   return (
     <Card>

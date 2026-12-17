@@ -298,6 +298,7 @@ export class LedgerArchive {
       spaceId: link.spaceId, memberId: link.memberId, linked: !!(link.origin && link.token && link.memberKey),
       revision: link.state.revision, problem: link.state.problem ?? null, syncedAt: link.state.syncedAt ?? null,
       pending: !!link.state.attempt, conflict: link.state.conflict?.rows ?? null, lastError: link.state.lastError ?? null, anchored: link.state.anchored ?? null,
+      awaiting: link.state.awaiting === true, rotationRequired: link.state.rotationRequired ?? null,
     }));
     return { preferences, budgets, valuations, spaces, spaceMembers, spaceIdentities, securities, brokerImports, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
       manualRates: await this.db.getAllAsync<{ account_id: string; date: string; currency: string; units_per_eur: string }>(
@@ -355,7 +356,7 @@ export class LedgerArchive {
 
   private async readSpaceLinks(): Promise<SpaceLink[]> {
     const rows = await this.db.getAllAsync<{ space_id: string; member_id: string; origin: string | null; token: string | null; member_key: string | null; state: string }>(
-      'SELECT space_id, member_id, origin, token, member_key, state FROM space_links ORDER BY space_id',
+      "SELECT space_id, member_id, origin, token, member_key, state FROM space_links WHERE space_id NOT LIKE 'pending-claim:%' ORDER BY space_id",
     );
     return rows.map(row => ({
       spaceId: row.space_id, memberId: row.member_id, origin: row.origin, token: row.token, memberKey: row.member_key,
@@ -432,13 +433,46 @@ export class LedgerArchive {
    * P8-01: stores the result of a space sync only if neither the archive nor the link changed since `expected` was read
    * (the same optimistic check as the personal sync). It never touches the personal sync checkpoint.
    */
-  applySpaceSync(expected: { backup: string; link: SpaceLink }, state: SpaceLinkState, backup = expected.backup) {
+  applySpaceSync(expected: { backup: string; link: SpaceLink }, state: SpaceLinkState, backup = expected.backup, memberKey = expected.link.memberKey) {
     return this.atomic(async () => {
       const current = (await this.readSpaceLinks()).find(item => item.spaceId === expected.link.spaceId);
       if (!current || JSON.stringify(current) !== JSON.stringify(expected.link) || await this.buildBackup() !== expected.backup) return false;
       if (backup !== expected.backup) await this.replaceBackupTables(parseBackup(backup), true);
-      await this.writeSpaceLink({ ...current, state });
+      await this.writeSpaceLink({ ...current, memberKey, state });
       return true;
+    });
+  }
+
+  /**
+   * P8-01: an invitation being claimed: the credential and the new key pair are stored before the claim is sent, so a
+   * crash between the claim and the link does not lose the invitation. Kept apart from the real links.
+   */
+  pendingSpaceClaim(claim: string) {
+    return this.serial(async () => {
+      const [row] = await this.db.getAllAsync<{ token: string; member_key: string; state: string }>(
+        'SELECT token, member_key, state FROM space_links WHERE space_id = ?', `pending-claim:${claim}`,
+      );
+      return row ? { token: row.token, memberKey: row.member_key, ...JSON.parse(row.state) as { origin: string; inviteAuth: string; publicKey: string; proof: string } } : null;
+    });
+  }
+
+  savePendingSpaceClaim(claim: string, value: { token: string; memberKey: string; origin: string; inviteAuth: string; publicKey: string; proof: string }) {
+    return this.atomic(async () => {
+      const { token, memberKey, ...state } = value;
+      await this.db.runAsync(
+        `INSERT INTO space_links (space_id, member_id, origin, token, member_key, state) VALUES (?, '', ?, ?, ?, ?)
+         ON CONFLICT(space_id) DO NOTHING`,
+        `pending-claim:${claim}`, value.origin, token, memberKey, JSON.stringify(state),
+      );
+    });
+  }
+
+  /** P8-01: the claimed invitation becomes a real link in one step. */
+  completeSpaceClaim(claim: string, link: SpaceLink) {
+    return this.atomic(async () => {
+      if ((await this.readSpaceLinks()).some(item => item.spaceId === link.spaceId)) throw new Error('This device is already in this space');
+      await this.writeSpaceLink(link);
+      await this.db.runAsync('DELETE FROM space_links WHERE space_id = ?', `pending-claim:${claim}`);
     });
   }
 
