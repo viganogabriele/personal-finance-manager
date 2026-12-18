@@ -656,7 +656,8 @@ test('another device of the same person, with a copy older than the space, adopt
   await sync(server, side);
   await sync(server, side);
   assert.equal(server.spaces.get(alice.spaceId).revision, revision);
-  assert.equal((await second.snapshot()).entries.find(entry => entry.movement.id === 'mov-cross').movement.createdBy, alice.memberId);
+  // The account is private in that copy: it stays private here (personal sync brings the move later), untouched.
+  assert.equal((await second.snapshot()).accounts.find(item => item.id === 'acc-casa').spaceId, null);
 });
 
 test('a revoked member and the server cannot slip a key of their own into the next rotation', async t => {
@@ -717,4 +718,29 @@ test('an owner device is lost while a conflict is open: both are shown, and the 
   await sync(server, alice);
   assert.equal((await alice.archive.snapshot()).balances.get('acc-casa').minorUnits, 50000 - 2600);
   assert.equal((await bob.archive.spaceLinks())[0].state.ownerChain.epoch, 1);
+});
+
+test('a frozen copy moved back into the space never takes over the account the other member made private', async t => {
+  const { server, alice, bob } = await pair(t);
+  await alice.archive.assignAccountSpace('acc-casa', null);
+  await sync(server, alice);
+  await sync(server, bob);
+  await alice.archive.saveMovement({ id: 'mov-private', type: 'expense', date: '2026-12-09', accountId: 'acc-casa',
+    amount: { currency: 'EUR', minorUnits: 700 }, note: 'segreto' }, '', '');
+  await bob.archive.assignAccountSpace('acc-casa', bob.spaceId);
+  await sync(server, bob);
+  await sync(server, alice);
+  const aliceSnap = await alice.archive.snapshot();
+  assert.equal(aliceSnap.accounts.find(item => item.id === 'acc-casa').spaceId, null);
+  assert.equal(aliceSnap.balances.get('acc-casa').minorUnits, 49300);
+  assert.equal(aliceSnap.entries.some(entry => entry.movement.id === 'mov-private'), true);
+  // Alice keeps it private (her movement never travels) and does not take it away from Bob either.
+  const revision = server.spaces.get(alice.spaceId).revision;
+  await sync(server, alice);
+  await sync(server, alice);
+  assert.equal(server.spaces.get(alice.spaceId).revision, revision);
+  await sync(server, bob);
+  assert.equal((await bob.archive.snapshot()).accounts.find(item => item.id === 'acc-casa').spaceId, bob.spaceId);
+  assert.equal((await bob.archive.snapshot()).entries.some(entry => entry.movement.id === 'mov-private'), false);
+  for (const payload of server.seen) assert.equal(payload.includes('segreto'), false);
 });

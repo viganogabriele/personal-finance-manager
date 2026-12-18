@@ -172,12 +172,18 @@ export function applySharedSpaceBackup(localFullBackup: string, sharedSpaceBacku
   if (shared.accounts.some(row => row.space_id !== spaceId) || shared.spaces.some(row => row.id !== spaceId)) {
     throw new Error('The shared copy contains data of another space');
   }
-  const spaceAccountIds = new Set(shared.accounts.map(row => String(row.id)));
+  // An account that is private on this device (or in another space) is never taken into this space from the outside,
+  // and nothing on it is replaced or deleted: whoever made it private decides. The next extract leaves it out, so the
+  // shared copy drops it again.
+  const privateIds = new Set(local.accounts.filter(row => row.space_id !== spaceId).map(row => String(row.id)));
+  const sharedAccounts = shared.accounts.filter(row => !privateIds.has(String(row.id)));
+  const sharedMovements = shared.movements.filter(row => !touches(row, privateIds));
+  const spaceAccountIds = new Set(sharedAccounts.map(row => String(row.id)));
   // An account that left the space stays here as a private copy, frozen at the last shared state: nothing is deleted.
   const ownAccounts = local.accounts.filter(row => !spaceAccountIds.has(String(row.id)))
     .map(row => row.space_id === spaceId ? { ...row, space_id: null } : row);
   const ownIds = new Set(ownAccounts.map(row => String(row.id)));
-  const sharedById = new Map(shared.movements.map(row => [String(row.id), row]));
+  const sharedById = new Map(sharedMovements.map(row => [String(row.id), row]));
   // This person's own transfers stay as they are here; only their author, recorded in the space, is taken when this
   // copy has none (a copy made before the account joined the space), so the next extract does not send it back empty.
   const kept = local.movements.filter(row => !touches(row, spaceAccountIds) || touches(row, ownIds)).map(row => {
@@ -203,7 +209,7 @@ export function applySharedSpaceBackup(localFullBackup: string, sharedSpaceBacku
     added.push({ ...row, id, icon: null, color: null, archived: 0 });
   }
   const local_ = (id: string) => categoryIds.get(id) ?? id;
-  const incoming = shared.movements.filter(row => !keptIds.has(String(row.id))).map(row => {
+  const incoming = sharedMovements.filter(row => !keptIds.has(String(row.id))).map(row => {
     if (row.category_id === null) return row;
     const movement = JSON.parse(String(row.payload)) as Extract<Movement, { type: 'expense' | 'income' }>;
     const payload = {
@@ -218,13 +224,35 @@ export function applySharedSpaceBackup(localFullBackup: string, sharedSpaceBacku
     ...local,
     spaces: [...local.spaces.filter(row => row.id !== spaceId), ...shared.spaces],
     space_members: [...local.space_members.filter(row => row.space_id !== spaceId), ...shared.space_members],
-    accounts: [...ownAccounts, ...shared.accounts],
-    securities: [...local.securities.filter(row => !spaceAccountIds.has(String(row.account_id))), ...shared.securities],
+    accounts: [...ownAccounts, ...sharedAccounts],
+    securities: [...local.securities.filter(row => !spaceAccountIds.has(String(row.account_id))),
+      ...shared.securities.filter(row => spaceAccountIds.has(String(row.account_id)))],
     categories: [...local.categories, ...added],
     movements: [...kept, ...incoming],
   };
   pruneDanglingRows(merged);
   return serializeBackup(merged);
+}
+
+/**
+ * The shared copy as this device takes part in it: without the accounts that are private here (and what is on them).
+ * It is the base of the next merge, so an account kept private here is neither taken in nor removed for the others.
+ */
+export function visibleSharedCopy(sharedSpaceBackup: string, localFullBackup: string, spaceId: string) {
+  const local = parseBackup(localFullBackup);
+  const privateIds = new Set(local.accounts.filter(row => row.space_id !== spaceId).map(row => String(row.id)));
+  const tables = parseBackup(sharedSpaceBackup);
+  if (!tables.accounts.some(row => privateIds.has(String(row.id)))) return sharedSpaceBackup;
+  tables.accounts = tables.accounts.filter(row => !privateIds.has(String(row.id)));
+  tables.movements = tables.movements.filter(row => !touches(row, privateIds));
+  tables.securities = tables.securities.filter(row => !privateIds.has(String(row.account_id)));
+  const used = new Set(tables.movements.flatMap(row => {
+    const movement = JSON.parse(String(row.payload)) as Movement;
+    return movement.type === 'expense' || movement.type === 'income'
+      ? [movement.categoryId, ...(movement.categoryParts ?? []).map(part => part.categoryId)].filter(Boolean) : [];
+  }));
+  tables.categories = tables.categories.filter(row => used.has(String(row.id)));
+  return serializeBackup(tables);
 }
 
 /**
@@ -578,7 +606,8 @@ export async function syncSpace(archive: LocalSpaces, transport: SpaceTransport,
         continue;
       }
       if (receipt.revision !== write.expected + 1) throw new Error('Invalid space sync receipt');
-      const done = { ...state, revision: receipt.revision, base: merged, attempt: null, problem: null, conflict: null, lastError: null, syncedAt };
+      const done = { ...state, revision: receipt.revision, base: visibleSharedCopy(merged, local.backup, spaceId), attempt: null, problem: null,
+        conflict: null, lastError: null, syncedAt };
       let current: string;
       try {
         current = mergeArchives(before, extractSharedSpaceBackup(local.backup, spaceId), merged);
@@ -642,7 +671,7 @@ export async function syncSpace(archive: LocalSpaces, transport: SpaceTransport,
       const settled = { ...state, ...keysState, revision: server.revision, problem: null, conflict: null, lastError: null, syncedAt,
         anchored: server.anchored };
       if (backupsEqual(merged, remote)) {
-        const done = await archive.applySpaceSync(local, { ...settled, base: remote, attempt: null },
+        const done = await archive.applySpaceSync(local, { ...settled, base: visibleSharedCopy(remote, local.backup, spaceId), attempt: null },
           applySharedSpaceBackup(local.backup, remote, spaceId), memberKey);
         // The hand-over is deleted from the server only once its keys are stored here.
         if (!done) continue;
@@ -813,7 +842,7 @@ export async function prepareSpaceRotation(archive: LocalSpaces, transport: Spac
     }
     // Roles and statuses may have changed on the server since the last sync; anything else must already be there.
     if (!backupsEqual(normalizeSpaceMembers(protectForeignTransfers(extractSharedSpaceBackup(local.backup, spaceId), remote, local.backup),
-      spaceId, server.members), remote)) {
+      spaceId, server.members), visibleSharedCopy(remote, local.backup, spaceId))) {
       throw new Error('Sync the space before changing its key');
     }
     const tables = parseBackup(remote);
@@ -842,7 +871,7 @@ export async function prepareSpaceRotation(archive: LocalSpaces, transport: Spac
       };
       const { [target ?? '']: _revoked, ...members } = { ...link.state.members, [link.memberId]: { box: ownBox, sign: identity } };
       const state: SpaceLinkState = {
-        ...link.state, revision: server.revision + 1, base: next, attempt: null, spaceKey: { version, key: bytesToHex(nextKey) },
+        ...link.state, revision: server.revision + 1, base: visibleSharedCopy(next, local.backup, spaceId), attempt: null, spaceKey: { version, key: bytesToHex(nextKey) },
         signingKey: signerKey, ownerChain: { epoch, memberId: link.memberId, identity },
         members, invites: pair ? {} : link.state.invites, pendingOwnerKey: undefined, pendingSigningKey: undefined, rotationRequired: null,
         problem: null, conflict: null, lastError: null, syncedAt: new Date().toISOString(),
