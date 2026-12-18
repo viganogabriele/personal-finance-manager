@@ -656,8 +656,9 @@ test('another device of the same person, with a copy older than the space, adopt
   await sync(server, side);
   await sync(server, side);
   assert.equal(server.spaces.get(alice.spaceId).revision, revision);
-  // The account is private in that copy: it stays private here (personal sync brings the move later), untouched.
-  assert.equal((await second.snapshot()).accounts.find(item => item.id === 'acc-casa').spaceId, null);
+  // A stale copy (nothing on the account that the space lacks) is taken back into the space, with the author.
+  assert.equal((await second.snapshot()).accounts.find(item => item.id === 'acc-casa').spaceId, alice.spaceId);
+  assert.equal((await second.snapshot()).entries.find(entry => entry.movement.id === 'mov-cross').movement.createdBy, alice.memberId);
 });
 
 test('a revoked member and the server cannot slip a key of their own into the next rotation', async t => {
@@ -802,4 +803,18 @@ test('a pending claim that can no longer be used is deleted with its private key
     publicKey: 'ef'.repeat(32), proof: '01'.repeat(32), signingKey: 'ef'.repeat(32), signingPrivateKey: 'ab'.repeat(32) });
   await archive.removePendingSpaceClaim('claim-x');
   assert.equal(await archive.pendingSpaceClaim('claim-x'), null);
+});
+
+test('rejoining after a restore keeps an account private when it has movements the space never had', async t => {
+  const { server, alice } = await pair(t);
+  await alice.archive.assignAccountSpace('acc-casa', null);
+  await alice.archive.saveMovement({ id: 'mov-private', type: 'expense', date: '2026-12-09', accountId: 'acc-casa',
+    amount: { currency: 'EUR', minorUnits: 700 }, note: 'segreto' }, '', '');
+  // The restore resets the space base before the move reached the space.
+  await alice.archive.restoreBackup(await alice.archive.exportBackup());
+  await sync(server, alice);
+  const snap = await alice.archive.snapshot();
+  assert.equal(snap.accounts.find(item => item.id === 'acc-casa').spaceId, null);
+  assert.equal(snap.entries.some(entry => entry.movement.id === 'mov-private'), true);
+  for (const payload of server.seen) assert.equal(payload.includes('segreto'), false);
 });

@@ -166,7 +166,7 @@ export function pruneDanglingRows(tables: BackupTables) {
  * them (the member's own transfers to or from the space), stay exactly as they are on this device. An account that is
  * no longer in the copy (someone took it out of the space) becomes a private account here, with its history.
  */
-export function applySharedSpaceBackup(localFullBackup: string, sharedSpaceBackup: string, spaceId: string): string {
+export function applySharedSpaceBackup(localFullBackup: string, sharedSpaceBackup: string, spaceId: string, options: { rejoin?: boolean } = {}): string {
   const local = parseBackup(localFullBackup);
   const shared = parseBackup(sharedSpaceBackup);
   if (shared.accounts.some(row => row.space_id !== spaceId) || shared.spaces.some(row => row.id !== spaceId)) {
@@ -175,7 +175,7 @@ export function applySharedSpaceBackup(localFullBackup: string, sharedSpaceBacku
   // An account that is private on this device (or in another space) is never taken into this space from the outside,
   // and nothing on it is replaced or deleted: whoever made it private decides. The next extract leaves it out, so the
   // shared copy drops it again.
-  const privateIds = new Set(local.accounts.filter(row => row.space_id !== spaceId).map(row => String(row.id)));
+  const privateIds = privateAccountIds(local, shared, spaceId, options.rejoin === true);
   const sharedAccounts = shared.accounts.filter(row => !privateIds.has(String(row.id)));
   const sharedMovements = shared.movements.filter(row => !touches(row, privateIds));
   const spaceAccountIds = new Set(sharedAccounts.map(row => String(row.id)));
@@ -235,13 +235,31 @@ export function applySharedSpaceBackup(localFullBackup: string, sharedSpaceBacku
 }
 
 /**
+ * Accounts this device keeps out of the space. When it rejoins (no verified base: a new link, or a restored or adopted
+ * archive), an account that is private here but shared in the copy is a stale copy and is taken back, unless this
+ * device has movements on it that the space never had: then someone made it private on purpose, and it stays so.
+ */
+function privateAccountIds(local: BackupTables, shared: BackupTables, spaceId: string, rejoin: boolean) {
+  const ids = new Set(local.accounts.filter(row => row.space_id !== spaceId).map(row => String(row.id)));
+  if (!rejoin) return ids;
+  const sharedIds = new Set(shared.movements.map(row => String(row.id)));
+  for (const account of shared.accounts) {
+    const id = String(account.id);
+    if (!ids.has(id)) continue;
+    const own = new Set([id]);
+    if (local.movements.every(row => !touches(row, own) || sharedIds.has(String(row.id)))) ids.delete(id);
+  }
+  return ids;
+}
+
+/**
  * The shared copy as this device takes part in it: without the accounts that are private here (and what is on them).
  * It is the base of the next merge, so an account kept private here is neither taken in nor removed for the others.
  */
-export function visibleSharedCopy(sharedSpaceBackup: string, localFullBackup: string, spaceId: string) {
+export function visibleSharedCopy(sharedSpaceBackup: string, localFullBackup: string, spaceId: string, rejoin = false) {
   const local = parseBackup(localFullBackup);
-  const privateIds = new Set(local.accounts.filter(row => row.space_id !== spaceId).map(row => String(row.id)));
   const tables = parseBackup(sharedSpaceBackup);
+  const privateIds = privateAccountIds(local, tables, spaceId, rejoin);
   if (!tables.accounts.some(row => privateIds.has(String(row.id)))) return sharedSpaceBackup;
   tables.accounts = tables.accounts.filter(row => !privateIds.has(String(row.id)));
   tables.movements = tables.movements.filter(row => !touches(row, privateIds));
@@ -683,8 +701,9 @@ export async function syncSpace(archive: LocalSpaces, transport: SpaceTransport,
       const settled = { ...state, ...keysState, revision: server.revision, problem: null, conflict: null, lastError: null, syncedAt,
         anchored: server.anchored };
       if (backupsEqual(merged, remote)) {
-        const done = await archive.applySpaceSync(local, { ...settled, base: visibleSharedCopy(remote, local.backup, spaceId), attempt: null },
-          applySharedSpaceBackup(local.backup, remote, spaceId), memberKey);
+        const rejoin = state.base === null;
+        const done = await archive.applySpaceSync(local, { ...settled, base: visibleSharedCopy(remote, local.backup, spaceId, rejoin), attempt: null },
+          applySharedSpaceBackup(local.backup, remote, spaceId, { rejoin }), memberKey);
         // The hand-over is deleted from the server only once its keys are stored here.
         if (!done) continue;
         if (handoff && transport.ack) await transport.ack({ handoff: true });
