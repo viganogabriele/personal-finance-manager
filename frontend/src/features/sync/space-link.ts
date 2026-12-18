@@ -17,7 +17,15 @@ export type SpaceLinkState = {
   /** The member joined and waits for the owner to give it the space key. */
   awaiting?: boolean;
   /** Owner: the members' public keys it checked (registration proof, or the previous owner's hand-over). */
-  members?: Record<string, string>;
+  members?: Record<string, { box: string; sign: string }>;
+  /** This member's Ed25519 private key (hex): its identity if it becomes owner. Never sent anywhere. */
+  signingKey?: string;
+  /** The owner identity this member pinned: at its first grant, then each newer one signed by the previous. */
+  ownerChain?: { epoch: number; memberId: string; identity: string };
+  /** Owner: a new identity key kept aside while its replacement is on its way to the server. */
+  pendingSigningKey?: string;
+  /** An owner device was revoked: the server keeps this member's changes out until the owner sets a new key. */
+  rotationPending?: boolean;
   /** Owner: the secret of each pending invitation, until that member got the space key. */
   invites?: Record<string, string>;
   /** Owner: a new private key kept aside while its replacement is on its way to the server. */

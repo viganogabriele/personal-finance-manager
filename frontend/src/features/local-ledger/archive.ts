@@ -452,11 +452,11 @@ export class LedgerArchive {
       const [row] = await this.db.getAllAsync<{ token: string; member_key: string; state: string }>(
         'SELECT token, member_key, state FROM space_links WHERE space_id = ?', `pending-claim:${claim}`,
       );
-      return row ? { token: row.token, memberKey: row.member_key, ...JSON.parse(row.state) as { origin: string; inviteAuth: string; publicKey: string; proof: string } } : null;
+      return row ? { token: row.token, memberKey: row.member_key, ...JSON.parse(row.state) as { origin: string; inviteAuth: string; publicKey: string; proof: string; signingKey: string; signingPrivateKey: string } } : null;
     });
   }
 
-  savePendingSpaceClaim(claim: string, value: { token: string; memberKey: string; origin: string; inviteAuth: string; publicKey: string; proof: string }) {
+  savePendingSpaceClaim(claim: string, value: { token: string; memberKey: string; origin: string; inviteAuth: string; publicKey: string; proof: string; signingKey: string; signingPrivateKey: string }) {
     return this.atomic(async () => {
       const { token, memberKey, ...state } = value;
       await this.db.runAsync(

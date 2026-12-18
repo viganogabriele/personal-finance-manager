@@ -1,4 +1,4 @@
-import { x25519 } from '@noble/curves/ed25519.js';
+import { ed25519, x25519 } from '@noble/curves/ed25519.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
@@ -69,14 +69,46 @@ export function sameMac(expected: string, received: unknown) {
   return difference === 0;
 }
 
-/** What each proof says, bound to the space, the member and the version. */
+/** An owner identity (Ed25519): members pin it when they join and accept only what it signs. */
+export function newSigningKeyPair(random: (size: number) => Uint8Array) {
+  const privateKey = random(32);
+  return { privateKey, publicKey: bytesToHex(ed25519.getPublicKey(privateKey)) };
+}
+
+export function signingPublicKeyOf(privateKey: Uint8Array) {
+  return bytesToHex(ed25519.getPublicKey(privateKey));
+}
+
+export function sign(privateKeyHex: string, message: string) {
+  const privateKey = hexToBytes(privateKeyHex);
+  try { return bytesToHex(ed25519.sign(encoder.encode(message), privateKey)); }
+  finally { privateKey.fill(0); }
+}
+
+export function verifySignature(publicKey: string, message: string, signature: unknown) {
+  if (!isPublicKey(publicKey) || typeof signature !== 'string' || !/^[0-9a-f]{128}$/.test(signature)) return false;
+  try { return ed25519.verify(hexToBytes(signature), encoder.encode(message), hexToBytes(publicKey)); }
+  catch { return false; }
+}
+
+/** What a signature or a proof says about a space key, without revealing it. */
+export function keyCommitment(spaceId: string, version: number, key: Uint8Array) {
+  return bytesToHex(sha256(encoder.encode(`quadra-space-key:${spaceId}:${version}:${bytesToHex(key)}`)));
+}
+
+/** What each proof says, bound to the space, the member, the version and the owner identity. */
 export const proofMessage = {
-  /** The member registers its public key with the invitation secret. */
-  register: (publicKey: string) => `quadra-space-register:${publicKey}`,
-  /** The owner grants the current space key to a new member, with the same invitation secret. */
-  grant: (spaceId: string, memberId: string, version: number, key: Uint8Array) => `quadra-space-grant:${spaceId}:${memberId}:${version}:${bytesToHex(key)}`,
-  /** A new space key, proven with the previous one: members accept it only if they trusted the previous one. */
-  rotate: (spaceId: string, version: number, key: Uint8Array) => `quadra-space-rotate:${spaceId}:${version}:${bytesToHex(key)}`,
-  /** The members' public keys handed to the new owner, proven with the current space key. */
-  handoff: (spaceId: string, payload: string) => `quadra-space-handoff:${spaceId}:${payload}`,
+  /** The member registers its two public keys with the invitation secret. */
+  register: (spaceId: string, memberId: string, expiresAt: string, publicKey: string, signingKey: string) =>
+    `quadra-space-register:${spaceId}:${memberId}:${expiresAt}:${publicKey}:${signingKey}`,
+  /** The owner grants the space key to a new member, with the same secret; the member pins the owner identity named here. */
+  grant: (spaceId: string, memberId: string, version: number, key: Uint8Array, epoch: number, identity: string) =>
+    `quadra-space-grant:${spaceId}:${memberId}:${version}:${keyCommitment(spaceId, version, key)}:${epoch}:${identity}`,
+  /** A new space key, signed by the owner identity of that epoch. */
+  rotate: (spaceId: string, version: number, key: Uint8Array, epoch: number) =>
+    `quadra-space-rotate:${spaceId}:${version}:${keyCommitment(spaceId, version, key)}:${epoch}`,
+  /** A new owner identity (a hand-over, or a lost owner device), signed by the previous one. */
+  owner: (spaceId: string, epoch: number, memberId: string, identity: string) => `quadra-space-owner:${spaceId}:${epoch}:${memberId}:${identity}`,
+  /** The members' public keys handed to the new owner, signed by the previous owner identity. */
+  handoff: (spaceId: string, epoch: number, payload: string) => `quadra-space-handoff:${spaceId}:${epoch}:${payload}`,
 };

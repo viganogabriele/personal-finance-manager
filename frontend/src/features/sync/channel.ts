@@ -38,14 +38,18 @@ export type SpaceSnapshot = {
   role: SpaceMemberInfo['role'];
   /** The space key of every version this member was given, sealed to its public key. */
   keys: { version: number; envelope: SyncEnvelope; grantProof: string | null }[];
-  /** For each key version after the first: its proof made with the previous key. */
-  proofs: Record<string, string>;
+  /** For each key version after the first: the owner identity's signature, and that identity's epoch. */
+  proofs: Record<string, { epoch: number; signature: string }>;
+  /** The owner identities, each one signed by the previous. */
+  ownerChain: { epoch: number; memberId: string; identity: string; signature: string | null }[];
+  /** An owner device was revoked and the key has not changed yet: only the owner writes. */
+  rotationPending: boolean;
   members: SpaceMemberInfo[];
   /** Owner only. */
   anchored?: boolean;
   handoff?: SyncEnvelope | null;
   rotationRequired?: 'transfer' | 'device' | null;
-  pending?: { memberId: string; publicKey: string; proof: string }[];
+  pending?: { memberId: string; publicKey: string; signingKey: string; proof: string; expiresAt: string | null }[];
   publicKeys?: Record<string, string>;
 };
 const roles = ['owner', 'editor', 'viewer'];
@@ -58,19 +62,24 @@ function parseSpaceSnapshot(value: SpaceSnapshot): SpaceSnapshot {
       || !Array.isArray(value.members) || value.members.some(member => typeof member?.id !== 'string'
         || !roles.includes(member.role) || !statuses.includes(member.status))
       || !Array.isArray(value.keys) || value.keys.some(key => !Number.isSafeInteger(key?.version))
-      || !value.proofs || typeof value.proofs !== 'object') {
+      || !value.proofs || typeof value.proofs !== 'object' || !Array.isArray(value.ownerChain)) {
     throw new Error('Invalid space snapshot');
   }
   return {
     id: value.id, revision: value.revision, keyVersion: value.keyVersion, envelope: parseSyncEnvelope(value.envelope),
     memberId: value.memberId, role: value.role,
     keys: value.keys.map(key => ({ version: key.version, envelope: parseSyncEnvelope(key.envelope), grantProof: hex64(key.grantProof) ? key.grantProof : null })),
-    proofs: Object.fromEntries(Object.entries(value.proofs).filter(([, proof]) => hex64(proof))),
+    proofs: Object.fromEntries(Object.entries(value.proofs).filter(([, proof]) => Number.isSafeInteger(proof?.epoch) && typeof proof?.signature === 'string')
+      .map(([version, proof]) => [version, { epoch: proof.epoch, signature: proof.signature }])),
+    ownerChain: value.ownerChain.filter(entry => Number.isSafeInteger(entry?.epoch) && typeof entry.memberId === 'string' && hex64(entry.identity))
+      .map(({ epoch, memberId, identity, signature }) => ({ epoch, memberId, identity, signature: typeof signature === 'string' ? signature : null })),
+    rotationPending: value.rotationPending === true,
     members: value.members.map(({ id, role, status, granted }) => ({ id, role, status, granted: granted === true })),
     ...(value.role === 'owner' ? {
       anchored: value.anchored === true, handoff: value.handoff ? parseSyncEnvelope(value.handoff) : null,
       rotationRequired: value.rotationRequired === 'transfer' || value.rotationRequired === 'device' ? value.rotationRequired : null,
-      pending: (value.pending ?? []).filter(item => typeof item?.memberId === 'string' && hex64(item.publicKey) && hex64(item.proof)),
+      pending: (value.pending ?? []).filter(item => typeof item?.memberId === 'string' && hex64(item.publicKey) && hex64(item.signingKey) && hex64(item.proof))
+        .map(item => ({ ...item, expiresAt: typeof item.expiresAt === 'string' ? item.expiresAt : null })),
       publicKeys: Object.fromEntries(Object.entries(value.publicKeys ?? {}).filter(([, key]) => hex64(key))),
     } : {}),
   };
@@ -128,17 +137,17 @@ export function syncChannel(origin: string, token: string, request: typeof fetch
       send<{ archiveId: string }>('/sealed/family/claim', { ...provisioning, token: clientToken }),
     revokeFamily: (id: string) => send<{ revoked: true }>('/sealed/family/revoke', { id }),
     // P8-01 · Shared spaces. `token` is the personal device credential for createSpace, the member credential otherwise.
-    createSpace: (input: { id: string; memberId: string; token: string; publicKey: string; envelope: SyncEnvelope; key: SyncEnvelope; vault: SyncEnvelope }) =>
+    createSpace: (input: { id: string; memberId: string; token: string; publicKey: string; signingKey: string; envelope: SyncEnvelope; key: SyncEnvelope; vault: SyncEnvelope }) =>
       send<{ spaceId: string; memberId: string; revision: number }>('/sealed/spaces/create', input),
     ownedSpaces: () => send<{ spaces: { id: string; memberId: string; vault: SyncEnvelope | null; rotationRequired: 'transfer' | 'device' | null }[] }>('/sealed/spaces/owned'),
     linkOwnerDevice: (input: { spaceId: string; token: string }) => send<{ memberId: string }>('/sealed/spaces/owner-link', input),
     saveOwnerVault: (input: { spaceId: string; vault: SyncEnvelope }) => send<{ saved: true }>('/sealed/spaces/vault', input),
     anchorSpace: (input: { token: string; vault: SyncEnvelope }) => send<{ spaceId: string }>('/sealed/spaces/anchor', input),
-    peekSpace: (input: { claim: string }) => send<{ spaceId: string }>('/sealed/spaces/peek', input, false),
-    claimSpace: (input: { claim: string; token: string; publicKey: string; proof: string }) =>
+    peekSpace: (input: { claim: string }) => send<{ spaceId: string; memberId: string; expiresAt: string }>('/sealed/spaces/peek', input, false),
+    claimSpace: (input: { claim: string; token: string; publicKey: string; signingKey: string; proof: string }) =>
       send<{ spaceId: string; memberId: string; role: SpaceMemberInfo['role'] }>('/sealed/spaces/claim', input, false),
     ackSpace: (input: { handoff: true }) => send<{ acknowledged: true }>('/sealed/space/ack', input),
-    transferSpace: (input: { memberId: string; handoff: SyncEnvelope }) => send<{ memberId: string }>('/sealed/space/transfer', input),
+    transferSpace: (input: { memberId: string; handoff: SyncEnvelope; identitySignature: string }) => send<{ memberId: string }>('/sealed/space/transfer', input),
     pullSpace: async () => parseSpaceSnapshot(await send<SpaceSnapshot>('/sealed/space')),
     pushSpace: (write: SealedWrite) => send<{ revision: number }>('/sealed/space', write),
     inviteToSpace: (input: { memberId: string; role: 'editor' | 'viewer'; claim: string }) =>
@@ -147,7 +156,7 @@ export function syncChannel(origin: string, token: string, request: typeof fetch
       send<{ memberId: string }>('/sealed/space/grant', input),
     setSpaceRole: (input: { memberId: string; role: 'editor' | 'viewer' }) =>
       send<{ memberId: string; role: string }>('/sealed/space/role', input),
-    rotateSpace: (input: { id: string; memberId?: string; expected: number; keyVersion: number; envelope: SyncEnvelope; proof: string;
-      keys: { memberId: string; key: SyncEnvelope }[]; publicKey?: string }) => send<{ revision: number }>('/sealed/space/rotate', input),
+    rotateSpace: (input: { id: string; memberId?: string; expected: number; keyVersion: number; envelope: SyncEnvelope; signature: string; epoch: number;
+      keys: { memberId: string; key: SyncEnvelope }[]; publicKey?: string; identity?: string; identitySignature?: string }) => send<{ revision: number }>('/sealed/space/rotate', input),
   };
 }

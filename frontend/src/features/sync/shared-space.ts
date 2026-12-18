@@ -12,7 +12,7 @@ import type { LedgerArchive } from '../local-ledger/archive.ts';
 import { SyncHttpError } from './channel.ts';
 import type { SpaceMemberInfo, SpaceSnapshot } from './channel.ts';
 import { encodeDeviceToken } from './device-token.ts';
-import { mac, newMemberKeyPair, openWithPrivateKey, proofMessage, publicKeyOf, sameMac, sealToPublicKey } from './space-crypto.ts';
+import { mac, newMemberKeyPair, newSigningKeyPair, openWithPrivateKey, proofMessage, publicKeyOf, sameMac, sealToPublicKey, sign, signingPublicKeyOf, verifySignature } from './space-crypto.ts';
 import { ArchiveMergeConflict, backupsEqual, mergeArchives, resolveRowConflicts } from './merge.ts';
 import type { SpaceLink, SpaceLinkState, SpaceWrite } from './space-link.ts';
 
@@ -46,8 +46,8 @@ export type SpaceTransport = {
 };
 
 export type SpaceRotation = {
-  id: string; memberId?: string; expected: number; keyVersion: number; envelope: SyncEnvelope; proof: string;
-  keys: { memberId: string; key: SyncEnvelope }[]; publicKey?: string;
+  id: string; memberId?: string; expected: number; keyVersion: number; envelope: SyncEnvelope; signature: string; epoch: number;
+  keys: { memberId: string; key: SyncEnvelope }[]; publicKey?: string; identity?: string; identitySignature?: string;
 };
 export type SpaceRandomness = { id: () => string; random: (size: number) => Uint8Array };
 type LocalSpaces = Pick<LedgerArchive, 'spaceSyncSnapshot' | 'applySpaceSync' | 'patchSpaceLinkState'>;
@@ -281,17 +281,23 @@ export function deriveSpaceInvitation(code: string) {
   } finally { secret.fill(0); }
 }
 
-/** What the invitee sends with its claim: a fresh key pair of its own (the private key never leaves this device). */
-export function prepareSpaceClaim(code: string, randomness: SpaceRandomness) {
+/**
+ * What the invitee sends with its claim: two fresh key pairs of its own (X25519 to receive the space key, Ed25519 to be
+ * able to become owner one day). The private keys never leave this device. The registration proof is bound to the
+ * space, the member id and the expiry the server announced for this invitation.
+ */
+export function prepareSpaceClaim(code: string, invitation: { spaceId: string; memberId: string; expiresAt: string }, randomness: SpaceRandomness) {
   const { claim, auth } = deriveSpaceInvitation(code);
   try {
     const pair = newMemberKeyPair(randomness.random);
+    const signing = newSigningKeyPair(randomness.random);
     try {
       return {
-        claim, publicKey: pair.publicKey, proof: mac(auth, proofMessage.register(pair.publicKey)),
-        memberKey: bytesToHex(pair.privateKey), inviteAuth: bytesToHex(auth),
+        claim, publicKey: pair.publicKey, signingKey: signing.publicKey,
+        proof: mac(auth, proofMessage.register(invitation.spaceId, invitation.memberId, invitation.expiresAt, pair.publicKey, signing.publicKey)),
+        memberKey: bytesToHex(pair.privateKey), signingPrivateKey: bytesToHex(signing.privateKey), inviteAuth: bytesToHex(auth),
       };
-    } finally { pair.privateKey.fill(0); }
+    } finally { pair.privateKey.fill(0); signing.privateKey.fill(0); }
   } finally { auth.fill(0); }
 }
 
@@ -302,6 +308,11 @@ export class SpaceRevokedError extends Error {
 /** The member joined, and waits for the owner to check its key and give it the space key. */
 export class SpaceAwaitingError extends Error {
   constructor() { super('Waiting for the owner to confirm this member'); }
+}
+
+/** An owner device was revoked: members keep their changes here until the owner sets a new key. */
+export class SpaceRotationPendingError extends Error {
+  constructor() { super('Waiting for the owner to change the space key'); }
 }
 
 /** Two members changed the same rows; the member chooses which version to keep (see syncSpace `resolve`). */
@@ -321,62 +332,103 @@ export class SpaceAlreadyJoinedError extends Error {
   constructor() { super('This device is already in this space'); }
 }
 
+export class UnverifiedSpaceKeyError extends Error {
+  constructor(reason: string) { super(`Unverified space key: ${reason}`); }
+}
+
 export function memberKeyOf(link: Pick<SpaceLink, 'memberKey'>) {
   if (!link.memberKey || !/^[0-9a-f]{64}$/.test(link.memberKey)) throw new Error('This device is not linked to the space');
   return hexToBytes(link.memberKey);
 }
 
 const equalBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((value, index) => value === b[index]);
+type Pinned = NonNullable<SpaceLinkState['ownerChain']>;
 
 /**
- * The current space key, accepted only through a chain this member can check: its first grant (proven with the
- * invitation secret) or the last key it trusted, then each newer key proven with the previous one. A key the server
- * made up, or a key from a version this member skipped, is refused.
+ * The owner identities this member accepts: the one it pinned (at its first grant, or the last one it checked), then
+ * each newer one only if the previous identity signed it. A chain the server rewrote, or a link with a bad signature,
+ * stops the sync.
+ */
+function verifiedOwnerChain(server: SpaceSnapshot, pinned: Pinned | null | undefined) {
+  const identities = new Map<number, string>();
+  if (!pinned) return { identities, pinned: null };
+  identities.set(pinned.epoch, pinned.identity);
+  let current = pinned;
+  for (const entry of [...server.ownerChain].sort((a, b) => a.epoch - b.epoch)) {
+    if (entry.epoch < current.epoch) continue;
+    if (entry.epoch === current.epoch) {
+      if (entry.identity !== current.identity) throw new UnverifiedSpaceKeyError('owner identity changed');
+      continue;
+    }
+    if (entry.epoch !== current.epoch + 1
+        || !verifySignature(current.identity, proofMessage.owner(server.id, entry.epoch, entry.memberId, entry.identity), entry.signature)) {
+      throw new UnverifiedSpaceKeyError('owner identity not signed by the previous one');
+    }
+    current = { epoch: entry.epoch, memberId: entry.memberId, identity: entry.identity };
+    identities.set(current.epoch, current.identity);
+  }
+  return { identities, pinned: current };
+}
+
+/**
+ * The current space key, accepted only if the pinned owner identity vouches for it: the first grant is proven with the
+ * invitation secret (which also names the owner identity to pin), every newer key is signed by the owner identity of
+ * its epoch, and epochs never go back. Knowing an older key (a revoked member does) is not enough to slip in a new one.
  */
 function trustedSpaceKey(server: SpaceSnapshot, link: SpaceLink, privateKey: Uint8Array) {
   const scope = (version: number) => ({ spaceKey: version, member: link.memberId });
   const keys = [...server.keys].sort((a, b) => a.version - b.version);
   let known = link.state.spaceKey ? { version: link.state.spaceKey.version, key: hexToBytes(link.state.spaceKey.key) } : null;
-  if (known && known.version > server.keyVersion) throw new Error('The server returned a previous space key');
-  if (!known) {
+  let pinned: Pinned | null = link.state.ownerChain ?? null;
+  if (known && known.version > server.keyVersion) throw new UnverifiedSpaceKeyError('previous key version');
+  if (!known || !pinned) {
     const first = keys[0];
     if (!first) throw new SpaceAwaitingError();
-    if (!link.state.inviteAuth || !first.grantProof) throw new Error('Unverified space key');
+    if (!link.state.inviteAuth || !first.grantProof) throw new UnverifiedSpaceKeyError('missing grant proof');
     const key = openWithPrivateKey(first.envelope, privateKey, link.spaceId, scope(first.version));
     const auth = hexToBytes(link.state.inviteAuth);
     try {
-      if (!sameMac(mac(auth, proofMessage.grant(link.spaceId, link.memberId, first.version, key)), first.grantProof)) {
-        throw new Error('Unverified space key');
-      }
+      // The grant names the owner identity; the invitation secret proves it, so the server cannot swap it.
+      const named = server.ownerChain.find(entry => sameMac(mac(auth, proofMessage.grant(link.spaceId, link.memberId, first.version, key, entry.epoch, entry.identity)),
+        first.grantProof));
+      if (!named) throw new UnverifiedSpaceKeyError('grant proof');
+      pinned = { epoch: named.epoch, memberId: named.memberId, identity: named.identity };
     } finally { auth.fill(0); }
     known = { version: first.version, key };
   }
+  const chain = verifiedOwnerChain(server, pinned);
+  let epoch = pinned.epoch;
   for (const entry of keys) {
     if (entry.version < known.version) continue;
     const key = openWithPrivateKey(entry.envelope, privateKey, link.spaceId, scope(entry.version));
     if (entry.version === known.version) {
-      if (!equalBytes(key, known.key)) throw new Error('Unverified space key');
+      if (!equalBytes(key, known.key)) throw new UnverifiedSpaceKeyError('different key for a known version');
       continue;
     }
-    if (entry.version !== known.version + 1
-        || !sameMac(mac(known.key, proofMessage.rotate(link.spaceId, entry.version, key)), server.proofs[String(entry.version)])) {
-      throw new Error('Unverified space key');
+    const proof = server.proofs[String(entry.version)];
+    const identity = proof && chain.identities.get(proof.epoch);
+    if (!proof || !identity || proof.epoch < epoch
+        || !verifySignature(identity, proofMessage.rotate(link.spaceId, entry.version, key, proof.epoch), proof.signature)) {
+      throw new UnverifiedSpaceKeyError('rotation not signed by the owner');
     }
+    epoch = proof.epoch;
     known = { version: entry.version, key };
   }
   if (known.version !== server.keyVersion) throw new SpaceAwaitingError();
-  return known;
+  return { ...known, chain };
 }
 
 /**
- * The owner's private key in use: after a lost response to an owner key replacement, the new one (kept aside before
- * sending) is taken as soon as the server shows its public key.
+ * The owner's private keys in use: after a lost response to an owner key replacement, the new ones (kept aside before
+ * sending) are taken as soon as the server shows the new public key.
  */
-function ownerPrivateKey(server: SpaceSnapshot, link: SpaceLink) {
+function ownerKeysInUse(server: SpaceSnapshot, link: SpaceLink) {
   const pending = link.state.pendingOwnerKey;
-  if (pending && server.role === 'owner' && server.publicKeys?.[link.memberId] === publicKeyOf(hexToBytes(pending))) return pending;
+  if (pending && link.state.pendingSigningKey && server.role === 'owner' && server.publicKeys?.[link.memberId] === publicKeyOf(hexToBytes(pending))) {
+    return { memberKey: pending, signingKey: link.state.pendingSigningKey };
+  }
   if (!link.memberKey) throw new Error('This device is not linked to the space');
-  return link.memberKey;
+  return { memberKey: link.memberKey, signingKey: link.state.signingKey };
 }
 
 async function readServer(transport: SpaceTransport, link: SpaceLink) {
@@ -389,13 +441,14 @@ async function readServer(transport: SpaceTransport, link: SpaceLink) {
   }
   if (server.id !== link.spaceId || server.memberId !== link.memberId) throw new Error('Unexpected space');
   if (server.revision < link.state.revision) throw new Error('The server returned a previous space revision');
-  const memberKey = ownerPrivateKey(server, link);
+  const { memberKey, signingKey } = ownerKeysInUse(server, link);
   const privateKey = memberKeyOf({ memberKey });
   try {
     const trusted = trustedSpaceKey(server, link, privateKey);
     try {
       const remote = normalizeSpaceMembers(openSharedSpaceBackup(server, trusted.key), link.spaceId, server.members);
-      return { server, key: trusted.key, remote, memberKey, spaceKey: { version: trusted.version, key: bytesToHex(trusted.key) } };
+      return { server, key: trusted.key, remote, memberKey, signingKey, ownerChain: trusted.chain,
+        spaceKey: { version: trusted.version, key: bytesToHex(trusted.key) } };
     } catch (error) {
       trusted.key.fill(0);
       throw error;
@@ -403,42 +456,49 @@ async function readServer(transport: SpaceTransport, link: SpaceLink) {
   } finally { privateKey.fill(0); }
 }
 
-/** Members' public keys handed over by the previous owner, sealed to this member and proven with the space key. */
-function receiveHandoff(server: SpaceSnapshot, link: SpaceLink, memberKey: string, key: Uint8Array) {
+type MemberKeys = NonNullable<SpaceLinkState['members']>;
+
+/** Members' public keys handed over by the previous owner, sealed to this member and signed by the previous identity. */
+function receiveHandoff(server: SpaceSnapshot, link: SpaceLink, memberKey: string, chain: ReturnType<typeof verifiedOwnerChain>) {
   if (server.role !== 'owner' || !server.handoff) return null;
   const privateKey = memberKeyOf({ memberKey });
   try {
     const bytes = openWithPrivateKey(server.handoff, privateKey, server.id, 'space-handoff');
     try {
-      const { members, proof } = JSON.parse(decoder.decode(bytes)) as { members: Record<string, string>; proof: string };
-      if (!sameMac(mac(key, proofMessage.handoff(server.id, JSON.stringify(members))), proof)) throw new Error('Unverified hand-over');
-      return Object.fromEntries(Object.entries(members).filter(([id, value]) => id !== link.memberId && /^[0-9a-f]{64}$/.test(value)));
+      const { members, epoch, signature } = JSON.parse(decoder.decode(bytes)) as { members: MemberKeys; epoch: number; signature: string };
+      const identity = chain.identities.get(epoch);
+      if (!identity || !verifySignature(identity, proofMessage.handoff(server.id, epoch, JSON.stringify(members)), signature)) {
+        throw new UnverifiedSpaceKeyError('hand-over not signed by the previous owner');
+      }
+      return Object.fromEntries(Object.entries(members).filter(([id, value]) => id !== link.memberId
+        && /^[0-9a-f]{64}$/.test(value?.box) && /^[0-9a-f]{64}$/.test(value?.sign)));
     } finally { bytes.fill(0); }
   } finally { privateKey.fill(0); }
 }
 
 /**
  * Owner: members that registered with a pending invitation of this device get the current space key, once their
- * registration proof checks out with the invitation secret. Their public key is stored before the grant is sent.
+ * registration proof checks out with the invitation secret. The grant proof names this owner's identity, which the new
+ * member pins. Their public keys are stored before the grant is sent.
  */
 async function grantPending(archive: LocalSpaces, transport: SpaceTransport, link: SpaceLink, server: SpaceSnapshot, key: Uint8Array,
-  randomness: SpaceRandomness) {
+  randomness: SpaceRandomness, pinned: Pinned | null) {
   let granted = false;
-  if (server.role !== 'owner' || !transport.grant) return granted;
+  if (server.role !== 'owner' || !transport.grant || !pinned) return granted;
   let members = { ...link.state.members };
   let invites = { ...link.state.invites };
   for (const pending of server.pending ?? []) {
-    const authHex = link.state.invites?.[pending.memberId];
-    if (!authHex) continue;
+    const authHex = invites[pending.memberId];
+    if (!authHex || !pending.expiresAt) continue;
     const auth = hexToBytes(authHex);
     try {
-      if (!sameMac(mac(auth, proofMessage.register(pending.publicKey)), pending.proof)) continue;
-      members = { ...members, [pending.memberId]: pending.publicKey };
+      if (!sameMac(mac(auth, proofMessage.register(link.spaceId, pending.memberId, pending.expiresAt, pending.publicKey, pending.signingKey)), pending.proof)) continue;
+      members = { ...members, [pending.memberId]: { box: pending.publicKey, sign: pending.signingKey } };
       await archive.patchSpaceLinkState(link.spaceId, { members });
       await transport.grant({
         memberId: pending.memberId, keyVersion: server.keyVersion,
         key: sealToPublicKey(key, pending.publicKey, randomness.random, link.spaceId, { spaceKey: server.keyVersion, member: pending.memberId }),
-        proof: mac(auth, proofMessage.grant(link.spaceId, pending.memberId, server.keyVersion, key)),
+        proof: mac(auth, proofMessage.grant(link.spaceId, pending.memberId, server.keyVersion, key, pinned.epoch, pinned.identity)),
       });
       const { [pending.memberId]: _granted, ...rest } = invites;
       invites = rest;
@@ -507,6 +567,11 @@ export async function syncSpace(archive: LocalSpaces, transport: SpaceTransport,
           await archive.applySpaceSync(local, { ...state, problem: 'revoked' });
           throw new SpaceRevokedError();
         }
+        if (error instanceof SyncHttpError && error.status === 409 && error.code === 'space_rotation_pending') {
+          // A lost owner device may know the current key: the change stays here until the owner sets a new key.
+          await archive.applySpaceSync(local, { ...state, attempt: null, rotationPending: true });
+          throw new SpaceRotationPendingError();
+        }
         if (!(error instanceof SyncHttpError && ((error.status === 409 && error.code === 'archive_changed') || error.status === 403))) throw error;
         // Someone wrote first, or this member can no longer write: read the server copy again.
         await archive.applySpaceSync(local, { ...state, attempt: null });
@@ -535,14 +600,18 @@ export async function syncSpace(archive: LocalSpaces, transport: SpaceTransport,
       if (error instanceof SpaceAwaitingError && !state.awaiting) await archive.patchSpaceLinkState(spaceId, { awaiting: true });
       throw error;
     }
-    const { server, key, remote, memberKey, spaceKey } = read;
+    const { server, key, remote, memberKey, signingKey, spaceKey, ownerChain } = read;
     try {
       // New members got the key: read everything again from the updated link.
-      if (await grantPending(archive, transport, link, server, key, randomness)) continue;
-      const handoff = receiveHandoff(server, link, memberKey, key);
-      const keysState = {
-        spaceKey, inviteAuth: undefined, awaiting: false, pendingOwnerKey: memberKey === link.memberKey ? state.pendingOwnerKey : undefined,
-        members: handoff ? { ...state.members, ...handoff } : state.members, invites: state.invites,
+      if (await grantPending(archive, transport, link, server, key, randomness, ownerChain.pinned)) continue;
+      const handoff = receiveHandoff(server, link, memberKey, ownerChain);
+      const replaced = memberKey !== link.memberKey;
+      const keysState: Partial<SpaceLinkState> = {
+        spaceKey, ownerChain: ownerChain.pinned ?? undefined, inviteAuth: undefined, awaiting: false,
+        pendingOwnerKey: replaced ? undefined : state.pendingOwnerKey, pendingSigningKey: replaced ? undefined : state.pendingSigningKey,
+        signingKey, members: handoff ? { ...state.members, ...handoff } : state.members, invites: state.invites,
+        // Persisted even when the sync stops on a conflict: the screen shows both, and the rotation runs once it is solved.
+        rotationRequired: server.rotationRequired ?? null, rotationPending: server.rotationPending,
       };
       const localSlice = protectForeignTransfers(extractSharedSpaceBackup(local.backup, spaceId), remote, local.backup);
       let merged: string;
@@ -571,7 +640,7 @@ export async function syncSpace(archive: LocalSpaces, transport: SpaceTransport,
         }
       }
       const settled = { ...state, ...keysState, revision: server.revision, problem: null, conflict: null, lastError: null, syncedAt,
-        anchored: server.anchored, rotationRequired: server.rotationRequired ?? null };
+        anchored: server.anchored };
       if (backupsEqual(merged, remote)) {
         const done = await archive.applySpaceSync(local, { ...settled, base: remote, attempt: null },
           applySharedSpaceBackup(local.backup, remote, spaceId), memberKey);
@@ -608,11 +677,12 @@ export function newSpaceBackup(space: { id: string; name: string; createdAt: str
 
 /**
  * What the owner's devices share through the server, sealed with a key only the owner's personal archive has: the
- * owner's private key, the last space key it trusts, the members' checked public keys and pending invitation secrets.
+ * owner's private keys (X25519 and the Ed25519 identity), the last space key and owner identity it checked, the members'
+ * checked public keys and pending invitation secrets.
  */
 export type OwnerVault = {
-  memberId: string; memberKey: string; spaceKey?: { version: number; key: string };
-  members: Record<string, string>; invites: Record<string, string>;
+  memberId: string; memberKey: string; signingKey?: string; spaceKey?: { version: number; key: string }; ownerChain?: Pinned;
+  members: MemberKeys; invites: Record<string, string>;
 };
 
 function ownerVaultKey(archiveKey: Uint8Array, spaceId: string) {
@@ -644,8 +714,8 @@ export function openOwnerVault(envelope: SyncEnvelope, archiveKey: Uint8Array, s
 /** The owner secrets a link holds, for the vault. */
 export function vaultOf(link: SpaceLink): OwnerVault | null {
   if (!link.memberKey) return null;
-  return { memberId: link.memberId, memberKey: link.memberKey, spaceKey: link.state.spaceKey,
-    members: { ...link.state.members }, invites: { ...link.state.invites } };
+  return { memberId: link.memberId, memberKey: link.memberKey, signingKey: link.state.signingKey, spaceKey: link.state.spaceKey,
+    ownerChain: link.state.ownerChain, members: { ...link.state.members }, invites: { ...link.state.invites } };
 }
 
 /** Everything the owner sends to create a space on the server, and the link this device keeps. */
@@ -655,14 +725,16 @@ export function prepareSpaceCreation(input: { name: string; ownerLabel: string; 
   const memberId = randomness.id();
   const token = encodeDeviceToken(randomness.random(32));
   const pair = newMemberKeyPair(randomness.random);
+  const signing = newSigningKeyPair(randomness.random);
   const spaceKey = randomness.random(32);
   try {
     const base = newSpaceBackup({ id: spaceId, name: input.name.trim(), createdAt: input.createdAt }, { memberId, label: input.ownerLabel.trim() });
     const link: SpaceLink = { spaceId, memberId, origin: input.origin, token, memberKey: bytesToHex(pair.privateKey),
-      state: { revision: 0, base, attempt: null, spaceKey: { version: 1, key: bytesToHex(spaceKey) }, members: { [memberId]: pair.publicKey },
-        invites: {}, problem: null, syncedAt: input.createdAt } };
+      state: { revision: 0, base, attempt: null, spaceKey: { version: 1, key: bytesToHex(spaceKey) },
+        signingKey: bytesToHex(signing.privateKey), ownerChain: { epoch: 0, memberId, identity: signing.publicKey },
+        members: { [memberId]: { box: pair.publicKey, sign: signing.publicKey } }, invites: {}, problem: null, syncedAt: input.createdAt } };
     const request = {
-      id: spaceId, memberId, token, publicKey: pair.publicKey,
+      id: spaceId, memberId, token, publicKey: pair.publicKey, signingKey: signing.publicKey,
       envelope: sealSharedSpaceBackup(base, spaceKey, randomness.random(12), spaceId, 0),
       key: sealToPublicKey(spaceKey, pair.publicKey, randomness.random, spaceId, { spaceKey: 1, member: memberId }),
       vault: sealOwnerVault(vaultOf(link)!, input.archiveKey, randomness.random(12), spaceId),
@@ -670,6 +742,7 @@ export function prepareSpaceCreation(input: { name: string; ownerLabel: string; 
     return { request, link };
   } finally {
     pair.privateKey.fill(0);
+    signing.privateKey.fill(0);
     spaceKey.fill(0);
   }
 }
@@ -687,40 +760,53 @@ export function prepareSpaceInvitation(randomness: SpaceRandomness) {
 }
 
 /**
- * Ownership hand-over: the new owner receives the members' public keys this owner checked (its own included, now as an
- * editor), sealed to the new owner and proven with the current space key, so the server cannot swap a key in.
+ * Ownership hand-over: this owner signs the new owner's identity (its checked Ed25519 key), and hands over the members'
+ * checked public keys, sealed to the new owner and signed too. Members accept the new owner only through that
+ * signature; the server cannot name another one.
  */
 export function prepareOwnershipTransfer(link: SpaceLink, target: string, randomness: SpaceRandomness) {
   const recipient = link.state.members?.[target];
-  if (!recipient || !link.memberKey || !link.state.spaceKey) throw new MissingMemberKeyError();
-  const members = { ...link.state.members, [link.memberId]: publicKeyOf(hexToBytes(link.memberKey)) };
-  const key = hexToBytes(link.state.spaceKey.key);
+  const pinned = link.state.ownerChain;
+  if (!recipient || !link.memberKey || !link.state.signingKey || !pinned) throw new MissingMemberKeyError();
+  const members = { ...link.state.members, [link.memberId]: { box: publicKeyOf(hexToBytes(link.memberKey)), sign: pinned.identity } };
   const payload = JSON.stringify(members);
-  const bytes = encoder.encode(JSON.stringify({ members, proof: mac(key, proofMessage.handoff(link.spaceId, payload)) }));
+  const bytes = encoder.encode(JSON.stringify({ members, epoch: pinned.epoch,
+    signature: sign(link.state.signingKey, proofMessage.handoff(link.spaceId, pinned.epoch, payload)) }));
   try {
-    return { memberId: target, handoff: sealToPublicKey(bytes, recipient, randomness.random, link.spaceId, 'space-handoff') };
-  } finally { key.fill(0); bytes.fill(0); }
+    return {
+      memberId: target,
+      handoff: sealToPublicKey(bytes, recipient.box, randomness.random, link.spaceId, 'space-handoff'),
+      identitySignature: sign(link.state.signingKey, proofMessage.owner(link.spaceId, pinned.epoch + 1, target, recipient.sign)),
+    };
+  } finally { bytes.fill(0); }
 }
 
 /**
- * A new space key: the copy sealed with it, a proof made with the previous key, and the key sealed to the public key
- * of every member that keeps access (a revoked member is left out). With `replaceOwnerKey` the owner also gets a new
- * key pair, kept aside on this device before anything is sent. The caller syncs first, so nothing local is pending.
+ * A new space key: the copy sealed with it, the owner identity's signature, and the key sealed to the public key of
+ * every member that keeps access (a revoked member is left out). With `replaceOwnerKey` the owner also gets new key
+ * pairs (box and identity), kept aside on this device before anything is sent; the previous identity signs the new
+ * one. The caller syncs first, so nothing local is pending.
  */
 export async function prepareSpaceRotation(archive: LocalSpaces, transport: SpaceTransport, spaceId: string, randomness: SpaceRandomness,
   options: { revoke?: string; replaceOwnerKey?: boolean } = {}) {
   let local = await archive.spaceSyncSnapshot(spaceId);
   if (local.link.state.attempt) throw new Error('Sync the space before changing its key');
   let pair: ReturnType<typeof newMemberKeyPair> | null = null;
+  let signing: ReturnType<typeof newSigningKeyPair> | null = null;
   if (options.replaceOwnerKey) {
     pair = newMemberKeyPair(randomness.random);
-    await archive.patchSpaceLinkState(spaceId, { pendingOwnerKey: bytesToHex(pair.privateKey) });
+    signing = newSigningKeyPair(randomness.random);
+    await archive.patchSpaceLinkState(spaceId, { pendingOwnerKey: bytesToHex(pair.privateKey), pendingSigningKey: bytesToHex(signing.privateKey) });
     local = await archive.spaceSyncSnapshot(spaceId);
   }
   const { link } = local;
-  const { server, key, remote, spaceKey } = await readServer(transport, link);
+  const { server, key, remote, signingKey, ownerChain } = await readServer(transport, link);
   try {
     if (server.role !== 'owner') throw new SyncHttpError(403, 'space_owner_required');
+    const pinned = ownerChain.pinned;
+    if (!signingKey || !pinned || pinned.memberId !== link.memberId || signingPublicKeyOf(hexToBytes(signingKey)) !== pinned.identity) {
+      throw new MissingMemberKeyError();
+    }
     const target = options.revoke;
     if (target && (target === link.memberId || !server.members.some(member => member.id === target && member.status !== 'revoked'))) {
       throw new Error('Unknown member');
@@ -735,31 +821,38 @@ export async function prepareSpaceRotation(archive: LocalSpaces, transport: Spac
     const next = serializeBackup(tables);
     const nextKey = randomness.random(32);
     const version = server.keyVersion + 1;
-    const ownPublic = pair ? pair.publicKey : publicKeyOf(hexToBytes(link.memberKey!));
+    const ownBox = pair ? pair.publicKey : publicKeyOf(hexToBytes(link.memberKey!));
+    const epoch = signing ? pinned.epoch + 1 : pinned.epoch;
+    const signerKey = signing ? bytesToHex(signing.privateKey) : signingKey;
+    const identity = signing ? signing.publicKey : pinned.identity;
     try {
       const keys = server.members.filter(member => member.status === 'active' && member.granted && member.id !== target).map(member => {
-        const recipient = member.id === link.memberId ? ownPublic : link.state.members?.[member.id];
+        const recipient = member.id === link.memberId ? ownBox : link.state.members?.[member.id]?.box;
         if (!recipient) throw new MissingMemberKeyError();
         return { memberId: member.id, key: sealToPublicKey(nextKey, recipient, randomness.random, spaceId, { spaceKey: version, member: member.id }) };
       });
       const request: SpaceRotation = {
-        id: randomness.id(), ...(target ? { memberId: target } : {}), expected: server.revision, keyVersion: version, keys,
-        proof: mac(key, proofMessage.rotate(spaceId, version, nextKey)),
+        id: randomness.id(), ...(target ? { memberId: target } : {}), expected: server.revision, keyVersion: version, keys, epoch,
+        signature: sign(signerKey, proofMessage.rotate(spaceId, version, nextKey, epoch)),
         envelope: sealSharedSpaceBackup(next, nextKey, randomness.random(12), spaceId, server.revision + 1),
-        ...(pair ? { publicKey: pair.publicKey } : {}),
+        ...(pair && signing ? {
+          publicKey: pair.publicKey, identity: signing.publicKey,
+          identitySignature: sign(signingKey, proofMessage.owner(spaceId, epoch, link.memberId, signing.publicKey)),
+        } : {}),
       };
-      const { [target ?? '']: _revoked, ...members } = { ...link.state.members, [link.memberId]: ownPublic };
+      const { [target ?? '']: _revoked, ...members } = { ...link.state.members, [link.memberId]: { box: ownBox, sign: identity } };
       const state: SpaceLinkState = {
         ...link.state, revision: server.revision + 1, base: next, attempt: null, spaceKey: { version, key: bytesToHex(nextKey) },
-        members, invites: pair ? {} : link.state.invites, pendingOwnerKey: undefined, rotationRequired: null,
+        signingKey: signerKey, ownerChain: { epoch, memberId: link.memberId, identity },
+        members, invites: pair ? {} : link.state.invites, pendingOwnerKey: undefined, pendingSigningKey: undefined, rotationRequired: null,
         problem: null, conflict: null, lastError: null, syncedAt: new Date().toISOString(),
       };
-      void spaceKey;
       return { local, request, next, state, memberKey: pair ? bytesToHex(pair.privateKey) : link.memberKey! };
     } finally { nextKey.fill(0); }
   } finally {
     key.fill(0);
     pair?.privateKey.fill(0);
+    signing?.privateKey.fill(0);
   }
 }
 
@@ -772,8 +865,9 @@ export async function rotateSpaceKey(archive: LocalSpaces, transport: SpaceTrans
   if (revision !== request.expected + 1) throw new Error('Invalid rotation receipt');
   if (!await archive.applySpaceSync(local, { ...state, revision }, applySharedSpaceBackup(local.backup, next, spaceId), memberKey)) {
     // The local archive changed meanwhile: keep the keys, and let the next sync bring the copy.
-    await archive.patchSpaceLinkState(spaceId, { spaceKey: state.spaceKey, members: state.members, invites: state.invites,
-      pendingOwnerKey: options.replaceOwnerKey ? memberKey : undefined, rotationRequired: null });
+    await archive.patchSpaceLinkState(spaceId, { spaceKey: state.spaceKey, members: state.members, invites: state.invites, ownerChain: state.ownerChain,
+      signingKey: state.signingKey, pendingOwnerKey: options.replaceOwnerKey ? memberKey : undefined,
+      pendingSigningKey: options.replaceOwnerKey ? state.signingKey : undefined, rotationRequired: null });
   }
   return revision;
 }
