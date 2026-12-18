@@ -179,7 +179,8 @@ test('a shared space between users on one server: own key pairs, roles, hand-ove
   await rotateSpaceKey(bob.archive, bob.transport, spaceId, randomness, { revoke: link.memberId });
   await assert.rejects(owner.channel.pullSpace(), refused(401));
   await assert.rejects(syncSpace(alice, owner.transport, spaceId, randomness), SpaceRevokedError);
-  const { rows: keys } = await pool.query('SELECT member_id, envelope FROM quadra_space_member_keys WHERE version = 4');
+  const { rows: keys } = await pool.query(`SELECT key.member_id, key.envelope FROM quadra_space_member_keys AS key
+    JOIN quadra_space_members AS member ON member.id = key.member_id WHERE member.space_id = $1 AND key.version = 4`, [spaceId]);
   assert.deepEqual(keys.map(row => row.member_id).sort(), [bob.memberId, carlo.memberId].sort());
   for (const row of keys) {
     for (const known of [link.memberKey, (await alice.spaceLinks())[0].memberKey]) {

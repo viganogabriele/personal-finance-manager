@@ -1,4 +1,5 @@
 import { x25519 } from '@noble/curves/ed25519.js';
+import { hkdf } from '@noble/hashes/hkdf.js';
 import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
@@ -29,8 +30,9 @@ export function isPublicKey(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 }
 
+/** HKDF-SHA256 (extract and expand) from the X25519 shared secret, bound to both public keys. */
 function boxKey(shared: Uint8Array, ephemeral: string, recipient: string) {
-  try { return hmac(sha256, shared, encoder.encode(`quadra-space-box:${ephemeral}:${recipient}`)); }
+  try { return hkdf(sha256, shared, encoder.encode('quadra-space-box-v1'), encoder.encode(`${ephemeral}:${recipient}`), 32); }
   finally { shared.fill(0); }
 }
 
