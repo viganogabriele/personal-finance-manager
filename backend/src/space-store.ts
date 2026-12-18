@@ -33,11 +33,14 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const credential = /^[A-Za-z0-9_-]{43}$/;
 const publicKey = /^[0-9a-f]{64}$/;
 const proof = /^[0-9a-f]{64}$/;
+const signature = /^[0-9a-f]{128}$/;
+type ChainEntry = { epoch: number; memberId: string; identity: string; signature: string | null };
 
 export type SpaceRole = 'owner' | 'editor' | 'viewer';
 type Space = {
   id: string; revision: number; key_version: number; envelope: SyncEnvelope; owner_archive: string | null; owner_vault: SyncEnvelope | null;
   rotation_required: 'transfer' | 'device' | null;
+  owner_chain: ChainEntry[];
 };
 type Member = {
   id: string;
@@ -45,7 +48,9 @@ type Member = {
   role: SpaceRole;
   status: 'invited' | 'active' | 'revoked';
   public_key: string | null;
+  signing_key: string | null;
   registration_proof: string | null;
+  expires_at: Date | null;
   owner_handoff: SyncEnvelope | null;
   expired: boolean;
 };
@@ -103,6 +108,7 @@ export class SpaceStore {
         owner_archive uuid,
         owner_vault jsonb,
         rotation_required text CHECK (rotation_required IN ('transfer', 'device')),
+        owner_chain jsonb NOT NULL DEFAULT '[]'::jsonb,
         created_at timestamptz NOT NULL DEFAULT now()
       );
       CREATE INDEX IF NOT EXISTS quadra_spaces_owner_idx ON quadra_spaces (owner_archive);
@@ -113,6 +119,7 @@ export class SpaceStore {
         status text NOT NULL CHECK (status IN ('invited', 'active', 'revoked')),
         claim_digest text UNIQUE,
         public_key text,
+        signing_key text,
         registration_proof text,
         owner_handoff jsonb,
         expires_at timestamptz,
@@ -129,7 +136,8 @@ export class SpaceStore {
       CREATE TABLE IF NOT EXISTS quadra_space_key_proofs (
         space_id uuid NOT NULL REFERENCES quadra_spaces(id) ON DELETE CASCADE,
         version integer NOT NULL,
-        proof text NOT NULL,
+        epoch integer NOT NULL,
+        signature text NOT NULL,
         PRIMARY KEY (space_id, version)
       );
       CREATE TABLE IF NOT EXISTS quadra_space_credentials (
@@ -202,12 +210,13 @@ export class SpaceStore {
    * Creates a space. Only a device of a sealed personal archive on this server can do it: the space belongs to that
    * archive, so the owner's other devices can take part as owner and a revoked device loses it.
    */
-  create(deviceToken: string, input: { id?: unknown; memberId?: unknown; token?: unknown; publicKey?: unknown; envelope?: unknown; key?: unknown; vault?: unknown }) {
+  create(deviceToken: string, input: { id?: unknown; memberId?: unknown; token?: unknown; publicKey?: unknown; signingKey?: unknown; envelope?: unknown; key?: unknown; vault?: unknown }) {
     const spaceId = uuidOf(input.id, 'invalid_space');
     const owner = uuidOf(input.memberId);
     const ownerToken = token(input.token);
     if (ownerToken === deviceToken) throw new SyncError(400, 'invalid_space_credential');
     const ownerPublic = hex(input.publicKey, publicKey, 'invalid_public_key');
+    const ownerIdentity = hex(input.signingKey, publicKey, 'invalid_public_key');
     const sealed = envelope(input.envelope);
     const key = envelope(input.key);
     const vault = envelope(input.vault);
@@ -224,14 +233,14 @@ export class SpaceStore {
       const taken = await client.query('SELECT 1 FROM quadra_space_members WHERE id = $1', [owner]);
       if (taken.rowCount) throw new SyncError(409, 'member_exists');
       const created = await client.query(
-        `INSERT INTO quadra_spaces (id, revision, key_version, envelope, owner_archive, owner_vault) VALUES ($1, 0, 1, $2, $3, $4)
+        `INSERT INTO quadra_spaces (id, revision, key_version, envelope, owner_archive, owner_vault, owner_chain) VALUES ($1, 0, 1, $2, $3, $4, $5)
          ON CONFLICT (id) DO NOTHING`,
-        [spaceId, sealed, device.archive_id, vault],
+        [spaceId, sealed, device.archive_id, vault, JSON.stringify([{ epoch: 0, memberId: owner, identity: ownerIdentity, signature: null }])],
       );
       if (!created.rowCount) throw new SyncError(409, 'space_exists');
       await client.query(
-        `INSERT INTO quadra_space_members (id, space_id, role, status, public_key) VALUES ($1, $2, 'owner', 'active', $3)`,
-        [owner, spaceId, ownerPublic],
+        `INSERT INTO quadra_space_members (id, space_id, role, status, public_key, signing_key) VALUES ($1, $2, 'owner', 'active', $3, $4)`,
+        [owner, spaceId, ownerPublic, ownerIdentity],
       );
       await client.query('INSERT INTO quadra_space_member_keys (member_id, version, envelope) VALUES ($1, 1, $2)', [owner, key]);
       await this.addCredential(client, owner, ownerToken, device.id);
@@ -312,23 +321,24 @@ export class SpaceStore {
   /** Which space an unused invitation leads to, without using it (the app refuses to join a space twice). */
   async peek(input: { claim?: unknown }) {
     const claimDigest = digest(token(input.claim, 'invalid_space_invite'));
-    const { rows: [member] } = await this.pool.query<{ space_id: string }>(
-      `SELECT space_id FROM quadra_space_members WHERE claim_digest = $1 AND status = 'invited'
+    const { rows: [member] } = await this.pool.query<{ space_id: string; id: string; expires_at: Date }>(
+      `SELECT space_id, id, expires_at FROM quadra_space_members WHERE claim_digest = $1 AND status = 'invited'
        AND expires_at > clock_timestamp()`, [claimDigest],
     );
     if (!member) throw new SyncError(401, 'invalid_space_invite');
-    return { spaceId: member.space_id };
+    return { spaceId: member.space_id, memberId: member.id, expiresAt: member.expires_at.toISOString() };
   }
 
   /**
    * The invitee proves the invitation with the claim (an HMAC of the code), registers its credential and its public key
    * with a proof only the owner can check. It receives the space key once the owner granted it.
    */
-  claim(input: { claim?: unknown; token?: unknown; publicKey?: unknown; proof?: unknown }) {
+  claim(input: { claim?: unknown; token?: unknown; publicKey?: unknown; signingKey?: unknown; proof?: unknown }) {
     const claim = token(input.claim, 'invalid_space_invite');
     const memberToken = token(input.token, 'invalid_space_invite');
     if (claim === memberToken) throw new SyncError(400, 'invalid_space_invite');
     const memberPublic = hex(input.publicKey, publicKey, 'invalid_public_key');
+    const memberIdentity = hex(input.signingKey, publicKey, 'invalid_public_key');
     const registration = hex(input.proof, proof, 'invalid_space_invite');
     const claimDigest = digest(claim);
     const tokenDigest = digest(memberToken);
@@ -348,12 +358,12 @@ export class SpaceStore {
         const { rowCount } = await client.query(
           'SELECT 1 FROM quadra_space_credentials WHERE token_digest = $1 AND member_id = $2', [tokenDigest, member.id],
         );
-        if (!rowCount || member.public_key !== memberPublic) throw new SyncError(401, 'invalid_space_invite');
+        if (!rowCount || member.public_key !== memberPublic || member.signing_key !== memberIdentity) throw new SyncError(401, 'invalid_space_invite');
       } else {
         if (member.status !== 'invited' || member.expired) throw new SyncError(401, 'invalid_space_invite');
         await client.query(
-          "UPDATE quadra_space_members SET status = 'active', expires_at = NULL, public_key = $2, registration_proof = $3 WHERE id = $1",
-          [member.id, memberPublic, registration],
+          "UPDATE quadra_space_members SET status = 'active', public_key = $2, signing_key = $3, registration_proof = $4 WHERE id = $1",
+          [member.id, memberPublic, memberIdentity, registration],
         );
         await this.addCredential(client, member.id, memberToken, null).catch(() => { throw new SyncError(401, 'invalid_space_invite'); });
       }
@@ -364,8 +374,8 @@ export class SpaceStore {
   pull(value: string) {
     return this.withMember(value, async (client, space, member) => {
       const { rows } = await client.query<Member & { current: boolean }>(
-        `SELECT member.id, member.role, member.status, member.public_key, member.registration_proof,
-           member.expires_at IS NOT NULL AND member.expires_at <= clock_timestamp() AS expired,
+        `SELECT member.id, member.role, member.status, member.public_key, member.signing_key, member.registration_proof, member.expires_at,
+           member.status = 'invited' AND member.expires_at IS NOT NULL AND member.expires_at <= clock_timestamp() AS expired,
            EXISTS (SELECT 1 FROM quadra_space_member_keys AS key WHERE key.member_id = member.id AND key.version = $2) AS current
          FROM quadra_space_members AS member WHERE member.space_id = $1 ORDER BY member.created_at, member.id`,
         [space.id, space.key_version],
@@ -373,8 +383,8 @@ export class SpaceStore {
       const keys = (await client.query<{ version: number; envelope: SyncEnvelope; grant_proof: string | null }>(
         'SELECT version, envelope, grant_proof FROM quadra_space_member_keys WHERE member_id = $1 ORDER BY version', [member.id],
       )).rows;
-      const proofs = (await client.query<{ version: number; proof: string }>(
-        'SELECT version, proof FROM quadra_space_key_proofs WHERE space_id = $1 ORDER BY version', [space.id],
+      const proofs = (await client.query<{ version: number; epoch: number; signature: string }>(
+        'SELECT version, epoch, signature FROM quadra_space_key_proofs WHERE space_id = $1 ORDER BY version', [space.id],
       )).rows;
       return {
         id: space.id,
@@ -384,13 +394,17 @@ export class SpaceStore {
         memberId: member.id,
         role: member.role,
         keys: keys.map(row => ({ version: row.version, envelope: row.envelope, grantProof: row.grant_proof })),
-        proofs: Object.fromEntries(proofs.map(row => [row.version, row.proof])),
+        proofs: Object.fromEntries(proofs.map(row => [row.version, { epoch: row.epoch, signature: row.signature }])),
+        ownerChain: space.owner_chain,
+        // A revoked owner device still knows the current key: members wait for the new one before writing.
+        rotationPending: space.rotation_required === 'device',
         ...(member.role === 'owner' ? {
           anchored: !!space.owner_archive,
           handoff: member.owner_handoff,
           rotationRequired: space.rotation_required,
           pending: rows.filter(row => row.status === 'active' && !row.current && row.public_key)
-            .map(row => ({ memberId: row.id, publicKey: row.public_key, proof: row.registration_proof })),
+            .map(row => ({ memberId: row.id, publicKey: row.public_key, signingKey: row.signing_key, proof: row.registration_proof,
+              expiresAt: row.expires_at?.toISOString() ?? null })),
           publicKeys: Object.fromEntries(rows.filter(row => row.public_key).map(row => [row.id, row.public_key])),
         } : {}),
         members: rows.map(row => ({
@@ -420,6 +434,8 @@ export class SpaceStore {
       if (member.role === 'viewer') throw new SyncError(403, 'space_read_only');
       const previous = await this.receipt(client, member.id, input.id as string, command);
       if (previous) return previous;
+      // The current key may be in the hands of a lost owner device: only the owner writes until the key changes.
+      if (space.rotation_required === 'device' && member.role !== 'owner') throw new SyncError(409, 'space_rotation_pending');
       if (expected !== space.revision) throw new SyncError(409, 'archive_changed');
       const receipt = { revision: space.revision + 1 };
       await client.query('UPDATE quadra_spaces SET revision = $2, envelope = $3 WHERE id = $1', [space.id, receipt.revision, sealed]);
@@ -495,11 +511,16 @@ export class SpaceStore {
    * invitations (whose secrets only the previous owner holds) are cancelled; the new owner receives the members'
    * public keys, proven with the current space key, and must rotate the key before anything else.
    */
-  transfer(value: string, input: { memberId?: unknown; handoff?: unknown }) {
+  transfer(value: string, input: { memberId?: unknown; handoff?: unknown; identitySignature?: unknown }) {
     const id = uuidOf(input.memberId);
     const handoff = envelope(input.handoff);
+    const statement = hex(input.identitySignature, signature, 'invalid_signature');
     return this.withOwner(value, async (client, space, owner) => {
       if (id === owner.id) throw new SyncError(400, 'invalid_member');
+      const [target] = (await client.query<Member>('SELECT signing_key FROM quadra_space_members WHERE id = $1 AND space_id = $2', [id, space.id])).rows;
+      if (!target?.signing_key) throw new SyncError(404, 'member_not_found');
+      // The previous owner signs the new owner's identity; members accept it only through that signature.
+      const chain = [...space.owner_chain, { epoch: space.owner_chain.length, memberId: id, identity: target.signing_key, signature: statement }];
       const { rowCount } = await client.query(
         `UPDATE quadra_space_members SET role = 'owner', owner_handoff = $3 WHERE id = $1 AND space_id = $2 AND status = 'active'
          AND EXISTS (SELECT 1 FROM quadra_space_member_keys WHERE member_id = $1 AND version = $4)`,
@@ -510,7 +531,8 @@ export class SpaceStore {
       await this.dropPending(client, space);
       // The previous owner's devices keep editor access only; the space no longer belongs to its personal archive.
       await client.query(
-        "UPDATE quadra_spaces SET owner_archive = NULL, owner_vault = NULL, rotation_required = 'transfer' WHERE id = $1", [space.id],
+        "UPDATE quadra_spaces SET owner_archive = NULL, owner_vault = NULL, rotation_required = 'transfer', owner_chain = $2 WHERE id = $1",
+        [space.id, JSON.stringify(chain)],
       );
       return { memberId: id };
     });
@@ -522,15 +544,19 @@ export class SpaceStore {
    * `publicKey` the owner also replaces its own key pair (after an owner device was lost) and pending members end.
    */
   rotate(value: string, input: {
-    id?: unknown; memberId?: unknown; expected?: unknown; keyVersion?: unknown; envelope?: unknown; proof?: unknown; keys?: unknown; publicKey?: unknown;
+    id?: unknown; memberId?: unknown; expected?: unknown; keyVersion?: unknown; envelope?: unknown; signature?: unknown; epoch?: unknown; keys?: unknown;
+    publicKey?: unknown; identity?: unknown; identitySignature?: unknown;
   }) {
     if (typeof input.id !== 'string' || !validId(input.id)) throw new SyncError(400, 'invalid_operation_id');
     const target = input.memberId === undefined || input.memberId === null ? null : uuidOf(input.memberId);
     const expected = revision(input.expected);
     const keyVersion = revision(input.keyVersion);
     const sealed = envelope(input.envelope);
-    const rotationProof = hex(input.proof, proof, 'invalid_rotation');
+    const rotationSignature = hex(input.signature, signature, 'invalid_rotation');
+    const epoch = revision(input.epoch);
     const ownerPublic = input.publicKey === undefined || input.publicKey === null ? null : hex(input.publicKey, publicKey, 'invalid_public_key');
+    const ownerIdentity = ownerPublic ? hex(input.identity, publicKey, 'invalid_public_key') : null;
+    const identitySignature = ownerPublic ? hex(input.identitySignature, signature, 'invalid_signature') : null;
     if (!Array.isArray(input.keys) || input.keys.length > 200) throw new SyncError(400, 'invalid_space_keys');
     const keys = new Map<string, SyncEnvelope>();
     for (const item of input.keys as unknown[]) {
@@ -539,13 +565,19 @@ export class SpaceStore {
       if (keys.has(id) || id === target) throw new SyncError(400, 'invalid_space_keys');
       keys.set(id, envelope(entry?.key));
     }
-    const command = { target, expected, keyVersion, envelope: sealed, proof: rotationProof, ownerPublic, keys: [...keys].sort(([a], [b]) => a.localeCompare(b)) };
+    const command = { target, expected, keyVersion, envelope: sealed, signature: rotationSignature, epoch, ownerPublic, ownerIdentity, identitySignature,
+      keys: [...keys].sort(([a], [b]) => a.localeCompare(b)) };
     return this.withOwner(value, async (client, space, owner) => {
       const previous = await this.receipt(client, owner.id, input.id as string, command);
       if (previous) return previous;
       if (expected !== space.revision) throw new SyncError(409, 'archive_changed');
       if (keyVersion !== space.key_version + 1) throw new SyncError(409, 'space_key_changed');
       if (space.rotation_required === 'device' && !ownerPublic) throw new SyncError(409, 'owner_key_rotation_required');
+      // A new owner identity (after a lost owner device) is a new link of the chain, signed by the previous identity.
+      const chain = ownerIdentity
+        ? [...space.owner_chain, { epoch: space.owner_chain.length, memberId: owner.id, identity: ownerIdentity, signature: identitySignature }]
+        : space.owner_chain;
+      if (epoch !== chain.length - 1) throw new SyncError(409, 'owner_identity_changed');
       if (target) {
         const [subject] = (await client.query<Member>(
           'SELECT id, role, status FROM quadra_space_members WHERE id = $1 AND space_id = $2', [target, space.id],
@@ -559,7 +591,7 @@ export class SpaceStore {
       }
       if (ownerPublic) {
         await this.dropPending(client, space);
-        await client.query('UPDATE quadra_space_members SET public_key = $2 WHERE id = $1', [owner.id, ownerPublic]);
+        await client.query('UPDATE quadra_space_members SET public_key = $2, signing_key = $3 WHERE id = $1', [owner.id, ownerPublic, ownerIdentity]);
       }
       // Every member that holds the current key and keeps access gets the new one; nobody else.
       const { rows } = await client.query<{ id: string }>(
@@ -572,11 +604,12 @@ export class SpaceStore {
       for (const [id, key] of keys) {
         await client.query('INSERT INTO quadra_space_member_keys (member_id, version, envelope) VALUES ($1, $2, $3)', [id, keyVersion, key]);
       }
-      await client.query('INSERT INTO quadra_space_key_proofs (space_id, version, proof) VALUES ($1, $2, $3)', [space.id, keyVersion, rotationProof]);
+      await client.query('INSERT INTO quadra_space_key_proofs (space_id, version, epoch, signature) VALUES ($1, $2, $3, $4)',
+        [space.id, keyVersion, epoch, rotationSignature]);
       const receipt = { revision: space.revision + 1 };
       await client.query(
-        'UPDATE quadra_spaces SET revision = $2, key_version = $3, envelope = $4, rotation_required = NULL WHERE id = $1',
-        [space.id, receipt.revision, keyVersion, sealed],
+        'UPDATE quadra_spaces SET revision = $2, key_version = $3, envelope = $4, rotation_required = NULL, owner_chain = $5 WHERE id = $1',
+        [space.id, receipt.revision, keyVersion, sealed, JSON.stringify(chain)],
       );
       await client.query('INSERT INTO quadra_space_operations VALUES ($1, $2, $3, $4)',
         [owner.id, input.id, fingerprint(command), receipt]);
