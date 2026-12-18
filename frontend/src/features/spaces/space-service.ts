@@ -11,7 +11,7 @@ import { readConnection } from '../sync/session';
 import type { SyncConnection } from '../sync/session';
 import {
   openOwnerVault, prepareOwnershipTransfer, prepareSpaceClaim, prepareSpaceCreation, prepareSpaceInvitation, rotateSpaceKey, sealOwnerVault,
-  SpaceAlreadyJoinedError, SpaceAwaitingError, SpaceConflictError, SpaceRevokedError, SpaceRotationPendingError, syncSpace, vaultOf, deriveSpaceInvitation,
+  SpaceAlreadyJoinedError, SpaceAwaitingError, SpaceConflictError, SpaceRevokedError, SpaceRotationPendingError, syncSpace, UnverifiedSpaceKeyError, vaultOf, deriveSpaceInvitation,
 } from '../sync/shared-space';
 import type { OwnerVault, SpaceSyncOptions, SpaceTransport } from '../sync/shared-space';
 import { publicKeyOf } from '../sync/space-crypto';
@@ -254,7 +254,9 @@ export function syncAllSharedSpaces() {
       } catch (error) {
         if (error instanceof SpaceRevokedError || error instanceof SpaceConflictError || error instanceof SpaceAwaitingError
           || error instanceof SpaceRotationPendingError) continue;
-        await local.patchSpaceLinkState(link.spaceId, { lastError: error instanceof SyncHttpError ? error.code : 'unavailable' });
+        await local.patchSpaceLinkState(link.spaceId, {
+          lastError: error instanceof UnverifiedSpaceKeyError ? 'unverified_key' : error instanceof SyncHttpError ? error.code : 'unavailable',
+        });
       }
     }
   });

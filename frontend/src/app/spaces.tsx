@@ -13,7 +13,9 @@ import {
 import { setActiveSpaceId, useActiveSpaceId } from '@/features/spaces/use-active-space';
 import { SyncHttpError } from '@/features/sync/channel';
 import { readConnection } from '@/features/sync/session';
-import { MissingMemberKeyError, SpaceAlreadyJoinedError, SpaceAwaitingError, SpaceConflictError, SpaceRevokedError } from '@/features/sync/shared-space';
+import {
+  MissingMemberKeyError, SpaceAlreadyJoinedError, SpaceAwaitingError, SpaceConflictError, SpaceRevokedError, SpaceRotationPendingError, UnverifiedSpaceKeyError,
+} from '@/features/sync/shared-space';
 import { useLanguage } from '@/i18n/use-language';
 import { Icon } from '@/ui/icon';
 import type { IconName } from '@/ui/icon';
@@ -84,6 +86,8 @@ export default function SpacesScreen() {
     if (failure instanceof MissingMemberKeyError) return t('Su questo dispositivo mancano le chiavi dei membri: apri la sincronizzazione cifrata per riceverle dai tuoi altri dispositivi.');
     if (failure instanceof SpaceConflictError) return t('Tu e un altro membro avete cambiato gli stessi dati: scegli quale versione tenere.');
     if (failure instanceof SpaceAwaitingError) return t('Il proprietario non ha ancora confermato il tuo ingresso.');
+    if (failure instanceof SpaceRotationPendingError) return t('Il proprietario deve cambiare la chiave dello spazio: le tue modifiche restano qui e partono dopo.');
+    if (failure instanceof UnverifiedSpaceKeyError) return t('Il server ha mandato una chiave non firmata dal proprietario: la sincronizzazione è ferma per sicurezza.');
     if (failure instanceof SpaceAlreadyJoinedError) return t('Questo dispositivo è già in questo spazio: l’invito non è stato usato.');
     if (failure instanceof SyncHttpError && failure.code === 'invalid_space_invite') return t('L’invito è scaduto, è stato revocato o è già stato usato.');
     if (failure instanceof SyncHttpError && failure.status === 403) return t('Il tuo ruolo in questo spazio non permette questa operazione.');
@@ -193,9 +197,12 @@ function SpaceDetail({ snapshot, spaceId, spaces, select, busy, run, ask, demo, 
   };
 
   const conflict = linked ? identity?.conflict ?? null : null;
+  const isOwnerRole = me?.role === 'owner';
   const status: { icon: IconName; tint: string; text: string } = revoked
     ? { icon: 'close', tint: color.negative, text: t('Il proprietario ha revocato il tuo accesso. Restano i dati ricevuti fino alla revoca.') }
     : conflict !== null ? { icon: 'help', tint: color.warning, text: t('Sincronizzazione ferma: modifiche in conflitto.') }
+    : linked && identity?.lastError === 'unverified_key' ? { icon: 'close', tint: color.negative, text: t('Il server ha mandato una chiave non firmata dal proprietario: la sincronizzazione è ferma per sicurezza.') }
+    : linked && identity?.rotationPending && !isOwnerRole ? { icon: 'key', tint: color.warning, text: t('Rotazione della chiave in attesa: le tue modifiche restano su questo dispositivo finché il proprietario cambia la chiave.') }
     : linked && identity?.rotationRequired === 'device' ? { icon: 'key', tint: color.warning, text: t('Un dispositivo del proprietario è stato revocato: apri qui la sincronizzazione cifrata per cambiare la chiave dello spazio.') }
     : linked && identity?.lastError ? { icon: 'close', tint: color.warning, text: t('L’ultima sincronizzazione automatica non è riuscita. Riprova con Sincronizza spazio.') }
     : !identity ? { icon: 'sync', tint: color.textSecondary, text: t('Questo dispositivo non è collegato allo spazio: le modifiche arrivano dai tuoi altri dispositivi con la sincronizzazione personale.') }
@@ -216,6 +223,9 @@ function SpaceDetail({ snapshot, spaceId, spaces, select, busy, run, ask, demo, 
         <Text style={[typography.caption, styles.flex]}>{status.text}</Text>
       </View>
       {role && <Text style={typography.body}>{t('Il tuo ruolo: {0}', t(roleLabels[role]))}</Text>}
+      {conflict !== null && isOwner && identity?.rotationRequired === 'device' && (
+        <Text style={[typography.caption, { color: color.warning }]}>{t('Dopo aver scelto, la chiave dello spazio verrà cambiata: un dispositivo del proprietario è stato revocato.')}</Text>
+      )}
       {isOwner && linked && identity?.anchored === false && (
         <Text style={typography.caption}>{t('Le chiavi del proprietario sono solo su questo dispositivo. Apri qui la sincronizzazione cifrata per conservarle cifrate anche per i tuoi altri dispositivi.')}</Text>
       )}
@@ -471,6 +481,8 @@ function PrivacyCard() {
     t('Un trasferimento tra un tuo conto personale e lo spazio appare agli altri come entrata o uscita, senza nota e senza il conto personale.'),
     t('Il proprietario decide chi può modificare e chi può solo vedere; il server applica i permessi.'),
     t('Revocare un membro, passare la proprietà o perdere un dispositivo del proprietario cambia la chiave dello spazio: chi è uscito non può leggere i dati nuovi.'),
+    t('Ogni nuova chiave è firmata dal proprietario: i membri rifiutano chiavi che il server o un ex membro provano a inventare.'),
+    t('Se perdi un dispositivo con cui gestisci uno spazio, revocalo e fai subito la rotazione delle chiavi in Sincronizzazione cifrata. Fino ad allora chi ha quel dispositivo, d’accordo con chi controlla il server, potrebbe ancora firmare una chiave falsa.'),
   ];
   return (
     <Card>
