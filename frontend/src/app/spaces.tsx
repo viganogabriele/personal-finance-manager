@@ -482,8 +482,8 @@ function PrivacyCard() {
     t('Il proprietario decide chi può modificare e chi può solo vedere; il server applica i permessi.'),
     t('Revocare un membro, passare la proprietà o perdere un dispositivo del proprietario cambia la chiave dello spazio: chi è uscito non può leggere i dati nuovi.'),
     t('Ogni nuova chiave è firmata dal proprietario: i membri rifiutano chiavi che il server o un ex membro provano a inventare.'),
-    t('Se perdi un dispositivo con cui gestisci uno spazio, revocalo e fai subito la rotazione delle chiavi in Sincronizzazione cifrata. Fino ad allora chi ha quel dispositivo, d’accordo con chi controlla il server, potrebbe ancora firmare una chiave falsa.'),
   ];
+  const risk = t('Se perdi un dispositivo con cui gestisci uno spazio, revocalo e fai subito la rotazione delle chiavi in Sincronizzazione cifrata. Fino ad allora chi ha quel dispositivo, d’accordo con chi controlla il server, potrebbe ancora firmare una chiave falsa.');
   return (
     <Card>
       <CardHeader icon="insurance" title={t('Cosa resta privato')} />
@@ -493,6 +493,10 @@ function PrivacyCard() {
           <Text style={[typography.body, styles.flex]}>{line}</Text>
         </View>
       ))}
+      <View style={styles.bullet}>
+        <Icon name="help" size={15} tint={color.warning} />
+        <Text style={[typography.body, styles.flex]}>{risk}</Text>
+      </View>
     </Card>
   );
 }
