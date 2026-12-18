@@ -512,7 +512,9 @@ function receiveHandoff(server: SpaceSnapshot, link: SpaceLink, memberKey: strin
 async function grantPending(archive: LocalSpaces, transport: SpaceTransport, link: SpaceLink, server: SpaceSnapshot, key: Uint8Array,
   randomness: SpaceRandomness, pinned: Pinned | null) {
   let granted = false;
-  if (server.role !== 'owner' || !transport.grant || !pinned) return granted;
+  // After a lost owner device, invitation secrets may be in the wrong hands: no grants until the rotation (which ends
+  // pending invitations anyway).
+  if (server.role !== 'owner' || !transport.grant || !pinned || server.rotationRequired === 'device') return granted;
   let members = { ...link.state.members };
   let invites = { ...link.state.invites };
   for (const pending of server.pending ?? []) {

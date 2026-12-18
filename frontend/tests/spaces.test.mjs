@@ -760,3 +760,19 @@ test('an older owner vault replayed by the server never lowers the owner identit
     assert.equal(merged.spaceKey.version, 4);
   }
 });
+
+test('after a lost owner device, no pending member gets the key before the rotation', async t => {
+  const { server, alice } = await pair(t);
+  const code = await invite(server, alice, 'Carlo', 'viewer');
+  await sync(server, alice);
+  const { archive } = await openLedger(t);
+  const prepared = claimFor(server, code);
+  const token = randomBytes(32).toString('base64url');
+  const joined = server.claim({ claim: prepared.claim, token, publicKey: prepared.publicKey, signingKey: prepared.signingKey, proof: prepared.proof });
+  server.spaces.get(alice.spaceId).rotationRequired = 'device';
+  await sync(server, alice);
+  assert.equal(server.members.get(joined.memberId).keys.size, 0);
+  await rotateSpaceKey(alice.archive, transportOf(server, alice.token), alice.spaceId, randomness, { replaceOwnerKey: true });
+  assert.equal(server.members.get(joined.memberId).status, 'revoked');
+  void archive;
+});
