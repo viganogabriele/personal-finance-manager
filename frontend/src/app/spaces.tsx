@@ -8,13 +8,13 @@ import { useProfile } from '@/features/demo/profile';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import {
   changeSpaceRole, createSharedSpace, forgetSpaceLink, inviteToSharedSpace, joinSharedSpace, moveAccountToSpace,
-  revokeSpaceMember, syncSharedSpace, SyncConnectionRequiredError, transferSpaceOwnership,
+  revokeAndReinvite, revokeSpaceMember, syncSharedSpace, SyncConnectionRequiredError, transferSpaceOwnership,
 } from '@/features/spaces/space-service';
 import { setActiveSpaceId, useActiveSpaceId } from '@/features/spaces/use-active-space';
 import { SyncHttpError } from '@/features/sync/channel';
 import { readConnection } from '@/features/sync/session';
 import {
-  MissingMemberKeyError, SpaceAlreadyJoinedError, SpaceAwaitingError, SpaceConflictError, SpaceRevokedError, SpaceRotationPendingError, UnverifiedSpaceKeyError,
+  MissingMemberKeyError, OwnerKeysMissingError, SpaceAlreadyJoinedError, SpaceAwaitingError, SpaceConflictError, SpaceRevokedError, SpaceRotationPendingError, UnverifiedSpaceKeyError,
 } from '@/features/sync/shared-space';
 import { useLanguage } from '@/i18n/use-language';
 import { Icon } from '@/ui/icon';
@@ -83,7 +83,8 @@ export default function SpacesScreen() {
   const explain = useCallback((failure: unknown) => {
     if (failure instanceof SyncConnectionRequiredError) return t('Collega prima la sincronizzazione cifrata: lo spazio vive sullo stesso server.');
     if (failure instanceof SpaceRevokedError) return t('Il proprietario ha revocato il tuo accesso a questo spazio.');
-    if (failure instanceof MissingMemberKeyError) return t('Su questo dispositivo mancano le chiavi dei membri: apri la sincronizzazione cifrata per riceverle dai tuoi altri dispositivi.');
+    if (failure instanceof MissingMemberKeyError) return t('Su questo dispositivo manca la chiave di un membro: guarda la scheda dello spazio per come risolvere.');
+    if (failure instanceof OwnerKeysMissingError) return t('Questo dispositivo non ha le chiavi del proprietario: apri lo spazio sul dispositivo che ha ricevuto il passaggio di proprietà, oppure apri la sincronizzazione cifrata per riceverle dai tuoi altri dispositivi.');
     if (failure instanceof SpaceConflictError) return t('Tu e un altro membro avete cambiato gli stessi dati: scegli quale versione tenere.');
     if (failure instanceof SpaceAwaitingError) return t('Il proprietario non ha ancora confermato il tuo ingresso.');
     if (failure instanceof SpaceRotationPendingError) return t('Il proprietario deve cambiare la chiave dello spazio: le tue modifiche restano qui e partono dopo.');
@@ -197,10 +198,15 @@ function SpaceDetail({ snapshot, spaceId, spaces, select, busy, run, ask, demo, 
   };
 
   const conflict = linked ? identity?.conflict ?? null : null;
+  const [reinvite, setReinvite] = useState<{ code: string; origin: string; label: string }>();
+  const missingId = identity?.lastError?.startsWith('missing_key:') ? identity.lastError.slice('missing_key:'.length) : null;
+  const missingMember = missingId ? members.find(member => member.memberId === missingId) ?? null : null;
   const isOwnerRole = me?.role === 'owner';
   const status: { icon: IconName; tint: string; text: string } = revoked
     ? { icon: 'close', tint: color.negative, text: t('Il proprietario ha revocato il tuo accesso. Restano i dati ricevuti fino alla revoca.') }
     : conflict !== null ? { icon: 'help', tint: color.warning, text: t('Sincronizzazione ferma: modifiche in conflitto.') }
+    : linked && identity?.lastError === 'owner_keys_missing' ? { icon: 'key', tint: color.warning, text: t('Questo dispositivo non ha le chiavi del proprietario: apri lo spazio sul dispositivo che ha ricevuto il passaggio di proprietà, oppure apri la sincronizzazione cifrata per riceverle dai tuoi altri dispositivi.') }
+    : linked && identity?.lastError === 'vault_unsaved' ? { icon: 'sync', tint: color.warning, text: t('Le chiavi del proprietario non sono ancora salvate per i tuoi altri dispositivi: riprovo alla prossima sincronizzazione.') }
     : linked && identity?.lastError === 'unverified_key' ? { icon: 'close', tint: color.negative, text: t('Il server ha mandato una chiave non firmata dal proprietario: la sincronizzazione è ferma per sicurezza.') }
     : linked && identity?.rotationPending && !isOwnerRole ? { icon: 'key', tint: color.warning, text: t('Rotazione della chiave in attesa: le tue modifiche restano su questo dispositivo finché il proprietario cambia la chiave.') }
     : linked && identity?.rotationRequired === 'device' ? { icon: 'key', tint: color.warning, text: t('Un dispositivo del proprietario è stato revocato: apri qui la sincronizzazione cifrata per cambiare la chiave dello spazio.') }
@@ -223,6 +229,23 @@ function SpaceDetail({ snapshot, spaceId, spaces, select, busy, run, ask, demo, 
         <Text style={[typography.caption, styles.flex]}>{status.text}</Text>
       </View>
       {role && <Text style={typography.body}>{t('Il tuo ruolo: {0}', t(roleLabels[role]))}</Text>}
+      {missingMember && isOwner && (
+        <Inset style={styles.stackSmall}>
+          <Text style={typography.bodyStrong}>{t('Manca la chiave di {0}', missingMember.label)}</Text>
+          <Text style={typography.caption}>{t('Su questo dispositivo non c’è la chiave pubblica di {0}: senza, la chiave dello spazio non si può cambiare e gli altri membri restano in attesa. Revocalo e invitalo di nuovo: riceverà un nuovo codice.', missingMember.label)}</Text>
+          <Button label={t('Revoca e reinvita')} icon="people" compact fit disabled={busy} onPress={() => void run(async () => {
+            const created = await revokeAndReinvite(spaceId, missingMember.memberId, missingMember.label, missingMember.role === 'viewer' ? 'viewer' : 'editor');
+            setReinvite({ ...created, label: missingMember.label });
+          })} />
+        </Inset>
+      )}
+      {reinvite && (
+        <Inset style={styles.stackSmall}>
+          <Text style={typography.bodyStrong}>{t('Manda a {0} l’indirizzo e il codice', reinvite.label)}</Text>
+          <Text selectable style={typography.body}>{reinvite.origin}</Text>
+          <Text selectable style={typography.bodyStrong}>{reinvite.code}</Text>
+        </Inset>
+      )}
       {conflict !== null && isOwner && identity?.rotationRequired === 'device' && (
         <Text style={[typography.caption, { color: color.warning }]}>{t('Dopo aver scelto, la chiave dello spazio verrà cambiata: un dispositivo del proprietario è stato revocato.')}</Text>
       )}

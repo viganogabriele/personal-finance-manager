@@ -11,7 +11,7 @@ import { readConnection } from '../sync/session';
 import type { SyncConnection } from '../sync/session';
 import {
   mergeOwnerSecrets, openOwnerVault, prepareOwnershipTransfer, prepareSpaceClaim, prepareSpaceCreation, prepareSpaceInvitation, rotateSpaceKey, sealOwnerVault,
-  SpaceAlreadyJoinedError, SpaceAwaitingError, SpaceConflictError, SpaceRevokedError, SpaceRotationPendingError, syncSpace, UnverifiedSpaceKeyError, vaultOf, deriveSpaceInvitation,
+  MissingMemberKeyError, OwnerKeysMissingError, SpaceAlreadyJoinedError, SpaceAwaitingError, SpaceConflictError, SpaceRevokedError, SpaceRotationPendingError, syncSpace, UnverifiedSpaceKeyError, vaultOf, deriveSpaceInvitation,
 } from '../sync/shared-space';
 import type { OwnerVault, SpaceSyncOptions, SpaceTransport } from '../sync/shared-space';
 import type { SpaceLink } from '../sync/space-link';
@@ -80,7 +80,7 @@ async function ensureOwnerAccess(local: LedgerArchive, connection: SyncConnectio
         await ensureOwnedSpace(local, connection, personal, archiveKey, links, owned);
       } catch (error) {
         // Shown on the space; retried at the next run.
-        await local.patchSpaceLinkState(owned.id, { lastError: error instanceof SyncHttpError ? error.code : 'owner_access' }).catch(() => undefined);
+        await local.patchSpaceLinkState(owned.id, { lastError: problemCode(error) }).catch(() => undefined);
       }
     }
     // A space handed over to this device's member and not yet tied to a personal archive.
@@ -111,9 +111,12 @@ async function ensureOwnedSpace(local: LedgerArchive, connection: SyncConnection
   const kept = link && link.memberId === owned.memberId ? vaultOf(link) : null;
   const candidates = [vault?.memberId === owned.memberId ? vault : null, kept].filter((item): item is OwnerVault => !!item);
   if (candidates.length === 0) return;
-  let token = link && link.origin === connection.origin && link.memberId === owned.memberId ? link.token : null;
+  // A credential the server refused shows up as a revoked link (the space sync marks it): only then a new one.
+  let token = link && link.origin === connection.origin && link.memberId === owned.memberId && link.state.problem !== 'revoked' ? link.token : null;
   let server: SpaceSnapshot | null = null;
-  if (token) {
+  // The space is read here only when the copies disagree on the owner key; otherwise the space sync reads it once.
+  const disagree = new Set(candidates.map(item => item.memberKey)).size > 1;
+  if (token && disagree) {
     try {
       server = await syncChannel(connection.origin, token).pullSpace();
     } catch (error) {
@@ -220,7 +223,7 @@ export function syncSharedSpace(spaceId: string, options: SpaceSyncOptions = {})
     if (result.role === 'owner' && result.rotationRequired === 'device') {
       const connection = await readConnection().catch(() => null);
       if (!connection) throw new SyncConnectionRequiredError();
-      await rotateAfterDeviceLoss(local, connection, link, spaceId);
+      await remembering(local, spaceId, () => rotateAfterDeviceLoss(local, connection, link, spaceId));
     }
     return result;
   });
@@ -241,18 +244,45 @@ export function syncAllSharedSpaces() {
       } catch (error) {
         if (error instanceof SpaceRevokedError || error instanceof SpaceConflictError || error instanceof SpaceAwaitingError
           || error instanceof SpaceRotationPendingError) continue;
-        await local.patchSpaceLinkState(link.spaceId, {
-          lastError: error instanceof UnverifiedSpaceKeyError ? 'unverified_key' : error instanceof SyncHttpError ? error.code : 'unavailable',
-        });
+        await local.patchSpaceLinkState(link.spaceId, { lastError: problemCode(error) });
       }
     }
   });
 }
 
-/** After the owner secrets change (invitation, grant, rotation): the owner vault follows, when the personal sync is open. */
+/**
+ * After the owner secrets change (invitation, grant, rotation): the owner vault follows, when the personal sync is
+ * open. A failure is recorded on the space (and shown); the next background run writes the vault again.
+ */
 async function saveVault(local: LedgerArchive, spaceId: string) {
   const connection = await readConnection().catch(() => null);
-  if (connection) await saveVaultFor(local, connection, spaceId).catch(() => undefined);
+  if (!connection) return;
+  try {
+    await saveVaultFor(local, connection, spaceId);
+  } catch {
+    await local.patchSpaceLinkState(spaceId, { lastError: 'vault_unsaved' });
+  }
+}
+
+/** What the space screen shows for an error that stopped a background step. */
+function problemCode(error: unknown) {
+  if (error instanceof MissingMemberKeyError) return `missing_key:${error.memberId ?? ''}`;
+  if (error instanceof OwnerKeysMissingError) return 'owner_keys_missing';
+  if (error instanceof UnverifiedSpaceKeyError) return 'unverified_key';
+  if (error instanceof SyncHttpError) return error.code;
+  return 'unavailable';
+}
+
+/** Records a missing member key on the space before passing the error on, so the screen can name the member. */
+async function remembering<T>(local: LedgerArchive, spaceId: string, work: () => Promise<T>) {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof MissingMemberKeyError || error instanceof OwnerKeysMissingError) {
+      await local.patchSpaceLinkState(spaceId, { lastError: problemCode(error) }).catch(() => undefined);
+    }
+    throw error;
+  }
 }
 
 /** The owner invites someone: returns the code to hand over, with the server address. */
@@ -287,13 +317,23 @@ export function changeSpaceRole(spaceId: string, memberId: string, role: 'editor
  * Hands the space over to another member that has the space key. Pending invitations end (their secrets stay with
  * this device); the new owner gets the checked public keys and rotates the space key at its next sync.
  */
+/**
+ * The way out when this device lacks a member's public key: revoke the member (the new key goes to everyone else) and
+ * invite the same person again with the same role. Returns the new invitation.
+ */
+export async function revokeAndReinvite(spaceId: string, memberId: string, label: string, role: 'editor' | 'viewer') {
+  await revokeSpaceMember(spaceId, memberId);
+  return inviteToSharedSpace(spaceId, label, role);
+}
+
 export function transferSpaceOwnership(spaceId: string, memberId: string) {
   return runSyncOperation(async () => {
     const local = await archive();
     const link = await linkOf(local, spaceId);
     const { channel, transport: remote } = transport(link);
     await syncSpace(local, remote, spaceId, syncRandomness);
-    await channel.transferSpace(prepareOwnershipTransfer(await linkOf(local, spaceId), memberId, syncRandomness));
+    const handover = await remembering(local, spaceId, async () => prepareOwnershipTransfer(await linkOf(local, spaceId), memberId, syncRandomness));
+    await channel.transferSpace(handover);
     // This device is an editor now: it forgets the owner's bookkeeping.
     await local.patchSpaceLinkState(spaceId, { members: undefined, invites: undefined, pendingOwnerKey: undefined });
     await syncSpace(local, remote, spaceId, syncRandomness);
@@ -306,7 +346,8 @@ export function revokeSpaceMember(spaceId: string, memberId: string) {
     const local = await archive();
     const { transport: remote } = transport(await linkOf(local, spaceId));
     await syncSpace(local, remote, spaceId, syncRandomness);
-    await rotateSpaceKey(local, remote, spaceId, syncRandomness, { revoke: memberId });
+    await remembering(local, spaceId, () => rotateSpaceKey(local, remote, spaceId, syncRandomness, { revoke: memberId }));
+    await local.patchSpaceLinkState(spaceId, { lastError: null });
     await saveVault(local, spaceId);
   });
 }
@@ -333,8 +374,15 @@ export function joinSharedSpace(origin: string, code: string) {
       pending = await local.pendingSpaceClaim(claim);
       if (!pending) throw new Error('Pending claim unavailable');
     }
-    const joined = await syncChannel(pending.origin, pending.token).claimSpace({ claim, token: pending.token, publicKey: pending.publicKey,
-      signingKey: pending.signingKey, proof: pending.proof });
+    let joined: Awaited<ReturnType<ReturnType<typeof syncChannel>['claimSpace']>>;
+    try {
+      joined = await syncChannel(pending.origin, pending.token).claimSpace({ claim, token: pending.token, publicKey: pending.publicKey,
+        signingKey: pending.signingKey, proof: pending.proof });
+    } catch (error) {
+      // Expired, used or revoked for good: the stored keys of this attempt are deleted.
+      if (error instanceof SyncHttpError && error.code === 'invalid_space_invite') await local.removePendingSpaceClaim(claim);
+      throw error;
+    }
     if ((await local.spaceLinks()).some(item => item.spaceId === joined.spaceId)) throw new SpaceAlreadyJoinedError();
     await local.completeSpaceClaim(claim, { spaceId: joined.spaceId, memberId: joined.memberId, origin: pending.origin, token: pending.token,
       memberKey: pending.memberKey, state: { revision: 0, base: null, attempt: null, problem: null, inviteAuth: pending.inviteAuth, awaiting: true,

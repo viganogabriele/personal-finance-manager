@@ -352,8 +352,18 @@ export class SpaceConflictError extends Error {
   }
 }
 
+/** This device lacks a member's checked public key, so it cannot give that member a new space key. */
 export class MissingMemberKeyError extends Error {
-  constructor() { super('This device does not have the public keys of every member'); }
+  readonly memberId: string | null;
+  constructor(memberId: string | null = null) {
+    super('This device does not have the public key of a member');
+    this.memberId = memberId;
+  }
+}
+
+/** This device is owner on the server but does not hold the owner keys (the hand-over or the vault did not reach it). */
+export class OwnerKeysMissingError extends Error {
+  constructor() { super('This device does not have the owner keys'); }
 }
 
 export class SpaceAlreadyJoinedError extends Error {
@@ -815,7 +825,8 @@ export function prepareSpaceInvitation(randomness: SpaceRandomness) {
 export function prepareOwnershipTransfer(link: SpaceLink, target: string, randomness: SpaceRandomness) {
   const recipient = link.state.members?.[target];
   const pinned = link.state.ownerChain;
-  if (!recipient || !link.memberKey || !link.state.signingKey || !pinned) throw new MissingMemberKeyError();
+  if (!link.memberKey || !link.state.signingKey || !pinned) throw new OwnerKeysMissingError();
+  if (!recipient) throw new MissingMemberKeyError(target);
   const members = { ...link.state.members, [link.memberId]: { box: publicKeyOf(hexToBytes(link.memberKey)), sign: pinned.identity } };
   const payload = JSON.stringify(members);
   const bytes = encoder.encode(JSON.stringify({ members, epoch: pinned.epoch,
@@ -853,7 +864,7 @@ export async function prepareSpaceRotation(archive: LocalSpaces, transport: Spac
     if (server.role !== 'owner') throw new SyncHttpError(403, 'space_owner_required');
     const pinned = ownerChain.pinned;
     if (!signingKey || !pinned || pinned.memberId !== link.memberId || signingPublicKeyOf(hexToBytes(signingKey)) !== pinned.identity) {
-      throw new MissingMemberKeyError();
+      throw new OwnerKeysMissingError();
     }
     const target = options.revoke;
     if (target && (target === link.memberId || !server.members.some(member => member.id === target && member.status !== 'revoked'))) {
@@ -876,7 +887,7 @@ export async function prepareSpaceRotation(archive: LocalSpaces, transport: Spac
     try {
       const keys = server.members.filter(member => member.status === 'active' && member.granted && member.id !== target).map(member => {
         const recipient = member.id === link.memberId ? ownBox : link.state.members?.[member.id]?.box;
-        if (!recipient) throw new MissingMemberKeyError();
+        if (!recipient) throw new MissingMemberKeyError(member.id);
         return { memberId: member.id, key: sealToPublicKey(nextKey, recipient, randomness.random, spaceId, { spaceKey: version, member: member.id }) };
       });
       const request: SpaceRotation = {

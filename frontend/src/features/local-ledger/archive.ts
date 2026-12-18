@@ -467,6 +467,11 @@ export class LedgerArchive {
     });
   }
 
+  /** P8-01: an invitation that can no longer be used: its pending claim (with private keys) is deleted. */
+  removePendingSpaceClaim(claim: string) {
+    return this.atomic(async () => { await this.db.runAsync('DELETE FROM space_links WHERE space_id = ?', `pending-claim:${claim}`); });
+  }
+
   /** P8-01: the claimed invitation becomes a real link in one step. */
   completeSpaceClaim(claim: string, link: SpaceLink) {
     return this.atomic(async () => {

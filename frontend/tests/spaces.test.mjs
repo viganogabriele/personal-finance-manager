@@ -776,3 +776,30 @@ test('after a lost owner device, no pending member gets the key before the rotat
   assert.equal(server.members.get(joined.memberId).status, 'revoked');
   void archive;
 });
+
+test('an owner device without a member key names the member, and revoking that member is the way out', async t => {
+  const { server, alice, bob } = await pair(t);
+  const carloCode = await invite(server, alice, 'Carlo', 'editor');
+  await sync(server, alice);
+  const carlo = await join(t, server, carloCode, alice);
+  await sync(server, carlo);
+  const { MissingMemberKeyError } = await import('../src/features/sync/shared-space.ts');
+  const link = (await alice.archive.spaceLinks())[0];
+  const { [bob.memberId]: _lost, ...members } = link.state.members;
+  await alice.archive.patchSpaceLinkState(alice.spaceId, { members });
+  server.spaces.get(alice.spaceId).rotationRequired = 'device';
+  await assert.rejects(rotateSpaceKey(alice.archive, transportOf(server, alice.token), alice.spaceId, randomness, { replaceOwnerKey: true }),
+    error => error instanceof MissingMemberKeyError && error.memberId === bob.memberId);
+  server.spaces.get(alice.spaceId).rotationRequired = null;
+  await rotateSpaceKey(alice.archive, transportOf(server, alice.token), alice.spaceId, randomness, { revoke: bob.memberId });
+  await sync(server, carlo);
+  await assert.rejects(sync(server, bob), SpaceRevokedError);
+});
+
+test('a pending claim that can no longer be used is deleted with its private keys', async t => {
+  const { archive } = await openLedger(t);
+  await archive.savePendingSpaceClaim('claim-x', { token: 't', memberKey: 'ab'.repeat(32), origin: 'https://quadra.example', inviteAuth: 'cd'.repeat(32),
+    publicKey: 'ef'.repeat(32), proof: '01'.repeat(32), signingKey: 'ef'.repeat(32), signingPrivateKey: 'ab'.repeat(32) });
+  await archive.removePendingSpaceClaim('claim-x');
+  assert.equal(await archive.pendingSpaceClaim('claim-x'), null);
+});
