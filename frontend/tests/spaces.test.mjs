@@ -744,3 +744,19 @@ test('a frozen copy moved back into the space never takes over the account the o
   assert.equal((await bob.archive.snapshot()).entries.some(entry => entry.movement.id === 'mov-private'), false);
   for (const payload of server.seen) assert.equal(payload.includes('segreto'), false);
 });
+
+test('an older owner vault replayed by the server never lowers the owner identity this device pinned', async t => {
+  const { mergeOwnerSecrets } = await import('../src/features/sync/shared-space.ts');
+  const { newMemberKeyPair, newSigningKeyPair } = await import('../src/features/sync/space-crypto.ts');
+  const box = newMemberKeyPair(randomness.random);
+  const signing = newSigningKeyPair(randomness.random);
+  const hex = bytes => Buffer.from(bytes).toString('hex');
+  const base = { memberId: 'a', memberKey: hex(box.privateKey), signingKey: hex(signing.privateKey), members: {}, invites: {} };
+  const replayed = { ...base, ownerChain: { epoch: 0, memberId: 'a', identity: signing.publicKey }, spaceKey: { version: 1, key: 'aa'.repeat(32) } };
+  const pinned = { ...base, ownerChain: { epoch: 2, memberId: 'a', identity: signing.publicKey }, spaceKey: { version: 4, key: 'bb'.repeat(32) } };
+  for (const order of [[replayed, pinned], [pinned, replayed]]) {
+    const merged = mergeOwnerSecrets(order, box.publicKey);
+    assert.equal(merged.ownerChain.epoch, 2);
+    assert.equal(merged.spaceKey.version, 4);
+  }
+});

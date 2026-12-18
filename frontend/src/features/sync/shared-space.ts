@@ -740,6 +740,23 @@ export function openOwnerVault(envelope: SyncEnvelope, archiveKey: Uint8Array, s
   } finally { key.fill(0); }
 }
 
+/**
+ * Two copies of the owner secrets (the sealed vault on the server, this device's link) put together without going back:
+ * the private key the server currently knows, the newest checked space key and, above all, the highest owner identity
+ * this device checked. A server replaying an older vault cannot lower the pinned identity.
+ */
+export function mergeOwnerSecrets(candidates: OwnerVault[], publishedBox: string | undefined): OwnerVault {
+  const current = candidates.find(item => publicKeyOf(hexToBytes(item.memberKey)) === publishedBox) ?? candidates[0]!;
+  const spaceKey = candidates.map(item => item.spaceKey).filter(Boolean).sort((a, b) => b!.version - a!.version)[0];
+  const ownerChain = candidates.map(item => item.ownerChain).filter(Boolean).sort((a, b) => b!.epoch - a!.epoch)[0];
+  const signer = candidates.find(item => item.signingKey && ownerChain && signingPublicKeyOf(hexToBytes(item.signingKey)) === ownerChain.identity);
+  return {
+    memberId: current.memberId, memberKey: current.memberKey, signingKey: signer?.signingKey ?? current.signingKey, ownerChain, spaceKey,
+    members: Object.assign({}, ...candidates.map(item => item.members)),
+    invites: Object.assign({}, ...candidates.map(item => item.invites)),
+  };
+}
+
 /** The owner secrets a link holds, for the vault. */
 export function vaultOf(link: SpaceLink): OwnerVault | null {
   if (!link.memberKey) return null;

@@ -10,11 +10,10 @@ import { encodeDeviceToken } from '../sync/device-token';
 import { readConnection } from '../sync/session';
 import type { SyncConnection } from '../sync/session';
 import {
-  openOwnerVault, prepareOwnershipTransfer, prepareSpaceClaim, prepareSpaceCreation, prepareSpaceInvitation, rotateSpaceKey, sealOwnerVault,
+  mergeOwnerSecrets, openOwnerVault, prepareOwnershipTransfer, prepareSpaceClaim, prepareSpaceCreation, prepareSpaceInvitation, rotateSpaceKey, sealOwnerVault,
   SpaceAlreadyJoinedError, SpaceAwaitingError, SpaceConflictError, SpaceRevokedError, SpaceRotationPendingError, syncSpace, UnverifiedSpaceKeyError, vaultOf, deriveSpaceInvitation,
 } from '../sync/shared-space';
 import type { OwnerVault, SpaceSyncOptions, SpaceTransport } from '../sync/shared-space';
-import { publicKeyOf } from '../sync/space-crypto';
 import type { SpaceLink } from '../sync/space-link';
 
 /** P8-01 · What the Spaces screen and the automatic sync do with the server. Every step runs in the sync queue. */
@@ -51,18 +50,6 @@ const sorted = (value: Record<string, unknown> | undefined) => JSON.stringify(Ob
 const sameVault = (a: OwnerVault, b: OwnerVault) => a.memberId === b.memberId && a.memberKey === b.memberKey && a.signingKey === b.signingKey
   && JSON.stringify(a.spaceKey ?? null) === JSON.stringify(b.spaceKey ?? null) && JSON.stringify(a.ownerChain ?? null) === JSON.stringify(b.ownerChain ?? null)
   && sorted(a.members) === sorted(b.members) && sorted(a.invites) === sorted(b.invites);
-
-/** The more recent of two copies of the owner secrets: the private key the server knows, the newest space key. */
-function mergeVaults(candidates: OwnerVault[], server: SpaceSnapshot | null): OwnerVault {
-  const published = server?.publicKeys?.[candidates[0]!.memberId];
-  const current = candidates.find(item => publicKeyOf(hexToBytes(item.memberKey)) === published) ?? candidates[0]!;
-  const spaceKey = candidates.map(item => item.spaceKey).filter(Boolean).sort((a, b) => b!.version - a!.version)[0];
-  return {
-    memberId: current.memberId, memberKey: current.memberKey, signingKey: current.signingKey, ownerChain: current.ownerChain, spaceKey,
-    members: Object.assign({}, ...candidates.map(item => item.members)),
-    invites: Object.assign({}, ...candidates.map(item => item.invites)),
-  };
-}
 
 async function saveVaultFor(local: LedgerArchive, connection: SyncConnection, spaceId: string) {
   const link = (await local.spaceLinks()).find(item => item.spaceId === spaceId);
@@ -139,7 +126,7 @@ async function ensureOwnedSpace(local: LedgerArchive, connection: SyncConnection
     await personal.linkOwnerDevice({ spaceId: owned.id, token });
     server = await syncChannel(connection.origin, token).pullSpace();
   }
-  const wanted = mergeVaults(candidates, server);
+  const wanted = mergeOwnerSecrets(candidates, server?.publicKeys?.[owned.memberId]);
   if (!link || link.token !== token || !kept || !sameVault(kept, wanted)) {
     await local.saveSpaceLink({
       spaceId: owned.id, memberId: owned.memberId, origin: connection.origin, token, memberKey: wanted.memberKey,
