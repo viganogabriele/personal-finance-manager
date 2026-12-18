@@ -6,10 +6,11 @@ import { memberSpendingBreakdown, spaceMemberRows } from '../src/domain/ledger/s
 import { parseBackup } from '../src/features/local-ledger/backup.ts';
 import { SyncHttpError } from '../src/features/sync/channel.ts';
 import {
-  extractSharedSpaceBackup, prepareOwnershipTransfer, prepareSpaceClaim, prepareSpaceCreation, prepareSpaceInvitation, rotateSpaceKey,
-  SpaceAwaitingError, SpaceConflictError, SpaceRevokedError, syncSpace,
+  extractSharedSpaceBackup, prepareOwnershipTransfer, prepareSpaceClaim, prepareSpaceCreation, prepareSpaceInvitation,
+  prepareSpaceRotation, rotateSpaceKey, SpaceAwaitingError, SpaceConflictError, SpaceRevokedError, syncSpace,
 } from '../src/features/sync/shared-space.ts';
 import { openWithPrivateKey } from '../src/features/sync/space-crypto.ts';
+import { detachedAccountId } from '../src/features/sync/space-detach.ts';
 import { csvHeader, importFile, openLedger } from './audit-ledger-helpers.mjs';
 
 const randomness = { id: randomUUID, random: size => new Uint8Array(randomBytes(size)) };
@@ -353,25 +354,28 @@ test('moving an account out of a space stops sharing it: every member keeps a pr
   await sync(server, alice);
   assert.equal((await alice.archive.snapshot()).balances.get('acc-casa').minorUnits, 50000 + 3000 - 4000);
 
-  await alice.archive.assignAccountSpace('acc-casa', null);
+  const aliceCasa = await alice.archive.assignAccountSpace('acc-casa', null);
+  assert.notEqual(aliceCasa, 'acc-casa');
   await sync(server, alice);
   await sync(server, bob);
+  const bobCasa = detachedAccountId('acc-casa', alice.spaceId, bob.memberId);
+  assert.notEqual(bobCasa, aliceCasa);
   const bobSnap = await bob.archive.snapshot();
-  assert.equal(bobSnap.accounts.find(item => item.id === 'acc-casa').spaceId, null);
-  assert.equal(bobSnap.balances.get('acc-casa').minorUnits, 49000);
-  assert.equal(bobSnap.entries.find(entry => entry.movement.id === 'mov-bob-cross').movement.type, 'transfer');
+  assert.equal(bobSnap.accounts.find(item => item.id === bobCasa).spaceId, null);
+  assert.equal(bobSnap.balances.get(bobCasa).minorUnits, 49000);
+  assert.equal(bobSnap.entries.some(entry => entry.movement.type === 'transfer' && entry.movement.toAccountId === bobCasa), true);
   assert.equal(bobSnap.reimbursements.shares.length, 1);
   assert.equal(bobSnap.spaces.length, 1);
   // Later edits on either side no longer travel.
-  await alice.archive.saveMovement({ id: 'mov-after', type: 'expense', date: '2026-12-09', accountId: 'acc-casa',
+  await alice.archive.saveMovement({ id: 'mov-after', type: 'expense', date: '2026-12-09', accountId: aliceCasa,
     amount: { currency: 'EUR', minorUnits: 100 } }, '', '');
   await sync(server, alice);
   await sync(server, bob);
   assert.equal((await bob.archive.snapshot()).entries.some(entry => entry.movement.id === 'mov-after'), false);
   // Alice keeps the account, now private, with its whole history.
   const aliceSnap = await alice.archive.snapshot();
-  assert.equal(aliceSnap.accounts.find(item => item.id === 'acc-casa').spaceId, null);
-  assert.equal(aliceSnap.balances.get('acc-casa').minorUnits, 48900);
+  assert.equal(aliceSnap.accounts.find(item => item.id === aliceCasa).spaceId, null);
+  assert.equal(aliceSnap.balances.get(aliceCasa).minorUnits, 48900);
 });
 
 test('an extracted copy never names a private account, and it always passes the backup checks', async t => {
@@ -588,7 +592,10 @@ test('a revoked owner device: new space key and new owner key pair, pending invi
   await sync(server, alice);
   const lost = (await alice.archive.spaceLinks())[0];
   server.spaces.get(alice.spaceId).rotationRequired = 'device';
-  await assert.rejects(rotateSpaceKey(alice.archive, transportOf(server, alice.token), alice.spaceId, randomness), error => error.code === 'owner_key_rotation_required');
+  // The server refuses a rotation that does not replace the owner key when device rotation is required.
+  const prepared = await prepareSpaceRotation(alice.archive, transportOf(server, alice.token), alice.spaceId, randomness, { replaceOwnerKey: false });
+  await assert.rejects(transportOf(server, alice.token).rotate({ ...prepared.request, publicKey: undefined, identity: undefined, identitySignature: undefined }),
+    error => error.code === 'owner_key_rotation_required');
   await rotateSpaceKey(alice.archive, transportOf(server, alice.token), alice.spaceId, randomness, { replaceOwnerKey: true });
   const current = (await alice.archive.spaceLinks())[0];
   assert.notEqual(current.memberKey, lost.memberKey);
@@ -723,25 +730,27 @@ test('an owner device is lost while a conflict is open: both are shown, and the 
 
 test('a frozen copy moved back into the space never takes over the account the other member made private', async t => {
   const { server, alice, bob } = await pair(t);
-  await alice.archive.assignAccountSpace('acc-casa', null);
+  const aliceCasa = await alice.archive.assignAccountSpace('acc-casa', null);
   await sync(server, alice);
   await sync(server, bob);
-  await alice.archive.saveMovement({ id: 'mov-private', type: 'expense', date: '2026-12-09', accountId: 'acc-casa',
+  const bobCasa = detachedAccountId('acc-casa', alice.spaceId, bob.memberId);
+  await alice.archive.saveMovement({ id: 'mov-private', type: 'expense', date: '2026-12-09', accountId: aliceCasa,
     amount: { currency: 'EUR', minorUnits: 700 }, note: 'segreto' }, '', '');
-  await bob.archive.assignAccountSpace('acc-casa', bob.spaceId);
+  await bob.archive.assignAccountSpace(bobCasa, bob.spaceId);
   await sync(server, bob);
   await sync(server, alice);
   const aliceSnap = await alice.archive.snapshot();
-  assert.equal(aliceSnap.accounts.find(item => item.id === 'acc-casa').spaceId, null);
-  assert.equal(aliceSnap.balances.get('acc-casa').minorUnits, 49300);
+  assert.equal(aliceSnap.accounts.find(item => item.id === aliceCasa).spaceId, null);
+  assert.equal(aliceSnap.accounts.find(item => item.id === bobCasa).spaceId, alice.spaceId);
+  assert.equal(aliceSnap.balances.get(aliceCasa).minorUnits, 49300);
   assert.equal(aliceSnap.entries.some(entry => entry.movement.id === 'mov-private'), true);
-  // Alice keeps it private (her movement never travels) and does not take it away from Bob either.
+  // Alice keeps her detached copy private (her movement never travels) and does not take Bob's re-shared copy away.
   const revision = server.spaces.get(alice.spaceId).revision;
   await sync(server, alice);
   await sync(server, alice);
   assert.equal(server.spaces.get(alice.spaceId).revision, revision);
   await sync(server, bob);
-  assert.equal((await bob.archive.snapshot()).accounts.find(item => item.id === 'acc-casa').spaceId, bob.spaceId);
+  assert.equal((await bob.archive.snapshot()).accounts.find(item => item.id === bobCasa).spaceId, bob.spaceId);
   assert.equal((await bob.archive.snapshot()).entries.some(entry => entry.movement.id === 'mov-private'), false);
   for (const payload of server.seen) assert.equal(payload.includes('segreto'), false);
 });
@@ -791,8 +800,10 @@ test('an owner device without a member key names the member, and revoking that m
   server.spaces.get(alice.spaceId).rotationRequired = 'device';
   await assert.rejects(rotateSpaceKey(alice.archive, transportOf(server, alice.token), alice.spaceId, randomness, { replaceOwnerKey: true }),
     error => error instanceof MissingMemberKeyError && error.memberId === bob.memberId);
-  server.spaces.get(alice.spaceId).rotationRequired = null;
+  // Revoking the member with the missing key works even while a lost-device rotation is mandatory (replaces owner key too).
   await rotateSpaceKey(alice.archive, transportOf(server, alice.token), alice.spaceId, randomness, { revoke: bob.memberId });
+  assert.equal(server.spaces.get(alice.spaceId).rotationRequired, null);
+  assert.equal(server.spaces.get(alice.spaceId).ownerChain.length, 2);
   await sync(server, carlo);
   await assert.rejects(sync(server, bob), SpaceRevokedError);
 });
@@ -805,16 +816,156 @@ test('a pending claim that can no longer be used is deleted with its private key
   assert.equal(await archive.pendingSpaceClaim('claim-x'), null);
 });
 
-test('rejoining after a restore keeps an account private when it has movements the space never had', async t => {
+test('rejoining after a restore keeps a detached account private when it has movements the space never had', async t => {
   const { server, alice } = await pair(t);
-  await alice.archive.assignAccountSpace('acc-casa', null);
-  await alice.archive.saveMovement({ id: 'mov-private', type: 'expense', date: '2026-12-09', accountId: 'acc-casa',
+  const aliceCasa = await alice.archive.assignAccountSpace('acc-casa', null);
+  await alice.archive.saveMovement({ id: 'mov-private', type: 'expense', date: '2026-12-09', accountId: aliceCasa,
     amount: { currency: 'EUR', minorUnits: 700 }, note: 'segreto' }, '', '');
   // The restore resets the space base before the move reached the space.
   await alice.archive.restoreBackup(await alice.archive.exportBackup());
   await sync(server, alice);
   const snap = await alice.archive.snapshot();
-  assert.equal(snap.accounts.find(item => item.id === 'acc-casa').spaceId, null);
+  assert.equal(snap.accounts.find(item => item.id === aliceCasa).spaceId, null);
   assert.equal(snap.entries.some(entry => entry.movement.id === 'mov-private'), true);
   for (const payload of server.seen) assert.equal(payload.includes('segreto'), false);
+});
+
+test('re-sharing a frozen copy + restore never pulls the other member’s private copy back into the space (A)', async t => {
+  const { server, alice, bob } = await pair(t);
+  const aliceCasa = await alice.archive.assignAccountSpace('acc-casa', null);
+  await sync(server, alice);
+  await sync(server, bob);
+  const bobCasa = detachedAccountId('acc-casa', alice.spaceId, bob.memberId);
+  await bob.archive.assignAccountSpace(bobCasa, bob.spaceId);
+  await sync(server, bob);
+  await sync(server, alice);
+  assert.equal((await alice.archive.snapshot()).accounts.find(item => item.id === aliceCasa).spaceId, null);
+  // Alice restores her own backup: space base resets to null.
+  await alice.archive.restoreBackup(await alice.archive.exportBackup());
+  await sync(server, alice);
+  assert.equal((await alice.archive.snapshot()).accounts.find(item => item.id === aliceCasa).spaceId, null);
+  await alice.archive.saveMovement({ id: 'mov-secret', type: 'expense', date: '2026-12-10', accountId: aliceCasa,
+    amount: { currency: 'EUR', minorUnits: 900 }, note: 'segreto2' }, '', '');
+  await sync(server, alice);
+  await sync(server, bob);
+  assert.equal((await bob.archive.snapshot()).entries.some(e => e.movement.id === 'mov-secret'), false);
+  for (const payload of server.seen) assert.equal(payload.includes('segreto2'), false);
+});
+
+test('private edit and private delete on a detached account survive a restore and rejoin (B, C)', async t => {
+  const { server, alice, bob } = await pair(t);
+  await alice.archive.saveMovement({ id: 'mov-1', type: 'expense', date: '2026-12-05', accountId: 'acc-casa',
+    amount: { currency: 'EUR', minorUnits: 1000 }, note: 'orig' }, '', '');
+  await alice.archive.saveMovement({ id: 'mov-2', type: 'expense', date: '2026-12-06', accountId: 'acc-casa',
+    amount: { currency: 'EUR', minorUnits: 500 }, note: 'to-delete' }, '', '');
+  await sync(server, alice);
+  await sync(server, bob);
+  const aliceCasa = await alice.archive.assignAccountSpace('acc-casa', null);
+  // Edit one detached movement and delete another before the move reaches the space.
+  {
+    const sn = await alice.archive.snapshot();
+    const en1 = sn.entries.find(e => e.movement.type === 'expense' && e.movement.note === 'orig');
+    await alice.archive.saveMovement({ ...en1.movement, amount: { currency: 'EUR', minorUnits: 1234 }, note: 'edited privately' }, '', '', en1.revision, sn.generation);
+  }
+  {
+    const sn = await alice.archive.snapshot();
+    const en2 = sn.entries.find(e => e.movement.type === 'expense' && e.movement.note === 'to-delete');
+    await alice.archive.deleteMovement(en2.movement.id, en2.revision, sn.generation);
+  }
+  await alice.archive.restoreBackup(await alice.archive.exportBackup());
+  await sync(server, alice);
+  const snap = await alice.archive.snapshot();
+  assert.equal(snap.accounts.find(a => a.id === aliceCasa).spaceId, null);
+  const privateRows = snap.entries.filter(e => e.movement.accountId === aliceCasa);
+  assert.equal(privateRows.some(e => e.movement.note === 'edited privately' && e.movement.amount.minorUnits === 1234), true);
+  assert.equal(privateRows.some(e => e.movement.note === 'to-delete'), false);
+  for (const payload of server.seen) assert.equal(payload.includes('edited privately'), false);
+});
+
+test('a plain space sync preserves owner-side missing-key and vault errors until resolved (D)', async t => {
+  const { server, alice, bob } = await pair(t);
+  await alice.archive.patchSpaceLinkState(alice.spaceId, { lastError: `missing_key:${bob.memberId}` });
+  server.spaces.get(alice.spaceId).rotationRequired = 'device';
+  await sync(server, alice);
+  assert.equal((await alice.archive.spaceLinks())[0].state.lastError, `missing_key:${bob.memberId}`);
+  await alice.archive.patchSpaceLinkState(alice.spaceId, { lastError: 'owner_keys_missing' });
+  await sync(server, alice);
+  assert.equal((await alice.archive.spaceLinks())[0].state.lastError, 'owner_keys_missing');
+  // Revoking Bob resolves missing_key and rotation clears lastError.
+  await alice.archive.patchSpaceLinkState(alice.spaceId, { lastError: `missing_key:${bob.memberId}` });
+  await rotateSpaceKey(alice.archive, transportOf(server, alice.token), alice.spaceId, randomness, { revoke: bob.memberId });
+  assert.equal((await alice.archive.spaceLinks())[0].state.lastError, null);
+});
+
+test('transfer between a departing account and another space account never conflicts when re-shared (F)', async t => {
+  const { server, alice, bob } = await pair(t);
+  await account(alice.archive, 'acc-y', 'Conto Y', 10000);
+  await alice.archive.assignAccountSpace('acc-y', alice.spaceId);
+  await alice.archive.saveMovement({ id: 'mov-xy', type: 'transfer', date: '2026-12-03', fromAccountId: 'acc-casa', toAccountId: 'acc-y',
+    fromAmount: { currency: 'EUR', minorUnits: 1000 }, toAmount: { currency: 'EUR', minorUnits: 1000 } }, '', '');
+  await sync(server, alice);
+  await sync(server, bob);
+  const aliceCasa = await alice.archive.assignAccountSpace('acc-casa', null);
+  await sync(server, alice);
+  await sync(server, bob);
+  const bobCasa = detachedAccountId('acc-casa', alice.spaceId, bob.memberId);
+  assert.equal((await bob.archive.snapshot()).balances.get(bobCasa).minorUnits, 49000);
+  assert.equal((await bob.archive.snapshot()).balances.get('acc-y').minorUnits, 11000);
+  // Bob moves his frozen copy back into the space: Alice syncs repeatedly without conflict or corruption.
+  await bob.archive.assignAccountSpace(bobCasa, bob.spaceId);
+  await sync(server, bob);
+  for (let i = 0; i < 3; i++) await sync(server, alice);
+  await sync(server, bob);
+  const a = await alice.archive.snapshot();
+  assert.equal(a.accounts.find(x => x.id === aliceCasa).spaceId, null);
+  assert.equal(a.balances.get(aliceCasa).minorUnits, 49000);
+  assert.equal(a.balances.get('acc-y').minorUnits, 11000);
+  assert.equal(a.balances.get(bobCasa).minorUnits, 49000);
+  const b = await bob.archive.snapshot();
+  assert.equal(b.balances.get(bobCasa).minorUnits, 49000);
+  assert.equal(b.balances.get('acc-y').minorUnits, 11000);
+});
+
+test('when a non-author moves a space account out, cross-space transfers preserve balances on every device', async t => {
+  const { server, alice, bob } = await pair(t);
+  await account(alice.archive, 'acc-y', 'Conto Y', 10000);
+  await alice.archive.assignAccountSpace('acc-y', alice.spaceId);
+  await alice.archive.saveMovement({ id: 'mov-xy', type: 'transfer', date: '2026-12-03', fromAccountId: 'acc-casa', toAccountId: 'acc-y',
+    fromAmount: { currency: 'EUR', minorUnits: 1000 }, toAmount: { currency: 'EUR', minorUnits: 1000 } }, '', '');
+  await sync(server, alice);
+  await sync(server, bob);
+  // Bob (not the author of mov-xy) detaches acc-casa.
+  const bobCasa = await bob.archive.assignAccountSpace('acc-casa', null);
+  await sync(server, bob);
+  await sync(server, alice);
+  const aliceCasa = detachedAccountId('acc-casa', alice.spaceId, alice.memberId);
+  const a = await alice.archive.snapshot();
+  const b = await bob.archive.snapshot();
+  assert.equal(b.balances.get(bobCasa).minorUnits, 49000);
+  assert.equal(b.balances.get('acc-y').minorUnits, 11000);
+  assert.equal(a.balances.get(aliceCasa).minorUnits, 49000);
+  assert.equal(a.balances.get('acc-y').minorUnits, 11000);
+  // Subsequent syncs stay clean.
+  await sync(server, alice);
+  await sync(server, bob);
+});
+
+test('restoring a pre-join backup with private edits forks the local copy instead of losing or leaking it', async t => {
+  const server = fakeServer();
+  const alice = await owner(t, server);
+  await account(alice.archive, 'acc-casa', 'Conto Casa', 50000);
+  const preJoin = await alice.archive.exportBackup();
+  await alice.archive.assignAccountSpace('acc-casa', alice.spaceId);
+  await sync(server, alice);
+  await alice.archive.restoreBackup(preJoin);
+  await alice.archive.saveMovement({ id: 'mov-priv-pre', type: 'expense', date: '2026-12-08', accountId: 'acc-casa',
+    amount: { currency: 'EUR', minorUnits: 400 }, note: 'spesa-privata-fork' }, '', '');
+  await sync(server, alice);
+  const forkedId = detachedAccountId('acc-casa', alice.spaceId, alice.memberId, 'fork');
+  const snap = await alice.archive.snapshot();
+  assert.equal(snap.accounts.find(a => a.id === 'acc-casa').spaceId, alice.spaceId);
+  assert.equal(snap.accounts.find(a => a.id === forkedId).spaceId, null);
+  assert.equal(snap.balances.get(forkedId).minorUnits, 49600);
+  assert.equal(snap.balances.get('acc-casa').minorUnits, 50000);
+  for (const payload of server.seen) assert.equal(payload.includes('spesa-privata-fork'), false);
 });

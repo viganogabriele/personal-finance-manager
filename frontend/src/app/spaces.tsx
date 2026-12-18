@@ -8,7 +8,7 @@ import { useProfile } from '@/features/demo/profile';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import {
   changeSpaceRole, createSharedSpace, forgetSpaceLink, inviteToSharedSpace, joinSharedSpace, moveAccountToSpace,
-  revokeAndReinvite, revokeSpaceMember, syncSharedSpace, SyncConnectionRequiredError, transferSpaceOwnership,
+  revokeAndReinvite, revokeSpaceMember, SpaceReinviteFailedError, syncSharedSpace, SyncConnectionRequiredError, transferSpaceOwnership,
 } from '@/features/spaces/space-service';
 import { setActiveSpaceId, useActiveSpaceId } from '@/features/spaces/use-active-space';
 import { SyncHttpError } from '@/features/sync/channel';
@@ -82,6 +82,7 @@ export default function SpacesScreen() {
 
   const explain = useCallback((failure: unknown) => {
     if (failure instanceof SyncConnectionRequiredError) return t('Collega prima la sincronizzazione cifrata: lo spazio vive sullo stesso server.');
+    if (failure instanceof SpaceReinviteFailedError) return t('Il membro è stato revocato e la chiave è stata cambiata, ma il nuovo invito non è partito. Invitalo di nuovo dalla scheda Membri.');
     if (failure instanceof SpaceRevokedError) return t('Il proprietario ha revocato il tuo accesso a questo spazio.');
     if (failure instanceof MissingMemberKeyError) return t('Su questo dispositivo manca la chiave di un membro: guarda la scheda dello spazio per come risolvere.');
     if (failure instanceof OwnerKeysMissingError) return t('Questo dispositivo non ha le chiavi del proprietario: apri lo spazio sul dispositivo che ha ricevuto il passaggio di proprietà, oppure apri la sincronizzazione cifrata per riceverle dai tuoi altri dispositivi.');

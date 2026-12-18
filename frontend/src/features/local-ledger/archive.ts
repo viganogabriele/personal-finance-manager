@@ -36,6 +36,7 @@ import { canLinkOccurrence, validateOccurrenceException, validateRecurrence } fr
 import type { OccurrenceException, Recurrence } from '../../domain/ledger/forecast.ts';
 import type { BackupRow, BackupTables } from './backup.ts';
 import type { SyncCheckpoint, SyncLocalSnapshot } from '../sync/checkpoint.ts';
+import { detachAccounts } from '../sync/space-detach.ts';
 import type { SpaceLink, SpaceLinkState } from '../sync/space-link.ts';
 import { migrations } from './schema.ts';
 import { canonicalCategoryColor, nextCategoryColor } from '../categories/palette.ts';
@@ -334,23 +335,48 @@ export class LedgerArchive {
   }
 
   /**
-   * P8-01: moves an account into a shared space or back to personal (null). Its movements without an author become
-   * this device's member of the space: they were recorded here.
+   * P8-01: moves an account into a shared space or back to personal (null). When an account leaves a space, it becomes
+   * a detached private account with a new deterministic id (and new ids for its movements and holdings) so it can never
+   * collide with the shared copy later. When entering a space, movements without an author record this device's member.
+   * Returns the resulting account id (new id when detached, original id otherwise).
    */
-  assignAccountSpace(accountId: string, spaceId: string | null) {
+  assignAccountSpace(accountId: string, spaceId: string | null): Promise<string> {
     return this.atomic(async () => {
+      const [existing] = await this.db.getAllAsync<{ id: string; space_id: string | null }>('SELECT id, space_id FROM accounts WHERE id = ?', accountId);
+      if (!existing) throw new Error('Account is no longer available');
       if (spaceId !== null) {
         const [space] = await this.db.getAllAsync('SELECT 1 FROM spaces WHERE id = ?', spaceId);
         if (!space) throw new Error('Space is no longer available');
       }
-      await this.db.runAsync('UPDATE accounts SET space_id = ? WHERE id = ?', spaceId, accountId);
+      if (existing.space_id === spaceId) return accountId;
+      let targetId = accountId;
+      if (existing.space_id !== null) {
+        const tables = parseBackup(await this.buildBackup());
+        const link = (await this.readSpaceLinks()).find(item => item.spaceId === existing.space_id);
+        const sharedIds = new Set(tables.accounts
+          .filter(row => row.space_id === existing.space_id && String(row.id) !== accountId)
+          .map(row => String(row.id)));
+        const detached = detachAccounts(tables, [accountId], {
+          spaceId: existing.space_id, memberId: link?.memberId ?? 'local', sharedIds, mode: 'detach', keepCrossTransfers: true,
+        });
+        for (const [oldId, newId] of detached.movements) {
+          await this.db.runAsync(
+            "UPDATE local_receipt_photos SET owner_id = ? WHERE owner_type = 'movement' AND owner_id = ?",
+            newId, oldId,
+          );
+        }
+        await this.replaceBackupTables(detached.tables, true);
+        targetId = detached.accounts.get(accountId) ?? accountId;
+      }
       if (spaceId !== null) {
+        await this.db.runAsync('UPDATE accounts SET space_id = ? WHERE id = ?', spaceId, targetId);
         await this.db.runAsync(
           `UPDATE movements SET created_by = (SELECT member_id FROM space_links WHERE space_id = ?)
            WHERE created_by IS NULL AND (account_id = ? OR other_account_id = ?)`,
-          spaceId, accountId, accountId,
+          spaceId, targetId, targetId,
         );
       }
+      return targetId;
     });
   }
 

@@ -13,6 +13,7 @@ import {
   mergeOwnerSecrets, openOwnerVault, prepareOwnershipTransfer, prepareSpaceClaim, prepareSpaceCreation, prepareSpaceInvitation, rotateSpaceKey, sealOwnerVault,
   MissingMemberKeyError, OwnerKeysMissingError, SpaceAlreadyJoinedError, SpaceAwaitingError, SpaceConflictError, SpaceRevokedError, SpaceRotationPendingError, syncSpace, UnverifiedSpaceKeyError, vaultOf, deriveSpaceInvitation,
 } from '../sync/shared-space';
+import { signingPublicKeyOf } from '../sync/space-crypto';
 import type { OwnerVault, SpaceSyncOptions, SpaceTransport } from '../sync/shared-space';
 import type { SpaceLink } from '../sync/space-link';
 
@@ -44,6 +45,11 @@ function transport(link: { origin: string; token: string }) {
 
 export class SyncConnectionRequiredError extends Error {
   constructor() { super('Connect encrypted sync before this operation'); }
+}
+
+/** The member was revoked and the space key rotated, but sending the new invitation failed. */
+export class SpaceReinviteFailedError extends Error {
+  constructor() { super('Member revoked, but the new invitation could not be created'); }
 }
 
 const sorted = (value: Record<string, unknown> | undefined) => JSON.stringify(Object.entries(value ?? {}).sort(([a], [b]) => a.localeCompare(b)));
@@ -130,6 +136,11 @@ async function ensureOwnedSpace(local: LedgerArchive, connection: SyncConnection
     server = await syncChannel(connection.origin, token).pullSpace();
   }
   const wanted = mergeOwnerSecrets(candidates, server?.publicKeys?.[owned.memberId]);
+  const prevError = link?.state.lastError ?? null;
+  const resolvedError = prevError === 'vault_unsaved'
+    || (prevError?.startsWith('missing_key:') && Boolean(wanted.members[prevError.slice('missing_key:'.length)]))
+    || (prevError === 'owner_keys_missing' && Boolean(wanted.signingKey && wanted.ownerChain
+      && signingPublicKeyOf(hexToBytes(wanted.signingKey)) === wanted.ownerChain.identity));
   if (!link || link.token !== token || !kept || !sameVault(kept, wanted)) {
     await local.saveSpaceLink({
       spaceId: owned.id, memberId: owned.memberId, origin: connection.origin, token, memberKey: wanted.memberKey,
@@ -137,11 +148,15 @@ async function ensureOwnedSpace(local: LedgerArchive, connection: SyncConnection
         ...(link && link.memberId === owned.memberId ? link.state : { revision: 0, base: null, attempt: null }),
         spaceKey: wanted.spaceKey, signingKey: wanted.signingKey, ownerChain: wanted.ownerChain,
         members: wanted.members, invites: wanted.invites, problem: null,
+        ...(resolvedError && prevError !== 'vault_unsaved' ? { lastError: null } : {}),
       },
     });
   }
   if (!vault || !sameVault(vault, wanted)) {
     await personal.saveOwnerVault({ spaceId: owned.id, vault: sealOwnerVault(wanted, archiveKey, syncRandomness.random(12), owned.id) });
+  }
+  if (resolvedError) {
+    await local.patchSpaceLinkState(owned.id, { lastError: null });
   }
   if (owned.rotationRequired === 'device') {
     // A device that could act as owner was revoked: the sync records the request (even if it stops on a conflict),
@@ -259,6 +274,8 @@ async function saveVault(local: LedgerArchive, spaceId: string) {
   if (!connection) return;
   try {
     await saveVaultFor(local, connection, spaceId);
+    const current = (await local.spaceLinks()).find(item => item.spaceId === spaceId);
+    if (current?.state.lastError === 'vault_unsaved') await local.patchSpaceLinkState(spaceId, { lastError: null });
   } catch {
     await local.patchSpaceLinkState(spaceId, { lastError: 'vault_unsaved' });
   }
@@ -323,7 +340,11 @@ export function changeSpaceRole(spaceId: string, memberId: string, role: 'editor
  */
 export async function revokeAndReinvite(spaceId: string, memberId: string, label: string, role: 'editor' | 'viewer') {
   await revokeSpaceMember(spaceId, memberId);
-  return inviteToSharedSpace(spaceId, label, role);
+  try {
+    return await inviteToSharedSpace(spaceId, label, role);
+  } catch {
+    throw new SpaceReinviteFailedError();
+  }
 }
 
 export function transferSpaceOwnership(spaceId: string, memberId: string) {
@@ -345,8 +366,11 @@ export function revokeSpaceMember(spaceId: string, memberId: string) {
   return runSyncOperation(async () => {
     const local = await archive();
     const { transport: remote } = transport(await linkOf(local, spaceId));
-    await syncSpace(local, remote, spaceId, syncRandomness);
-    await remembering(local, spaceId, () => rotateSpaceKey(local, remote, spaceId, syncRandomness, { revoke: memberId }));
+    const synced = await syncSpace(local, remote, spaceId, syncRandomness);
+    await remembering(local, spaceId, () => rotateSpaceKey(local, remote, spaceId, syncRandomness, {
+      revoke: memberId,
+      replaceOwnerKey: synced.rotationRequired === 'device',
+    }));
     await local.patchSpaceLinkState(spaceId, { lastError: null });
     await saveVault(local, spaceId);
   });

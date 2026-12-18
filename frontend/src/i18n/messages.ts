@@ -2183,6 +2183,7 @@ const english: Readonly<Record<string, string>> = {
   "Cuore": "Heart",
   "Obiettivo": "Goal",
   "Natura": "Nature",
+  "Il membro è stato revocato e la chiave è stata cambiata, ma il nuovo invito non è partito. Invitalo di nuovo dalla scheda Membri.": "The member was revoked and the key was rotated, but the new invitation could not be created. Invite them again from the Members card.",
 };
 
 export function translate(language: Language, message: string, ...values: (string | number)[]) {

@@ -6,8 +6,8 @@ import { Pool } from 'pg';
 
 import { syncChannel, SyncHttpError } from '../../frontend/src/features/sync/channel.ts';
 import {
-  deriveSpaceInvitation, openOwnerVault, prepareOwnershipTransfer, prepareSpaceClaim, prepareSpaceCreation, prepareSpaceInvitation, rotateSpaceKey,
-  SpaceAwaitingError, SpaceRevokedError, syncSpace,
+  deriveSpaceInvitation, openOwnerVault, prepareOwnershipTransfer, prepareSpaceClaim, prepareSpaceCreation, prepareSpaceInvitation,
+  prepareSpaceRotation, rotateSpaceKey, SpaceAwaitingError, SpaceRevokedError, syncSpace,
 } from '../../frontend/src/features/sync/shared-space.ts';
 import { openWithPrivateKey } from '../../frontend/src/features/sync/space-crypto.ts';
 import { openLedger } from '../../frontend/tests/audit-ledger-helpers.mjs';
@@ -146,7 +146,11 @@ test('a shared space between users on one server: own key pairs, roles, hand-ove
   await syncChannel(origin, deviceToken).revoke(secondDeviceId);
   await assert.rejects(syncChannel(origin, secondOwner).pullSpace(), refused(401));
   assert.equal((await owner.channel.pullSpace()).rotationRequired, 'device');
-  await assert.rejects(rotateSpaceKey(alice, owner.transport, spaceId, randomness), refused(409, 'owner_key_rotation_required'));
+  const prepared = await prepareSpaceRotation(alice, owner.transport, spaceId, randomness);
+  await assert.rejects(
+    owner.transport.rotate({ ...prepared.request, publicKey: undefined, identity: undefined, identitySignature: undefined }),
+    refused(409, 'owner_key_rotation_required'),
+  );
   await rotateSpaceKey(alice, owner.transport, spaceId, randomness, { replaceOwnerKey: true });
   const afterLoss = await owner.channel.pullSpace();
   assert.equal(afterLoss.rotationRequired, null);
