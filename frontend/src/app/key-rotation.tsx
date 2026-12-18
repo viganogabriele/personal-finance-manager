@@ -11,6 +11,7 @@ import { syncChannel, SyncHttpError } from '@/features/sync/channel';
 import type { SyncCheckpoint } from '@/features/sync/checkpoint';
 import { cancelUnsentKeyRotation, finishKeyRotation, prepareKeyRotation, syncArchive } from '@/features/sync/client';
 import { ArchiveMergeConflict } from '@/features/sync/merge';
+import { resealOwnerVaults } from '@/features/spaces/space-service';
 import { checkBeforeKeyRotation, verifyAfterKeyRotation } from '@/features/sync/rotation';
 import type { PostRotationCheck, PreRotationCheck } from '@/features/sync/rotation';
 import { readConnection, savedConnectionOrigin, saveConnection, stageRotationCredential } from '@/features/sync/session';
@@ -35,6 +36,8 @@ function PersonalKeyRotationScreen() {
   const [rotation, setRotation] = useState<SyncCheckpoint['rotation']>();
   const [preCheck, setPreCheck] = useState<PreRotationCheck>();
   const [postCheck, setPostCheck] = useState<PostRotationCheck>();
+  // P8-01: owner vaults of shared spaces still sealed with the previous key, with what is needed to retry.
+  const [vaults, setVaults] = useState<{ failed: string[]; previous: SyncConnection; nextKey: Uint8Array }>();
   const [newRecovery, setNewRecovery] = useState('');
   const [showNewRecovery, setShowNewRecovery] = useState(false);
   const [invitation, setInvitation] = useState<{ code: string; expiresAt: string } | null>(null);
@@ -154,6 +157,9 @@ function PersonalKeyRotationScreen() {
       const revision = await finishKeyRotation(archive, syncChannel(saved.origin, saved.token).rotate, saved.archiveId, usedRecovery,
         async key => {
           const next = { ...saved, keyHex: bytesToHex(key) };
+          // P8-01: the owner vaults of shared spaces follow the new archive key. Failures are shown after the check.
+          const resealed = await resealOwnerVaults(saved, key).catch(() => ({ failed: ['all'] }));
+          setVaults({ failed: resealed.failed, previous: saved, nextKey: key.slice() });
           await saveConnection(next, usedRecovery);
           activeConnection = next;
           setConnection(next);
@@ -233,6 +239,22 @@ function PersonalKeyRotationScreen() {
             ? t('Gli altri dispositivi e gli inviti sono stati revocati.')
             : t('Solo questo dispositivo ha accesso all’archivio.')}
         />
+        {vaults && (
+          <CheckRow
+            ok={vaults.failed.length === 0}
+            title={vaults.failed.length === 0 ? t('Chiavi degli spazi condivisi aggiornate') : t('Chiavi degli spazi condivisi da aggiornare')}
+            detail={vaults.failed.length === 0
+              ? t('Gli spazi di cui sei proprietario restano apribili dagli altri tuoi dispositivi.')
+              : t('Alcuni spazi di cui sei proprietario usano ancora la chiave precedente. Riprova prima di chiudere questa pagina.')}
+          />
+        )}
+        {!!vaults?.failed.length && (
+          <Button label={t('Riprova ad aggiornare gli spazi')} icon="sync" variant="secondary" compact fit disabled={busy}
+            onPress={() => void perform(async () => {
+              const resealed = await resealOwnerVaults(vaults.previous, vaults.nextKey);
+              setVaults({ ...vaults, failed: resealed.failed });
+            })} />
+        )}
         <Inset style={styles.stack}>
           <Text style={typography.bodyStrong}>{t('Riabbina gli altri dispositivi')}</Text>
           <Text style={typography.caption}>{t('Genera un codice monouso e usa la nuova chiave di recupero sul dispositivo da collegare.')}</Text>

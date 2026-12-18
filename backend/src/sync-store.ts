@@ -7,6 +7,7 @@ import type { SyncEnvelope } from '../../frontend/src/domain/ledger/sync-envelop
 
 import { execute, SyncError, validId, validateState } from '../../frontend/src/domain/ledger/sync-contract.ts';
 import type { ArchiveState, Command } from '../../frontend/src/domain/ledger/sync-contract.ts';
+import { SpaceStore } from './space-store.ts';
 
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 const randomCredential = () => randomBytes(32).toString('base64url');
@@ -44,8 +45,11 @@ type Receipt = { revision: number; movementId: string | null };
 
 export class SyncStore {
   private readonly pool: Pool;
+  /** P8-01: shared spaces live in the same database and share the schema lock. */
+  readonly spaces: SpaceStore;
   constructor(pool: Pool) {
     this.pool = pool;
+    this.spaces = new SpaceStore(pool);
   }
 
   async initialize() {
@@ -96,6 +100,7 @@ export class SyncStore {
         PRIMARY KEY (device_id, operation_id)
       );
       `);
+      await this.spaces.initialize(client);
     });
   }
 
@@ -184,6 +189,7 @@ export class SyncStore {
          WHERE operation.device_id = device.id AND device.archive_id = $1`,
         [archive.id],
       );
+      await this.spaces.releaseArchive(client, archive.id);
       await client.query('DELETE FROM quadra_sync_devices WHERE archive_id = $1', [archive.id]);
       await client.query('DELETE FROM quadra_sync_archives WHERE id = $1', [archive.id]);
       return { deleted: true as const };
@@ -213,6 +219,7 @@ export class SyncStore {
       if (recovery) {
         await client.query('UPDATE quadra_sync_devices SET revoked = true WHERE archive_id = $1 AND id <> $2 AND NOT revoked',
           [archive.id, device.id]);
+        await this.spaces.personalDevicesRevoked(client);
         await client.query('DELETE FROM quadra_sync_pairing WHERE archive_id = $1', [archive.id]);
         await client.query(
           'UPDATE quadra_sync_family_invites SET revoked = true WHERE parent_archive_id = $1 AND NOT claimed',
@@ -341,6 +348,7 @@ export class SyncStore {
         if (!other) throw new SyncError(409, 'last_device_manager');
       }
       await client.query('UPDATE quadra_sync_devices SET revoked = true WHERE id = $1 AND archive_id = $2', [id, archive.id]);
+      await this.spaces.personalDevicesRevoked(client);
       return { id, revoked: true };
     });
   }
@@ -448,6 +456,7 @@ export class SyncStore {
       if (invitation.member_archive_id) {
         await client.query('SELECT id FROM quadra_sync_archives WHERE id = $1 FOR UPDATE', [invitation.member_archive_id]);
         await client.query('UPDATE quadra_sync_devices SET revoked = true WHERE archive_id = $1', [invitation.member_archive_id]);
+        await this.spaces.personalDevicesRevoked(client);
         await client.query('DELETE FROM quadra_sync_pairing WHERE archive_id = $1', [invitation.member_archive_id]);
       }
       await client.query('UPDATE quadra_sync_family_invites SET revoked = true WHERE id = $1', [id]);
@@ -459,6 +468,7 @@ export class SyncStore {
     await this.transaction(async client => {
       await client.query('SELECT id FROM quadra_sync_archives WHERE id = $1 FOR UPDATE', [archiveId]);
       await client.query('UPDATE quadra_sync_devices SET revoked = true WHERE archive_id = $1 AND id = $2', [archiveId, deviceId]);
+      await this.spaces.personalDevicesRevoked(client);
     });
   }
 

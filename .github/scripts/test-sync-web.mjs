@@ -356,6 +356,189 @@ try {
   await button(a, 'Torna alla sincronizzazione').click();
   await reconnect(a, token);
 
+  // P8-01/P8-02: a shared space between two people on the same server. The owner creates it from a connected device,
+  // shares Conto Corrente and invites a second person who has no account on the server.
+  await link(a, 'Spazi condivisi').click();
+  await field(a, 'Nome dello spazio').fill('Casa sintetica');
+  await field(a, 'Il tuo nome nello spazio').fill('Proprietario sintetico');
+  await button(a, 'Crea spazio').click();
+  await text(a, 'Spazio creato. Ora sposta un conto e invita chi vuoi.').waitFor();
+  // The backend tests may have left other spaces in the same database: every check below names this one.
+  const e2eSpace = (await pool.query('SELECT id FROM quadra_spaces ORDER BY created_at DESC LIMIT 1')).rows[0].id;
+  // Optional pictures of states the demo cannot show (a linked space): QUADRA_SPACE_SHOTS=<folder>.
+  const shot = async (target, name) => {
+    if (!process.env.QUADRA_SPACE_SHOTS) return;
+    await target.evaluate(() => { for (const element of document.querySelectorAll('*')) if (element.scrollTop) element.scrollTop = 0; });
+    await target.screenshot({ path: `${process.env.QUADRA_SPACE_SHOTS}/${name}.png` });
+  };
+  await button(a, 'Conto Corrente').click();
+  await a.getByRole('alertdialog').getByRole('button', { name: 'Sposta nello spazio', exact: true }).click();
+  await text(a, 'Condiviso con lo spazio').waitFor();
+  await field(a, 'Nome della persona').fill('Seconda persona');
+  await button(a, 'Crea invito').click();
+  const spaceCode = await a.getByText(/^[A-Za-z0-9_-]{43}$/).filter({ visible: true }).textContent();
+
+  const syncSpaceOn = async target => {
+    await target.goto(origin + '/spaces');
+    await button(target, 'Sincronizza spazio').click();
+    await text(target, 'Spazio sincronizzato.').waitFor();
+  };
+  const partner = await open();
+  let partnerToken;
+  partner.on('request', request => {
+    const credential = /^Bearer (.+)$/.exec(request.headers().authorization ?? '')?.[1];
+    if (new URL(request.url()).pathname === '/sealed/space' && credential) partnerToken = credential;
+  });
+  await link(partner, 'Spazi condivisi').click();
+  await field(partner, 'Indirizzo del server').fill(origin);
+  await field(partner, 'Codice dell’invito').fill(spaceCode);
+  await button(partner, 'Entra nello spazio').click();
+  await text(partner, 'Invito accettato. Lo spazio si apre appena il proprietario conferma il tuo ingresso.').waitFor({ timeout: 60000 }).catch(async error => {
+    throw new Error(`The partner did not join: ${(await partner.getByRole('alert').allTextContents()).join(' ')}`, { cause: error });
+  });
+  await shot(partner, 'mobile_spaces-awaiting');
+  // The partner's own key pair is registered; the owner's app checks it and gives the space key at its next sync.
+  await syncSpaceOn(a);
+  await button(partner, 'Controlla di nuovo').click();
+  await button(partner, 'Conto Corrente').waitFor();
+  await text(partner, 'Il tuo ruolo: Può modificare').waitFor();
+  // A transfer from Conto Corrente to the private Risparmi reaches the partner without its note or the other account.
+  await partner.goto(origin + '/archive');
+  await partner.getByRole('button', { name: /Supermercato con nota semplice/ }).filter({ visible: true }).waitFor();
+  const partnerPage = await partner.content();
+  for (const secret of ['Accantonamento mensile', 'Risparmi', 'Revolut EUR', 'Carta Credito', 'Ordine online']) {
+    assert.equal(partnerPage.includes(secret), false, secret);
+  }
+
+  // Both write to the shared account.
+  const addShared = async (target, amount, note) => {
+    await target.goto(origin + '/movement');
+    await target.getByRole('button', { name: /^Salva (spesa|entrata|trasferimento)$/ }).first().waitFor();
+    const chosen = target.getByRole('button', { name: /^Conto: / }).filter({ visible: true }).first();
+    if (await chosen.getAttribute('aria-label') !== 'Conto: Conto Corrente') {
+      await chosen.click();
+      await button(target, 'Conto Corrente').click();
+    }
+    for (const key of amount) await button(target, key === ',' ? 'Virgola' : key).click();
+    await field(target, 'Nota').fill(note);
+    await target.getByRole('button', { name: 'Salva spesa', exact: true }).filter({ visible: true }).click();
+    await target.waitForURL(url => url.pathname !== '/movement');
+  };
+  await addShared(partner, '3,30', 'Spesa della seconda persona');
+  await addShared(a, '4,40', 'Spesa del proprietario');
+  await syncSpaceOn(partner);
+  await syncSpaceOn(a);
+  await syncSpaceOn(partner);
+  for (const [target, note] of [[a, 'Spesa della seconda persona'], [partner, 'Spesa del proprietario']]) {
+    await target.goto(origin + '/archive');
+    await target.getByRole('button', { name: new RegExp(note) }).filter({ visible: true }).waitFor();
+  }
+  await syncSpaceOn(a);
+  await text(a, 'Seconda persona').first().waitFor();
+
+  // Both change the same expense before syncing: the space sync stops on a conflict and the owner keeps its version.
+  const editShared = async (target, note, amount) => {
+    await target.goto(origin + '/archive');
+    await target.getByRole('button', { name: new RegExp(note) }).filter({ visible: true }).first().click();
+    await button(target, 'Salva modifiche').waitFor();
+    for (let index = 0; index < 8; index++) await button(target, 'Cancella').click();
+    for (const key of amount) await button(target, key === ',' ? 'Virgola' : key).click();
+    await button(target, 'Salva modifiche').click();
+    await target.waitForURL(url => url.pathname !== '/movement');
+  };
+  await editShared(partner, 'Spesa del proprietario', '5,50');
+  await editShared(a, 'Spesa del proprietario', '6,60');
+  await syncSpaceOn(partner);
+  await a.goto(origin + '/spaces');
+  await text(a, 'Modifiche in conflitto').waitFor();
+  await shot(a, 'mobile_spaces-conflict');
+  await button(a, 'Tieni la mia versione').click();
+  await text(a, 'Conflitto risolto: gli altri riceveranno la tua versione.').waitFor();
+  await syncSpaceOn(partner);
+  await partner.goto(origin + '/archive');
+  await partner.getByRole('button', { name: /Spesa del proprietario/ }).filter({ visible: true }).filter({ hasText: '6,60' }).first().waitFor();
+
+  // The owner's device adopts the personal server copy (written by another of its devices, without the space): the
+  // space adopts its own server copy instead of sending the missing rows as deletions.
+  const spaceRevision = async () => (await pool.query('SELECT revision FROM quadra_spaces WHERE id = $1', [e2eSpace])).rows[0].revision;
+  await d.goto(origin + '/sync');
+  await reconnect(d, secondToken);
+  await link(d, 'Conti e storico').click();
+  await edit(d, '93,75');
+  await reconnect(d, secondToken);
+  await button(d, 'Sincronizza ora').click();
+  await text(d, 'Revisione verificata 7').waitFor();
+  await a.goto(origin + '/sync');
+  await reconnect(a, token);
+  await link(a, 'Conti e storico').click();
+  await edit(a, '94,00');
+  await reconnect(a, token);
+  const beforeAdopt = await spaceRevision();
+  await button(a, 'Sincronizza ora').click();
+  await button(a, 'Confronta con la copia del server').click();
+  await button(a, 'Adotta la copia del server').click();
+  await text(a, 'Copia del server adottata. La copia precedente è disponibile da Conti e storico.').waitFor();
+  await a.goto(origin + '/spaces');
+  await text(a, 'Seconda persona').first().waitFor();
+  await a.goto(origin + '/archive');
+  await a.getByRole('button', { name: /Spesa della seconda persona/ }).filter({ visible: true }).waitFor();
+  await a.getByRole('button', { name: /Spesa del proprietario/ }).filter({ visible: true }).waitFor();
+  // Adopting the personal copy sent nothing to the space: the missing rows were not taken as deletions.
+  assert.equal(await spaceRevision(), beforeAdopt);
+  await syncSpaceOn(partner);
+  await partner.goto(origin + '/archive');
+  await partner.getByRole('button', { name: /Spesa della seconda persona/ }).filter({ visible: true }).waitFor();
+  await partner.getByRole('button', { name: /Spesa del proprietario/ }).filter({ visible: true }).waitFor();
+  await syncSpaceOn(a);
+
+  // The owner makes the partner a viewer: the server refuses a write even from a client that ignores the role.
+  await Promise.all([
+    a.waitForResponse(response => new URL(response.url()).pathname === '/sealed/space/role' && response.status() === 200),
+    a.getByRole('tab', { name: 'Può vedere', exact: true }).filter({ visible: true }).first().click(),
+  ]);
+  await syncSpaceOn(partner);
+  await text(partner, 'Il tuo ruolo: Può vedere').waitFor();
+  assert.ok(partnerToken);
+  const space = await (await fetch(origin + '/sealed/space', { headers: { authorization: `Bearer ${partnerToken}` } })).json();
+  const refusedWrite = await fetch(origin + '/sealed/space', { method: 'POST', headers: { authorization: `Bearer ${partnerToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ id: 'tentativo-in-sola-lettura', expected: space.revision, envelope: space.envelope }) });
+  assert.equal(refusedWrite.status, 403);
+  assert.equal((await refusedWrite.json()).code, 'space_read_only');
+
+  // Back to editor, one pending invitation, then the owner hands the space over to the partner.
+  await syncSpaceOn(a);
+  await Promise.all([
+    a.waitForResponse(response => new URL(response.url()).pathname === '/sealed/space/role' && response.status() === 200),
+    a.getByRole('tab', { name: 'Può modificare', exact: true }).filter({ visible: true }).first().click(),
+  ]);
+  await field(a, 'Nome della persona').fill('Terza persona');
+  await button(a, 'Crea invito').click();
+  await a.getByText(/^[A-Za-z0-9_-]{43}$/).filter({ visible: true }).waitFor();
+  await shot(a, 'mobile_spaces-owner');
+  await button(a, 'Rendi proprietario').first().click();
+  await a.getByRole('alertdialog').getByRole('button', { name: 'Trasferisci la proprietà', exact: true }).click();
+  await text(a, 'Il tuo ruolo: Può modificare').waitFor();
+  await syncSpaceOn(partner);
+  await text(partner, 'Il tuo ruolo: Proprietario').waitFor();
+  // The new owner revokes the previous one. The new key also reaches the pending invitation: that needs the member keys
+  // the previous owner handed over, sealed for the partner.
+  await button(partner, 'Revoca').first().click();
+  await partner.getByRole('alertdialog').getByRole('button', { name: 'Revoca accesso', exact: true }).click();
+  await text(partner, 'Accesso revocato').waitFor();
+  await a.goto(origin + '/spaces');
+  await text(a, 'Il proprietario ha revocato il tuo accesso. Restano i dati ricevuti fino alla revoca.').waitFor();
+  const rotated = await pool.query('SELECT key_version, envelope::text, owner_archive FROM quadra_spaces WHERE id = $1', [e2eSpace]);
+  const stale = await pool.query(`SELECT 1 FROM quadra_space_member_keys AS key JOIN quadra_space_members AS member ON member.id = key.member_id
+    WHERE member.space_id = $1 AND member.status = 'revoked' AND key.version = $2`, [e2eSpace, rotated.rows[0].key_version]);
+  assert.equal(stale.rowCount, 0);
+  // One rotation when the partner took over, one when it revoked the previous owner.
+  assert.equal(rotated.rows[0].key_version, 3);
+  assert.equal(rotated.rows[0].owner_archive, null);
+  assert.equal(rotated.rows[0].envelope.includes('Casa sintetica'), false);
+  await partner.close();
+  await a.goto(origin + '/sync');
+  await reconnect(a, token);
+
   await button(a, 'Mostra dispositivi').click();
   await button(a, 'Prepara eliminazione della copia sul server').click();
   await text(a, 'Elimina copia sincronizzata').waitFor();
@@ -363,14 +546,14 @@ try {
   await text(a, 'Copia sincronizzata eliminata. Puoi continuare con il registro locale.').waitFor();
   await link(a, 'Conti e storico').click();
   await text(a, '+83,51 USD').waitFor();
-  await d.goBack();
+  // d is still on the sync page, connected since the adoption step above.
   await button(d, 'Sincronizza ora').click();
   await text(d, 'Credenziale o codice non valido, scaduto o revocato.').waitFor();
   const removed = await pool.query('SELECT 1 FROM quadra_sync_archives WHERE id = $1', [provisioning.id]);
   assert.equal(removed.rowCount, 0);
 
   assert.deepEqual(errors, []);
-  console.log(`${engine}: abbinamento con riapertura, doppia conferma offline, import, rotazione guidata con recupero di dispositivo perso, conflitto, invito familiare, revoca ed eliminazione verificati.`);
+  console.log(`${engine}: abbinamento con riapertura, doppia conferma offline, import, rotazione guidata con recupero di dispositivo perso, conflitto, invito familiare, spazio condiviso tra due persone con conflitto risolto, adozione della copia senza perdite, ruoli, passaggio di proprietà e revoca, revoca ed eliminazione verificati.`);
 } finally {
   await browser.close();
   if (server.listening) await new Promise(resolve => server.close(resolve));

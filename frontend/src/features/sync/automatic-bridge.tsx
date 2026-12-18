@@ -1,12 +1,16 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
+import { syncAllSharedSpaces } from '../spaces/space-service';
 import { syncAutomatically } from './automatic';
 
 export default function AutomaticSyncBridge() {
   useEffect(() => {
     const sync = () => {
-      if (AppState.currentState === 'active') void syncAutomatically().catch(() => undefined);
+      if (AppState.currentState !== 'active') return;
+      void syncAutomatically().catch(() => undefined);
+      // P8-01: shared spaces sync on their own channel, whether or not the personal sync is automatic.
+      void syncAllSharedSpaces().catch(() => undefined);
     };
     sync();
     const subscription = AppState.addEventListener('change', sync);

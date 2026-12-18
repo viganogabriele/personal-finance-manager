@@ -39,7 +39,7 @@ export function SpaceSwitcher({ spaces }: { spaces: readonly Space[] }) {
   if (visible.length === 0) return null;
   const resolved = visible.some(item => item.id === activeId) ? activeId : null;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.row}>
       <Chip icon="wallet" label={t('Personale')} selected={resolved === null} onPress={() => setActiveSpaceId(null)} />
       {visible.map(item => (
         <Chip key={item.id} icon="house" label={item.name} selected={resolved === item.id}
@@ -50,5 +50,6 @@ export function SpaceSwitcher({ spaces }: { spaces: readonly Space[] }) {
 }
 
 const styles = StyleSheet.create({
+  strip: { flexGrow: 0 },
   row: { flexDirection: 'row', gap: space.sm, paddingVertical: 2 },
 });

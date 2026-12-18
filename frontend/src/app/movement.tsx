@@ -47,6 +47,7 @@ import { Picker } from '@/ui/picker';
 import { hasOpenLayer } from '@/ui/overlay';
 import { color, font, radius, scheme, space, type as typography, withAlpha } from '@/ui/theme';
 import { showToast } from '@/ui/toast';
+import { readOnlySpaceIds } from '@/domain/ledger/spaces';
 
 const movementTypes = { expense: 'Spesa', income: 'Entrata', transfer: 'Trasferimento' } as const;
 type Kind = keyof typeof movementTypes;
@@ -322,7 +323,10 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
     setCategory(next === 'transfer' ? '' : suggestedCategory(data, preferences, next, accountId));
   }
 
-  const available = data?.accounts.filter(item => !item.archived || item.id === accountId || item.id === destinationId) ?? [];
+  // P8-01: accounts of a space where this device can only view are not offered (an open movement keeps its own).
+  const readOnly = data ? readOnlySpaceIds(data.spaceIdentities, data.spaceMembers) : new Set<string>();
+  const available = data?.accounts.filter(item => ((!item.archived && !(item.spaceId && readOnly.has(item.spaceId)))
+    || item.id === accountId || item.id === destinationId)) ?? [];
   const source = available.find(item => item.id === accountId);
   const destination = available.find(item => item.id === destinationId);
   // Same order as the Home grid, so the picker and the grid match (AGG-07).
@@ -427,6 +431,8 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   const shares = refundOn ? resolveRefundShares(total ?? 0, refund, language, currency) : [];
   const refundTotal = refundSummary(total ?? 0, shares);
   const loanOpening = data?.personalLoans.some(loan => loan.account_id === id);
+  // P8-01: another member's transfer from its private account into a shared space; only its author changes it.
+  const foreignTransfer = editing && !!data?.entries.find(entry => entry.movement.id === id)?.movement.privateTransfer;
   const invalidRefund = refundOn && shares.some(share => share <= 0);
   const splitOn = type !== 'transfer' && parts.length > 1;
   const split = resolveCategorySplit(total ?? 0, parts, language, currency);
@@ -680,7 +686,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
         <>
           <Button label={t('Duplica')} icon="copy" variant="secondary" compact disabled={busy}
             onPress={() => router.replace({ pathname: '/movement', params: { id, duplicate: '1', origin } })} />
-          {!loanOpening && <IconButton icon="trash" label={t('Elimina')} disabled={busy || pendingDelete} onPress={() => setPendingDelete(true)} />}
+          {!loanOpening && !foreignTransfer && <IconButton icon="trash" label={t('Elimina')} disabled={busy || pendingDelete} onPress={() => setPendingDelete(true)} />}
         </>
       )}
       <Kbd label="Esc" />
@@ -882,7 +888,8 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
       {invalidRefund && <Text accessibilityRole="alert" style={styles.error}>{t('Inserisci una quota positiva per ogni persona o rimuovila dal rimborso.')}</Text>}
       {splitOn && !split.parts && total !== undefined && total > 0 && <Text accessibilityRole="alert" style={styles.error}>{splitProblemText()}</Text>}
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
-      <Button label={editing ? t('Salva modifiche') : t(saveLabels[type])} icon="check" variant={receipt ? 'light' : undefined} disabled={busy || !canSave} onPress={save}
+      {foreignTransfer && <Text style={styles.error}>{t('È il trasferimento di un altro membro da un suo conto personale: può modificarlo o eliminarlo solo chi l’ha fatto.')}</Text>}
+      <Button label={editing ? t('Salva modifiche') : t(saveLabels[type])} icon="check" variant={receipt ? 'light' : undefined} disabled={busy || !canSave || foreignTransfer} onPress={save}
         shortcut={receipt ? undefined : t('Invio')} />
     </View>
   );

@@ -36,6 +36,8 @@ import { canLinkOccurrence, validateOccurrenceException, validateRecurrence } fr
 import type { OccurrenceException, Recurrence } from '../../domain/ledger/forecast.ts';
 import type { BackupRow, BackupTables } from './backup.ts';
 import type { SyncCheckpoint, SyncLocalSnapshot } from '../sync/checkpoint.ts';
+import { detachAccounts } from '../sync/space-detach.ts';
+import type { SpaceLink, SpaceLinkState } from '../sync/space-link.ts';
 import { migrations } from './schema.ts';
 import { canonicalCategoryColor, nextCategoryColor } from '../categories/palette.ts';
 
@@ -292,7 +294,14 @@ export class LedgerArchive {
     )).map(row => ({ spaceId: row.space_id, memberId: row.member_id, label: row.label, role: row.role, status: row.status, createdAt: row.created_at } satisfies SpaceMember));
     const securities = (await this.db.getAllAsync<SecurityRow>(`${selectSecurities} ORDER BY name, isin`)).map(readSecurity);
     const brokerImports = await this.readBrokerImports();
-    return { preferences, budgets, valuations, spaces, spaceMembers, securities, brokerImports, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
+    // P8-01: which member this device is in each space, without the credential and keys.
+    const spaceIdentities = (await this.readSpaceLinks()).map(link => ({
+      spaceId: link.spaceId, memberId: link.memberId, linked: !!(link.origin && link.token && link.memberKey),
+      revision: link.state.revision, problem: link.state.problem ?? null, syncedAt: link.state.syncedAt ?? null,
+      pending: !!link.state.attempt, conflict: link.state.conflict?.rows ?? null, lastError: link.state.lastError ?? null, anchored: link.state.anchored ?? null,
+      awaiting: link.state.awaiting === true, rotationRequired: link.state.rotationRequired ?? null, rotationPending: link.state.rotationPending === true,
+    }));
+    return { preferences, budgets, valuations, spaces, spaceMembers, spaceIdentities, securities, brokerImports, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
       manualRates: await this.db.getAllAsync<{ account_id: string; date: string; currency: string; units_per_eur: string }>(
         "SELECT account_id,date,currency,units_per_eur FROM reference_rates WHERE source='manual'"),
       quotes: await this.readReferenceQuotes(), ...await this.readCalendar(), scenarios: await this.readScenarios() };
@@ -325,10 +334,176 @@ export class LedgerArchive {
     });
   }
 
-  /** P8-01: moves an account into a shared space or back to personal (null). */
-  assignAccountSpace(accountId: string, spaceId: string | null) {
+  /**
+   * P8-01: moves an account into a shared space or back to personal (null). When an account leaves a space, it becomes
+   * a detached private account with a new deterministic id (and new ids for its movements and holdings) so it can never
+   * collide with the shared copy later. When entering a space, movements without an author record this device's member.
+   * Returns the resulting account id (new id when detached, original id otherwise).
+   */
+  assignAccountSpace(accountId: string, spaceId: string | null): Promise<string> {
     return this.atomic(async () => {
-      await this.db.runAsync('UPDATE accounts SET space_id = ? WHERE id = ?', spaceId, accountId);
+      const [existing] = await this.db.getAllAsync<{ id: string; space_id: string | null }>('SELECT id, space_id FROM accounts WHERE id = ?', accountId);
+      if (!existing) throw new Error('Account is no longer available');
+      if (spaceId !== null) {
+        const [space] = await this.db.getAllAsync('SELECT 1 FROM spaces WHERE id = ?', spaceId);
+        if (!space) throw new Error('Space is no longer available');
+      }
+      if (existing.space_id === spaceId) return accountId;
+      let targetId = accountId;
+      if (existing.space_id !== null) {
+        const tables = parseBackup(await this.buildBackup());
+        const link = (await this.readSpaceLinks()).find(item => item.spaceId === existing.space_id);
+        const sharedIds = new Set(tables.accounts
+          .filter(row => row.space_id === existing.space_id && String(row.id) !== accountId)
+          .map(row => String(row.id)));
+        const detached = detachAccounts(tables, [accountId], {
+          spaceId: existing.space_id, memberId: link?.memberId ?? 'local', sharedIds, mode: 'detach', keepCrossTransfers: true,
+        });
+        for (const [oldId, newId] of detached.movements) {
+          await this.db.runAsync(
+            "UPDATE local_receipt_photos SET owner_id = ? WHERE owner_type = 'movement' AND owner_id = ?",
+            newId, oldId,
+          );
+        }
+        await this.replaceBackupTables(detached.tables, true);
+        targetId = detached.accounts.get(accountId) ?? accountId;
+      }
+      if (spaceId !== null) {
+        await this.db.runAsync('UPDATE accounts SET space_id = ? WHERE id = ?', spaceId, targetId);
+        await this.db.runAsync(
+          `UPDATE movements SET created_by = (SELECT member_id FROM space_links WHERE space_id = ?)
+           WHERE created_by IS NULL AND (account_id = ? OR other_account_id = ?)`,
+          spaceId, targetId, targetId,
+        );
+      }
+      return targetId;
+    });
+  }
+
+  private async readSpaceLinks(): Promise<SpaceLink[]> {
+    const rows = await this.db.getAllAsync<{ space_id: string; member_id: string; origin: string | null; token: string | null; member_key: string | null; state: string }>(
+      "SELECT space_id, member_id, origin, token, member_key, state FROM space_links WHERE space_id NOT LIKE 'pending-claim:%' ORDER BY space_id",
+    );
+    return rows.map(row => ({
+      spaceId: row.space_id, memberId: row.member_id, origin: row.origin, token: row.token, memberKey: row.member_key,
+      state: { revision: 0, base: null, attempt: null, ...JSON.parse(row.state) as Partial<SpaceLinkState> },
+    }));
+  }
+
+  /** P8-01: every shared space adopts its server copy at the next sync (the local archive was replaced). */
+  private async resetSpaceBases() {
+    for (const link of await this.readSpaceLinks()) {
+      await this.writeSpaceLink({ ...link, state: { ...link.state, base: null, attempt: null, conflict: null } });
+    }
+  }
+
+  /** P8-01: records the outcome of a background sync of a space (an error to show, or none). */
+  patchSpaceLinkState(spaceId: string, patch: Partial<SpaceLinkState>) {
+    return this.atomic(async () => {
+      const link = (await this.readSpaceLinks()).find(item => item.spaceId === spaceId);
+      if (link) await this.writeSpaceLink({ ...link, state: { ...link.state, ...patch } });
+    });
+  }
+
+  /** P8-01: this device's links to shared spaces, with their secrets. Only the space sync reads them. */
+  spaceLinks() {
+    return this.serial(() => this.readSpaceLinks());
+  }
+
+  private async writeSpaceLink(link: SpaceLink) {
+    await this.db.runAsync(
+      `INSERT INTO space_links (space_id, member_id, origin, token, member_key, state) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(space_id) DO UPDATE SET member_id = excluded.member_id, origin = excluded.origin, token = excluded.token,
+       member_key = excluded.member_key, state = excluded.state`,
+      link.spaceId, link.memberId, link.origin, link.token, link.memberKey, JSON.stringify(link.state),
+    );
+  }
+
+  /** P8-01: saves this device's link to a space (after creating it or accepting an invitation). */
+  saveSpaceLink(link: SpaceLink) {
+    return this.atomic(() => this.writeSpaceLink(link));
+  }
+
+  /** P8-01: forgets this device's link to a space. The rows of the space stay in the archive. */
+  removeSpaceLink(spaceId: string) {
+    return this.atomic(async () => { await this.db.runAsync('DELETE FROM space_links WHERE space_id = ?', spaceId); });
+  }
+
+  /** P8-01: creates a shared space already registered on the server, its owner and this device's link, together. */
+  createLinkedSpace(input: { space: { id: string; name: string; createdAt: string }; owner: { label: string }; link: SpaceLink }) {
+    return this.atomic(async () => {
+      const name = input.space.name.trim();
+      const label = input.owner.label.trim();
+      if (!name || !label || input.link.spaceId !== input.space.id) throw new Error('Space details are required');
+      const now = input.space.createdAt;
+      await this.db.runAsync('INSERT INTO spaces (id, name, kind, created_at, archived) VALUES (?, ?, ?, ?, 0)',
+        input.space.id, name, 'shared', now);
+      await this.db.runAsync(
+        'INSERT INTO space_members (space_id, member_id, label, role, status, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        input.space.id, input.link.memberId, label, 'owner', 'active', now,
+      );
+      await this.writeSpaceLink(input.link);
+    });
+  }
+
+  /** P8-01: the local archive and the link of one space, read together for the space sync. */
+  spaceSyncSnapshot(spaceId: string) {
+    return this.serial(async () => {
+      const link = (await this.readSpaceLinks()).find(item => item.spaceId === spaceId);
+      if (!link) throw new Error('This device is not linked to the space');
+      return { backup: await this.buildBackup(), link };
+    });
+  }
+
+  /**
+   * P8-01: stores the result of a space sync only if neither the archive nor the link changed since `expected` was read
+   * (the same optimistic check as the personal sync). It never touches the personal sync checkpoint.
+   */
+  applySpaceSync(expected: { backup: string; link: SpaceLink }, state: SpaceLinkState, backup = expected.backup, memberKey = expected.link.memberKey) {
+    return this.atomic(async () => {
+      const current = (await this.readSpaceLinks()).find(item => item.spaceId === expected.link.spaceId);
+      if (!current || JSON.stringify(current) !== JSON.stringify(expected.link) || await this.buildBackup() !== expected.backup) return false;
+      if (backup !== expected.backup) await this.replaceBackupTables(parseBackup(backup), true);
+      await this.writeSpaceLink({ ...current, memberKey, state });
+      return true;
+    });
+  }
+
+  /**
+   * P8-01: an invitation being claimed: the credential and the new key pair are stored before the claim is sent, so a
+   * crash between the claim and the link does not lose the invitation. Kept apart from the real links.
+   */
+  pendingSpaceClaim(claim: string) {
+    return this.serial(async () => {
+      const [row] = await this.db.getAllAsync<{ token: string; member_key: string; state: string }>(
+        'SELECT token, member_key, state FROM space_links WHERE space_id = ?', `pending-claim:${claim}`,
+      );
+      return row ? { token: row.token, memberKey: row.member_key, ...JSON.parse(row.state) as { origin: string; inviteAuth: string; publicKey: string; proof: string; signingKey: string; signingPrivateKey: string } } : null;
+    });
+  }
+
+  savePendingSpaceClaim(claim: string, value: { token: string; memberKey: string; origin: string; inviteAuth: string; publicKey: string; proof: string; signingKey: string; signingPrivateKey: string }) {
+    return this.atomic(async () => {
+      const { token, memberKey, ...state } = value;
+      await this.db.runAsync(
+        `INSERT INTO space_links (space_id, member_id, origin, token, member_key, state) VALUES (?, '', ?, ?, ?, ?)
+         ON CONFLICT(space_id) DO NOTHING`,
+        `pending-claim:${claim}`, value.origin, token, memberKey, JSON.stringify(state),
+      );
+    });
+  }
+
+  /** P8-01: an invitation that can no longer be used: its pending claim (with private keys) is deleted. */
+  removePendingSpaceClaim(claim: string) {
+    return this.atomic(async () => { await this.db.runAsync('DELETE FROM space_links WHERE space_id = ?', `pending-claim:${claim}`); });
+  }
+
+  /** P8-01: the claimed invitation becomes a real link in one step. */
+  completeSpaceClaim(claim: string, link: SpaceLink) {
+    return this.atomic(async () => {
+      if ((await this.readSpaceLinks()).some(item => item.spaceId === link.spaceId)) throw new Error('This device is already in this space');
+      await this.writeSpaceLink(link);
+      await this.db.runAsync('DELETE FROM space_links WHERE space_id = ?', `pending-claim:${claim}`);
     });
   }
 
@@ -716,11 +891,26 @@ export class LedgerArchive {
     );
   }
 
-  private insertMovement(movement: Movement, tag: string) {
+  private async insertMovement(movement: Movement, tag: string) {
     const [account, other] = movementAccounts(movement);
-    return this.db.runAsync(
+    await this.db.runAsync(
       'INSERT INTO movements (id, account_id, other_account_id, category_id, payload, tag) VALUES (?, ?, ?, ?, ?, ?)',
       movement.id, account, other, categoryId(movement), storedPayload(movement), tag,
+    );
+    await this.stampCreator(movement.id);
+  }
+
+  /**
+   * P8-01: a movement written on this device to an account of a shared space records who wrote it: this device's member
+   * of that space. An existing author is kept, so an edit does not take the movement away from the person who made it.
+   */
+  private stampCreator(movementId: string) {
+    return this.db.runAsync(
+      `UPDATE movements SET created_by = (
+         SELECT l.member_id FROM space_links l JOIN accounts a ON a.space_id = l.space_id
+         WHERE a.id IN (movements.account_id, movements.other_account_id) ORDER BY a.id LIMIT 1
+       ) WHERE id = ? AND created_by IS NULL`,
+      movementId,
     );
   }
 
@@ -1140,6 +1330,7 @@ export class LedgerArchive {
       if (current) {
         const stored = readMovement(current);
         if (stored.type === 'opening' || stored.type === 'adjustment') throw new Error('Reconciliation movement is protected');
+        if (stored.privateTransfer) throw new Error('Only the member who made this transfer can change it');
         const [loan] = await this.db.getAllAsync<{ type: LedgerAccount['type'] }>(
           'SELECT a.type FROM personal_loans l JOIN accounts a ON a.id = l.account_id WHERE l.account_id = ?', input.id,
         );
@@ -1210,6 +1401,7 @@ export class LedgerArchive {
           'UPDATE movements SET account_id = ?, other_account_id = ?, category_id = ?, payload = ?, tag = ? WHERE id = ?',
           account, other, categoryId(movement), payload, tag, movement.id,
         );
+        await this.stampCreator(movement.id);
       }
       if (options?.shares?.length) {
         if (current || movement.type !== 'expense' || new Set(options.shares.map(share => share.personId)).size !== options.shares.length) {
@@ -1236,7 +1428,7 @@ export class LedgerArchive {
       );
       if (!current) return;
       const movement = readMovement(current);
-      if (movement.type === 'opening' || movement.type === 'adjustment' || current.revision !== expectedRevision) {
+      if (movement.type === 'opening' || movement.type === 'adjustment' || movement.privateTransfer || current.revision !== expectedRevision) {
         throw new Error('This movement cannot be deleted');
       }
       const [loan] = await this.db.getAllAsync('SELECT account_id FROM personal_loans WHERE account_id = ?', id);
@@ -2003,6 +2195,7 @@ export class LedgerArchive {
       await this.rememberBackup(await this.buildBackup());
       await this.replaceBackupTables(tables);
       await this.db.runAsync('DELETE FROM sync_checkpoint WHERE id = 1');
+      await this.resetSpaceBases();
     });
   }
 
@@ -2023,6 +2216,10 @@ export class LedgerArchive {
         const tables = parseBackup(backup);
         if (preservePrevious) await this.rememberBackup(expected.backup);
         await this.replaceBackupTables(tables, true);
+        // P8-01: adopting the server copy, or a first connection that replaces the local archive, swaps the whole archive
+        // for another one: shared rows missing from it are not deletions. Each space then adopts its own server copy.
+        // A three-way merge keeps the base: what it removes was removed on one of this person's devices.
+        if (preservePrevious || !expected.checkpoint) await this.resetSpaceBases();
       }
       if (checkpoint) {
         await this.db.runAsync('INSERT INTO sync_checkpoint VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state',

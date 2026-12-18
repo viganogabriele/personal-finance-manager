@@ -11,7 +11,19 @@ export function parseSyncEnvelope(value: unknown): SyncEnvelope {
   return { version, nonce, ciphertext };
 }
 
-export function syncEnvelopeContext(archiveId: string, scope: { revision: number } | 'recovery' | 'device') {
+/** P8-01: the space key, wrapped for one member at one key version. */
+export type SpaceKeyScope = { spaceKey: number; member: string };
+
+/**
+ * P8-01 envelopes of a space: the one-time invitation (member key sealed with a key from the code), the owner hand-off
+ * (member keys sealed with the new owner's member key) and the owner vault (sealed with a key from the personal archive).
+ */
+export type SpaceSecretScope = 'space-invite' | 'space-handoff' | 'space-owner';
+
+export function syncEnvelopeContext(archiveId: string, scope: { revision: number } | SpaceKeyScope | SpaceSecretScope | 'recovery' | 'device') {
+  if (typeof scope === 'object' && 'spaceKey' in scope) {
+    return JSON.stringify(['quadra-sync', 1, archiveId, 'space-key', [scope.spaceKey, scope.member]]);
+  }
   return JSON.stringify(['quadra-sync', 1, archiveId, typeof scope === 'string' ? scope : 'archive',
     typeof scope === 'string' ? null : scope.revision]);
 }

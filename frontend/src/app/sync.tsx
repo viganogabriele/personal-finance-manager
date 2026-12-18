@@ -54,6 +54,8 @@ function PersonalSyncScreen() {
   const [currentDevice, setCurrentDevice] = useState('');
   const [invitation, setInvitation] = useState<{ code: string; expiresAt: string } | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState('');
+  // P8-01: this archive owns shared spaces on the server, so a revoked device may still hold owner keys.
+  const [ownsSpaces, setOwnsSpaces] = useState(false);
   const [deleteRevision, setDeleteRevision] = useState<number>();
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -235,9 +237,11 @@ function PersonalSyncScreen() {
   }
 
   async function loadDevices(saved: SyncConnection) {
-    const result = await syncChannel(saved.origin, saved.token).devices();
+    const channel = syncChannel(saved.origin, saved.token);
+    const result = await channel.devices();
     setCurrentDevice(result.currentDeviceId);
     setDevices(result.devices);
+    setOwnsSpaces((await channel.ownedSpaces().catch(() => ({ spaces: [] }))).spaces.length > 0);
   }
 
   async function reviewServerDeletion(saved: SyncConnection) {
@@ -383,6 +387,13 @@ function PersonalSyncScreen() {
               ) : <Button label={t('Revoca dispositivo')} variant="secondary" compact disabled={busy} onPress={() => setConfirmRevoke(device.id)} />)}
             </Inset>
           ))}
+          {ownsSpaces && !!confirmRevoke && confirmRevoke !== currentDevice && (
+            <Inset style={styles.stack}>
+              <Text style={typography.bodyStrong}>{t('Questo archivio gestisce spazi condivisi')}</Text>
+              <Text style={typography.caption}>{t('Se il dispositivo è perso o rubato, dopo la revoca fai anche la rotazione delle chiavi: solo così perde la chiave dell’archivio e quindi le chiavi del proprietario degli spazi.')}</Text>
+              <Button label={t('Rotazione chiave e recupero')} icon="key" variant="secondary" compact fit href="/key-rotation" />
+            </Inset>
+          )}
           <Confirmed title={t('Scollegare questo dispositivo?')} confirmLabel={t('Scollega')}
             body={t('I dati restano qui, ma non si aggiornano più con gli altri dispositivi. Per ricollegarlo serve la chiave di recupero.')}
             onConfirm={() => void perform(disconnect)}>
@@ -440,6 +451,8 @@ function PersonalSyncScreen() {
       )}
       <Card padded={false}>
         <ListRow flat icon="people" title={t('Sincronizzazione in famiglia')} href="/family-sync"
+          right={<Icon name="forward" size={14} tint={color.textMuted} />} />
+        <ListRow flat icon="house" title={t('Spazi condivisi')} subtitle={t('Conti in comune sullo stesso server')} href="/spaces"
           right={<Icon name="forward" size={14} tint={color.textMuted} />} />
         <ListRow flat icon="list" title={t('Conti e storico')} subtitle={t('Saldi, movimenti e copie precedenti')} href="/archive"
           right={<Icon name="forward" size={14} tint={color.textMuted} />} />

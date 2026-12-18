@@ -31,6 +31,32 @@ function reply(response: ServerResponse, status: number, value: unknown) {
   response.end(JSON.stringify(value));
 }
 
+/** P8-01: the member credential of a shared space authorizes these routes; the store checks the role. */
+async function serveSpace(store: SyncStore, token: string, request: IncomingMessage, response: ServerResponse) {
+  const spaces = store.spaces;
+  // A stranger cannot make the server read a large body.
+  if (request.method === 'POST' && !(await spaces.isActiveMember(token))) throw new SyncError(401, 'invalid_device');
+  if (request.method === 'GET' && request.url === '/sealed/space') {
+    reply(response, 200, await spaces.pull(token));
+  } else if (request.method === 'POST' && request.url === '/sealed/space') {
+    reply(response, 200, await spaces.push(token, await readObject(request, 16 * 1024 * 1024 + 1024)));
+  } else if (request.method === 'POST' && request.url === '/sealed/space/invite') {
+    reply(response, 200, await spaces.invite(token, await readObject(request, 8192)));
+  } else if (request.method === 'POST' && request.url === '/sealed/space/ack') {
+    reply(response, 200, await spaces.acknowledge(token, await readObject(request, 1024)));
+  } else if (request.method === 'POST' && request.url === '/sealed/space/transfer') {
+    reply(response, 200, await spaces.transfer(token, await readObject(request, 256 * 1024)));
+  } else if (request.method === 'POST' && request.url === '/sealed/space/role') {
+    reply(response, 200, await spaces.setRole(token, await readObject(request, 1024)));
+  } else if (request.method === 'POST' && request.url === '/sealed/space/rotate') {
+    reply(response, 200, await spaces.rotate(token, await readObject(request, 16 * 1024 * 1024 + 256 * 1024)));
+  } else if (request.method === 'POST' && request.url === '/sealed/space/grant') {
+    reply(response, 200, await spaces.grant(token, await readObject(request, 8192)));
+  } else {
+    reply(response, 404, { code: 'not_found' });
+  }
+}
+
 export function createSyncServer(store: SyncStore, { allowPlaintext = true } = {}) {
   return createServer(async (request, response) => {
     try {
@@ -39,8 +65,20 @@ export function createSyncServer(store: SyncStore, { allowPlaintext = true } = {
         reply(response, 200, await store.claimDevicePairing(input.code, input.token));
         return;
       }
+      if (request.method === 'POST' && request.url === '/sealed/spaces/claim') {
+        reply(response, 200, await store.spaces.claim(await readObject(request, 1024)));
+        return;
+      }
+      if (request.method === 'POST' && request.url === '/sealed/spaces/peek') {
+        reply(response, 200, await store.spaces.peek(await readObject(request, 1024)));
+        return;
+      }
       const token = /^Bearer ([a-z0-9_-]{43})$/i.exec(request.headers.authorization ?? '')?.[1];
       if (!token) throw new SyncError(401, 'invalid_device');
+      if (request.url === '/sealed/space' || request.url?.startsWith('/sealed/space/')) {
+        await serveSpace(store, token, request, response);
+        return;
+      }
       if (request.method === 'POST' && request.url === '/sealed/family/claim') {
         if (!(await store.isActiveFamilyInvite(token))) throw new SyncError(401, 'invalid_family_invite');
         const input = await readObject(request, 32 * 1024 * 1024 + 4096) as {
@@ -83,6 +121,16 @@ export function createSyncServer(store: SyncStore, { allowPlaintext = true } = {
       } else if (request.method === 'POST' && request.url === '/sealed/family/invite') {
         const { label } = await readObject(request, 1024) as { label?: unknown };
         reply(response, 200, await store.inviteFamily(token, label));
+      } else if (request.method === 'POST' && request.url === '/sealed/spaces/create') {
+        reply(response, 200, await store.spaces.create(token, await readObject(request, 16 * 1024 * 1024 + 256 * 1024)));
+      } else if (request.method === 'GET' && request.url === '/sealed/spaces/owned') {
+        reply(response, 200, await store.spaces.owned(token));
+      } else if (request.method === 'POST' && request.url === '/sealed/spaces/owner-link') {
+        reply(response, 200, await store.spaces.linkOwnerDevice(token, await readObject(request, 1024)));
+      } else if (request.method === 'POST' && request.url === '/sealed/spaces/vault') {
+        reply(response, 200, await store.spaces.saveOwnerVault(token, await readObject(request, 256 * 1024)));
+      } else if (request.method === 'POST' && request.url === '/sealed/spaces/anchor') {
+        reply(response, 200, await store.spaces.anchor(token, await readObject(request, 256 * 1024)));
       } else if (request.method === 'POST' && request.url === '/sealed/family/revoke') {
         const { id } = await readObject(request, 1024) as { id?: unknown };
         reply(response, 200, await store.revokeFamily(token, id));
