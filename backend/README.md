@@ -64,6 +64,8 @@ Per ripetere la prova Web dietro Caddy, avvia Node e Caddy in locale con il data
 6. **Revoca**, **passaggio di proprietà** e **revoca di un dispositivo del proprietario** finiscono con una nuova chiave dello spazio, cifrata solo per chi resta. Il passaggio di proprietà e la perdita di un dispositivo del proprietario annullano anche gli inviti in attesa. Dopo un dispositivo del proprietario perso cambiano anche le chiavi del proprietario, e finché non cambiano il server accetta scritture solo dal proprietario.
 7. Le chiavi del proprietario stanno in una cassaforte cifrata con una chiave derivata dalla chiave dell'archivio personale, che il server non ha. Ogni dispositivo dell'archivio del proprietario riceve una propria credenziale da proprietario, legata al dispositivo.
 
+Se a un dispositivo del proprietario manca la chiave pubblica di un membro, la chiave dello spazio non si può cambiare: la pagina **Spazi condivisi** nomina il membro e offre **Revoca e reinvita**. Un conto reso privato da un membro resta privato sui suoi dispositivi anche se un altro membro rimette nello spazio la propria copia.
+
 **Rischi residui, scritti per esteso.**
 
 - **Revocare un solo dispositivo non basta per un dispositivo perso o rubato.** La revoca gli toglie subito l'accesso al server. Però quel dispositivo conosce ancora la chiave dell'archivio personale, quindi con una copia del database potrebbe aprire la cassaforte del proprietario. Solo la **rotazione delle chiavi** (P6-07, *Sincronizzazione cifrata › Rotazione chiave e recupero*) cambia la chiave dell'archivio: dopo, la cassaforte nuova non si apre più con quella vecchia. Per questo la pagina dei dispositivi consiglia la rotazione quando l'archivio gestisce spazi condivisi.
