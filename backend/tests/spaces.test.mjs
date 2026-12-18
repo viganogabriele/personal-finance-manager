@@ -77,17 +77,19 @@ test('a shared space between users on one server: own key pairs, roles, hand-ove
   };
   const join = async code => {
     const { archive } = await openLedger(t);
-    const prepared = prepareSpaceClaim(code, randomness);
-    assert.equal((await syncChannel(origin, '').peekSpace({ claim: prepared.claim })).spaceId, spaceId);
+    const { claim } = deriveSpaceInvitation(code);
+    const peeked = await syncChannel(origin, '').peekSpace({ claim });
+    assert.equal(peeked.spaceId, spaceId);
+    const prepared = prepareSpaceClaim(code, peeked, randomness);
     const token = credential();
-    const body = { claim: prepared.claim, token, publicKey: prepared.publicKey, proof: prepared.proof };
+    const body = { claim: prepared.claim, token, publicKey: prepared.publicKey, signingKey: prepared.signingKey, proof: prepared.proof };
     const joined = await syncChannel(origin, token).claimSpace(body);
     // The same claim with the same credential and key answers again (lost response); anything else is refused.
     assert.deepEqual(await syncChannel(origin, token).claimSpace(body), joined);
     await assert.rejects(syncChannel(origin, token).claimSpace({ ...body, token: credential() }), refused(401, 'invalid_space_invite'));
     await assert.rejects(syncChannel(origin, '').peekSpace({ claim: prepared.claim }), refused(401, 'invalid_space_invite'));
     await archive.saveSpaceLink({ spaceId: joined.spaceId, memberId: joined.memberId, origin, token, memberKey: prepared.memberKey,
-      state: { revision: 0, base: null, attempt: null, inviteAuth: prepared.inviteAuth, awaiting: true } });
+      state: { revision: 0, base: null, attempt: null, inviteAuth: prepared.inviteAuth, awaiting: true, signingKey: prepared.signingPrivateKey } });
     const member = remote(origin, token);
     // Nothing to read until the owner checked the registration and granted the key.
     await assert.rejects(syncSpace(archive, member.transport, spaceId, randomness), SpaceAwaitingError);
@@ -121,9 +123,9 @@ test('a shared space between users on one server: own key pairs, roles, hand-ove
   await assert.rejects(bob.channel.inviteToSpace({ memberId: randomUUID(), role: 'editor', claim: credential() }), refused(403, 'space_owner_required'));
   await assert.rejects(bob.channel.setSpaceRole({ memberId: carlo.memberId, role: 'editor' }), refused(403, 'space_owner_required'));
   await assert.rejects(bob.channel.rotateSpace({ id: randomUUID(), memberId: carlo.memberId, expected: revision, keyVersion: 2, envelope: envelope(),
-    proof: 'ab'.repeat(32), keys: [] }), refused(403, 'space_owner_required'));
+    signature: 'ab'.repeat(64), epoch: 0, keys: [] }), refused(403, 'space_owner_required'));
   await assert.rejects(owner.channel.rotateSpace({ id: randomUUID(), memberId: bob.memberId, expected: revision, keyVersion: 2, envelope: envelope(),
-    proof: 'ab'.repeat(32), keys: [] }), refused(409, 'space_members_changed'));
+    signature: 'ab'.repeat(64), epoch: 0, keys: [] }), refused(409, 'space_members_changed'));
 
   // A pending invitation, then a second device of Alice's personal archive opens the owner vault.
   const pendingCode = await invite('Dario', 'viewer');
@@ -149,11 +151,16 @@ test('a shared space between users on one server: own key pairs, roles, hand-ove
   const afterLoss = await owner.channel.pullSpace();
   assert.equal(afterLoss.rotationRequired, null);
   assert.equal(afterLoss.keyVersion, 2);
+  // The new owner identity is a new link of the chain, signed by the previous identity.
+  assert.equal(afterLoss.ownerChain.length, 2);
+  assert.equal(afterLoss.proofs['2'].epoch, 1);
   // The lost device knew the old owner key and Dario's invitation: neither works any more.
   const lostKey = Buffer.from(vault.memberKey, 'hex');
   assert.throws(() => openWithPrivateKey(afterLoss.keys.at(-1).envelope, lostKey, spaceId, { spaceKey: 2, member: link.memberId }));
-  const dario = prepareSpaceClaim(pendingCode, randomness);
-  await assert.rejects(syncChannel(origin, credential()).claimSpace({ claim: dario.claim, token: credential(), publicKey: dario.publicKey, proof: dario.proof }),
+  const unused = { spaceId, memberId: randomUUID(), expiresAt: createdAt };
+  const dario = prepareSpaceClaim(pendingCode, unused, randomness);
+  await assert.rejects(syncChannel(origin, credential()).claimSpace({ claim: dario.claim, token: credential(), publicKey: dario.publicKey,
+    signingKey: dario.signingKey, proof: dario.proof }),
     refused(401, 'invalid_space_invite'));
   for (const member of [bob, carlo]) await syncSpace(member.archive, member.transport, spaceId, randomness);
 
@@ -163,8 +170,9 @@ test('a shared space between users on one server: own key pairs, roles, hand-ove
   await owner.channel.transferSpace(prepareOwnershipTransfer((await alice.spaceLinks())[0], bob.memberId, randomness));
   await assert.rejects(owner.channel.setSpaceRole({ memberId: carlo.memberId, role: 'viewer' }), refused(403, 'space_owner_required'));
   assert.equal((await syncChannel(origin, deviceToken).ownedSpaces()).spaces.length, 0);
-  const elena = prepareSpaceClaim(leftover, randomness);
-  await assert.rejects(syncChannel(origin, credential()).claimSpace({ claim: elena.claim, token: credential(), publicKey: elena.publicKey, proof: elena.proof }),
+  const elena = prepareSpaceClaim(leftover, unused, randomness);
+  await assert.rejects(syncChannel(origin, credential()).claimSpace({ claim: elena.claim, token: credential(), publicKey: elena.publicKey,
+    signingKey: elena.signingKey, proof: elena.proof }),
     refused(401, 'invalid_space_invite'));
   // Bob's next sync stores the hand-over, deletes it from the server and rotates the key.
   await syncSpace(bob.archive, bob.transport, spaceId, randomness);
@@ -172,6 +180,7 @@ test('a shared space between users on one server: own key pairs, roles, hand-ove
   assert.equal(bobView.handoff, null);
   assert.equal(bobView.rotationRequired, null);
   assert.equal(bobView.keyVersion, 3);
+  assert.deepEqual(bobView.ownerChain.map(entry => entry.memberId), [link.memberId, link.memberId, bob.memberId]);
   await syncSpace(alice, owner.transport, spaceId, randomness);
   await syncSpace(carlo.archive, carlo.transport, spaceId, randomness);
 

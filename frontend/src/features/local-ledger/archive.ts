@@ -298,7 +298,7 @@ export class LedgerArchive {
       spaceId: link.spaceId, memberId: link.memberId, linked: !!(link.origin && link.token && link.memberKey),
       revision: link.state.revision, problem: link.state.problem ?? null, syncedAt: link.state.syncedAt ?? null,
       pending: !!link.state.attempt, conflict: link.state.conflict?.rows ?? null, lastError: link.state.lastError ?? null, anchored: link.state.anchored ?? null,
-      awaiting: link.state.awaiting === true, rotationRequired: link.state.rotationRequired ?? null,
+      awaiting: link.state.awaiting === true, rotationRequired: link.state.rotationRequired ?? null, rotationPending: link.state.rotationPending === true,
     }));
     return { preferences, budgets, valuations, spaces, spaceMembers, spaceIdentities, securities, brokerImports, generation: await this.archiveGeneration(), accounts, entries, batches, categories, balances, reimbursements, personalLoans, hasPreviousBackup: previous.length > 0,
       manualRates: await this.db.getAllAsync<{ account_id: string; date: string; currency: string; units_per_eur: string }>(
