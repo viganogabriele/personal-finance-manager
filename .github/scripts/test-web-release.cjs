@@ -123,6 +123,17 @@ async function verifyRelease(browser, url) {
   await link('Impegni').click();
   await page.waitForURL(target => target.pathname === '/commitments');
   await page.getByRole('heading', { name: 'Impegni', exact: true }).waitFor();
+  // A short viewport must leave the top of the sheet reachable and let users scroll to Save.
+  await page.setViewportSize({ width: 390, height: 480 });
+  await page.goto(url + '/movement');
+  await entryReady(page);
+  const closeEntry = button('Chiudi');
+  assert.ok(await closeEntry.evaluate(node => node.getBoundingClientRect().top >= 0));
+  const save = button('Salva spesa');
+  await save.scrollIntoViewIfNeeded();
+  assert.ok(await save.evaluate(node => node.getBoundingClientRect().bottom <= window.innerHeight + 1));
+  await closeEntry.click();
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(url + '/receipt');
   await text('Scegli una foto o un PDF').waitFor();
   await page.goto(url + '/movements?period=all');

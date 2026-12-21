@@ -1199,11 +1199,13 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
       <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
       {web && <Pressable focusable={false} accessible={false} onPress={close} style={StyleSheet.absoluteFill} />}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[web ? undefined : { flex: 1 }, web && desktop && styles.cardDesktopWrap, web && desktop && receiptImage && styles.receiptWide]}>
+        style={[web ? { flexShrink: 1 } : { flex: 1 }, web && desktop && styles.cardDesktopWrap, web && desktop && receiptImage && styles.receiptWide]}>
         <SafeAreaView edges={desktop ? [] : ['bottom', ...(web ? [] : ['left', 'right'] as const), ...(Platform.OS === 'android' || (!web && receipt) ? ['top'] as const : [])]}
-          style={[styles.card, web && !desktop && styles.cardSheet, web && desktop && styles.cardDialog, !web && { flex: 1 }]}>
+          style={[styles.card, web && !desktop && styles.cardSheet, web && desktop && styles.cardDialog, web ? { flexShrink: 1 } : { flex: 1 }]}>
           {web && !desktop && <View style={styles.grabber} />}
-          {!web || receiptImage ? <ScrollView keyboardShouldPersistTaps="handled" style={web && { maxHeight: height - space.xxxl * 2 }}>{body}</ScrollView> : body}
+          <ScrollView keyboardShouldPersistTaps="handled" style={web && { flexGrow: 0, maxHeight: height - space.xxxl * 2 }}>
+            {body}
+          </ScrollView>
         </SafeAreaView>
       </KeyboardAvoidingView>
       {deleteDialog}
