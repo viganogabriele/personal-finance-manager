@@ -1203,7 +1203,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
         <SafeAreaView edges={desktop ? [] : ['bottom', ...(web ? [] : ['left', 'right'] as const), ...(Platform.OS === 'android' || (!web && receipt) ? ['top'] as const : [])]}
           style={[styles.card, web && !desktop && styles.cardSheet, web && desktop && styles.cardDialog, web ? { flexShrink: 1 } : { flex: 1 }]}>
           {web && !desktop && <View style={styles.grabber} />}
-          <ScrollView keyboardShouldPersistTaps="handled" style={web && { flexGrow: 0, maxHeight: height - space.xxxl * 2 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10 }} style={web && { flexGrow: 0, maxHeight: height - (desktop ? space.xxxl : space.xxl) * 2 }}>
             {body}
           </ScrollView>
         </SafeAreaView>

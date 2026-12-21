@@ -389,7 +389,7 @@ const styles = StyleSheet.create({
   footerTotals: { alignItems: 'flex-end', gap: 2 },
   columns: { flexDirection: 'row', gap: space.lg, alignItems: 'flex-start' },
   cost: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: space.xl },
-  costPhone: { flexDirection: 'column', alignItems: 'stretch' },
+  costPhone: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch' },
   costList: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 10, alignSelf: 'stretch', justifyContent: 'center' },
   costRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   costDot: { width: 10, height: 10, borderRadius: 5 },
