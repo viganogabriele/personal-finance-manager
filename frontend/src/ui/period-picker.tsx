@@ -57,15 +57,17 @@ export function PeriodControl({ value, onChange, variant = 'chip', firstYear, ex
   const shiftable = canShift(value);
   const atPresent = isCurrent(value, today);
   const large = variant === 'title';
+  const { desktop } = useLayout();
+  const compactTitle = large && !desktop;
   const step = (delta: number) => { haptic.select(); onChange(shiftSelection(value, delta)); };
 
   return (
     <View style={styles.control}>
       <Pressable ref={ref} accessibilityRole="button" accessibilityLabel={t('Periodo')} accessibilityHint={label} aria-haspopup="dialog"
         aria-expanded={visible} onPress={open} hitSlop={4}
-        style={({ pressed, hovered }) => [styles.card, large && styles.cardLarge, (pressed || hovered || visible) && styles.cardHover]}>
-        <Icon name="calendar" size={large ? 18 : 15} tint={color.textSecondary} />
-        <Text numberOfLines={1} style={[styles.cardText, large && styles.cardTextLarge]}>{label}</Text>
+        style={({ pressed, hovered }) => [styles.card, large && styles.cardLarge, compactTitle && styles.phoneTitle, (pressed || hovered || visible) && styles.cardHover]}>
+        {!compactTitle && <Icon name="calendar" size={large ? 18 : 15} tint={color.textSecondary} />}
+        <Text numberOfLines={compactTitle ? 2 : 1} style={[styles.cardText, large && !compactTitle && styles.cardTextLarge]}>{label}</Text>
         <View style={visible && styles.flipped}><Icon name="chevronDown" size={large ? 15 : 13} tint={color.textSecondary} /></View>
       </Pressable>
       {shiftable && (
@@ -357,6 +359,7 @@ const styles = StyleSheet.create({
   card: { height: 40, borderRadius: radius.pill, paddingHorizontal: 14, backgroundColor: color.surfaceRaised, flexDirection: 'row',
     alignItems: 'center', gap: 8, borderWidth: 1, borderColor: color.border, flexShrink: 1, minWidth: 0 },
   cardLarge: { height: 48, paddingHorizontal: 18, gap: 10, backgroundColor: color.surface, boxShadow: elevation.card },
+  phoneTitle: { height: 'auto', minHeight: 48, paddingHorizontal: space.sm, paddingVertical: space.xs, gap: space.xs },
   cardHover: { backgroundColor: color.surfacePressed, borderColor: color.borderStrong },
   cardText: { flexShrink: 1, fontFamily: font.semibold, fontSize: 14, color: color.text },
   cardTextLarge: { fontSize: 19, letterSpacing: -0.3 },

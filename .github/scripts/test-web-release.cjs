@@ -113,6 +113,13 @@ async function verifyRelease(browser, url) {
   }));
   await concurrentTab.close();
   await page.goto(url);
+  // At phone width the month must fit alongside the stepper and shortcuts.
+  const monthFits = await button('Periodo').getByText(/^(gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)$/i).evaluate(async label => {
+    await document.fonts.ready;
+    return label.clientWidth > 0 && label.scrollWidth <= label.clientWidth + 1
+      && label.scrollHeight <= label.clientHeight + 1;
+  });
+  assert.ok(monthFits, 'The current month is clipped at 390 px');
   await link('Impegni').click();
   await page.waitForURL(target => target.pathname === '/commitments');
   await page.getByRole('heading', { name: 'Impegni', exact: true }).waitFor();

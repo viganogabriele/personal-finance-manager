@@ -86,18 +86,15 @@ export function DraftCard({ draft, snapshot, rules, preferences, busy, photo, on
   const refundModes: { value: RefundMode; label: string }[] = [{ value: 'all', label: t('Tutto') }, { value: 'half', label: t('Metà') }];
   const ready = !!amount && eligible.some(item => item.id === accountId) && !busy;
   const accountLook = account ? accountAppearance(account) : undefined;
-  // Narrow cards (phone) keep the three pills on one line: "Rimborso" becomes its icon.
-  const [width, setWidth] = useState(0);
-  const roomy = width >= 400;
 
   return (
     <Card style={styles.card}>
       {photo && <ReceiptImage uri={photo} height={120} />}
-      <View style={styles.head} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+      <View style={styles.head}>
         <IconBadge icon={look.icon} tint={look.color} size={44} />
         <View style={styles.copy}>
-          <Text accessibilityRole="header" style={typography.bodyStrong} numberOfLines={1}>{title}</Text>
-          <Text style={typography.caption} numberOfLines={1}>{meta}</Text>
+          <Text accessibilityRole="header" style={typography.bodyStrong} numberOfLines={2}>{title}</Text>
+          <Text style={typography.caption} numberOfLines={2}>{meta}</Text>
         </View>
         {amount
           ? <Amount value={{ ...amount, minorUnits: -amount.minorUnits }} signed size={20} dimDecimals />
@@ -112,7 +109,7 @@ export function DraftCard({ draft, snapshot, rules, preferences, busy, photo, on
         )}
         <Pill pickerRef={categoryPicker.ref} label={t('Categoria')} icon={look.icon} tint={look.color}
           text={categoryName || t('Categoria')} onPress={categoryPicker.open} disabled={busy} />
-        <Pill label={t('Qualcuno ti rimborsa?')} icon="people" text={roomy ? t('Rimborso') : ''} selected={!!refund || pickPerson}
+        <Pill label={t('Qualcuno ti rimborsa?')} icon="people" text={t('Rimborso')} selected={!!refund || pickPerson}
           onPress={toggleRefund} disabled={busy} />
       </View>
 
@@ -184,7 +181,7 @@ function Pill({ label, icon, tint, text, onPress, selected, warn, disabled, pick
       style={({ pressed, hovered }) => [styles.pill, (pressed || hovered) && !selected && styles.pillHover, selected && styles.pillOn,
         warn && { borderColor: withAlpha(color.warning, 0.5) }]}>
       <Icon name={icon} size={14} tint={selected ? color.onSelected : tint ?? color.textSecondary} />
-      {!!text && <Text style={[styles.pillText, { color: ink }]} numberOfLines={1}>{text}</Text>}
+      {!!text && <Text style={[styles.pillText, { color: ink }]} numberOfLines={2}>{text}</Text>}
       {!selected && !!text && <Icon name="chevronDown" size={11} tint={color.textSecondary} />}
     </Pressable>
   );
@@ -197,7 +194,7 @@ const styles = StyleSheet.create({
   missing: { fontFamily: font.medium, fontSize: 13, color: color.warning },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   pill: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, height: 36, maxWidth: '100%',
+    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, minHeight: 44, paddingVertical: space.xs, maxWidth: '100%',
     borderRadius: radius.pill, backgroundColor: color.surfaceRaised, borderWidth: 1, borderColor: 'transparent',
   },
   pillHover: { backgroundColor: color.surfacePressed },

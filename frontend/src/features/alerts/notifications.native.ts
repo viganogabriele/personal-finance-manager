@@ -1,6 +1,6 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 
-import * as stub from './notifications';
+import * as stub from './notifications.fallback';
 
 // Expo Go has no notifications support (see calendar-reminders.native.ts): the alerts stay in the card there and
 // notify in a development or release build.

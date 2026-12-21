@@ -69,7 +69,13 @@ export function InvestmentsScreen() {
     return Array.from({ length: days }, (_, index) => lines.reduce((sum, line) => sum + (line[index]?.value ?? 0), 0));
   }, [snapshot, portfolioAccounts, currency, end]);
 
-  const header = <PageHeader title={t('Investimenti')} actions={<Button label={t('Titoli e dividendi')} icon="chartUp" variant="secondary" compact href="/securities" />} />;
+  const securities = <Button label={t('Titoli e dividendi')} icon="chartUp" variant="secondary" compact href="/securities" />;
+  const header = (
+    <View style={{ gap: space.sm }}>
+      <PageHeader title={t('Investimenti')} actions={desktop ? securities : undefined} />
+      {!desktop && securities}
+    </View>
+  );
   if (!snapshot || !totals) {
     return (
       <Screen>

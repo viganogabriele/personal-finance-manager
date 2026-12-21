@@ -533,7 +533,7 @@ function Figure({ label, tint, value, delta, note, href, layout }: {
   const details = (
     <>
       {delta}
-      {!!note && <Text numberOfLines={2} style={type.caption}>{note}</Text>}
+      {!!note && <Text style={type.caption}>{note}</Text>}
     </>
   );
   const body = (hovered: boolean) => row ? (
