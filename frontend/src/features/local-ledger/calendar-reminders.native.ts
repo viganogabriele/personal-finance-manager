@@ -1,6 +1,6 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 
-import * as stub from './calendar-reminders';
+import * as stub from './calendar-reminders.fallback';
 
 // Expo Go has no notifications support (it only prints warnings), so the module is not even loaded there:
 // reminders work in a development or release build.

@@ -180,9 +180,9 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   const newMovementId = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    if (Platform.OS !== 'ios') return;
-    const show = Keyboard.addListener('keyboardWillShow', () => setKeyboardOpen(true));
-    const hide = Keyboard.addListener('keyboardWillHide', () => setKeyboardOpen(false));
+    if (Platform.OS === 'web') return;
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardOpen(false));
     return () => { show.remove(); hide.remove(); };
   }, []);
 
@@ -1199,11 +1199,13 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
       <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
       {web && <Pressable focusable={false} accessible={false} onPress={close} style={StyleSheet.absoluteFill} />}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[web ? undefined : { flex: 1 }, web && desktop && styles.cardDesktopWrap, web && desktop && receiptImage && styles.receiptWide]}>
-        <SafeAreaView edges={desktop ? [] : ['bottom', ...(web ? [] : ['left', 'right'] as const), ...(!web && receipt ? ['top'] as const : [])]}
-          style={[styles.card, web && !desktop && styles.cardSheet, web && desktop && styles.cardDialog, !web && { flex: 1 }]}>
+        style={[web ? { flexShrink: 1 } : { flex: 1 }, web && desktop && styles.cardDesktopWrap, web && desktop && receiptImage && styles.receiptWide]}>
+        <SafeAreaView edges={desktop ? [] : ['bottom', ...(web ? [] : ['left', 'right'] as const), ...(Platform.OS === 'android' || (!web && receipt) ? ['top'] as const : [])]}
+          style={[styles.card, web && !desktop && styles.cardSheet, web && desktop && styles.cardDialog, web ? { flexShrink: 1 } : { flex: 1 }]}>
           {web && !desktop && <View style={styles.grabber} />}
-          {receiptImage ? <ScrollView keyboardShouldPersistTaps="handled" style={web && { maxHeight: height - space.xxxl * 2 }}>{body}</ScrollView> : body}
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10 }} style={web && { flexGrow: 0, maxHeight: height - (desktop ? space.xxxl : space.xxl) * 2 }}>
+            {body}
+          </ScrollView>
         </SafeAreaView>
       </KeyboardAvoidingView>
       {deleteDialog}
@@ -1225,7 +1227,7 @@ function PickTile({ label, value, accessibilityLabel, icon, tint, onPress }: {
       <IconBadge icon={icon} tint={tint} size={34} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={typography.caption} numberOfLines={1}>{label}</Text>
-        <Text style={typography.bodyStrong} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{value}</Text>
+        <Text style={typography.bodyStrong} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>{value}</Text>
       </View>
       <Icon name="forward" size={12} tint={color.text} style={{ transform: [{ rotate: '90deg' }] }} />
     </Pressable>
@@ -1256,7 +1258,7 @@ const styles = StyleSheet.create({
   headerLink: { fontFamily: font.medium, fontSize: 14, color: color.textSecondary, paddingHorizontal: 8, paddingVertical: 10 },
   back: { width: 40, height: 40, borderRadius: radius.round, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   tiles: { flexDirection: 'row', gap: 10 },
-  pickTile: { flex: 1, minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, borderRadius: radius.inset, borderWidth: 1 },
+  pickTile: { flex: 1, minHeight: 58, paddingVertical: space.xs, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, borderRadius: radius.inset, borderWidth: 1 },
   amountBlock: { alignItems: 'center', paddingTop: 2 },
   amountRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, justifyContent: 'center', maxWidth: '100%', minHeight: 66 },
   amountText: { fontFamily: font.semibold, fontSize: 54, color: color.text, letterSpacing: -2, fontVariant: ['tabular-nums'] },

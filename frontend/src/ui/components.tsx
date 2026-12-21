@@ -173,7 +173,7 @@ export function PageHeader({ title, subtitle, actions, back }: {
     <View style={styles.pageHeader}>
       <View style={styles.pageHeaderCopy}>
         {back && <IconButton icon="back" label={t('Indietro')} onPress={back} />}
-        <View style={{ flexShrink: 1 }}>
+        <View style={{ flex: 1 }}>
           <Text accessibilityRole="header" style={type.title} numberOfLines={1}>{title}</Text>
           {!!subtitle && <Text numberOfLines={1} style={[type.caption, styles.subtitle]}>{subtitle}</Text>}
         </View>
@@ -292,7 +292,7 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, hr
         <LinearGradient colors={[color.accentFrom, color.accentTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
       )}
       {icon && <Icon name={icon} size={compact ? 15 : 18} tint={textColor} />}
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.buttonText, compact && { fontSize: 13 }, { color: textColor }]}>{label}</Text>
+      <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.buttonText, compact && { fontSize: 13 }, { color: textColor }]}>{label}</Text>
       {!!shortcut && !disabled && <Kbd label={shortcut} tone={variant === 'primary' ? 'accent' : 'neutral'} />}
     </View>
   );
@@ -540,10 +540,10 @@ export function ListRow({ icon, icons, tint, title, subtitle, subtitleExtra, rig
         <IconStack items={icons} size={30} step={14} base={selected && flat ? color.surfaceRaised : flat ? color.surface : color.surfaceRaised} /></View>
         : icon && <IconBadge icon={icon} tint={tint ?? color.text} background={tint ? undefined : color.surfacePressed} />}
       <View style={styles.listRowCopy}>
-        <Text numberOfLines={1} style={type.bodyStrong}>{title}</Text>
+        <Text numberOfLines={2} style={type.bodyStrong}>{title}</Text>
         {(!!subtitle || !!subtitleExtra) && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            {!!subtitle && <Text numberOfLines={1} style={[type.caption, { flexShrink: 1 }]}>{subtitle}</Text>}
+          <View style={{ alignItems: 'flex-start', gap: space.xs }}>
+            {!!subtitle && <Text numberOfLines={3} style={type.caption}>{subtitle}</Text>}
             {subtitleExtra}
           </View>
         )}

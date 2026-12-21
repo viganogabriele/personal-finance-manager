@@ -104,7 +104,7 @@ function TabButton({ label, icon, isFocused, onPress, ...props }: ButtonProps) {
       <View style={[styles.tabIcon, isFocused && styles.tabIconActive]}>
         <Icon name={icon} size={21} tint={isFocused ? color.onSelected : color.textSecondary} />
       </View>
-      <Text numberOfLines={1} style={[styles.tabLabel, isFocused && styles.tabLabelActive]}>{label}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.tabLabel, isFocused && styles.tabLabelActive]}>{label}</Text>
     </Pressable>
   );
 }
@@ -121,7 +121,7 @@ const styles = StyleSheet.create({
   pressed: { transform: [{ scale: 0.94 }] },
   tabIcon: { width: 44, height: 30, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   tabIconActive: { backgroundColor: color.selected },
-  tabLabel: { fontFamily: font.semibold, fontSize: 10.5, letterSpacing: 0.1, color: color.textSecondary },
+  tabLabel: { alignSelf: 'stretch', textAlign: 'center', fontFamily: font.semibold, fontSize: 10.5, letterSpacing: 0.1, color: color.textSecondary },
   tabLabelActive: { color: color.text },
   plusWrap: { position: 'absolute', width: PLUS, height: PLUS },
   plus: { width: PLUS, height: PLUS, borderRadius: radius.round, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',

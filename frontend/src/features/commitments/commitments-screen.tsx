@@ -266,17 +266,19 @@ function Commitments({ snapshot }: { snapshot: Snapshot }) {
     <Card>
       <CardHeader icon="chart" title={t('Quanto costano ogni mese')} />
       <View style={[styles.cost, !desktop && styles.costPhone]}>
-        <Donut size={desktop ? 168 : 148} thickness={18} label={t('Quanto costano ogni mese')}
-          slices={costs.map((item, index) => ({ key: item.rule.id, value: Number(item.annual), color: tints[index % tints.length] }))}>
-          <Text style={typography.caption}>{t('Al mese')}</Text>
-          <Amount value={{ currency: fallback, minorUnits: monthly }} size={18} />
+        <View style={{ alignSelf: 'center', alignItems: 'center', gap: space.sm }}>
+          <Donut size={desktop ? 168 : 148} thickness={18} label={t('Quanto costano ogni mese')}
+            slices={costs.map((item, index) => ({ key: item.rule.id, value: Number(item.annual), color: tints[index % tints.length] }))}>
+            <Text style={typography.caption}>{t('Al mese')}</Text>
+            <Amount value={{ currency: fallback, minorUnits: monthly }} size={18} />
+          </Donut>
           <Text style={typography.caption}>{t('{0} all’anno', formatAmount({ currency: fallback, minorUnits: annual }, language))}</Text>
-        </Donut>
+        </View>
         <View style={styles.costList}>
           {costs.slice(0, 7).map((item, index) => (
             <View key={item.rule.id} style={styles.costRow}>
               <View style={[styles.costDot, { backgroundColor: tints[index % tints.length] }]} />
-              <Text numberOfLines={1} style={[typography.body, { flex: 1 }]}>{item.rule.name}</Text>
+              <Text numberOfLines={2} style={[typography.body, { flex: 1 }]}>{item.rule.name}</Text>
               <Text style={styles.costShare}>{Math.round((Number(item.annual) / Number(annual)) * 100)} %</Text>
               <Text style={[typography.amount, styles.costAmount]}>{money(item.currency, item.monthly)}</Text>
             </View>
@@ -386,9 +388,9 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.borderStrong },
   footerTotals: { alignItems: 'flex-end', gap: 2 },
   columns: { flexDirection: 'row', gap: space.lg, alignItems: 'flex-start' },
-  cost: { flexDirection: 'row', alignItems: 'center', gap: space.xl },
-  costPhone: { flexDirection: 'column', alignItems: 'stretch' },
-  costList: { flex: 1, minWidth: 0, gap: 10, alignSelf: 'stretch', justifyContent: 'center' },
+  cost: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: space.xl },
+  costPhone: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch' },
+  costList: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 10, alignSelf: 'stretch', justifyContent: 'center' },
   costRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   costDot: { width: 10, height: 10, borderRadius: 5 },
   costShare: { width: 44, textAlign: 'right', fontFamily: font.medium, fontSize: 12.5, color: color.textSecondary, fontVariant: ['tabular-nums'] },

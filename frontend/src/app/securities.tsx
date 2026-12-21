@@ -352,7 +352,7 @@ export default function SecuritiesScreen() {
                 <View accessibilityLabel={holding.name} style={styles.holdingTop}>
                   <IconBadge icon="chartUp" tint={color.accent} />
                   <View style={styles.grow}>
-                    <Text numberOfLines={1} style={typography.bodyStrong}>{holding.name}</Text>
+                    <Text numberOfLines={3} style={typography.bodyStrong}>{holding.name}</Text>
                     <Text numberOfLines={1} style={typography.caption}>{holding.isin}</Text>
                   </View>
                   <View style={styles.right}>
@@ -497,8 +497,8 @@ export default function SecuritiesScreen() {
               <View key={row.line} style={styles.previewRow}>
                 <IconBadge icon={look.icon} tint={look.tint} size={32} />
                 <View style={styles.grow}>
-                  <Text numberOfLines={1} style={typography.bodyStrong}>{t(look.label)} · {row.name}</Text>
-                  <Text numberOfLines={1} style={typography.caption}>
+                  <Text numberOfLines={3} style={typography.bodyStrong}>{t(look.label)} · {row.name}</Text>
+                  <Text numberOfLines={2} style={typography.caption}>
                     {dateWithYear(row.date, language, currentYear)}
                     {row.action === 'buy' || row.action === 'sell'
                       ? ` · ${t('{0} quote', formatQuantityMicros(row.quantityMicros, language))}${row.priceMicros !== null ? ` × ${formatPriceMicros(row.priceMicros, row.currency, language)}` : ''}`
