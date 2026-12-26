@@ -79,16 +79,23 @@ async function verifyRelease(browser, url) {
 
   await page.goto(url);
   assert.equal(await page.locator('html').getAttribute('lang'), 'it');
-  const iconSizes = await page.evaluate(async () => {
+  const manifestInfo = await page.evaluate(async () => {
     const manifest = await (await fetch(document.querySelector('link[rel=manifest]').href)).json();
-    return Promise.all(manifest.icons.map(async icon => {
+    const iconSizes = await Promise.all(manifest.icons.map(async icon => {
       const image = new Image();
       image.src = icon.src;
       await image.decode();
       return [icon.sizes, `${image.naturalWidth}x${image.naturalHeight}`];
     }));
+    return {
+      iconSizes,
+      hasMaskable: manifest.icons.some(icon => icon.purpose === 'maskable'),
+      shortcutsCount: Array.isArray(manifest.shortcuts) ? manifest.shortcuts.length : 0,
+    };
   });
-  assert.deepEqual(iconSizes, [['192x192', '192x192'], ['512x512', '512x512']]);
+  assert.deepEqual(manifestInfo.iconSizes, [['192x192', '192x192'], ['512x512', '512x512'], ['512x512', '512x512']]);
+  assert.equal(manifestInfo.hasMaskable, true);
+  assert.ok(manifestInfo.shortcutsCount >= 3);
 
   await page.waitForFunction(() => !!navigator.serviceWorker?.controller);
   assert.ok(await page.evaluate(async () => (await caches.keys()).some(key => key.startsWith('quadra-web-'))));
@@ -524,10 +531,10 @@ async function verifyRelease(browser, url) {
   await button('Verifica', clean).click();
   await text('No, il saldo va sotto zero.', clean).waitFor();
 
-  // P3-02: a Wallet card linked to an account in "Collega Apple Pay" (the link stays after a reload).
+  // P3-02: a Wallet card linked to an account in "Pagamenti automatici" (the link stays after a reload).
   await clean.goto(url + '/settings');
-  await link('Collega Apple Pay', clean).click();
-  await clean.getByRole('heading', { name: 'Collega Apple Pay' }).waitFor();
+  await link('Pagamenti automatici', clean).click();
+  await clean.getByRole('heading', { name: 'Pagamenti automatici' }).waitFor();
   await field('Nome della carta in Wallet', clean).fill('Carta Oro 1234');
   await button('Aggiungi carta', clean).click();
   await clean.getByRole('button', { name: /^Carta oro 1234: / }).click();

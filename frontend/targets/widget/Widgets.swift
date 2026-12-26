@@ -7,7 +7,7 @@ import WidgetKit
 
 private let appGroup = "group.io.github.viganogabriele.quadra"
 private let newExpenseURL = URL(string: "quadra://movement")!
-private let homeURL = URL(string: "quadra://")!
+private let accountsURL = URL(string: "quadra://accounts")!
 
 struct WidgetAccount: Codable, Hashable {
   let name: String
@@ -130,10 +130,10 @@ struct SpentView: View {
       Spacer(minLength: 0)
       if let data {
         Text(data.labels.today).font(.caption).foregroundStyle(.secondary)
-        Text(shown(data.spentToday, hidden: data.hidden)).font(.title2.weight(.semibold)).minimumScaleFactor(0.6).lineLimit(1)
-        Text("\(data.labels.month): \(shown(data.spentMonth, hidden: data.hidden))").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        Text(shown(data.spentToday, hidden: data.hidden)).font(.title2.weight(.semibold)).minimumScaleFactor(0.6).lineLimit(1).privacySensitive()
+        Text("\(data.labels.month): \(shown(data.spentMonth, hidden: data.hidden))").font(.caption2).foregroundStyle(.secondary).lineLimit(1).privacySensitive()
       } else {
-        Text("Open Quadra").font(.headline)
+        Text(String(localized: "Open Quadra")).font(.headline)
       }
     }
     .widgetURL(newExpenseURL)
@@ -155,7 +155,7 @@ struct AccountsView: View {
             HStack {
               Text(account.name).font(.caption).lineLimit(1)
               Spacer(minLength: 4)
-              Text(shown(account.balance, hidden: data.hidden)).font(.caption.weight(.semibold)).lineLimit(1)
+              Text(shown(account.balance, hidden: data.hidden)).font(.caption.weight(.semibold)).lineLimit(1).privacySensitive()
             }
           }
         }
@@ -165,14 +165,14 @@ struct AccountsView: View {
             Text(data.labels.next).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Text(next.name).font(.caption).lineLimit(2)
             Text(next.date).font(.caption2).foregroundStyle(.secondary)
-            Text(shown(next.amount, hidden: data.hidden)).font(.caption.weight(.semibold))
+            Text(shown(next.amount, hidden: data.hidden)).font(.caption.weight(.semibold)).privacySensitive()
           }
           .frame(maxWidth: 110, alignment: .leading)
         }
       }
-      .widgetURL(homeURL)
+      .widgetURL(accountsURL)
     } else {
-      Text("Open Quadra").font(.headline).widgetURL(homeURL)
+      Text(String(localized: "Open Quadra")).font(.headline).widgetURL(accountsURL)
     }
   }
 }
@@ -185,11 +185,11 @@ struct LockScreenView: View {
     let data = entry.data
     switch family {
     case .accessoryInline:
-      Text(data.map { "\($0.labels.month): \(shown($0.spentMonth, hidden: $0.hidden))" } ?? "Quadra")
+      Text(data.map { "\($0.labels.month): \(shown($0.spentMonth, hidden: $0.hidden))" } ?? "Quadra").privacySensitive()
     default:
       VStack(alignment: .leading) {
         Text(data?.monthName ?? "Quadra").font(.caption2)
-        Text(data.map { shown($0.spentMonth, hidden: $0.hidden) } ?? "—").font(.headline).minimumScaleFactor(0.6)
+        Text(data.map { shown($0.spentMonth, hidden: $0.hidden) } ?? "—").font(.headline).minimumScaleFactor(0.6).privacySensitive()
       }
       .widgetURL(newExpenseURL)
     }

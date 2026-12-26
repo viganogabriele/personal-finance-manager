@@ -36,7 +36,13 @@ L’app Web e il sync possono essere serviti dallo stesso indirizzo HTTPS. Sul s
 
    Il ripiego manuale senza Tailscale è usare il profilo HTTPS di Caddy con un nome DNS raggiungibile, per esempio un servizio di DNS dinamico gratuito e i certificati automatici di Caddy. Controlla prima che il DNS punti al server e che il router possa inoltrare le porte di cui ha bisogno Caddy. Imposta `QUADRA_WEB_HOST` al nome e rimuovi l’override di `QUADRA_WEB_BIND`. Usa un indirizzo stabile: l’archivio locale del browser è legato all’origine. Prima di cambiarla esporta un backup cifrato di Quadra. [HTTPS automatico di Caddy](https://caddyserver.com/docs/automatic-https)
 
-4. Su iPhone, apri Quadra in Safari e dal menu **Condividi** scegli **Aggiungi alla schermata Home**. Su desktop usa **Installa** dal menu di Chrome o Edge. Apri **Prova con dati demo**, visita Movimenti, poi verifica che l’app si riapra offline dopo il primo caricamento. Se usi il sync, inserisci l’indirizzo HTTPS di Quadra come indirizzo server. [Installazione da Safari](https://support.apple.com/guide/iphone/bookmark-a-website-iph42ab2f3a7/ios) · [Guida al sync](../../backend/README.md#prova-dallapp)
+4. Installa Quadra come app sui vari dispositivi:
+   - **iPhone (PWA):** apri Quadra in Safari e dal menu **Condividi** scegli **Aggiungi alla schermata Home**.
+   - **Android (PWA):** apri Quadra in Chrome e dal menu **⋮** scegli **Aggiungi alla schermata Home** (o **Installa app**).
+   - **Android (APK firmato):** per widget, OCR ML Kit, scorciatoie, riquadro Impostazioni rapide e biometria con `FLAG_SECURE`, apri `/android-download` (anche da **Impostazioni › Scarica per Android**) e segui [Quadra su Android](./ANDROID.md#5-guida-per-i-familiari-installazione-e-aggiornamenti).
+   - **Desktop:** usa **Installa** dal menu di Chrome o Edge.
+
+   Apri **Prova con dati demo**, visita Movimenti, poi verifica che l’app si riapra offline dopo il primo caricamento. Se usi il sync, inserisci l’indirizzo HTTPS di Quadra come indirizzo server. [Installazione da Safari](https://support.apple.com/guide/iphone/bookmark-a-website-iph42ab2f3a7/ios) · [Guida al sync](../../backend/README.md#prova-dallapp)
 
 ## Aggiornamento Web
 

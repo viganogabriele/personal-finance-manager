@@ -54,6 +54,14 @@ export function useEscape(active: boolean, onClose: () => void) {
   }, [active]);
 }
 
+/** Close actions of the overlays on screen, so the app can dismiss them all (e.g. before the lock screen). */
+const openOverlayClosers = new Set<() => void>();
+
+/** Closes every open sheet, dialog, popover and menu. */
+export function closeAllOverlays() {
+  [...openOverlayClosers].forEach(close => close());
+}
+
 /** The iOS sheet curve: quick start, long soft landing. Used for every layer so they all move the same way. */
 const enterCurve = Easing.bezier(0.32, 0.72, 0, 1);
 const exitCurve = Easing.bezier(0.4, 0, 1, 1);
@@ -92,7 +100,7 @@ export function Overlay({ visible, onClose, variant, closeLabel, children, keybo
   variant: 'sheet' | 'center' | 'popover';
   closeLabel: string;
   children: ReactNode;
-  /** Lift the content above the keyboard on iPhone (forms). */
+  /** Lift the content above the keyboard on phones (forms). */
   keyboard?: boolean;
   /** Style of the full-screen frame that holds the card (alignment). */
   style?: StyleProp<ViewStyle>;
@@ -104,6 +112,13 @@ export function Overlay({ visible, onClose, variant, closeLabel, children, keybo
   if (visible && held !== children) setHeld(children);
   const [height, setHeight] = useState(0);
   useEscape(visible, onClose);
+  const closeOverlay = useEffectEvent(onClose);
+  useEffect(() => {
+    if (!visible) return;
+    const close = () => closeOverlay();
+    openOverlayClosers.add(close);
+    return () => { openOverlayClosers.delete(close); };
+  }, [visible]);
   if (!mounted) return null;
 
   const veil = { opacity: progress };
@@ -129,8 +144,8 @@ export function Overlay({ visible, onClose, variant, closeLabel, children, keybo
   );
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      {keyboard && Platform.OS === 'ios'
-        ? <KeyboardAvoidingView behavior="padding" style={frame}>{body}</KeyboardAvoidingView>
+      {keyboard && Platform.OS !== 'web'
+        ? <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={frame}>{body}</KeyboardAvoidingView>
         : <View style={frame}>{body}</View>}
     </Modal>
   );

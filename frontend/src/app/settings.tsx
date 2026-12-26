@@ -19,6 +19,7 @@ import {
   ArchiveStatus, Button, ChoiceRow, Chip, EmptyState, PageHeader, PersonAvatar, Screen, Segmented, SettingRow, SettingsGroup, Sheet, syncTint, useLayout,
 } from '@/ui/components';
 import { useSyncView } from '@/features/sync/use-sync-view';
+import { setHapticsEnabled, useHapticsEnabled } from '@/ui/haptics-preference';
 import { Picker } from '@/ui/picker';
 import { color, radius, space, themePreference, type } from '@/ui/theme';
 import type { ThemePreference } from '@/ui/theme';
@@ -32,6 +33,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const profile = useProfile();
   const sync = useSyncView();
+  const hapticsOn = useHapticsEnabled();
   const { state, setState, retry } = useLocalSnapshot();
   const [editing, setEditing] = useState<Editing>();
   const [failed, setFailed] = useState(false);
@@ -86,7 +88,7 @@ export default function SettingsScreen() {
   const data = (
     <SettingsGroup title={t('Dati')}>
       <SettingRow icon="download" title={t('Importa da 1Money')} href="/import" />
-      <SettingRow icon="contactless" title={t('Collega Apple Pay')} href="/apple-pay" />
+      <SettingRow icon="contactless" title={Platform.OS === 'ios' ? t('Collega Apple Pay') : Platform.OS === 'android' ? t('Pagamenti automatici e scorciatoie') : t('Pagamenti automatici')} href="/apple-pay" />
       <SettingRow icon="upload" title={t('Backup ed export')} href="/archive" />
       <SettingRow icon="help" title={t('Come proteggere i tuoi dati')} href="/backup-guide" last={profile !== 'personal' && Platform.OS !== 'web'} />
       {Platform.OS === 'web' && <SettingRow icon="phone" title={t('Scarica per Android')} href="/android-download" last={profile !== 'personal'} />}
@@ -105,8 +107,14 @@ export default function SettingsScreen() {
         <Text style={type.label}>{t('Aspetto')}</Text>
         <Segmented<ThemePreference> value={themePreference} onChange={saveThemePreference}
           options={[{ value: 'auto', label: t('Automatico') }, { value: 'dark', label: t('Scuro') }, { value: 'light', label: t('Chiaro') }]} />
-        <Text style={type.caption}>{t('Automatico segue il tema del telefono. Vale solo su questo dispositivo.')}</Text>
+        <Text style={type.caption}>{Platform.OS === 'web'
+          ? t('Automatico segue il tema del sistema. Vale solo su questo dispositivo.')
+          : t('Automatico segue il tema del telefono. Vale solo su questo dispositivo.')}</Text>
       </View>
+      {Platform.OS !== 'web' && (
+        <SettingRow icon="phone" title={t('Feedback aptico')} value={hapticsOn ? t('Attivo') : t('Disattivato')}
+          valueTint={hapticsOn ? color.positive : undefined} onPress={() => setHapticsEnabled(!hapticsOn)} last />
+      )}
     </SettingsGroup>
   );
   // The demo profile is a temporary tool: its own card at the bottom, apart from the real settings.

@@ -1,6 +1,6 @@
 import { isLoaded } from 'expo-font';
 import { SymbolView } from 'expo-symbols';
-import type { SFSymbol, SymbolViewProps } from 'expo-symbols';
+import type { AndroidSymbol, SFSymbol, SymbolViewProps } from 'expo-symbols';
 import materialSymbols from 'expo-symbols/androidWeights/regular';
 import { Platform, Text, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
@@ -21,6 +21,7 @@ export const icons = {
   back: { ios: 'chevron.left', android: 'chevron_left' },
   forward: { ios: 'chevron.right', android: 'chevron_right' },
   help: { ios: 'questionmark.circle', android: 'help' },
+  info: { ios: 'info.circle', android: 'info' },
   chevronDown: { ios: 'chevron.down', android: 'expand_more' },
   moveUp: { ios: 'arrow.up', android: 'arrow_upward' },
   moveDown: { ios: 'arrow.down', android: 'arrow_downward' },
@@ -97,6 +98,7 @@ export const icons = {
   bitcoin: { ios: 'bitcoinsign.circle.fill', android: 'currency_bitcoin' },
   safe: { ios: 'lock.fill', android: 'lock' },
   faceId: { ios: 'faceid', android: 'face' },
+  fingerprint: { ios: 'touchid', android: 'fingerprint' },
   building: { ios: 'building.2.fill', android: 'apartment' },
   store: { ios: 'storefront.fill', android: 'storefront' },
   basket: { ios: 'basket.fill', android: 'shopping_basket' },
@@ -132,7 +134,7 @@ export const icons = {
   ticketAlt: { ios: 'theatermasks.fill', android: 'theater_comedy' },
   baby: { ios: 'stroller.fill', android: 'stroller' },
   church: { ios: 'hands.sparkles.fill', android: 'volunteer_activism' },
-} as const satisfies Record<string, { ios: SFSymbol; android: string }>;
+} as const satisfies Record<string, { ios: SFSymbol; android: AndroidSymbol }>;
 
 export type IconName = keyof typeof icons;
 

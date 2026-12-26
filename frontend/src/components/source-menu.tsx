@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
 import { Fragment } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { sourceGroups, sources } from '@/features/sources/registry';
@@ -68,16 +68,20 @@ export function SourceMenu({ visible, onClose, anchor }: { visible: boolean; onC
 function SourceRow({ source, onPress }: { source: Source; onPress: () => void }) {
   const { t } = useLanguage();
   const disabled = source.soon || !source.route;
+  const label = source.id === 'wallet' && Platform.OS === 'ios' ? t('Apple Pay') : t(source.label);
+  const hint = source.id === 'wallet'
+    ? (Platform.OS === 'ios' ? t('Arriva in Da rivedere') : Platform.OS === 'android' ? t('Condividi o collega in Da rivedere') : t(source.hint))
+    : t(source.hint);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={t(source.label)} accessibilityHint={t(source.hint)}
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint}
       accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.surfaceRaised }]}>
       <View style={[styles.icon, disabled && { backgroundColor: color.surfaceRaised }]}>
         <Icon name={source.icon} size={19} tint={disabled ? color.textMuted : color.accent} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={[type.bodyStrong, disabled && { color: color.textSecondary }]}>{t(source.label)}</Text>
-        <Text numberOfLines={1} style={type.caption}>{t(source.hint)}</Text>
+        <Text numberOfLines={1} style={[type.bodyStrong, disabled && { color: color.textSecondary }]}>{label}</Text>
+        <Text numberOfLines={1} style={type.caption}>{hint}</Text>
       </View>
       {disabled ? <View style={styles.soon}><Text style={styles.soonText}>{t('In arrivo')}</Text></View>
         : <Icon name="forward" size={13} tint={color.textMuted} />}

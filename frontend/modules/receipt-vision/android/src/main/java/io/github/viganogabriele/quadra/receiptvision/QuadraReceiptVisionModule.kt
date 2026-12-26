@@ -1,10 +1,10 @@
 package io.github.viganogabriele.quadra.receiptvision
 
 import android.net.Uri
-import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -21,7 +21,7 @@ class QuadraReceiptVisionModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("QuadraReceiptVision")
 
-    AsyncFunction("recognizeText") { uriString: String ->
+    AsyncFunction("recognizeText") { uriString: String, promise: Promise ->
       val context = appContext.reactContext ?: throw InvalidReceiptImageException()
       val parsed = Uri.parse(uriString)
       if (parsed.scheme != "file" && parsed.scheme != "content") {
@@ -35,32 +35,33 @@ class QuadraReceiptVisionModule : Module() {
       val width = image.width.toDouble().coerceAtLeast(1.0)
       val height = image.height.toDouble().coerceAtLeast(1.0)
 
+      // No waiting on this thread (shared by all Expo modules): ML Kit answers through the listeners.
       val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-      try {
-        val result = Tasks.await(recognizer.process(image))
-        val blocks = mutableListOf<Map<String, Any>>()
-        for (block in result.textBlocks) {
-          for (line in block.lines) {
-            val box = line.boundingBox ?: continue
-            val text = line.text.trim()
-            if (text.isEmpty()) continue
-            val confidence = line.confidence.toDouble().coerceIn(0.0, 1.0)
-            // Convert Android top-left coordinates to Apple Vision bottom-left normalized coordinates.
-            blocks.add(
-              mapOf(
-                "text" to text,
-                "confidence" to confidence,
-                "left" to (box.left.toDouble() / width),
-                "centerY" to (1.0 - (box.exactCenterY().toDouble() / height)),
-                "height" to (box.height().toDouble() / height)
+      recognizer.process(image)
+        .addOnSuccessListener { result ->
+          val blocks = mutableListOf<Map<String, Any>>()
+          for (block in result.textBlocks) {
+            for (line in block.lines) {
+              val box = line.boundingBox ?: continue
+              val text = line.text.trim()
+              if (text.isEmpty()) continue
+              val confidence = line.confidence.toDouble().coerceIn(0.0, 1.0)
+              // Convert Android top-left coordinates to Apple Vision bottom-left normalized coordinates.
+              blocks.add(
+                mapOf(
+                  "text" to text,
+                  "confidence" to confidence,
+                  "left" to (box.left.toDouble() / width),
+                  "centerY" to (1.0 - (box.exactCenterY().toDouble() / height)),
+                  "height" to (box.height().toDouble() / height)
+                )
               )
-            )
+            }
           }
+          promise.resolve(blocks)
         }
-        blocks
-      } finally {
-        recognizer.close()
-      }
+        .addOnFailureListener { error -> promise.reject(CodedException("Receipt OCR failed", error)) }
+        .addOnCompleteListener { recognizer.close() }
     }
   }
 }

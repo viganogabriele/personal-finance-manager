@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="quadra_shortcut_expense">Nuova spesa</string>
+  <string name="quadra_shortcut_income">Nuova entrata</string>
+  <string name="quadra_widget_spending_name">Quadra · Spese</string>
+  <string name="quadra_widget_spending_desc">Speso oggi e nel mese; tocca per una nuova spesa.</string>
+  <string name="quadra_widget_summary_name">Quadra · Conti e scadenza</string>
+  <string name="quadra_widget_summary_desc">Conti preferiti e prossima scadenza.</string>
+  <string name="quadra_widget_open">Apri Quadra</string>
+  <string name="quadra_widget_today">Oggi</string>
+  <string name="quadra_widget_month">Nel mese</string>
+  <string name="quadra_widget_add">+ Nuova spesa</string>
+  <string name="quadra_widget_accounts">Conti</string>
+</resources>

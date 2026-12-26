@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { isInvestmentAccount } from '@/domain/ledger/investments';
 import type { PaymentDraft } from '@/domain/ledger/payment-draft';
@@ -8,7 +8,7 @@ import { cardKey, parseWalletCards } from '@/domain/ledger/wallet';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { accountOptions } from '@/features/pickers/options';
 import { useLanguage } from '@/i18n/use-language';
-import { ArchiveStatus, Button, Card, CardHeader, Columns, Field, IconBadge, PageHeader, Screen } from '@/ui/components';
+import { ArchiveStatus, Button, Card, CardHeader, Columns, Field, IconBadge, PageHeader, Screen, Segmented } from '@/ui/components';
 import { Icon } from '@/ui/icon';
 import type { IconName } from '@/ui/icon';
 import { SelectField } from '@/ui/picker';
@@ -16,8 +16,9 @@ import { color, font, radius, space, type, withAlpha } from '@/ui/theme';
 import { showToast } from '@/ui/toast';
 
 type Step = { icon: IconName; title: string; body: string; screen: string[] };
+type GuidePlatform = 'ios' | 'android';
 
-const steps: Step[] = [
+const iosSteps: Step[] = [
   { icon: 'repeat', title: 'Apri Comandi Rapidi', body: 'Tocca Automazione in basso, poi Nuova automazione (o +).',
     screen: ['Comandi Rapidi', 'Automazione', '+ Nuova automazione'] },
   { icon: 'contactless', title: 'Scegli «Transazione»', body: 'Seleziona le carte di Wallet da seguire e scegli «Esegui immediatamente», così non chiede conferma a ogni pagamento.',
@@ -27,10 +28,21 @@ const steps: Step[] = [
   { icon: 'edit', title: 'Collega i campi', body: 'Tocca ogni campo dell’azione e scegli la variabile della transazione indicata qui sotto.',
     screen: ['Esercente → Esercente', 'Importo → Importo', 'Alias della carta → Carta o pass'] },
   { icon: 'check', title: 'Prova', body: 'Paga qualcosa con l’iPhone, poi apri Quadra: la spesa è in «Da rivedere», da confermare con un tocco.',
-    screen: ['Da rivedere', 'Bar Centrale · 1,50 €', 'Conferma'] },
+    screen: ['Da rivedere', 'Bar Centrale, 1,50 €', 'Conferma'] },
 ];
 
-const fields: [string, string][] = [
+const androidSteps: Step[] = [
+  { icon: 'plus', title: 'Riquadro Impostazioni rapide', body: 'Abbassa la tendina di Android, tocca la matita per modificare i riquadri e trascina «Nuova spesa» tra quelli attivi.',
+    screen: ['Impostazioni rapide', 'Quadra', '+ Nuova spesa'] },
+  { icon: 'receipt', title: 'Condividi con Quadra', body: 'Da Galleria, file o app di pagamento scegli Condividi e seleziona Quadra: le foto aprono lo scontrino, i testi compilano la spesa.',
+    screen: ['Condividi', 'Quadra', 'Scontrino o spesa compilata'] },
+  { icon: 'grid', title: 'Widget e scorciatoie dell’icona', body: 'Tieni premuta l’icona di Quadra per aprire subito Nuova spesa, Nuova entrata o Scontrino, oppure aggiungi i widget sulla schermata Home.',
+    screen: ['Tieni premuto Quadra', 'Nuova spesa, Nuova entrata, Scontrino', 'Widget Spese e Conti'] },
+  { icon: 'contactless', title: 'Automazione pagamenti (facoltativa)', body: 'Con MacroDroid, Tasker o Automate puoi aprire il link di bozza quando arriva una notifica di Google Wallet: la spesa finisce in «Da rivedere».',
+    screen: ['Notifica pagamento', 'Apri URL quadra://draft', 'Da rivedere, Conferma'] },
+];
+
+const iosFields: [string, string][] = [
   ['Esercente', 'Esercente (Merchant)'],
   ['Importo', 'Importo (Amount)'],
   ['Valuta ISO', 'lascia vuoto: la ricava dall’importo'],
@@ -39,9 +51,18 @@ const fields: [string, string][] = [
   ['ID transazione', 'lascia vuoto se non disponibile'],
 ];
 
+const androidParams: [string, string][] = [
+  ['Link', 'quadra://draft?merchant=…&amount=…&card=…'],
+  ['merchant', 'Nome del negozio (obbligatorio o amount)'],
+  ['amount', 'Importo, es. 12.50 oppure 12,50 €'],
+  ['currency', 'Facoltativo, es. EUR (ricavata dall’importo se presente)'],
+  ['card', 'Nome della carta per abbinare il conto qui accanto'],
+  ['date / txId', 'Facoltativi: data YYYY-MM-DD e ID transazione'],
+];
+
 /**
- * P3-02 · "Collega Apple Pay": a guide to the iOS Shortcuts automation "Transazione" that sends every payment made
- * with the iPhone to "Da rivedere", and the link between each Wallet card and a Quadra account.
+ * Automatic payment capture & system shortcuts (P3-02 on iOS, Android Quick Settings / Share / draft link on Android,
+ * and unified iPhone + Android hub on Web). Shares the `wallet_cards` card-to-account mapping across all devices.
  */
 export default function ApplePayScreen() {
   const { t } = useLanguage();
@@ -50,6 +71,7 @@ export default function ApplePayScreen() {
   const [drafts, setDrafts] = useState<PaymentDraft[]>([]);
   const [newCard, setNewCard] = useState('');
   const [busy, setBusy] = useState(false);
+  const [guideTab, setGuideTab] = useState<GuidePlatform>(Platform.OS === 'android' ? 'android' : 'ios');
   const back = () => (router.canGoBack() ? router.back() : router.replace('/settings'));
   const archive = state.status === 'ready' ? state.archive : undefined;
 
@@ -62,16 +84,13 @@ export default function ApplePayScreen() {
 
   const snapshot = state.status === 'ready' ? state.snapshot : undefined;
   const links = parseWalletCards(snapshot?.preferences.wallet_cards);
-  // Cards known from the payments received and from the links, by key; the name as Wallet writes it when known.
   const names = new Map<string, string>();
   for (const draft of drafts) {
     const key = draft.source === 'wallet' && draft.details.cardAlias ? cardKey(draft.details.cardAlias) : '';
-    // A name without letters or digits ("••••") or too long cannot be linked: it is not listed.
     if (key && key.length <= 60) names.set(key, draft.details.cardAlias!);
   }
   for (const key of Object.keys(links)) if (!names.has(key)) names.set(key, key.charAt(0).toUpperCase() + key.slice(1));
   const cards = [...names].sort((a, b) => a[1].localeCompare(b[1]));
-  // A card pays from cash: investment accounts are not offered.
   const accounts = snapshot?.accounts.filter(account => !account.archived && !isInvestmentAccount(account)) ?? [];
   const preferred = accounts.find(account => account.id === snapshot?.preferences.default_account) ?? accounts[0];
 
@@ -85,7 +104,7 @@ export default function ApplePayScreen() {
       await archive.savePreference('wallet_cards', JSON.stringify(next));
       setState({ status: 'ready', archive, snapshot: await archive.snapshot() });
     } catch {
-      showToast(t('Impossibile salvare il collegamento.'));
+      showToast(t('Impossibile salvare il collegamento.'), undefined, 'error');
     } finally {
       setBusy(false);
     }
@@ -98,18 +117,44 @@ export default function ApplePayScreen() {
     void link(key, links[key] ?? preferred?.id ?? '');
   }
 
+  const showingAndroid = Platform.OS === 'android' || (Platform.OS === 'web' && guideTab === 'android');
+  const activeSteps = showingAndroid ? androidSteps : iosSteps;
+  const activeFields = showingAndroid ? androidParams : iosFields;
+
+  const pageTitle = Platform.OS === 'ios'
+    ? t('Collega Apple Pay')
+    : Platform.OS === 'android'
+      ? t('Pagamenti automatici e scorciatoie')
+      : t('Pagamenti automatici');
+
+  const pageSubtitle = Platform.OS === 'ios'
+    ? t('Ogni pagamento con l’iPhone arriva in «Da rivedere»')
+    : Platform.OS === 'android'
+      ? t('Riquadro rapido, Condividi con Quadra, widget e bozze automatiche')
+      : t('Collega i pagamenti da iPhone o Android in «Da rivedere»');
+
   const guide = (
     <Card>
-      <CardHeader icon="contactless" title={t('Come si collega')} />
-      <Text style={type.caption}>{t('Una volta sola, in Comandi Rapidi sull’iPhone. Serve Quadra installata (build di sviluppo o TestFlight): non funziona in Expo Go né sul Web.')}</Text>
+      <CardHeader icon="contactless" title={showingAndroid ? t('Funzioni rapide su Android') : t('Come si collega')} />
+      {Platform.OS === 'web' && (
+        <Segmented<GuidePlatform>
+          value={guideTab}
+          onChange={setGuideTab}
+          options={[{ value: 'ios', label: t('iPhone') }, { value: 'android', label: t('Android') }]}
+        />
+      )}
+      <Text style={type.caption}>
+        {showingAndroid
+          ? t('Sull’app Android installata hai riquadro Impostazioni rapide, Condividi con Quadra, widget, scorciatoie dell’icona e il link di automazione per Google Wallet.')
+          : t('Una volta sola, in Comandi Rapidi sull’iPhone. Serve Quadra installata (build di sviluppo o TestFlight): non funziona in Expo Go né sul Web.')}
+      </Text>
       <View style={{ gap: space.lg }}>
-        {steps.map((step, index) => (
+        {activeSteps.map((step, index) => (
           <View key={step.title} style={styles.step}>
             <View style={styles.stepNumber}><Text style={styles.stepNumberText}>{index + 1}</Text></View>
             <View style={{ flex: 1, gap: space.sm, minWidth: 0 }}>
               <Text style={type.bodyStrong}>{t(step.title)}</Text>
               <Text style={type.caption}>{t(step.body)}</Text>
-              {/* A sketch of the screen: what to look for, not a copy of it. */}
               <View style={styles.screen} accessibilityLabel={step.screen.map(line => t(line)).join(', ')}>
                 {step.screen.map((line, row) => (
                   <View key={line} style={[styles.screenRow, row === step.screen.length - 1 && styles.screenTarget]}>
@@ -127,8 +172,8 @@ export default function ApplePayScreen() {
 
   const mapping = (
     <Card>
-      <CardHeader icon="list" title={t('Campi dell’azione')} />
-      {fields.map(([field, value], index) => (
+      <CardHeader icon="list" title={showingAndroid ? t('Parametri del link quadra://draft') : t('Campi dell’azione')} />
+      {activeFields.map(([field, value], index) => (
         <View key={field} style={[styles.field, index > 0 && styles.divider]}>
           <Text style={[type.bodyStrong, { flex: 1 }]}>{t(field)}</Text>
           <Text style={[type.caption, { flex: 1.4, textAlign: 'right' }]}>{t(value)}</Text>
@@ -140,7 +185,11 @@ export default function ApplePayScreen() {
   const cardsCard = (
     <Card>
       <CardHeader icon="balance" title={t('Carte e conti')} />
-      <Text style={type.caption}>{t('Ogni carta di Wallet va su un conto: la spesa arriva già con il conto giusto. Le carte compaiono qui dopo il primo pagamento, o aggiungile a mano con il nome che ha in Wallet.')}</Text>
+      <Text style={type.caption}>
+        {showingAndroid
+          ? t('Associa ogni carta di Wallet a un conto: i pagamenti inviati via link arrivano già sul conto giusto. Le associazioni si sincronizzano tra iPhone, Android e Web.')
+          : t('Ogni carta di Wallet va su un conto: la spesa arriva già con il conto giusto. Le carte compaiono qui dopo il primo pagamento, o aggiungile a mano con il nome che ha in Wallet.')}
+      </Text>
       {cards.map(([key, name]) => (
         <View key={key} style={styles.cardRow}>
           <IconBadge icon="contactless" tint={color.accent} size={34} />
@@ -162,7 +211,7 @@ export default function ApplePayScreen() {
 
   return (
     <Screen tabBar={false}>
-      <PageHeader title={t('Collega Apple Pay')} subtitle={t('Ogni pagamento con l’iPhone arriva in «Da rivedere»')} back={back} />
+      <PageHeader title={pageTitle} subtitle={pageSubtitle} back={back} />
       {state.status !== 'ready' ? <ArchiveStatus status={state.status} onRetry={retry} summary={false} /> : (
         <Columns ratios={[1.2, 1]}>{[
           <View key="guide" style={{ gap: space.lg }}>{guide}</View>,

@@ -73,6 +73,8 @@ data class WidgetNow(
   val hidden: Boolean,
   val labels: JSONObject?,
   val monthName: String,
+  /** Today's spending, or null when amounts are hidden. */
+  val spentToday: String?,
   /** The month's spending, or null when amounts are hidden. */
   val spentMonth: String?,
   val accounts: List<Pair<String, String?>>,
@@ -83,12 +85,14 @@ data class WidgetNow(
 private fun JSONObject.text(name: String): String? = if (isNull(name)) null else optString(name, "").ifEmpty { null }
 
 /**
- * Same rules as `WidgetData.current(at:)` on iOS: once the month the figures were computed for is over, the month
- * total is the stored zero and the month name is the current one; a due date that has passed is no longer shown.
+ * Same rules as `WidgetData.current(at:)` on iOS: after midnight "today" is the stored zero; once the month the figures
+ * were computed for is over, the month total is that zero too and the month name is the current one; a due date that
+ * has passed is no longer shown.
  */
 fun widgetNow(data: JSONObject, now: Date): WidgetNow {
   val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
   val locale = Locale.forLanguageTag(data.text("language") ?: "it")
+  val newDay = data.text("day")?.let { it != today } ?: false
   val newMonth = data.text("month")?.let { it != today.take(7) } ?: false
   val monthName = if (newMonth) {
     SimpleDateFormat("LLLL", locale).format(now).replaceFirstChar { it.titlecase(locale) }
@@ -111,6 +115,7 @@ fun widgetNow(data: JSONObject, now: Date): WidgetNow {
     hidden = data.optBoolean("hidden", true),
     labels = data.optJSONObject("labels"),
     monthName = monthName,
+    spentToday = if (newDay) data.text("zero") else data.text("spentToday"),
     spentMonth = if (newMonth) data.text("zero") else data.text("spentMonth"),
     accounts = accounts,
     next = next,

@@ -1,4 +1,4 @@
-import { Platform, Text, View } from 'react-native';
+import { Linking, Platform, Text, View } from 'react-native';
 
 import type { AlertType } from '@/features/insights/weekly';
 import { useLock } from '@/features/lock/store';
@@ -33,7 +33,10 @@ export function AlertSettings() {
       setAlertNotify(false);
       return;
     }
-    if (!await enableAlertNotifications()) showToast(t('Permetti le notifiche di Quadra nelle impostazioni del telefono.'));
+    if (!await enableAlertNotifications()) {
+      showToast(t('Permetti le notifiche di Quadra nelle impostazioni del telefono.'),
+        { label: t('Impostazioni'), onPress: () => void Linking.openSettings() }, 'error');
+    }
   }
 
   return (

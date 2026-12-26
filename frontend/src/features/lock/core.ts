@@ -32,6 +32,8 @@ export function createLockStore(deps: LockDependencies) {
   let hiddenAt: number | undefined;
   // The Face ID sheet makes the app inactive: that must not cover or lock it again.
   let authenticating = false;
+  // When the app came back while that sheet was still up: the wait is then checked once the answer is known.
+  let returnedAt: number | undefined;
   const listeners = new Set<() => void>();
 
   function update(next: Partial<LockState>) {
@@ -104,10 +106,17 @@ export function createLockStore(deps: LockDependencies) {
   /** Asks for Face ID / Touch ID / the passcode without the app locking itself again meanwhile. */
   async function confirmWithDevice(prompt: string, cancel: string) {
     authenticating = true;
+    returnedAt = undefined;
+    let confirmed = false;
     try {
-      return await deps.authenticate(prompt, cancel);
+      confirmed = await deps.authenticate(prompt, cancel);
+      return confirmed;
     } finally {
       authenticating = false;
+      // Whoever just passed the check is not asked again for having left during it (Android may show the PIN on a
+      // screen of its own, which sends Quadra to the background). After a refusal the usual wait applies.
+      if (confirmed) hiddenAt = undefined;
+      else if (returnedAt !== undefined) appVisible(returnedAt);
     }
   }
 
@@ -124,13 +133,18 @@ export function createLockStore(deps: LockDependencies) {
 
   /** The app went to the background or the browser tab was hidden: the wait before a new unlock starts now. */
   function appHidden(now = Date.now()) {
-    if (authenticating) return;
+    // Recorded also while the Face ID sheet is up: leaving the app then still counts towards the wait.
     if (hiddenAt === undefined) hiddenAt = now;
-    if (state.active && deps.deviceAuth && !state.covered) update({ covered: true });
+    returnedAt = undefined;
+    if (authenticating || !state.active) return;
+    // With "Subito" the lock is on from now, not from the return: nothing that waits for the unlock may run meanwhile.
+    const locked = state.locked || state.settings.delay === 0;
+    const covered = deps.deviceAuth || state.covered;
+    if (locked !== state.locked || covered !== state.covered) update({ locked, covered });
   }
 
   function appVisible(now = Date.now()) {
-    if (authenticating) return;
+    if (authenticating) { returnedAt = now; return; }
     const due = state.active && relockDue(hiddenAt, now, state.settings.delay);
     hiddenAt = undefined;
     if (due || state.covered) update({ locked: state.locked || due, covered: false });

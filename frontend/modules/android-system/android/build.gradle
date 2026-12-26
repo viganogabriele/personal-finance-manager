@@ -1,0 +1,16 @@
+apply plugin: 'com.android.library'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'io.github.viganogabriele.quadra.system'
+version = '1.0.0'
+
+android {
+  namespace "io.github.viganogabriele.quadra.system"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}

@@ -14,8 +14,22 @@ Puoi ottenere un APK di prova in due modi, entrambi gratuiti:
 2. **Con EAS (piano gratuito)**:
    ```sh
    cd frontend
-   npx eas-cli build --platform android --profile android-preview
+   pnpm dlx eas-cli@27.11.0 build --platform android --profile android-preview
    ```
+
+## Funzioni di sistema Android
+
+La build Android usa le API e i componenti nativi della piattaforma, con la stessa esperienza locale-first di iPhone e Web:
+
+- **Navigazione Material 3.** Barra delle tab nativa (`NativeTabs`), FAB Material 3 per l'inserimento rapido e feedback ripple su pulsanti e righe.
+- **Biometria e privacy dello schermo.** Sblocco con impronta, riconoscimento del volto o credenziale del dispositivo; quando il blocco app è attivo, `FLAG_SECURE` impedisce gli screenshot e oscura i contenuti nell'elenco delle app recenti. La schermata di blocco copre anche sheet e modali aperte.
+- **OCR scontrini con ML Kit (on-device).** La scansione degli scontrini gira localmente con Google ML Kit, funziona anche in modalità aereo e propone importo, esercente e data per la conferma.
+- **Widget adattivi (chiaro/scuro DayNight).** Due widget per la schermata Home che usano la palette Quadra per tema chiaro e scuro (con raggio di sistema su Android 12+): uno con lo **speso oggi e nel mese**, uno con i **conti preferiti e la prossima scadenza**. Con il blocco attivo (o scegliendo di nasconderli nelle Impostazioni) gli importi risultano oscurati.
+- **Scorciatoie dell'icona.** Tenendo premuta l'icona di Quadra compaiono tre scorciatoie statiche: **Nuova spesa**, **Nuova entrata** e **Scansiona scontrino**.
+- **Riquadro Impostazioni rapide.** Il riquadro **Nuova spesa** può essere aggiunto alla tendina delle Impostazioni rapide di Android per aprire subito l'inserimento da qualsiasi schermata.
+- **Condividi con Quadra.** Quadra compare nel menu di condivisione di Android per immagini (scontrini da leggere con ML Kit) e testo (precompila la scheda di un nuovo movimento tramite il parser in linguaggio naturale).
+- **Deep link `quadra://draft`.** Permette a Tasker, MacroDroid o altre automazioni locali di inviare una bozza a Quadra senza server esterni.
+- **Backup cloud Android escluso per il database.** Il manifest esclude l'archivio SQLite dal backup automatico di Android per mantenere i dati finanziari sotto il controllo esclusivo del proprietario; usa il backup cifrato JSON dell'app o il sync cifrato end-to-end.
 
 ## 2. Chiave di firma del proprietario (P5-04)
 
@@ -69,3 +83,37 @@ La Web app dell'homelab espone la pagina **Impostazioni › Scarica per Android*
 2. Vai in **Impostazioni › Scarica per Android** e tocca **Scarica APK**.
 3. Alla prima installazione, consenti al browser di installare app da questa fonte nelle impostazioni di Android.
 4. Quando esce una nuova versione, ripeti il download dalla stessa pagina: Android aggiorna l'app conservando tutti i dati locali.
+
+## Lista di controllo su telefono Android reale
+
+Esegui queste verifiche sull'APK firmato (o su `android-preview`) con dati sintetici prima di distribuire una nuova versione.
+
+**Interfaccia e navigazione Material 3**
+- [ ] Barra delle tab nativa (`NativeTabs`), FAB Material 3 e ripple funzionano fluidamente in tema chiaro e scuro.
+- [ ] Con **Impostazioni › App › Feedback aptico** attivo si avverte il feedback nativo (`performAndroidHapticsAsync`); disattivandolo smette.
+
+**Sicurezza, biometria e privacy**
+- [ ] Impostazioni › Sicurezza › Blocca Quadra: chiede la biometria (impronta/volto/PIN) e si attiva.
+- [ ] Chiudendo e riaprendo l'app compare la schermata di blocco, che copre anche eventuali sheet o modali aperte.
+- [ ] Nell'elenco delle app recenti il contenuto è oscurato e gli screenshot sono bloccati (`FLAG_SECURE`).
+- [ ] Il backup cloud automatico di Android non copia il database SQLite locale.
+
+**OCR scontrini con ML Kit**
+- [ ] Scansionando uno scontrino dalla fotocamera o dalla galleria vengono proposti totale, esercente e data.
+- [ ] In modalità aereo la lettura funziona lo stesso sul dispositivo.
+
+**Widget DayNight (chiaro/scuro)**
+- [ ] I widget compaiono nel selettore widget di Android: speso oggi/mese e conti preferiti/prossima scadenza.
+- [ ] I widget si adattano al tema chiaro/scuro con la palette Quadra (e al raggio di sistema su Android 12+).
+- [ ] Dopo aver salvato una spesa i widget si aggiornano; con il blocco attivo gli importi sono oscurati.
+
+**Scorciatoie, Impostazioni rapide, Condividi e automazioni**
+- [ ] Premendo a lungo l'icona di Quadra compaiono **Nuova spesa**, **Nuova entrata** e **Scansiona scontrino** e ciascuna apre il flusso giusto.
+- [ ] Il riquadro **Nuova spesa** nelle Impostazioni rapide apre l'inserimento anche da altre app.
+- [ ] **Condividi con Quadra** gestisce sia un'immagine (scontrino) sia un testo (precompila la scheda di un nuovo movimento).
+- [ ] Un link `quadra://draft` lanciato da Tasker o MacroDroid crea una bozza in "Da rivedere".
+
+**Notifiche e generale**
+- [ ] I promemoria delle scadenze del calendario e gli avvisi dei budget arrivano e rispettano l'oscuramento degli importi quando il blocco è attivo.
+- [ ] Icona, nome "Quadra", modalità aereo, TalkBack e testo ingrandito sono corretti.
+- [ ] Installando una versione più recente con la stessa chiave sopra la precedente tutti i dati locali restano intatti.

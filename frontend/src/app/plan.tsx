@@ -230,7 +230,7 @@ export default function PlanScreen() {
       {state === undefined && (openFailed
         ? <ArchiveStatus status="error" onRetry={() => { setOpenFailed(false); setAttempt(value => value + 1); }} />
         : <LoadingState />)}
-      {state === null && <Card><EmptyState icon="target" title={t('L’analisi del registro è disponibile nell’app mobile.')} /></Card>}
+      {state === null && <Card><EmptyState icon="target" title={t('L’archivio locale non è disponibile in questo browser. Apri Quadra in HTTPS o da localhost.')} /></Card>}
       {!!error && <Text accessibilityRole="alert" style={{ color: color.negative }}>{t(error)}</Text>}
       {planning && <Columns ratios={[1.2, 1]}>{[<View key="l">{goalsCard}</View>, <View key="r">{ratesCard}</View>]}</Columns>}
     </Screen>

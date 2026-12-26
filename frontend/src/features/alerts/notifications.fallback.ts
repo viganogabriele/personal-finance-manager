@@ -2,4 +2,5 @@
 export const alertNotificationsAvailable = false;
 export async function enableAlertNotifications() { return false; }
 export async function refreshAlertNotifications() {}
+export async function purgeDetailedNotifications() {}
 export function subscribeAlertTaps(_open: (href: unknown) => void) { return () => {}; }

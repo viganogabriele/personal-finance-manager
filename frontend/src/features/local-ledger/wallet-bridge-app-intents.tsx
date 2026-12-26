@@ -14,6 +14,7 @@ import { today } from './presentation';
 import { receiveWalletDrafts, walletDraftIntent, walletDraftsUpdated } from './wallet-intake';
 
 const addExpenseIntent = 'quadra.add-expense';
+const addIncomeIntent = 'quadra.add-income';
 
 async function receive(invocations: AppIntentInvocation[]) {
   if (!invocations.some(invocation => invocation.name === walletDraftIntent)) return;
@@ -33,16 +34,17 @@ function ready() {
 }
 
 /**
- * "Aggiungi spesa" (P3-03): opens the add card, filled; with amount, category and account it saves at once. While
- * Quadra is locked the invocation waits in the queue, and it leaves the queue only after the card opened.
+ * "Aggiungi spesa" and "Aggiungi entrata" (P3-03): opens the add card, filled; with amount, category and account it
+ * saves at once. While Quadra is locked the invocation waits in the queue, and it leaves the queue only after the card opened.
  */
 async function openExpenses(invocations: readonly AppIntentInvocation[]) {
   if (!ready()) return;
   for (const invocation of invocations) {
-    if (invocation.name !== addExpenseIntent || opened.has(invocation.id)) continue;
+    if ((invocation.name !== addExpenseIntent && invocation.name !== addIncomeIntent) || opened.has(invocation.id)) continue;
     opened.add(invocation.id);
     const { amount, categoryId, accountId, note } = addExpenseParams(invocation.params);
     router.push({ pathname: '/movement', params: {
+      kind: invocation.name === addIncomeIntent ? 'income' : 'expense',
       ...(amount !== undefined ? { amount: String(amount) } : {}), ...(categoryId ? { categoryId } : {}),
       ...(accountId ? { account: accountId } : {}), ...(note ? { note } : {}),
       // Everything given: saved at once, with "Annulla" in the toast. The token keeps that power to this bridge.
@@ -54,7 +56,7 @@ async function openExpenses(invocations: readonly AppIntentInvocation[]) {
 
 /**
  * Wallet drafts (P3-02) and the Shortcuts/Siri actions (P3-03): receives what the intents queued, opens the add card
- * for "Aggiungi spesa" (behind the app lock, which covers every screen) and keeps the catalogs Siri reads up to date.
+ * for "Aggiungi spesa" or "Aggiungi entrata" (behind the app lock, which covers every screen) and keeps the catalogs Siri reads up to date.
  */
 export default function AppIntentsWalletBridge() {
   const { language } = useLanguage();
@@ -102,6 +104,7 @@ export default function AppIntentsWalletBridge() {
         });
         await setEntityCatalogAsync('account', catalogs.account);
         await setEntityCatalogAsync('category', catalogs.category);
+        await setEntityCatalogAsync('incomeCategory', catalogs.incomeCategory);
         await setEntityCatalogAsync('summary', catalogs.summary);
       })().catch(() => {}), 800);
     };

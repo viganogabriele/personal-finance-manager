@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLayout } from './components';
 import { Icon } from './icon';
@@ -9,7 +10,13 @@ import { color, elevation, font, palettes, radius, scheme } from './theme';
 /** The pill uses the other theme's colours, so its "Annulla" takes that theme's accent and stays readable. */
 const inverted = palettes[scheme === 'light' ? 'dark' : 'light'];
 
-type Toast = { id: number; message: string; actionLabel?: string; onAction?: () => void };
+type Tone = 'success' | 'error' | 'info';
+type Toast = { id: number; message: string; tone: Tone; actionLabel?: string; onAction?: () => void };
+const tones = {
+  success: { icon: 'check', feedback: haptic.success },
+  error: { icon: 'close', feedback: haptic.error },
+  info: { icon: 'info', feedback: haptic.select },
+} as const;
 
 let current: Toast | undefined;
 let counter = 0;
@@ -21,9 +28,9 @@ function emit(next: Toast | undefined) {
 }
 
 /** Shows a short notice at the bottom of the screen, optionally with one action such as "Annulla". Replaces the one on screen. */
-export function showToast(message: string, action?: { label: string; onPress: () => void }) {
-  haptic.success();
-  emit({ id: ++counter, message, actionLabel: action?.label, onAction: action?.onPress });
+export function showToast(message: string, action?: { label: string; onPress: () => void }, tone: Tone = 'success') {
+  tones[tone].feedback();
+  emit({ id: ++counter, message, tone, actionLabel: action?.label, onAction: action?.onPress });
 }
 
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
@@ -35,16 +42,19 @@ const action = (toast: Toast) => !!toast.actionLabel;
 export function ToastHost() {
   const toast = useSyncExternalStore(subscribe, snapshot, snapshot);
   const { desktop } = useLayout();
+  const insets = useSafeAreaInsets();
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => { if (current?.id === toast.id) emit(undefined); }, action(toast) ? 6000 : 4000);
     return () => clearTimeout(timer);
   }, [toast]);
   if (!toast) return null;
+  // Phones: above the Web tab bar; on iPhone and Android above the system bar, left of the floating +.
+  const mobile = { bottom: Math.max(insets.bottom, 14) + (Platform.OS === 'web' ? 102 : 96) };
   return (
-    <View pointerEvents="box-none" style={[styles.host, desktop ? styles.hostDesktop : styles.hostMobile]}>
+    <View pointerEvents="box-none" style={[styles.host, desktop ? styles.hostDesktop : [mobile, Platform.OS !== 'web' && styles.besidePlus]]}>
       <View accessibilityRole="alert" style={styles.toast}>
-        <Icon name="check" size={16} tint={color.bg} />
+        <Icon name={tones[toast.tone].icon} size={16} tint={color.bg} />
         <Text style={styles.message} numberOfLines={2}>{toast.message}</Text>
         {toast.actionLabel && (
           <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { emit(undefined); toast.onAction?.(); }}>
@@ -58,7 +68,8 @@ export function ToastHost() {
 
 const styles = StyleSheet.create({
   host: { position: 'absolute', left: 0, right: 0, alignItems: 'center', paddingHorizontal: 16 },
-  hostMobile: { bottom: 116 },
+  /** Keeps the pill clear of the + on the right (56 wide, 16 from the edge). */
+  besidePlus: { paddingRight: 84 },
   hostDesktop: { bottom: 28 },
   /** Inverted pill: light on the dark theme, dark on the light one, so it reads above any content. */
   toast: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, maxWidth: 420, paddingHorizontal: 16, paddingVertical: 8,

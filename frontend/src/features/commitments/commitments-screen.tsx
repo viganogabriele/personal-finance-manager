@@ -15,7 +15,7 @@ import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { personColor } from '@/features/preferences/person-appearance';
 import { useLanguage } from '@/i18n/use-language';
 import {
-  ArchiveStatus, Amount, Button, Card, CardHeader, HeaderIcons, IconBadge, PersonAvatar, Screen, Sheet, useLayout,
+  ArchiveStatus, Amount, Button, Card, CardHeader, IconBadge, IconButton, PersonAvatar, Screen, Sheet, useLayout,
 } from '@/ui/components';
 import { formatAmount, shiftDay, shortDate } from '@/ui/format';
 import { haptic } from '@/ui/haptics';
@@ -47,7 +47,7 @@ export default function CommitmentsScreen() {
   const { state, retry } = useLocalSnapshot();
   const [adding, setAdding] = useState(false);
   return (
-    <Screen>
+    <Screen tabBar={false}>
       <Header onAdd={() => setAdding(true)} />
       {state.status === 'ready' ? <Commitments snapshot={state.snapshot} />
         : <ArchiveStatus status={state.status} onRetry={retry} />}
@@ -58,12 +58,14 @@ export default function CommitmentsScreen() {
 
 function Header({ onAdd }: { onAdd: () => void }) {
   const { t } = useLanguage();
+  const { desktop } = useLayout();
+  const router = useRouter();
   return (
     <View style={styles.header}>
       <View style={styles.headerRow}>
+        {!desktop && <IconButton icon="back" label={t('Indietro')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />}
         <Text accessibilityRole="header" numberOfLines={1} style={[typography.title, { flex: 1 }]}>{t('Impegni')}</Text>
         <Button label={t('Aggiungi')} icon="plus" compact onPress={onAdd} />
-        <HeaderIcons />
       </View>
       <Text style={typography.caption}>{t('Soldi che devono tornare a te, soldi che devi e pagamenti che si ripetono.')}</Text>
     </View>

@@ -111,6 +111,16 @@
         }
       }
     },
+    "Income category": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Categoria di entrata"
+          }
+        }
+      }
+    },
     "Account": {
       "localizations": {
         "it": {
@@ -137,6 +147,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aggiungi ${amount} a ${category} da ${account}"
+          }
+        }
+      }
+    },
+    "Add income": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi entrata"
+          }
+        }
+      }
+    },
+    "Opens Quadra with the income filled in; with amount, category and account it is saved right away.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apre Quadra con l’entrata compilata; con importo, categoria e conto la salva subito."
+          }
+        }
+      }
+    },
+    "Add income of ${amount} to ${account} as ${category}": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi un’entrata di ${amount} su ${account} come ${category}"
           }
         }
       }

@@ -14,6 +14,7 @@ export default function BackupGuideScreen() {
   const { t } = useLanguage();
   const router = useRouter();
   const web = Platform.OS === 'web';
+  const android = Platform.OS === 'android';
 
   const where = (
     <Card key="where">
@@ -24,6 +25,7 @@ export default function BackupGuideScreen() {
       </Text>
       <Note icon="help" tint={color.warning}
         text={web ? t('Se cancelli i dati del browser o cambi computer, l’archivio sparisce. Solo un backup lo riporta indietro.')
+          : android ? t('Su Android il backup di sistema non copia il database di Quadra. Se elimini l’app o cambi telefono, solo un backup cifrato o la sincronizzazione riporta indietro l’archivio.')
           : t('Se elimini l’app o perdi il telefono, l’archivio sparisce. Solo un backup lo riporta indietro.')} />
     </Card>
   );
@@ -35,6 +37,7 @@ export default function BackupGuideScreen() {
         t('Apri Impostazioni, poi Backup ed export.'),
         t('Tocca Esporta backup cifrato e scegli una password di almeno 12 caratteri.'),
         web ? t('Salva il file scaricato fuori da questo computer: una chiavetta, un disco o il tuo spazio cloud.')
+          : android ? t('Salva il file fuori dal telefono: Google Drive, il computer o un’email a te stesso.')
           : t('Salva il file fuori dal telefono: iCloud Drive, il computer o un’email a te stesso.'),
         t('Scrivi la password in un posto sicuro. Senza password il file non si apre.'),
       ]} />

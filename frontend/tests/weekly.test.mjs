@@ -146,3 +146,32 @@ test('the usual week counts only the weeks with data, and unusual uses your shar
   assert.equal(ofType(currentAlerts(input([...history, expense('n', ago(1), '120')], { reimbursements })), 'unusual').length, 0);
   assert.equal(ofType(currentAlerts(input([...history, expense('n', ago(1), '120')])), 'unusual').length, 1);
 });
+
+test('alert notifications redact amounts and sensitive names while the lock is on', async () => {
+  const { alertText } = await import('../src/features/alerts/text.ts');
+  const ctx = amounts => ({
+    t: (message, ...values) => values.length ? message.replace(/\{(\d+)\}/g, (_, i) => String(values[Number(i)])) : message,
+    language: 'it',
+    amounts,
+    categoryName: () => 'Affitto Segreto',
+    accountName: () => 'Conto Personale',
+    personName: () => 'Persona Prova',
+  });
+  const cases = [
+    { type: 'budget', key: 'b1', budgetId: 'b', categoryId: 'c', currency: 'EUR', spent: 9000n, limit: 10000n, level: 80 },
+    { type: 'budget', key: 'b2', budgetId: 'b', categoryId: 'c', currency: 'EUR', spent: 11000n, limit: 10000n, level: 100 },
+    { type: 'unusual', key: 'u1', movementId: 'm', categoryId: 'c', currency: 'EUR', amount: 15000n, typical: 3000n, date: today },
+    { type: 'low_balance', key: 'l1', accountId: 'a', currency: 'EUR', min: -500n, date: today },
+    { type: 'refund_waiting', key: 'r1', expenseId: 'e', personId: 'p', currency: 'EUR', remaining: 4000n, since: ago(40) },
+  ];
+  for (const alert of cases) {
+    const hidden = alertText(alert, ctx(false));
+    const shown = alertText(alert, ctx(true));
+    assert.equal(hidden.title.includes('Affitto Segreto'), false);
+    assert.equal(hidden.title.includes('Conto Personale'), false);
+    assert.equal(hidden.title.includes('Persona Prova'), false);
+    assert.equal(hidden.body.includes('€'), false);
+    assert.equal(shown.body.includes('€'), true);
+    assert.ok(shown.title.includes('Affitto Segreto') || shown.title.includes('Conto Personale') || shown.title.includes('Persona Prova'));
+  }
+});

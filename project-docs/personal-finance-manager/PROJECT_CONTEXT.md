@@ -6,11 +6,11 @@ Build a personal finance manager to replace 1Money after moving from Android to 
 
 The [November 2026 roadmap](./PRODUCT_ROADMAP.md) has the proposed release order and technical decisions to validate. The [competitive research](./COMPETITIVE_RESEARCH.md) records the sources and why they matter.
 
-Platform priority:
+Platform status:
 
-1. iOS: primary target and daily driver.
-2. Web: second target for easier data entry, review, and analysis.
-3. Android: third target for cross-platform completeness and future users.
+1. **iOS**: primary target and daily driver (native Liquid Glass tabs, Face ID/Touch ID, Apple Vision OCR, Apple Pay capture, Siri and Shortcuts, WidgetKit).
+2. **Web**: desktop multi-column layout and installable offline PWA (keyboard shortcuts, Tesseract.js OCR, 6-digit passcode).
+3. **Android**: full native support (Material 3 tabs and FAB, ML Kit OCR, DayNight/Material You widgets, launcher shortcuts, Quick Settings tile, Share target, biometric lock with `FLAG_SECURE`, local signed APK distribution via `/android-download`).
 
 Frontend stack:
 
@@ -20,7 +20,7 @@ Frontend stack:
 - Expo Router.
 - TypeScript, already configured in the starter.
 
-The app runs on Expo SDK 58 with a tested local ledger, 1Money import, encrypted backup and an optional self-hosted sync backend. The current phase is P1 in the [implementation plan](./PIANO_IMPLEMENTAZIONE.md): 1Money parity with a polished interface, developed for iPhone and desktop Web together. Android comes last.
+The app runs on Expo SDK 58 with a tested local ledger, 1Money import, encrypted backup, optional self-hosted E2E-encrypted sync, shared household spaces, and live security prices. All planned phases (P1–P8) in the [implementation plan](./PIANO_IMPLEMENTAZIONE.md) are implemented in code for iOS, Android, and Web; remaining work consists of owner real-device testing, signing/provisioning, and the first `v*` release tag.
 
 Deliver the shared product on iOS, Web, and Android. Keep a local mode usable without sign-up or a subscription and plan optional sync for a shared archive. Share the ledger, draft review and categorization logic across platforms. Follow [DESIGN.md](./DESIGN.md), derived from the Behance reference chosen by the owner.
 
@@ -91,7 +91,7 @@ The user has since confirmed that basic 1Money feature parity is the foundation.
 
 ## Implementation Sequence
 
-The order is binding and lives in the [implementation plan](./PIANO_IMPLEMENTAZIONE.md): first P1 (1Money parity, polished UI, iPhone and desktop together), then recurrences, Wallet, sync, Android and release. Sync, Wallet and release work is frozen until P1 is done. The [root AGENTS.md](../../AGENTS.md) and the [agent prompt](./AGENT_TUTOR_PROMPT.md) enforce this.
+All phases in the [implementation plan](./PIANO_IMPLEMENTAZIONE.md) (P1 1Money parity and redesign, P2/P4/P6 platform polish and homelab sync, P3 native iOS, P5 native Android, P7 power features, and P8 shared spaces and live security prices) are implemented in code. Follow [AGENTS.md](../../AGENTS.md) for current verification checks, local builds, and remaining real-device/release steps.
 
 ## Backend Direction
 

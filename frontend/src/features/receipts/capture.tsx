@@ -1,8 +1,8 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { launchImageLibraryAsync } from 'expo-image-picker';
+import { getPendingResultAsync, launchImageLibraryAsync } from 'expo-image-picker';
 import { StatusBar } from 'expo-status-bar';
-import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useLanguage } from '@/i18n/use-language';
@@ -22,6 +22,15 @@ export function ReceiptCapture({ onPhoto, onClose }: ReceiptCaptureProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const operation = useRef(false);
+
+  // Android may close Quadra while the gallery is open: the picture chosen then is handed over at the next start.
+  const recover = useEffectEvent(onPhoto);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    void getPendingResultAsync().then(result => {
+      if (result && 'assets' in result && result.assets?.[0]) recover({ uri: result.assets[0].uri });
+    }).catch(() => {});
+  }, []);
 
   async function acquire(fromCamera: boolean) {
     if (operation.current) return;
@@ -61,7 +70,12 @@ export function ReceiptCapture({ onPhoto, onClose }: ReceiptCaptureProps) {
               onPress={() => void requestPermission()} />
           )}
           {permission?.canAskAgain === false && !permission.granted && (
-            <Text style={styles.caption}>{t('Puoi consentire la fotocamera dalle impostazioni di iPhone o scegliere dalla Galleria.')}</Text>
+            <>
+              <Text style={styles.caption}>{Platform.OS === 'android'
+                ? t('Puoi consentire la fotocamera dalle impostazioni del telefono o scegliere dalla Galleria.')
+                : t('Puoi consentire la fotocamera dalle impostazioni di iPhone o scegliere dalla Galleria.')}</Text>
+              <Button label={t('Apri Impostazioni')} variant="secondary" compact onPress={() => void Linking.openSettings()} />
+            </>
           )}
         </View>
         <View style={styles.footer}>
