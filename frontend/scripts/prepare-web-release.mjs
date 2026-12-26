@@ -26,12 +26,32 @@ const themeScript = `<script>(function(){var p='auto';try{p=localStorage.getItem
   + `var c=l?'#F4F4F6':'#0B0B0C';document.documentElement.style.background=c;document.documentElement.style.colorScheme=l?'light':'dark';`
   + `var m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',c)})()</script>`;
 const htmlTags = `<link rel="manifest" href="/${manifestFile}"><link rel="apple-touch-icon" href="/quadra-icon-192.png"><meta name="theme-color" content="#0B0B0C">${themeScript}<script defer src="/${registrationFile}"></script>`;
-await Promise.all(iconSizes.map(size =>
-  copyFile(new URL(`../assets/web/icon-${size}.png`, import.meta.url), inDist(`quadra-icon-${size}.png`))));
+await Promise.all([
+  ...iconSizes.map(size =>
+    copyFile(new URL(`../assets/web/icon-${size}.png`, import.meta.url), inDist(`quadra-icon-${size}.png`))),
+  copyFile(new URL('../assets/web/icon-maskable-512.png', import.meta.url), inDist('quadra-icon-maskable-512.png')),
+]);
 await writeFile(inDist(manifestFile), JSON.stringify({
-  id: '/', name: 'Quadra', short_name: 'Quadra', start_url: '/', scope: '/', display: 'standalone',
-  background_color: '#0B0B0C', theme_color: '#0B0B0C',
-  icons: iconSizes.map(size => ({ src: `/quadra-icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png' })),
+  id: '/',
+  name: 'Quadra',
+  short_name: 'Quadra',
+  lang: 'it',
+  description: 'Gestore di finanze personali locale per iPhone, Android e Web.',
+  categories: ['finance'],
+  start_url: '/',
+  scope: '/',
+  display: 'standalone',
+  background_color: '#0B0B0C',
+  theme_color: '#0B0B0C',
+  icons: [
+    ...iconSizes.map(size => ({ src: `/quadra-icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose: 'any' })),
+    { src: '/quadra-icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ],
+  shortcuts: [
+    { name: 'Nuova spesa', short_name: 'Spesa', url: '/movement?kind=expense', icons: [{ src: '/quadra-icon-192.png', sizes: '192x192', type: 'image/png' }] },
+    { name: 'Nuova entrata', short_name: 'Entrata', url: '/movement?kind=income', icons: [{ src: '/quadra-icon-192.png', sizes: '192x192', type: 'image/png' }] },
+    { name: 'Scontrino', short_name: 'Scontrino', url: '/receipt', icons: [{ src: '/quadra-icon-192.png', sizes: '192x192', type: 'image/png' }] },
+  ],
 }));
 await writeFile(inDist(registrationFile), `if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/${workerFile}', { updateViaCache: 'none' }).catch(() => {});

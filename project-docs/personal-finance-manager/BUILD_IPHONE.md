@@ -10,16 +10,16 @@ Dalla cartella `frontend/`, con Node 22 e pnpm installati:
 
 1. **Account Expo gratuito.** Crealo su expo.dev se non l'hai, poi:
    ```bash
-   pnpm dlx eas-cli@latest login
+   pnpm dlx eas-cli@27.11.0 login
    ```
 2. **Collega il progetto.** Aggiunge `extra.eas.projectId` (e `owner`) ad `app.json`. Questa modifica va committata: non è un segreto.
    ```bash
-   pnpm dlx eas-cli@latest init
+   pnpm dlx eas-cli@27.11.0 init
    ```
 3. **Team ID per i widget.** In `app.json`, sotto `expo.ios`, aggiungi `"appleTeamId": "XXXXXXXXXX"` (lo trovi su developer.apple.com › Membership; non è un segreto). Serve a firmare l'estensione dei widget e l'App Group `group.io.github.viganogabriele.quadra`, che EAS registra da solo alla prima build.
 4. **Registra il tuo iPhone.** Il comando mostra un link o un QR: aprilo con Safari sull'iPhone e installa il profilo.
    ```bash
-   pnpm dlx eas-cli@latest device:create
+   pnpm dlx eas-cli@27.11.0 device:create
    ```
 
 ## Ogni volta che cambia qualcosa di nativo
@@ -27,7 +27,7 @@ Dalla cartella `frontend/`, con Node 22 e pnpm installati:
 Serve una build nuova solo quando cambiano le parti native: un pacchetto Expo nuovo, l'App Intent, i widget, le autorizzazioni in `app.json`. Per il resto basta il passo successivo.
 
 ```bash
-pnpm dlx eas-cli@latest build --profile development --platform ios
+pnpm dlx eas-cli@27.11.0 build --profile development --platform ios
 ```
 
 EAS chiede di accedere con il tuo Apple ID e genera da solo certificato e profilo (`credentialsSource: remote`). A build finita apri il link o il QR dall'iPhone e installa. La prima volta iOS chiede di attivare la **Modalità sviluppatore** (Impostazioni › Privacy e sicurezza).
@@ -56,6 +56,7 @@ Ognuna di queste prove si fa solo con la build di sviluppo. Segna l'esito nella 
 - [ ] Annulla Face ID: resta bloccata; "Sblocca" riprova, e dopo qualche tentativo propone il codice del telefono.
 - [ ] Con "Dopo 1 minuto": l'app in background per 30 secondi non chiede lo sblocco, per 2 minuti sì.
 - [ ] Nell'anteprima delle app aperte si vede solo il logo, nessun importo.
+- [ ] Con una sheet o una modale aperta, rientrando dopo la scadenza del timeout la copertura di blocco copre anche il pannello aperto (nessun dato visibile dietro o sopra).
 
 **V2-11 · Scontrino con Apple Vision**
 - [ ] Fotografa uno scontrino vero, letto solo sul telefono: totale, esercente e data proposti.
@@ -85,6 +86,7 @@ Ognuna di queste prove si fa solo con la build di sviluppo. Segna l'esito nella 
 **P3-03 · Comandi Rapidi e Siri**
 - [ ] «Ehi Siri, aggiungi una spesa in Quadra»: Quadra si apre sulla card (dopo lo sblocco, se il blocco è attivo).
 - [ ] In Comandi Rapidi, «Aggiungi spesa» con importo, categoria e conto: la spesa si salva da sola, con «Annulla» nel messaggio; senza un campo si apre la card compilata.
+- [ ] «Ehi Siri, aggiungi un'entrata in Quadra» (intent **Aggiungi entrata**): salva l'entrata con i campi forniti oppure apre la card compilata.
 - [ ] «Ehi Siri, saldo di Conto Corrente in Quadra»: Siri dice il saldo. Con il blocco di Quadra attivo risponde «Apri Quadra per vedere il saldo».
 - [ ] «Quanto ho speso questo mese in Quadra»: la cifra di tasca tua del mese; il 1° del mese, prima di aprire Quadra, risponde «Apri Quadra…».
 - [ ] Le frasi funzionano con Siri in italiano e in inglese.
@@ -95,7 +97,12 @@ Ognuna di queste prove si fa solo con la build di sviluppo. Segna l'esito nella 
 - [ ] Dopo una spesa salvata in Quadra i widget si aggiornano in pochi secondi.
 - [ ] Il widget piccolo, toccato, apre una nuova spesa.
 - [ ] Con il blocco di Quadra attivo gli importi sono «•••»; Impostazioni › Widget › Importi nei widget li mostra o li nasconde.
+- [ ] Con `.privacySensitive()` attivo su WidgetKit, quando iPhone è bloccato gli importi nei widget vengono oscurati automaticamente dal sistema.
 - [ ] A mezzanotte «Oggi» riparte da zero.
+
+**Liquid Glass nativo (iOS 26)**
+- [ ] La barra delle tab usa `NativeTabs` in stile **Liquid Glass**, si minimizza correttamente durante lo scorrimento e riappare scorrendo indietro.
+- [ ] Il pulsante `+` usa il materiale Liquid Glass interattivo (`GlassView` / `GlassContainer`): al tocco apre la card spesa, tenendo premuto apre il menu delle fonti con transizione nativa.
 
 **Generale**
 - [ ] L'icona, il nome "Quadra" e la schermata d'avvio sono giusti.

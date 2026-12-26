@@ -2,7 +2,7 @@
   <application>
     <receiver
       android:name="io.github.viganogabriele.quadra.widgets.SpendingWidgetProvider"
-      android:label="Quadra · Spese"
+      android:label="@string/quadra_widget_spending_name"
       android:exported="true">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -14,7 +14,7 @@
 
     <receiver
       android:name="io.github.viganogabriele.quadra.widgets.SummaryWidgetProvider"
-      android:label="Quadra · Conti e scadenza"
+      android:label="@string/quadra_widget_summary_name"
       android:exported="true">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

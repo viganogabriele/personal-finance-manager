@@ -12,8 +12,8 @@
     android:id="@+id/quadra_summary_title"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:text="Conti"
-    android:textColor="#A0A0AE"
+    android:text="@string/quadra_widget_accounts"
+    android:textColor="@color/quadra_widget_text_secondary"
     android:textSize="12sp"
     android:maxLines="1"
     android:ellipsize="end" />
@@ -23,8 +23,8 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginTop="4dp"
-    android:text="Apri Quadra per aggiornare"
-    android:textColor="#F5F5FA"
+    android:text="@string/quadra_widget_open"
+    android:textColor="@color/quadra_widget_text"
     android:textSize="13sp"
     android:maxLines="3"
     android:ellipsize="end" />
@@ -35,7 +35,7 @@
     android:layout_height="wrap_content"
     android:layout_marginTop="6dp"
     android:text=""
-    android:textColor="#9B8BFF"
+    android:textColor="@color/quadra_widget_accent"
     android:textSize="12sp"
     android:maxLines="1"
     android:ellipsize="end" />

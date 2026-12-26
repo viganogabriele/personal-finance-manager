@@ -13,8 +13,10 @@ class SummaryWidgetProvider : QuadraWidgetProvider() {
   override fun draw(context: Context, manager: AppWidgetManager, ids: IntArray, data: WidgetNow?) {
     val hidden = data?.hidden ?: true
     val labels = data?.labels
-    val title = labels?.optString("accounts", "Conti") ?: "Conti"
-    val empty = labels?.optString("empty", "Apri Quadra") ?: "Apri Quadra"
+    val accountsTitle = context.getString(R.string.quadra_widget_accounts)
+    val openApp = context.getString(R.string.quadra_widget_open)
+    val title = labels?.optString("accounts", accountsTitle) ?: accountsTitle
+    val empty = labels?.optString("empty", openApp) ?: openApp
 
     val lines = data?.accounts.orEmpty().map { (name, balance) ->
       "$name · ${if (hidden) "•••" else balance ?: "—"}"

@@ -11,11 +11,6 @@ class SpendingWidgetProvider : QuadraWidgetProvider() {
   override val requestCode = 201
 
   override fun draw(context: Context, manager: AppWidgetManager, ids: IntArray, data: WidgetNow?) {
-    val hidden = data?.hidden ?: true
-    val monthName = data?.monthName?.ifEmpty { null } ?: "Mese"
-    val spentMonth = if (hidden) "•••" else data?.spentMonth ?: "—"
-    val addLabel = data?.labels?.optString("add", "+ Nuova spesa") ?: "+ Nuova spesa"
-
     val tapIntent = Intent(Intent.ACTION_VIEW, Uri.parse("quadra://movement?kind=expense")).apply {
       setPackage(context.packageName)
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -24,11 +19,33 @@ class SpendingWidgetProvider : QuadraWidgetProvider() {
       context, 101, tapIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
+    // Without data there is nothing to hide: "—", not the dots of hidden amounts.
+    val label: String
+    val amount: String
+    val month: String
+    val action: String
+    if (data == null) {
+      label = ""
+      amount = "—"
+      month = ""
+      action = context.getString(R.string.quadra_widget_open)
+    } else {
+      val today = context.getString(R.string.quadra_widget_today)
+      val monthName = data.monthName.ifEmpty { context.getString(R.string.quadra_widget_month) }
+      label = data.labels?.optString("today", today) ?: today
+      amount = if (data.hidden) "•••" else data.spentToday ?: "—"
+      month = "$monthName: ${if (data.hidden) "•••" else data.spentMonth ?: "—"}"
+      // The app's label is the bare "Nuova spesa".
+      action = data.labels?.optString("add")?.ifEmpty { null }?.let { "+ $it" }
+        ?: context.getString(R.string.quadra_widget_add)
+    }
+
     for (id in ids) {
       val views = RemoteViews(context.packageName, R.layout.quadra_widget_spending)
-      views.setTextViewText(R.id.quadra_spending_label, monthName)
-      views.setTextViewText(R.id.quadra_spending_amount, spentMonth)
-      views.setTextViewText(R.id.quadra_spending_sub, addLabel)
+      views.setTextViewText(R.id.quadra_spending_label, label)
+      views.setTextViewText(R.id.quadra_spending_amount, amount)
+      views.setTextViewText(R.id.quadra_spending_month, month)
+      views.setTextViewText(R.id.quadra_spending_sub, action)
       views.setOnClickPendingIntent(R.id.quadra_widget_spending_root, pending)
       manager.updateAppWidget(id, views)
     }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Linking, Platform, Text, View } from 'react-native';
 
 import { useLanguage } from '@/i18n/use-language';
 import { Button, SettingRow, SettingsGroup, Sheet } from '@/ui/components';
@@ -8,7 +8,7 @@ import { showToast } from '@/ui/toast';
 import { color, space, type } from '@/ui/theme';
 
 import { deviceAuthStatus, deviceAuthSupported } from './device-auth';
-import { useWait } from './lock-screen';
+import { useDeviceAuthIcon, useWait } from './lock-screen';
 import { PinPad } from './pin-pad';
 import { lockDelays } from './policy';
 import type { LockDelay } from './policy';
@@ -27,6 +27,8 @@ export function SecuritySettings() {
   const [flow, setFlow] = useState<CodeFlow>();
   const [notReady, setNotReady] = useState(false);
   const wait = useWait(settings.blockedUntil);
+  const icon = useDeviceAuthIcon();
+  const android = Platform.OS === 'android';
 
   async function toggle() {
     if (!deviceAuthSupported) {
@@ -76,15 +78,15 @@ export function SecuritySettings() {
   return (
     <View style={{ gap: space.sm }}>
       <SettingsGroup title={t('Sicurezza')}>
-        <SettingRow icon={deviceAuthSupported ? 'faceId' : 'safe'} title={t('Blocca Quadra')} value={active ? t('Attivo') : t('Disattivato')}
+        <SettingRow icon={icon} title={t('Blocca Quadra')} value={active ? t('Attivo') : t('Disattivato')}
           valueTint={active ? color.positive : undefined} onPress={() => void toggle()} last={!active} />
         {active && <SettingRow icon="calendar" title={t('Chiedi lo sblocco')} value={t(delayLabels[settings.delay])}
           onPress={() => setChoosingDelay(true)} last={deviceAuthSupported} />}
         {active && !deviceAuthSupported && <SettingRow icon="key" title={t('Cambia codice')} onPress={() => setFlow({ goal: 'change', step: 'current' })} last />}
       </SettingsGroup>
-      <Text style={type.caption}>{deviceAuthSupported
-        ? t('Con Face ID, Touch ID o il codice dell’iPhone. Saldi e movimenti restano nascosti anche nell’anteprima delle app aperte.')
-        : explanation}</Text>
+      <Text style={type.caption}>{!deviceAuthSupported ? explanation
+        : android ? t('Con impronta digitale, sblocco col volto o PIN del telefono. Saldi e movimenti restano nascosti anche nelle app recenti e negli screenshot.')
+          : t('Con Face ID, Touch ID o il codice dell’iPhone. Saldi e movimenti restano nascosti anche nell’anteprima delle app aperte.')}</Text>
 
       <Picker visible={choosingDelay} onClose={() => setChoosingDelay(false)} title={t('Chiedi lo sblocco')} value={String(settings.delay)}
         onChange={value => { setLockDelay(Number(value) as LockDelay); setChoosingDelay(false); }}
@@ -101,8 +103,12 @@ export function SecuritySettings() {
         )}
       </Sheet>
 
-      <Sheet visible={notReady} onClose={() => setNotReady(false)} title={t('Prima imposta lo sblocco dell’iPhone')}>
-        <Text style={type.body}>{t('Per bloccare Quadra l’iPhone deve avere Face ID, Touch ID o un codice. Aprili da Impostazioni → Face ID e codice, poi torna qui e riprova.')}</Text>
+      <Sheet visible={notReady} onClose={() => setNotReady(false)}
+        title={android ? t('Prima imposta lo sblocco del telefono') : t('Prima imposta lo sblocco dell’iPhone')}>
+        <Text style={type.body}>{android
+          ? t('Per bloccare Quadra il telefono deve avere impronta digitale, sblocco col volto o un codice. Aprili da Impostazioni → Sicurezza → Blocco schermo, poi torna qui e riprova.')
+          : t('Per bloccare Quadra l’iPhone deve avere Face ID, Touch ID o un codice. Aprili da Impostazioni → Face ID e codice, poi torna qui e riprova.')}</Text>
+        <Button label={t('Apri Impostazioni')} variant="secondary" onPress={() => { setNotReady(false); void Linking.openSettings(); }} />
         <Button label={t('Ho capito')} variant="light" onPress={() => setNotReady(false)} />
       </Sheet>
     </View>

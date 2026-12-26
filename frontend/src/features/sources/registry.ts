@@ -32,7 +32,8 @@ export const sources: readonly Source[] = [
     route: { pathname: '/receipt' } },
   { id: 'import', label: 'Importa file', hint: 'CSV o export di 1Money', icon: 'upload', kind: 'automatic', group: 'automatic',
     route: { pathname: '/import' } },
-  { id: 'wallet', label: 'Apple Pay', hint: 'Arriva in Da rivedere', icon: 'contactless', kind: 'automatic', group: 'automatic', soon: true },
+  { id: 'wallet', label: 'Pagamenti automatici', hint: 'Apple Pay su iPhone, scorciatoie su Android', icon: 'contactless', kind: 'automatic', group: 'automatic',
+    route: { pathname: '/apple-pay' } },
   { id: 'recurring', label: 'Ricorrente', hint: 'Affitto, abbonamenti, rate', icon: 'repeat', kind: 'manual', group: 'plan',
     route: { pathname: '/subscriptions' } },
 ];

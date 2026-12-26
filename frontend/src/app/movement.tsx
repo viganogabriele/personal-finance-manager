@@ -1,9 +1,9 @@
 import { randomUUID } from 'expo-crypto';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { MerchantRule } from '@/domain/ledger/merchant-rule';
@@ -120,10 +120,12 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   const router = useRouter();
   const { desktop, ready } = useLayout();
   const { height } = useWindowDimensions();
-  const { id, duplicate, account, origin, categoryId, kind: startKind, from, to, amount: linkedAmount, note: linkedNote, autosave } = useLocalSearchParams<{
+  const { id, duplicate, account, origin, categoryId, kind: startKind, from, to, amount: linkedAmount, note: linkedNote, autosave, phrase: linkedPhrase } = useLocalSearchParams<{
     id?: string; duplicate?: string; account?: string; origin?: string; categoryId?: string; kind?: string; from?: string; to?: string;
     /** P3-03 · from Siri/Shortcuts: the amount as a plain number ("18.4"), a note, and "1" to save at once. */
     amount?: string; note?: string; autosave?: string;
+    /** Text shared to Quadra from another Android app: read like a typed sentence. */
+    phrase?: string;
   }>();
   /** Saved once, as soon as the card is filled, when Siri gave amount, category and account (token from the bridge). */
   const [autoSaveAllowed] = useState(() => takeAutosaveToken(autosave));
@@ -409,6 +411,27 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
   }
   function changeAmount(value: string) { verify('total'); touch('amount'); setAmount(value); }
 
+  // Shared text fills a new card once, when the archive is ready. Nothing is saved until "Salva".
+  const linkedPhraseApplied = useRef(false);
+  const applyLinkedPhrase = useEffectEvent(() => {
+    if (linkedPhraseApplied.current || !data) return;
+    linkedPhraseApplied.current = true;
+    if (editing || duplicateMode || receipt || typeof linkedPhrase !== 'string') return;
+    const text = linkedPhrase.replace(/\s+/g, ' ').trim();
+    if (text) applyPhrase(text);
+  });
+  useEffect(() => { applyLinkedPhrase(); }, [data]);
+
+  // Android Back inside a sub-page (date, split, refund, new category) returns to the card and keeps what was typed.
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android' || panel === 'main') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setPanel('main');
+      return true;
+    });
+    return () => subscription.remove();
+  }, [panel]));
+
 
   function close() {
     if (duplicateMode) {
@@ -534,7 +557,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
         onPress: () => {
           store.deleteMovement(movementId, entry.revision, snapshot.generation)
             .then(() => { if (photo) releasePhoto(photo); })
-            .catch(() => showToast(t('Impossibile annullare. Eliminalo dai movimenti.')));
+            .catch(() => showToast(t('Impossibile annullare. Eliminalo dai movimenti.'), undefined, 'error'));
         },
       });
     } catch {
@@ -1176,7 +1199,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
         <Text accessibilityRole="header" style={[typography.heading, { flex: 1 }]}>{title}</Text>
         <IconButton icon="close" label={t('Chiudi')} onPress={close} />
       </View>
-      {archive === null ? <Text style={typography.caption}>{t('L’inserimento è disponibile nell’app mobile.')}</Text>
+      {archive === null ? <Text style={typography.caption}>{t('L’archivio locale non è disponibile in questo browser. Apri Quadra in HTTPS o da localhost.')}</Text>
         : error ? (
           <ErrorState title={t(error)} onRetry={error === openFailed ? () => { setError(undefined); setAttempt(value => value + 1); } : undefined} />
         ) : (
@@ -1198,7 +1221,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
     <View style={[styles.screen, web && styles.scrim, web && (desktop ? styles.scrimCentered : styles.scrimBottom)]}>
       <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
       {web && <Pressable focusable={false} accessible={false} onPress={close} style={StyleSheet.absoluteFill} />}
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined}
         style={[web ? { flexShrink: 1 } : { flex: 1 }, web && desktop && styles.cardDesktopWrap, web && desktop && receiptImage && styles.receiptWide]}>
         <SafeAreaView edges={desktop ? [] : ['bottom', ...(web ? [] : ['left', 'right'] as const), ...(Platform.OS === 'android' || (!web && receipt) ? ['top'] as const : [])]}
           style={[styles.card, web && !desktop && styles.cardSheet, web && desktop && styles.cardDialog, web ? { flexShrink: 1 } : { flex: 1 }]}>

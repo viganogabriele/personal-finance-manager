@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import type { PaymentDraft } from '@/domain/ledger/payment-draft';
 import { confirmDraftCard, discardDraft } from '@/features/drafts/draft-actions';
@@ -75,7 +75,11 @@ export default function DraftsScreen() {
   const pendingBlock = pending.length === 0 ? (
     <Card>
       <EmptyState icon="inbox" title={t('Niente da confermare')}
-        body={t('Qui arrivano i pagamenti di Wallet, gli scontrini e le spese salvate come bozza: li confermi in un tocco.')}
+        body={Platform.OS === 'ios'
+          ? t('Qui arrivano i pagamenti di Wallet, gli scontrini e le spese salvate come bozza: li confermi in un tocco.')
+          : Platform.OS === 'android'
+            ? t('Qui arrivano i pagamenti automatici, gli scontrini e le spese salvate come bozza: li confermi in un tocco.')
+            : t('Qui arrivano i pagamenti da iPhone o Android, gli scontrini e le spese salvate come bozza: li confermi in un tocco.')}
         action={snapshot.accounts.some(account => !account.archived)
           ? <Button label={t('Vai ai movimenti')} icon="list" variant="secondary" compact href="/movements" /> : undefined} />
     </Card>

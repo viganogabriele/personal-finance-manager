@@ -2,6 +2,7 @@ import { Inter_300Light, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, I
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import materialSymbols from 'expo-symbols/androidWeights/regular';
 import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
 import { useEffect, useSyncExternalStore } from 'react';
 import { Platform, View } from 'react-native';
 
@@ -12,6 +13,7 @@ import { preloadRoutes } from '@/components/route-preload';
 import { Sidebar } from '@/components/sidebar';
 import { getProfile, useProfile, useProfileRevision } from '@/features/demo/profile';
 import AlertsBridge from '@/features/alerts/alerts-bridge';
+import AndroidShareBridge from '@/features/android-share/share-bridge';
 import CalendarReminderBridge from '@/features/local-ledger/calendar-reminder-bridge';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { fetchReferenceQuotes } from '@/features/local-ledger/ecb-rate';
@@ -40,12 +42,15 @@ const notHydrated = () => Platform.OS !== 'web';
 
 export default function RootLayout() {
   useFonts({ Inter_300Light, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold,
-    ...(Platform.OS === 'web' ? { [materialSymbols.name]: materialSymbols.font } : {}) });
+    ...(Platform.OS !== 'ios' ? { [materialSymbols.name]: materialSymbols.font } : {}) });
   useSystemAppearance();
   const ready = useSyncExternalStore(noop, hydrated, notHydrated);
   const { desktop } = useLayout();
   const profile = useProfile();
   const profileRevision = useProfileRevision();
+  useEffect(() => {
+    if (Platform.OS !== 'web') void SystemUI.setBackgroundColorAsync(color.bg).catch(() => {});
+  }, []);
   useEffect(() => {
     async function refresh() {
       const archive = await getLocalArchive();
@@ -58,7 +63,7 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={theme}>
       <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
-      {profile === 'personal' && <><WalletBridge /><CalendarReminderBridge /><AlertsBridge /><WidgetBridge /><AutomaticSyncBridge /></>}
+      {profile === 'personal' && <><WalletBridge /><AndroidShareBridge /><CalendarReminderBridge /><AlertsBridge /><WidgetBridge /><AutomaticSyncBridge /></>}
       <PreferencesBridge key={`${profile}-${profileRevision}`} />
       <DocumentTitle />
       <LockGate>
@@ -67,6 +72,7 @@ export default function RootLayout() {
       <View style={{ flex: 1 }}>
       <Stack key={`${profile}-${profileRevision}`} screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="commitments" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="people" />
         <Stack.Screen name="tags" />
@@ -76,8 +82,9 @@ export default function RootLayout() {
         <Stack.Screen name="import" />
         <Stack.Screen name="archive" />
         <Stack.Screen name="backup-guide" />
-        <Stack.Screen name="movement" options={{ presentation: Platform.OS === 'web' ? 'transparentModal' : 'modal', animation: Platform.OS === 'web' ? 'fade' : undefined }} />
+        <Stack.Screen name="movement" options={{ presentation: Platform.OS === 'web' ? 'transparentModal' : 'modal', animation: Platform.OS === 'web' ? 'fade' : undefined, sheetGrabberVisible: Platform.OS === 'ios' }} />
         <Stack.Screen name="receipt" options={{ presentation: Platform.OS === 'web' ? 'transparentModal' : 'fullScreenModal', animation: Platform.OS === 'web' ? 'fade' : undefined }} />
+        <Stack.Screen name="draft" />
         <Stack.Screen name="categories" />
         <Stack.Screen name="account" />
         <Stack.Screen name="plan" />

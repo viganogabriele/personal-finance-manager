@@ -1,7 +1,7 @@
 import type { Href } from 'expo-router';
 import { useRootNavigationState, useRouter } from 'expo-router';
-import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
 
 import { getArchiveForProfile } from '@/features/local-ledger/database';
 import { subscribeLock, useLock } from '@/features/lock/store';
@@ -18,7 +18,18 @@ export default function AlertsBridge() {
   const { language } = useLanguage();
   const router = useRouter();
   const navigationReady = Boolean(useRootNavigationState()?.key);
-  const { opened, locked } = useLock();
+  const { opened, locked, active: lockOn } = useLock();
+  const lockWasOn = useRef(lockOn);
+  // Turning the lock on also removes the notifications already delivered: they may show amounts and names.
+  useEffect(() => {
+    const turnedOn = lockOn && !lockWasOn.current;
+    lockWasOn.current = lockOn;
+    if (!turnedOn || Platform.OS === 'web' || !alertNotificationsAvailable) return;
+    // Loaded only here: the Web and Expo Go have no notifications module.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const notifications = require('expo-notifications') as typeof import('expo-notifications');
+    void notifications.dismissAllNotificationsAsync().catch(() => {});
+  }, [lockOn]);
   useEffect(() => {
     if (!alertNotificationsAvailable || !navigationReady || !opened || locked) return;
     return subscribeAlertTaps(href => router.push(href as Href));

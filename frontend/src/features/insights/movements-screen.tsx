@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Movement } from '@/domain/ledger/ledger';
 import { currencyDecimals } from '@/domain/ledger/money';
@@ -71,6 +72,7 @@ type Entry = LedgerSnapshot['entries'][number];
 function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; archive: LedgerArchive; refresh: () => Promise<void> }) {
   const { t, language } = useLanguage();
   const { desktop } = useLayout();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const params = useLocalSearchParams<{ kind?: string; period?: string; currency?: string; category?: string; account?: string; basis?: string; tag?: string }>();
   const personal = params.basis === 'personal';
@@ -391,7 +393,7 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
   const list = (
     <FlatList
       style={{ flex: 1, minWidth: 0 }}
-      contentContainerStyle={{ paddingBottom: desktop ? space.xxl : 120, gap: space.lg }}
+      contentContainerStyle={{ paddingBottom: desktop ? space.xxl : insets.bottom + 148, gap: space.lg }}
       keyboardShouldPersistTaps="handled"
       data={groups}
       keyExtractor={group => group.date}
@@ -439,7 +441,7 @@ function Movements({ snapshot, archive, refresh }: { snapshot: LedgerSnapshot; a
       setActionsFor(undefined);
       await refresh();
     } catch {
-      showToast(t('Impossibile eliminare il movimento. Potrebbe essere stato modificato o collegato.'));
+      showToast(t('Impossibile eliminare il movimento. Potrebbe essere stato modificato o collegato.'), undefined, 'error');
     } finally {
       setDeleting(false);
     }

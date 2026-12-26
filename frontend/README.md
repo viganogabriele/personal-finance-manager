@@ -18,21 +18,27 @@ pnpm build:web
 
 ## Avvio
 
-**iPhone (Expo Go, SDK 58).** Esegui `pnpm exec expo start --go` e scansiona il QR code. Se il telefono non raggiunge la macchina sulla rete locale, usa `pnpm exec expo start --go --tunnel`. [Connessione a Expo Go](https://docs.expo.dev/get-started/start-developing/)
+**iPhone (Expo Go, SDK 58).** Esegui `pnpm exec expo start --go` e scansiona il QR code. Se il telefono non raggiunge la macchina sulla rete locale, usa `pnpm exec expo start --go --tunnel`. Per le funzioni native (Liquid Glass, Face ID/Touch ID, Apple Vision, Siri, Apple Pay, WidgetKit) vedi [BUILD_IPHONE.md](../project-docs/personal-finance-manager/BUILD_IPHONE.md) e [TESTFLIGHT.md](../project-docs/personal-finance-manager/TESTFLIGHT.md). [Connessione a Expo Go](https://docs.expo.dev/get-started/start-developing/)
 
-**Web.** `pnpm web` per lo sviluppo; `pnpm build:web` produce `dist/`, da servire in HTTPS (o localhost) con risoluzione delle rotte verso i file HTML. Dopo la prima visita online il service worker permette di riaprire Quadra senza rete. L'archivio Web vive in IndexedDB.
+**Android (APK di prova, emulatore o firma locale).** Puoi generare l'APK di anteprima via CI (`gh workflow run quadra-ci.yml --ref main -f native=true`) o con EAS (`pnpm dlx eas-cli@27.11.0 build --platform android --profile android-preview`), firmarlo in locale e pubblicarlo sulla pagina `/android-download` dell'homelab. Vedi [ANDROID.md](../project-docs/personal-finance-manager/ANDROID.md) per tutte le istruzioni, i test su emulatore e la checklist su dispositivo reale.
+
+**Web.** `pnpm web` per lo sviluppo; `pnpm build:web` produce `dist/`, da servire in HTTPS (o localhost) con risoluzione delle rotte verso i file HTML. Dopo la prima visita online il service worker permette di riaprire Quadra senza rete e di installarla come PWA. L'archivio Web vive in IndexedDB.
 
 ## Com'è fatta l'app
 
 Il design segue [DESIGN.md](../project-docs/personal-finance-manager/DESIGN.md); token e componenti sono in `src/ui/` (`theme.ts`, `components.tsx`, `charts.tsx`, `date-picker.tsx`, `icon.tsx`, `format.ts`).
 
-- **Navigazione.** Su telefono: barra flottante con Home, Movimenti, Analisi, Conti e il pulsante `+`; Impostazioni dall'icona in alto nella Home. Da 1024 px: barra laterale (`src/components/sidebar.tsx`) su tutte le schermate.
+- **Navigazione.** Su iPhone (iOS 26): tab bar nativa **Liquid Glass** (`NativeTabs`) con pulsante `+` interattivo e menu delle fonti. Su Android: tab bar nativa **Material 3** (`NativeTabs`) con FAB e ripple. Su Web mobile: barra flottante con Home, Movimenti, Analisi, Conti e `+`. Impostazioni si apre dall'icona in alto nella Home. Da 1024 px: barra laterale (`src/components/sidebar.tsx`) su tutte le schermate con scorciatoie da tastiera (`N`, `Esc`, `Invio`).
 - **Home** (`src/app/(tabs)/index.tsx`): saldo totale, flusso di cassa del mese, dove vanno i soldi, ultimi movimenti, conti, prossimi pagamenti.
 - **Inserimento rapido** (`src/app/movement.tsx`): tastierino su telefono, campo da tastiera su desktop (Invio salva), griglia categorie, conto, data con calendario, nota e tag. Stessa schermata per modificare, duplicare ed eliminare.
 - **Movimenti** (`src/features/insights/movements-screen.tsx`): ricerca, filtri a chip, lista per giorno. Accetta i parametri `kind`, `period` (`AAAA-MM` o `all`), `category`, `account`, `currency`.
 - **Analisi** (`src/features/insights/analysis-screen.tsx`): totali del mese, ciambella per categoria, budget mensili (crea, rimuovi, copia dal mese precedente), ultimi 6 mesi.
 - **Conti** e **dettaglio conto** (`src/app/(tabs)/accounts.tsx`, `src/app/account.tsx`): gruppi, patrimonio netto, storico, rinomina, archivia, saldo iniziale e riconciliazione.
-- **Impostazioni** (`src/app/(tabs)/explore.tsx`): categorie (icona e colore), obiettivi e valute, abbonamenti, previsione, debiti e prestiti, rimborsi da ricevere, bozze, import 1Money, backup ed export, sync, lingua.
+- **Impostazioni** (`src/app/settings.tsx`): categorie (icona e colore), obiettivi e valute, abbonamenti, previsione, debiti e prestiti, rimborsi da ricevere, bozze, import 1Money, backup ed export, sync, sicurezza, lingua. Su Web include **Scarica per Android** (`/android-download`).
+- **OCR scontrini sulle tre piattaforme.** Lettura locale con **Apple Vision** su iOS, **ML Kit** su Android e **Tesseract.js** su Web, con revisione e conferma manuale prima del salvataggio.
+- **Integrazioni iOS e Android.** Su iOS: tab Liquid Glass, WidgetKit (con protezione `.privacySensitive()`), Siri e Comandi Rapidi (incluse aggiunta spesa/entrata e lettura saldo/speso) e acquisizione bozze Apple Pay. Su Android: tab Material 3, widget adattivi chiaro/scuro e Material You, 3 scorciatoie dell'icona (`Nuova spesa`, `Nuova entrata`, `Scansiona scontrino`), riquadro Impostazioni rapide, `Condividi con Quadra` (immagini e testo) e deep link `quadra://draft`.
+- **Sicurezza e blocco app.** Face ID/Touch ID su iOS, biometria con protezione App Recenti/screenshot (`FLAG_SECURE`) su Android, codice a 6 cifre su Web. La schermata di blocco copre anche sheet e modali aperte.
+- **Spazi condivisi e titoli.** Supporto per spazi familiari condivisi (con sincronizzazione cifrata end-to-end facoltativa) e monitoraggio titoli/investimenti con prezzi di mercato e ripiego manuale.
 
 ## Provare con dati sintetici
 

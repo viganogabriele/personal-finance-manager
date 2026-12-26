@@ -39,7 +39,7 @@ export const sections: readonly Section[] = [
     mobile: { kind: 'tab', order: 4 }, desktop: { group: 'main', order: 3 } },
   { id: 'analysis', label: 'Analisi', icon: 'chart', href: '/analysis', tab: 'analysis', paths: ['/analysis', '/plan', '/forecast'],
     mobile: { kind: 'tab', order: 5 }, desktop: { group: 'main', order: 4 } },
-  { id: 'commitments', label: 'Impegni', icon: 'commitments', href: '/commitments', tab: 'commitments',
+  { id: 'commitments', label: 'Impegni', icon: 'commitments', href: '/commitments',
     paths: ['/commitments', '/reimbursements', '/debts', '/subscriptions', '/person', '/people'],
     mobile: { kind: 'home-link' }, desktop: { group: 'main', order: 5 } },
   { id: 'review', label: 'Da rivedere', icon: 'inbox', href: '/drafts', paths: ['/drafts'],

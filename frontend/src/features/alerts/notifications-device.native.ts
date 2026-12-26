@@ -1,5 +1,5 @@
 import * as Notifications from 'expo-notifications';
-import { AndroidImportance, IosAuthorizationStatus } from 'expo-notifications';
+import { AndroidImportance, AndroidNotificationVisibility, IosAuthorizationStatus } from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { parseAccountingDate } from '../../domain/ledger/accounting-date';
@@ -35,7 +35,10 @@ function allowed(permission: Awaited<ReturnType<typeof Notifications.getPermissi
 
 async function configureChannel() {
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(channelId, { name: translate(getLanguage(), 'Avvisi Quadra'), importance: AndroidImportance.DEFAULT });
+    await Notifications.setNotificationChannelAsync(channelId, {
+      name: translate(getLanguage(), 'Avvisi Quadra'), importance: AndroidImportance.DEFAULT,
+      lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
+    });
   }
 }
 

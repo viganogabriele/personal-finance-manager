@@ -6,12 +6,9 @@ set -euo pipefail
 apk="${1:?Passa il percorso del file APK}"
 pkg="${2:-dev.quadra.preview}"
 out="${3:-/tmp/quadra-android-e2e}"
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-fixture="$root/project-docs/personal-finance-manager/fixtures/1money-sample-it.csv"
 
 mkdir -p "$out"
 test -s "$apk"
-test -s "$fixture"
 
 adb wait-for-device
 for _ in $(seq 1 60); do
@@ -22,7 +19,6 @@ adb shell input keyevent 82 || true
 adb logcat -c
 
 adb install -r -g "$apk"
-adb push "$fixture" /sdcard/Download/1money-sample-it.csv >/dev/null
 
 # Launch Quadra and verify the process stays alive with no fatal crash.
 adb shell am start -W -n "${pkg}/.MainActivity"
@@ -38,7 +34,7 @@ adb exec-out screencap -p > "$out/01-launch.png"
 adb shell uiautomator dump /sdcard/quadra-ui.xml >/dev/null
 adb pull /sdcard/quadra-ui.xml "$out/01-launch.xml" >/dev/null
 
-# Enter the synthetic demo profile when the welcome button is shown.
+# Enter the synthetic demo profile — fail explicitly if the welcome button is missing.
 # shellcheck disable=SC2016 # JavaScript template literal, not shell.
 coords="$(node -e '
   const fs = require("node:fs");
@@ -51,23 +47,38 @@ coords="$(node -e '
   }
 ' "$out/01-launch.xml")"
 
-if [[ -n "$coords" ]]; then
-  # shellcheck disable=SC2086
-  adb shell input tap $coords
-  sleep 8
-  adb exec-out screencap -p > "$out/02-demo-home.png"
-  adb shell uiautomator dump /sdcard/quadra-ui-demo.xml >/dev/null
-  adb pull /sdcard/quadra-ui-demo.xml "$out/02-demo-home.xml" >/dev/null
-  grep -qE 'Profilo demo|Categorie|Conti' "$out/02-demo-home.xml"
+if [[ -z "$coords" ]]; then
+  cat "$out/01-launch.xml" >&2
+  printf 'Pulsante "Prova con dati demo" non trovato al lancio su %s.\n' "$pkg" >&2
+  exit 1
 fi
 
-# Test deep link to new expense (also exercised by P5-03 Android shortcuts).
+# shellcheck disable=SC2086
+adb shell input tap $coords
+sleep 8
+adb exec-out screencap -p > "$out/02-demo-home.png"
+adb shell uiautomator dump /sdcard/quadra-ui-demo.xml >/dev/null
+adb pull /sdcard/quadra-ui-demo.xml "$out/02-demo-home.xml" >/dev/null
+grep -qE 'Profilo demo|Categorie|Conti' "$out/02-demo-home.xml"
+
+# Test deep link to new expense (also exercised by P5-03 Android shortcuts and Quick Settings tile).
 adb shell am start -W -a android.intent.action.VIEW -d "quadra://movement?kind=expense" "$pkg"
 sleep 4
 adb exec-out screencap -p > "$out/03-quick-add.png"
+adb shell uiautomator dump /sdcard/quadra-ui-add.xml >/dev/null
+adb pull /sdcard/quadra-ui-add.xml "$out/03-quick-add.xml" >/dev/null
+grep -qE 'Salva spesa|Importo|Nuova spesa' "$out/03-quick-add.xml"
 
-if adb logcat -d | grep -q "FATAL EXCEPTION"; then
-  adb logcat -d | grep -A 30 "FATAL EXCEPTION" >&2
+# Test Android automation draft link (quadra://draft -> Da rivedere).
+adb shell am start -W -a android.intent.action.VIEW -d "quadra://draft?merchant=BarTest&amount=4.50&currency=EUR" "$pkg"
+sleep 4
+adb exec-out screencap -p > "$out/04-draft.png"
+adb shell uiautomator dump /sdcard/quadra-ui-draft.xml >/dev/null
+adb pull /sdcard/quadra-ui-draft.xml "$out/04-draft.xml" >/dev/null
+grep -qE 'Da rivedere|BarTest' "$out/04-draft.xml"
+
+if adb logcat -d | grep -qE "FATAL EXCEPTION|ReactNativeJS.*Error|ANR in ${pkg}"; then
+  adb logcat -d | grep -A 20 -E "FATAL EXCEPTION|ReactNativeJS.*Error|ANR in ${pkg}" >&2
   exit 1
 fi
 

@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="quadra_shortcut_expense">Nuova spesa</string>
-  <string name="quadra_shortcut_income">Nuova entrata</string>
+  <string name="quadra_shortcut_expense">New expense</string>
+  <string name="quadra_shortcut_income">New income</string>
+  <string name="quadra_widget_spending_name">Quadra — Spending</string>
+  <string name="quadra_widget_spending_desc">Spent today and this month; tap to add an expense.</string>
+  <string name="quadra_widget_summary_name">Quadra — Accounts</string>
+  <string name="quadra_widget_summary_desc">Favourite accounts and next payment due.</string>
+  <string name="quadra_widget_open">Open Quadra</string>
+  <string name="quadra_widget_today">Today</string>
+  <string name="quadra_widget_month">This month</string>
+  <string name="quadra_widget_add">+ New expense</string>
+  <string name="quadra_widget_accounts">Accounts</string>
 </resources>

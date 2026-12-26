@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="quadra_widget_surface">#151516</color>
+  <color name="quadra_widget_border">#232325</color>
+  <color name="quadra_widget_text">#F4F4F5</color>
+  <color name="quadra_widget_text_secondary">#A1A1A8</color>
+  <color name="quadra_widget_accent">#A99BFF</color>
+</resources>

@@ -79,3 +79,40 @@ test('iPhone: the app switcher preview is covered and Face ID itself never locks
   const restarted = createLockStore({ read: () => saved, write: () => {}, deviceAuth: true, authenticate: async () => true, random: () => {} });
   assert.deepEqual([restarted.getLock().locked, restarted.getLock().opened], [true, false]);
 });
+
+test('delay 0 locks immediately on appHidden, and backgrounding during auth still tracks hiddenAt', async () => {
+  let saved = null;
+  let resolveAuth;
+  const phone = createLockStore({
+    read: () => saved,
+    write: value => { saved = value; },
+    deviceAuth: true,
+    authenticate: () => new Promise(resolve => { resolveAuth = resolve; }),
+    random: () => {},
+  });
+  phone.enableDeviceLock();
+  phone.setLockDelay(0);
+  // Delay 0 locks right when entering background (no race window before appVisible).
+  phone.appHidden(1_000);
+  assert.deepEqual([phone.getLock().locked, phone.getLock().covered], [true, true]);
+  phone.appVisible(1_500);
+  assert.deepEqual([phone.getLock().locked, phone.getLock().covered], [true, false]);
+
+  // Backgrounding during biometric prompt records hiddenAt, so returning after the delay relocks.
+  const unlockPromise = phone.unlockWithDevice('Sblocca', 'Annulla');
+  phone.appHidden(5_000);
+  resolveAuth(true);
+  await unlockPromise;
+  // A successful unlock forgets hiddenAt so it doesn't immediately re-lock on return.
+  phone.appVisible(6_000);
+  assert.equal(phone.getLock().locked, false);
+
+  // If auth fails while backgrounded, hiddenAt stays recorded and relocks on return.
+  phone.setLockDelay(60);
+  const failedAuth = phone.confirmWithDevice('Conferma', 'Annulla');
+  phone.appHidden(10_000);
+  resolveAuth(false);
+  await failedAuth;
+  phone.appVisible(70_000);
+  assert.equal(phone.getLock().locked, true);
+});

@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useState, useSyncExt
 import type { ComponentProps, ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { StyleProp, TextInputProps, TextStyle, ViewStyle } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import type { ExactMoney, Money } from '@/domain/ledger/money';
@@ -56,8 +56,15 @@ export function Tap({ children, style, scale = 0.96, onPressIn, onPressOut, ...p
 /** The one accent glow at the top right of a page: softer on the light background. */
 const glowOpacity = scheme === 'light' ? 0.1 : 0.2;
 
-/** Room below the content for the floating tab bar (Web/Android) or the system tab bar and the + above it (iPhone). */
-const tabBarClearance = Platform.OS === 'ios' ? 150 : 120;
+/** Room above the safe area for the tab bar and the + floating over it (the system bar on iPhone and Android). */
+const tabBarClearance = Platform.OS === 'ios' ? 140 : 148;
+
+/**
+ * Android: the Material touch ripple of a row or button, drawn over its content so an opaque child does not hide it.
+ * Rounded targets also need `rippleClip`. Nothing on iPhone and Web.
+ */
+const ripple = (tint: string, alpha = 0.08) => (Platform.OS === 'android' ? { color: withAlpha(tint, alpha), foreground: true } : undefined);
+const rippleClip = (borderRadius: number): ViewStyle | undefined => (Platform.OS === 'android' ? { borderRadius, overflow: 'hidden' } : undefined);
 
 const pageWidth = 1240;
 
@@ -69,6 +76,7 @@ export function Screen({ children, scroll = true, maxWidth = pageWidth, tabBar =
   tabBar?: boolean;
 }) {
   const { desktop } = useLayout();
+  const insets = useSafeAreaInsets();
   const { t } = useLanguage();
   const profile = useProfile();
   const path = usePathname();
@@ -85,9 +93,10 @@ export function Screen({ children, scroll = true, maxWidth = pageWidth, tabBar =
   // column keeps it on the left of the same 1240 frame instead of floating in the middle of the window.
   const narrow = desktop && maxWidth < pageWidth;
   const gap = desktop ? space.xl : space.lg;
+  const bottomRoom = desktop ? 48 : tabBar ? insets.bottom + tabBarClearance : Math.max(insets.bottom, 24) + 24;
   const content = (
     <Animated.View style={[styles.content, { opacity: enter.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] }),
-      transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }, { maxWidth: desktop ? pageWidth : maxWidth, flex: scroll ? undefined : 1, paddingHorizontal: desktop ? 40 : 16, paddingTop: desktop ? space.xxl : space.md, gap, paddingBottom: scroll ? (tabBar && !desktop ? tabBarClearance : 48) : 0 }]}>
+      transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }, { maxWidth: desktop ? pageWidth : maxWidth, flex: scroll ? undefined : 1, paddingHorizontal: desktop ? 40 : 16, paddingTop: desktop ? space.xxl : space.md, gap, paddingBottom: scroll ? bottomRoom : 0 }]}>
       {narrow ? <View style={{ width: '100%', maxWidth: maxWidth - 80, gap, flex: scroll ? undefined : 1 }}>{children}</View> : children}
     </Animated.View>
   );
@@ -284,6 +293,8 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, hr
   const outer = fit && desktop ? StyleSheet.flatten([styles.buttonFit, style]) : style;
   const textColor = disabled ? color.disabledText : variant === 'primary' ? color.onAccent : variant === 'light' ? color.onSelected
     : variant === 'danger' ? color.negative : variant === 'ghost' ? color.textSecondary : color.text;
+  const touch = variant === 'primary' ? ripple(color.onAccent, 0.2) : variant === 'light' ? ripple(color.onSelected, 0.12) : ripple(color.text);
+  const target = Platform.OS === 'android' ? StyleSheet.flatten([rippleClip(compact ? radius.pill : radius.button), outer]) : outer;
   const inner = (pressed: boolean) => (
     <View style={[styles.button, compact && styles.buttonCompact, variant === 'light' && styles.buttonLight,
       variant === 'secondary' && styles.buttonSecondary, variant === 'danger' && styles.buttonSecondary,
@@ -299,12 +310,13 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, hr
   if (href) {
     return (
       <Link href={href} asChild>
-        <Tap accessibilityRole="link" accessibilityLabel={spoken ?? label} disabled={disabled} style={outer} scale={0.97}>{inner(false)}</Tap>
+        <Tap accessibilityRole="link" accessibilityLabel={spoken ?? label} disabled={disabled} android_ripple={touch} style={target} scale={0.97}>{inner(false)}</Tap>
       </Link>
     );
   }
   return (
-    <Tap accessibilityRole="button" accessibilityLabel={spoken ?? label} accessibilityState={{ disabled }} onPress={onPress} disabled={disabled} style={outer} scale={0.97}>
+    <Tap accessibilityRole="button" accessibilityLabel={spoken ?? label} accessibilityState={{ disabled }} onPress={onPress} disabled={disabled}
+      android_ripple={touch} style={target} scale={0.97}>
       {inner(false)}
     </Tap>
   );
@@ -336,11 +348,14 @@ export function IconButton({ icon, label, onPress, href, filled, disabled, badge
     </View>
   );
   const name = badge ? `${label} (${badge})` : label;
+  // Borderless: clipping the button to its circle would cut the badge in the corner.
+  const touch = Platform.OS === 'android'
+    ? { color: withAlpha(color.text, 0.12), borderless: true, radius: size.iconButton / 2, foreground: true } : undefined;
   if (href) {
-    return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={name} hitSlop={8}
+    return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={name} hitSlop={8} android_ripple={touch}
       accessibilityState={{ disabled }} disabled={disabled}>{body}</Pressable></Link>;
   }
-  return <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onPress} hitSlop={8}
+  return <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onPress} hitSlop={8} android_ripple={touch}
     accessibilityState={{ disabled }} disabled={disabled}>{body}</Pressable>;
 }
 
@@ -416,9 +431,10 @@ export function Sheet({ visible, onClose, title, children, width = 448, tall }: 
 }) {
   const { desktop } = useLayout();
   const { t } = useLanguage();
+  const insets = useSafeAreaInsets();
   return (
     <Overlay visible={visible} onClose={onClose} variant={desktop ? 'center' : 'sheet'} closeLabel={t('Chiudi')}>
-      <View accessibilityViewIsModal role="dialog" aria-label={title} style={[desktop ? styles.dialog : styles.sheet, desktop && { width }, !desktop && tall && styles.sheetTall]}>
+      <View accessibilityViewIsModal role="dialog" aria-label={title} style={[desktop ? styles.dialog : styles.sheet, desktop && { width }, !desktop && { paddingBottom: Math.max(insets.bottom, 16) + 12 }, !desktop && tall && styles.sheetTall]}>
         {!desktop && <View style={styles.grab} />}
         <View style={styles.sheetHeader}>
           <Text accessibilityRole="header" numberOfLines={1} style={[type.heading, { flex: 1 }]}>{title}</Text>
@@ -445,7 +461,8 @@ export function Chip({ label, selected, onPress, icon, tint }: {
   tint?: string;
 }) {
   return (
-    <Tap accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} hitSlop={4}>
+    <Tap accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} hitSlop={4}
+      android_ripple={ripple(selected ? color.onSelected : color.text, selected ? 0.12 : 0.08)} style={rippleClip(radius.pill)}>
       <View style={[styles.chip, selected && styles.chipSelected]}>
         {icon && <Icon name={icon} size={16} tint={selected ? color.onSelected : tint ?? color.textSecondary} />}
         <Text numberOfLines={1} style={[styles.chipText, selected && { color: color.onSelected }]}>{label}</Text>
@@ -555,10 +572,12 @@ export function ListRow({ icon, icons, tint, title, subtitle, subtitleExtra, rig
     </View>
   );
   if (href) {
-    return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={title} onLongPress={onLongPress} delayLongPress={420}>{({ pressed }) => body(pressed)}</Pressable></Link>;
+    return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={title} onLongPress={onLongPress} delayLongPress={420}
+      android_ripple={ripple(color.text)} style={rippleClip(radius.row)}>{({ pressed }) => body(pressed)}</Pressable></Link>;
   }
   if (onPress) {
-    return <Pressable accessibilityRole="button" accessibilityLabel={title} aria-pressed={selected} onPress={onPress} onLongPress={onLongPress} delayLongPress={420}>{({ pressed }) => body(pressed)}</Pressable>;
+    return <Pressable accessibilityRole="button" accessibilityLabel={title} aria-pressed={selected} onPress={onPress} onLongPress={onLongPress} delayLongPress={420}
+      android_ripple={ripple(color.text)} style={rippleClip(radius.row)}>{({ pressed }) => body(pressed)}</Pressable>;
   }
   return body(false);
 }
@@ -600,8 +619,10 @@ export function SettingRow({ icon, title, value, valueTint, href, onPress, disab
   );
   const outer = grow ? { flexGrow: 1 } : undefined;
   if (disabled) return <View style={outer}>{body(false)}</View>;
-  if (href) return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={title} style={outer}>{({ pressed }) => body(pressed)}</Pressable></Link>;
-  return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={outer}>{({ pressed }) => body(pressed)}</Pressable>;
+  if (href) return <Link href={href} asChild><Pressable accessibilityRole="link" accessibilityLabel={title} android_ripple={ripple(color.text)}
+    style={outer}>{({ pressed }) => body(pressed)}</Pressable></Link>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} android_ripple={ripple(color.text)}
+    style={outer}>{({ pressed }) => body(pressed)}</Pressable>;
 }
 
 /** Row of a list inside a card where exactly one option is chosen. */
@@ -615,8 +636,8 @@ export function ChoiceRow({ title, subtitle, icon, tint, leading, selected, onPr
   onPress: () => void;
 }) {
   return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={title} onPress={onPress}
-      style={({ pressed }) => [styles.choiceRow, pressed && { backgroundColor: color.surfacePressed }, selected && styles.choiceRowSelected]}>
+    <Pressable accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={title} onPress={onPress} android_ripple={ripple(color.text)}
+      style={({ pressed }) => [styles.choiceRow, rippleClip(radius.row), pressed && { backgroundColor: color.surfacePressed }, selected && styles.choiceRowSelected]}>
       {leading ?? (icon && <IconBadge icon={icon} tint={tint ?? color.textSecondary} size={36} background={tint ? undefined : color.surfaceRaised} />)}
       <View style={styles.listRowCopy}>
         <Text numberOfLines={1} style={type.bodyStrong}>{title}</Text>
@@ -865,7 +886,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between' },
   kpiTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sheet: { backgroundColor: color.sheet, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, borderTopWidth: 1, borderColor: color.border,
-    paddingHorizontal: space.lg, paddingTop: 8, paddingBottom: 28, gap: space.md, maxHeight: '94%' },
+    paddingHorizontal: space.lg, paddingTop: 8, gap: space.md, maxHeight: '94%' },
   dialog: { maxWidth: '92%', maxHeight: '92%', backgroundColor: color.sheet, borderRadius: radius.dialog, borderWidth: 1, borderColor: color.border,
     padding: 18, gap: space.md, boxShadow: elevation.float },
   sheetTall: { height: '86%' },

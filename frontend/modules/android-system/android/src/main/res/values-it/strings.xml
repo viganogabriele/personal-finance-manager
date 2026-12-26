@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="quadra_tile_add_expense">Nuova spesa</string>
+  <string name="quadra_shortcut_receipt">Scansiona scontrino</string>
+</resources>

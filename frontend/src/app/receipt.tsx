@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,7 +18,11 @@ export default function ReceiptScreen() {
   const { t } = useLanguage();
   const router = useRouter();
   const { desktop } = useLayout();
-  const [photo, setPhoto] = useState<ReceiptPhoto>();
+  const { uri } = useLocalSearchParams<{ uri?: string }>();
+  // A picture shared to Quadra from another app is already there. Only a file on the phone: a link from outside must
+  // not make Quadra fetch something from the internet.
+  const [photo, setPhoto] = useState<ReceiptPhoto | undefined>(
+    () => (Platform.OS !== 'web' && uri?.startsWith('file://') ? { uri } : undefined));
   const [reading, setReading] = useState(false);
   const [review, setReview] = useState<{ parsed?: ParsedReceipt; failed?: boolean }>();
   const controller = useRef<AbortController | null>(null);
@@ -88,7 +92,7 @@ export default function ReceiptScreen() {
                   ) : (
                     <>
                       <Text style={typography.cardTitle}>{t('Anteprima')}</Text>
-                      <Text style={typography.caption}>{Platform.OS === 'ios' && !isReceiptReadingAvailable
+                      <Text style={typography.caption}>{Platform.OS !== 'web' && !isReceiptReadingAvailable
                         ? t('Lettura automatica non disponibile in questa versione. Tocca «Usa» per compilare i campi con la foto accanto.')
                         : t('Verifica che il totale e la data siano leggibili.')}</Text>
                       <View style={styles.actions}>

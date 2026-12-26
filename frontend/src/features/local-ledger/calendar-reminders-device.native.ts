@@ -1,5 +1,5 @@
 import * as Notifications from 'expo-notifications';
-import { AndroidImportance, IosAuthorizationStatus } from 'expo-notifications';
+import { AndroidImportance, AndroidNotificationVisibility, IosAuthorizationStatus } from 'expo-notifications';
 import Storage from 'expo-sqlite/kv-store';
 import { Platform } from 'react-native';
 
@@ -35,6 +35,7 @@ async function configureChannel(title: string) {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(channelId, {
       name: title, importance: AndroidImportance.DEFAULT,
+      lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
     });
   }
 }
@@ -80,7 +81,8 @@ export function refreshReminders() {
     const existing = (await Notifications.getAllScheduledNotificationsAsync()).filter(item => item.identifier.startsWith(prefix));
     for (const item of existing) {
       const when = desired.get(item.identifier);
-      if (when && item.content.data?.when === when.getTime() && item.content.title === title && item.content.body === body) {
+      if (when && item.content.data?.when === when.getTime() && item.content.data?.href === '/forecast'
+        && item.content.title === title && item.content.body === body) {
         desired.delete(item.identifier);
       } else {
         await Notifications.cancelScheduledNotificationAsync(item.identifier);
@@ -89,7 +91,7 @@ export function refreshReminders() {
     for (const [identifier, date] of desired) {
       await Notifications.scheduleNotificationAsync({
         identifier,
-        content: { title, body, data: { when: date.getTime() } },
+        content: { title, body, data: { when: date.getTime(), href: '/forecast' } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId },
       });
     }
