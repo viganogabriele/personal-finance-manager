@@ -2249,6 +2249,10 @@ const english: Readonly<Record<string, string>> = {
   "Salva il file fuori dal telefono: Google Drive, il computer o un’email a te stesso.": "Save the file outside your phone: Google Drive, your computer or an email to yourself.",
   "Qui arrivano i pagamenti automatici, gli scontrini e le spese salvate come bozza: li confermi in un tocco.": "Automatic payments, receipts and expenses saved as drafts arrive here, ready to confirm in one tap.",
   "Qui arrivano i pagamenti da iPhone o Android, gli scontrini e le spese salvate come bozza: li confermi in un tocco.": "Payments from iPhone or Android, receipts and expenses saved as drafts arrive here, ready to confirm in one tap.",
+  "Sei nel profilo demo": "You’re in the demo profile",
+  "Questo pagamento riguarda il tuo archivio personale. Passa ai tuoi dati per salvarlo in «Da rivedere».": "This payment belongs to your personal archive. Switch to your data to save it to “To review”.",
+  "Passa ai tuoi dati e salva": "Switch to my data and save",
+  "Resta nella demo": "Stay in demo",
 };
 
 export function translate(language: Language, message: string, ...values: (string | number)[]) {

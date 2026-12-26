@@ -111,6 +111,16 @@
         }
       }
     },
+    "Income category": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Categoria di entrata"
+          }
+        }
+      }
+    },
     "Account": {
       "localizations": {
         "it": {

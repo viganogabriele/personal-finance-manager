@@ -46,7 +46,27 @@ test -s modules/android-widgets/expo-module.config.json
 test -s modules/android-system/expo-module.config.json
 test -s modules/receipt-vision/expo-module.config.json
 grep -Fq 'QuadraQuickAddTileService' modules/android-system/android/src/main/AndroidManifest.xml
-grep -Eq 'android-widgets|android-system' android/settings.gradle || test -d modules/android-system/android
+# Verify expo-modules-autolinking actually resolves all three local Android native modules with Gradle projects.
+node -e "
+const { execFileSync } = require('node:child_process');
+const path = require('node:path');
+const fs = require('node:fs');
+const localBin = path.join(process.cwd(), 'node_modules/.pnpm/node_modules/.bin/expo-modules-autolinking');
+let bin = fs.existsSync(localBin) ? localBin : '';
+if (!bin) {
+  const pkgPath = require.resolve('expo-modules-autolinking/package.json', { paths: [path.join(process.cwd(), 'node_modules/expo'), process.cwd()] });
+  const pkg = require(pkgPath);
+  bin = path.join(path.dirname(pkgPath), pkg.bin['expo-modules-autolinking']);
+}
+const resolved = JSON.parse(execFileSync(bin.endsWith('.js') ? process.execPath : bin, bin.endsWith('.js') ? [bin, 'resolve', '-p', 'android', '--json'] : ['resolve', '-p', 'android', '--json'], { cwd: process.cwd(), encoding: 'utf8' }));
+for (const name of ['android-system', 'android-widgets', 'receipt-vision']) {
+  const mod = resolved.modules.find(item => item.packageName === name);
+  if (!mod || !Array.isArray(mod.projects) || mod.projects.length === 0) {
+    console.error('Modulo Android locale non risolto da expo-modules-autolinking:', name);
+    process.exit(1);
+  }
+}
+"
 # P3-01, P3-05, P5-01, P5-04: EAS build profiles stay configured.
 node -e "
 const eas = require('$root/frontend/eas.json');

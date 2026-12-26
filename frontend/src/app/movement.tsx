@@ -32,6 +32,7 @@ import { Keypad } from '@/features/quick-add/keypad';
 import { joinNoteAndTags, noteAndTagsToSave, splitNoteAndTags } from '@/features/quick-add/note-tags';
 import { partEntries, resolveCategorySplit } from '@/features/quick-add/category-split';
 import { takeAutosaveToken } from '@/features/intents/autosave';
+import { resolveIntentMovement } from '@/features/intents/catalog';
 import { parsePhrase } from '@/features/quick-add/phrase';
 import type { PhrasePart, PhraseResult } from '@/features/quick-add/phrase';
 import type { PartEntry } from '@/features/quick-add/category-split';
@@ -271,10 +272,17 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
             return;
           }
           setAccountId(suggestedAccount);
-          const tile = snapshot.categories.find(c => c.id === categoryId && !c.archived);
-          const kind = tile?.type ?? (startKind === 'income' ? 'income' : 'expense');
-          setType(kind);
-          setCategory(tile?.name ?? suggestedCategory(snapshot, saved, kind, suggestedAccount));
+          const intent = resolveIntentMovement({
+            startKind,
+            categoryId,
+            accountId: account,
+            amount: linkedAmount,
+            categories: snapshot.categories,
+            accounts: snapshot.accounts,
+            readOnlySpaceIds: readOnlySpaceIds(snapshot.spaceIdentities, snapshot.spaceMembers),
+          });
+          setType(intent.kind);
+          setCategory(intent.category?.name ?? suggestedCategory(snapshot, saved, intent.kind, suggestedAccount));
           // From Siri: the amount in the account's currency, and the note.
           const siriAccount = snapshot.accounts.find(item => item.id === suggestedAccount);
           const siriAmount = Number(linkedAmount);
@@ -287,8 +295,8 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
             }
           } else autoSave.current = false;
           if (linkedNote) setNoteText(linkedNote);
-          // Only an expense category, on the account Siri named.
-          if (!tile || tile.type !== 'expense' || account !== suggestedAccount) autoSave.current = false;
+          // Only autosave when category type, intent kind, valid writable account and amount all match.
+          if (!intent.allowAutosave || account !== suggestedAccount) autoSave.current = false;
         }
       } catch {
         if (active) setError(openFailed);

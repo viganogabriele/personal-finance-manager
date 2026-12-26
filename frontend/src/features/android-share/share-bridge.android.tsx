@@ -7,10 +7,12 @@ import { AppState } from 'react-native';
 import { getLock, useLock } from '@/features/lock/store';
 
 import { normalizeSharedText } from './parse-share';
+import { registerSharedPhoto } from './share-store';
 
-type Share = { kind: 'image'; uri: string } | { kind: 'text'; text: string };
+type Share = { id: string; kind: 'image'; uri: string } | { id: string; kind: 'text'; text: string };
 type ShareModule = {
-  consumePendingShare: () => Promise<Share | null>;
+  drainPendingShares: () => Promise<Share[]>;
+  releaseSharedFile?: (uri: string) => void;
   addListener: (event: 'onShareReceived', listener: () => void) => { remove: () => void };
 };
 
@@ -25,20 +27,23 @@ function ready() {
 
 /**
  * "Condividi → Quadra" on Android: a picture is read as a receipt, a text fills a new movement. Nothing is saved
- * until the person confirms. While Quadra is locked the share waits here.
+ * until the person confirms. Multiple shares arriving while locked wait in a FIFO queue without overwriting each other.
  */
 export default function AndroidShareBridge() {
   const router = useRouter();
   const navigationReady = Boolean(useRootNavigationState()?.key);
   const { active, opened, locked } = useLock();
-  const pending = useRef<Share>(undefined);
+  const queue = useRef<Share[]>([]);
+  const seen = useRef(new Set<string>());
 
-  const open = useEffectEvent(() => {
-    const share = pending.current;
-    if (!share || !navigationReady || !ready()) return;
-    pending.current = undefined;
+  const openNext = useEffectEvent(() => {
+    if (!navigationReady || !ready() || !queue.current.length) return;
+    const share = queue.current.shift()!;
     if (share.kind === 'image') {
-      router.push({ pathname: '/receipt', params: { uri: share.uri } });
+      const shareId = registerSharedPhoto(share.uri, () => {
+        try { native?.releaseSharedFile?.(share.uri); } catch { /* ignore */ }
+      });
+      router.push({ pathname: '/receipt', params: { shareId } });
       return;
     }
     const phrase = normalizeSharedText(share.text);
@@ -47,20 +52,28 @@ export default function AndroidShareBridge() {
 
   useEffect(() => {
     if (!native) return;
-    // The event only says that something arrived: taking it from the module makes sure it is handled once.
-    const consume = () => void native.consumePendingShare().then(share => {
-      if (!share) return;
-      pending.current = share;
-      open();
+    // The event only says something arrived: draining the native FIFO queue ensures every item is handled once.
+    const drain = () => void native.drainPendingShares().then(items => {
+      if (!Array.isArray(items) || !items.length) return;
+      for (const share of items) {
+        if (!share?.id || seen.current.has(share.id)) continue;
+        seen.current.add(share.id);
+        queue.current.push(share);
+      }
+      if (seen.current.size > 100) {
+        const recent = [...seen.current].slice(-50);
+        seen.current = new Set(recent);
+      }
+      openNext();
     }).catch(() => {});
-    consume();
-    const appState = AppState.addEventListener('change', state => { if (state === 'active') consume(); });
-    const received = native.addListener('onShareReceived', consume);
+    drain();
+    const appState = AppState.addEventListener('change', state => { if (state === 'active') drain(); });
+    const received = native.addListener('onShareReceived', drain);
     return () => { appState.remove(); received.remove(); };
   }, []);
 
-  // What waited for the navigation or for the unlock opens now.
-  useEffect(() => { open(); }, [navigationReady, active, opened, locked]);
+  // What waited for the navigation or for the unlock opens in FIFO order now.
+  useEffect(() => { openNext(); }, [navigationReady, active, opened, locked]);
 
   return null;
 }

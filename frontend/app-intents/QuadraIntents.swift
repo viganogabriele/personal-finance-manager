@@ -49,7 +49,7 @@ struct AddIncomeIntent: AppIntent {
   @Parameter(title: "Amount")
   var amount: Double?
   @Parameter(title: "Category")
-  var category: QuadraCategoryEntity?
+  var category: QuadraIncomeCategoryEntity?
   @Parameter(title: "Account")
   var account: QuadraAccountEntity?
   @Parameter(title: "Note")

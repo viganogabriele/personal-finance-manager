@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { claimSharedPhoto } from '@/features/android-share/share-store';
 import { ReceiptCapture } from '@/features/receipts/capture';
 import type { ParsedReceipt } from '@/features/receipts/parser';
 import type { ReceiptPhoto } from '@/features/receipts/photo';
@@ -18,17 +19,21 @@ export default function ReceiptScreen() {
   const { t } = useLanguage();
   const router = useRouter();
   const { desktop } = useLayout();
-  const { uri } = useLocalSearchParams<{ uri?: string }>();
-  // A picture shared to Quadra from another app is already there. Only a file on the phone: a link from outside must
-  // not make Quadra fetch something from the internet.
-  const [photo, setPhoto] = useState<ReceiptPhoto | undefined>(
-    () => (Platform.OS !== 'web' && uri?.startsWith('file://') ? { uri } : undefined));
+  const { shareId } = useLocalSearchParams<{ shareId?: string | string[] }>();
+  // A picture shared to Quadra is resolved through an in-memory opaque token, so external links cannot supply file paths.
+  const [initialShare] = useState(() => (Platform.OS !== 'web' ? claimSharedPhoto(shareId) : undefined));
+  const [photo, setPhoto] = useState<ReceiptPhoto | undefined>(() => (initialShare ? { uri: initialShare.uri } : undefined));
+  const shareRelease = useRef<(() => void) | undefined>(initialShare?.release);
   const [reading, setReading] = useState(false);
   const [review, setReview] = useState<{ parsed?: ParsedReceipt; failed?: boolean }>();
   const controller = useRef<AbortController | null>(null);
   const web = Platform.OS === 'web';
 
-  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => () => {
+    controller.current?.abort();
+    shareRelease.current?.();
+    shareRelease.current = undefined;
+  }, []);
 
   function close() {
     controller.current?.abort();
@@ -59,6 +64,8 @@ export default function ReceiptScreen() {
   function reset() {
     controller.current?.abort();
     controller.current = null;
+    shareRelease.current?.();
+    shareRelease.current = undefined;
     setReading(false);
     setPhoto(undefined);
   }

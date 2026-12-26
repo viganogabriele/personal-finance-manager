@@ -4,7 +4,7 @@ import materialSymbols from 'expo-symbols/androidWeights/regular';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useSyncExternalStore } from 'react';
-import { Platform, View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 
 import '@/global.css';
 
@@ -15,6 +15,7 @@ import { getProfile, useProfile, useProfileRevision } from '@/features/demo/prof
 import AlertsBridge from '@/features/alerts/alerts-bridge';
 import AndroidShareBridge from '@/features/android-share/share-bridge';
 import CalendarReminderBridge from '@/features/local-ledger/calendar-reminder-bridge';
+import { cleanupExpiredExports } from '@/features/local-ledger/share-backup';
 import { getLocalArchive } from '@/features/local-ledger/database';
 import { fetchReferenceQuotes } from '@/features/local-ledger/ecb-rate';
 import { today } from '@/features/local-ledger/presentation';
@@ -49,7 +50,13 @@ export default function RootLayout() {
   const profile = useProfile();
   const profileRevision = useProfileRevision();
   useEffect(() => {
-    if (Platform.OS !== 'web') void SystemUI.setBackgroundColorAsync(color.bg).catch(() => {});
+    if (Platform.OS === 'web') return;
+    void SystemUI.setBackgroundColorAsync(color.bg).catch(() => {});
+    cleanupExpiredExports();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') cleanupExpiredExports();
+    });
+    return () => subscription.remove();
   }, []);
   useEffect(() => {
     async function refresh() {

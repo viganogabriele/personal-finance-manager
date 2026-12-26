@@ -24,10 +24,10 @@ La build Android usa le API e i componenti nativi della piattaforma, con la stes
 - **Navigazione Material 3.** Barra delle tab nativa (`NativeTabs`), FAB Material 3 per l'inserimento rapido e feedback ripple su pulsanti e righe.
 - **Biometria e privacy dello schermo.** Sblocco con impronta, riconoscimento del volto o credenziale del dispositivo; quando il blocco app è attivo, `FLAG_SECURE` impedisce gli screenshot e oscura i contenuti nell'elenco delle app recenti. La schermata di blocco copre anche sheet e modali aperte.
 - **OCR scontrini con ML Kit (on-device).** La scansione degli scontrini gira localmente con Google ML Kit, funziona anche in modalità aereo e propone importo, esercente e data per la conferma.
-- **Widget adattivi (chiaro/scuro e Material You).** Due widget per la schermata Home che seguono tema chiaro/scuro e colori dinamici del sistema: uno con lo **speso oggi e nel mese**, uno con i **conti preferiti e la prossima scadenza**. Con il blocco attivo (o scegliendo di nasconderli nelle Impostazioni) gli importi risultano oscurati.
+- **Widget adattivi (chiaro/scuro DayNight).** Due widget per la schermata Home che usano la palette Quadra per tema chiaro e scuro (con raggio di sistema su Android 12+): uno con lo **speso oggi e nel mese**, uno con i **conti preferiti e la prossima scadenza**. Con il blocco attivo (o scegliendo di nasconderli nelle Impostazioni) gli importi risultano oscurati.
 - **Scorciatoie dell'icona.** Tenendo premuta l'icona di Quadra compaiono tre scorciatoie statiche: **Nuova spesa**, **Nuova entrata** e **Scansiona scontrino**.
 - **Riquadro Impostazioni rapide.** Il riquadro **Nuova spesa** può essere aggiunto alla tendina delle Impostazioni rapide di Android per aprire subito l'inserimento da qualsiasi schermata.
-- **Condividi con Quadra.** Quadra compare nel menu di condivisione di Android per immagini (scontrini da leggere con ML Kit) e testo (creazione di una bozza da rivedere).
+- **Condividi con Quadra.** Quadra compare nel menu di condivisione di Android per immagini (scontrini da leggere con ML Kit) e testo (precompila la scheda di un nuovo movimento tramite il parser in linguaggio naturale).
 - **Deep link `quadra://draft`.** Permette a Tasker, MacroDroid o altre automazioni locali di inviare una bozza a Quadra senza server esterni.
 - **Backup cloud Android escluso per il database.** Il manifest esclude l'archivio SQLite dal backup automatico di Android per mantenere i dati finanziari sotto il controllo esclusivo del proprietario; usa il backup cifrato JSON dell'app o il sync cifrato end-to-end.
 
@@ -102,15 +102,15 @@ Esegui queste verifiche sull'APK firmato (o su `android-preview`) con dati sinte
 - [ ] Scansionando uno scontrino dalla fotocamera o dalla galleria vengono proposti totale, esercente e data.
 - [ ] In modalità aereo la lettura funziona lo stesso sul dispositivo.
 
-**Widget adattivi e Material You**
+**Widget DayNight (chiaro/scuro)**
 - [ ] I widget compaiono nel selettore widget di Android: speso oggi/mese e conti preferiti/prossima scadenza.
-- [ ] I widget si adattano al tema chiaro/scuro e, su Android 12+, ai colori dinamici Material You.
+- [ ] I widget si adattano al tema chiaro/scuro con la palette Quadra (e al raggio di sistema su Android 12+).
 - [ ] Dopo aver salvato una spesa i widget si aggiornano; con il blocco attivo gli importi sono oscurati.
 
 **Scorciatoie, Impostazioni rapide, Condividi e automazioni**
 - [ ] Premendo a lungo l'icona di Quadra compaiono **Nuova spesa**, **Nuova entrata** e **Scansiona scontrino** e ciascuna apre il flusso giusto.
 - [ ] Il riquadro **Nuova spesa** nelle Impostazioni rapide apre l'inserimento anche da altre app.
-- [ ] **Condividi con Quadra** gestisce sia un'immagine (scontrino) sia un testo (bozza in "Da rivedere").
+- [ ] **Condividi con Quadra** gestisce sia un'immagine (scontrino) sia un testo (precompila la scheda di un nuovo movimento).
 - [ ] Un link `quadra://draft` lanciato da Tasker o MacroDroid crea una bozza in "Da rivedere".
 
 **Notifiche e generale**

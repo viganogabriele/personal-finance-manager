@@ -6,6 +6,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { normalizeSharedText, parseDraftParams } from '../src/features/android-share/parse-share.ts';
+import { claimSharedPhoto, clearSharedPhotos, registerSharedPhoto } from '../src/features/android-share/share-store.ts';
 
 const require = createRequire(import.meta.url);
 const frontend = fileURLToPath(new URL('..', import.meta.url));
@@ -92,4 +93,22 @@ test('all Quadra brand icons and splash images match expected pixel dimensions',
   for (const [relativePath, dims] of expected) {
     assert.deepEqual(pngDimensions(relativePath), dims, `wrong dimensions for ${relativePath}`);
   }
+});
+
+test('share-store issues one-time opaque tokens and rejects arbitrary paths or arrays', () => {
+  clearSharedPhotos();
+  let released = 0;
+  const token = registerSharedPhoto('file:///data/user/0/quadra/cache/quadra-shares/photo.jpg', () => { released += 1; });
+  assert.ok(!token.includes('file://'));
+  assert.equal(claimSharedPhoto(['array']), undefined);
+  assert.equal(claimSharedPhoto('file:///etc/passwd'), undefined);
+  assert.equal(claimSharedPhoto('https://example.com/x.jpg'), undefined);
+  assert.equal(claimSharedPhoto('unknown-token'), undefined);
+  const entry = claimSharedPhoto(token);
+  assert.ok(entry);
+  assert.equal(entry.uri, 'file:///data/user/0/quadra/cache/quadra-shares/photo.jpg');
+  entry.release?.();
+  assert.equal(released, 1);
+  // Consumed once: cannot be replayed.
+  assert.equal(claimSharedPhoto(token), undefined);
 });

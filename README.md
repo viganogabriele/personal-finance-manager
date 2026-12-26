@@ -34,7 +34,7 @@ Quadra is a personal finance app built as a replacement for 1Money after a move 
 Quadra uses one Expo codebase running natively on **iPhone, Android and the web**:
 
 - **iOS:** Liquid Glass native tab bar, App Intents and Siri, Apple Pay capture, WidgetKit widgets, and on-device Apple Vision receipt scanning.
-- **Android:** Material 3 native tab bar and FAB, DayNight and Material You widgets, launcher shortcuts, Quick Settings tile, Share target, biometric lock with Recents/screenshot privacy, and on-device ML Kit receipt scanning.
+- **Android:** Material 3 native tab bar and FAB, DayNight widgets (light/dark Quadra palette with Android 12+ corner radius), launcher shortcuts, Quick Settings tile, Share target, biometric lock with Recents/screenshot privacy, and on-device ML Kit receipt scanning.
 - **Web:** dedicated multi-column sidebar layout from 1024 px, installable offline PWA, keyboard shortcuts, and Tesseract.js receipt scanning.
 
 ## Features
@@ -51,7 +51,7 @@ Quadra uses one Expo codebase running natively on **iPhone, Android and the web*
 | **Receipts** | Capture or upload a receipt photo (on-device Apple Vision on iOS, ML Kit on Android, Tesseract.js on Web); Quadra reads the amount and you confirm it. |
 | **Import** | 1Money CSV import with duplicate protection. |
 | **Security** | App lock with Face ID/Touch ID on iOS, fingerprint/biometrics and Recents/screenshot privacy on Android, and a 6-digit passcode on Web; encrypted backups, optional end-to-end encrypted sync. |
-| **System integrations** | iOS Siri and Shortcuts, Apple Pay capture, WidgetKit; Android Quick Settings tile, launcher shortcuts, Share target, DayNight/Material You widgets, and `quadra://draft` deep links. |
+| **System integrations** | iOS Siri and Shortcuts, Apple Pay capture, WidgetKit; Android Quick Settings tile, launcher shortcuts, Share target (receipt images and pre-filled movement text), DayNight widgets, and `quadra://draft` deep links. |
 
 ## Screenshots
 
@@ -110,7 +110,7 @@ Quadra uses one Expo codebase running natively on **iPhone, Android and the web*
 | --- | --- | --- |
 | **iOS** | Primary target | Expo Go for development; EAS builds and TestFlight for native features (Liquid Glass native tabs, Face ID/Touch ID, Apple Vision OCR, Apple Pay capture, Siri and Shortcuts, WidgetKit). |
 | **Web** | Supported | Sidebar navigation and multi-column layouts from 1024 px; installable offline PWA with keyboard shortcuts. |
-| **Android** | Supported | APK preview and CI emulator tests, Material 3 native tabs, ML Kit OCR, DayNight/Material You widgets, launcher shortcuts, Quick Settings tile, Share target, local signing script and `/android-download` homelab page. |
+| **Android** | Supported | APK preview and CI emulator tests, Material 3 native tabs, ML Kit OCR, DayNight widgets, launcher shortcuts, Quick Settings tile, Share target, local signing script and `/android-download` homelab page. |
 
 Every screen is verified at 390 px and 1280 px, in both dark and light themes. The interface is available in Italian and English.
 

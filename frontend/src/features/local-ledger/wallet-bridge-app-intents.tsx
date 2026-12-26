@@ -44,7 +44,7 @@ async function openExpenses(invocations: readonly AppIntentInvocation[]) {
     opened.add(invocation.id);
     const { amount, categoryId, accountId, note } = addExpenseParams(invocation.params);
     router.push({ pathname: '/movement', params: {
-      ...(invocation.name === addIncomeIntent ? { kind: 'income' } : {}),
+      kind: invocation.name === addIncomeIntent ? 'income' : 'expense',
       ...(amount !== undefined ? { amount: String(amount) } : {}), ...(categoryId ? { categoryId } : {}),
       ...(accountId ? { account: accountId } : {}), ...(note ? { note } : {}),
       // Everything given: saved at once, with "Annulla" in the toast. The token keeps that power to this bridge.
@@ -104,6 +104,7 @@ export default function AppIntentsWalletBridge() {
         });
         await setEntityCatalogAsync('account', catalogs.account);
         await setEntityCatalogAsync('category', catalogs.category);
+        await setEntityCatalogAsync('incomeCategory', catalogs.incomeCategory);
         await setEntityCatalogAsync('summary', catalogs.summary);
       })().catch(() => {}), 800);
     };

@@ -12,4 +12,5 @@ const device: AlertNotifications = inExpoGo ? stub : require('./notifications-de
 export const alertNotificationsAvailable = device.alertNotificationsAvailable;
 export const enableAlertNotifications = device.enableAlertNotifications;
 export const refreshAlertNotifications = device.refreshAlertNotifications;
+export const purgeDetailedNotifications = device.purgeDetailedNotifications;
 export const subscribeAlertTaps = device.subscribeAlertTaps;
