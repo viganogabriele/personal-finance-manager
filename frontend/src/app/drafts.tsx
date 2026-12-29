@@ -5,7 +5,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { PaymentDraft } from '@/domain/ledger/payment-draft';
 import { confirmDraftCard, discardDraft } from '@/features/drafts/draft-actions';
 import { DraftReview } from '@/features/drafts/draft-review';
-import { useDraftQueue } from '@/features/drafts/use-draft-queue';
+import { refreshDraftQueue, useDraftQueue } from '@/features/drafts/use-draft-queue';
 import { useDraftRunner } from '@/features/drafts/use-draft-runner';
 import { DraftCard } from '@/features/local-ledger/draft-card';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
@@ -62,7 +62,7 @@ export default function DraftsScreen() {
     return (
       <Screen tabBar={false}>
         {header}
-        <ErrorState title={t('Impossibile aprire la coda locale.')} onRetry={retry} />
+        <ErrorState title={t('Impossibile aprire la coda locale.')} onRetry={() => { retry(); refreshDraftQueue(); }} />
       </Screen>
     );
   }

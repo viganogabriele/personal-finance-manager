@@ -461,7 +461,7 @@ export default function ReimbursementsScreen() {
       {context === undefined && (openFailed
         ? <ArchiveStatus status="error" onRetry={() => { setOpenFailed(false); setAttempt(value => value + 1); }} />
         : <LoadingState />)}
-      {!!error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
+      {!!error && <Text accessibilityRole="alert" style={styles.warning}>{error}</Text>}
       {!!message && <Text accessibilityLiveRegion="polite" style={styles.success}>{message}</Text>}
       {data && lookup && (
         <Columns ratios={[1, 1.25]}>{[

@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { calculateBalances, type LedgerAccount } from '@/domain/ledger/ledger';
@@ -104,7 +104,10 @@ export function AccountEditor({ account, snapshot, archive, visible = true, clos
       return previous === '0' ? key : previous + key;
     });
   }
+  const savingRef = useRef(false);
   async function save() {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setError('');
     try {
@@ -129,6 +132,7 @@ export function AccountEditor({ account, snapshot, archive, visible = true, clos
         ? t('Il conto contiene già importi. Scegli una valuta con lo stesso numero di decimali.')
         : t('Controlla i dati del conto e riprova.'));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }

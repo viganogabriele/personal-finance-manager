@@ -192,7 +192,7 @@ export default function ArchiveScreen() {
   const projected = new Map(data && basis === 'personal' ? ownShareMovements(
     accountEntries.map(row => row.movement), data.reimbursements,
   ).map(movement => [movement.id, movement]) : []);
-  const term = query.trim().toLocaleLowerCase('it-IT');
+  const term = query.trim().toLocaleLowerCase(language);
   const entries = accountEntries.filter(({ movement, tag }) => {
     if (basis === 'personal' && !projected.has(movement.id)) return false;
     if (entryId && movement.id !== entryId) return false;
@@ -208,7 +208,7 @@ export default function ArchiveScreen() {
     if (currency && value.currency !== currency && (movement.type !== 'transfer' || movement.toAmount.currency !== currency)) return false;
     const category = movementCategoryIds(movement).map(id => categories.get(id) ?? '').join(' ');
     return [movement.note, tag, category, accounts.get(main), other ? accounts.get(other) : '']
-      .some(value => (value ?? '').toLocaleLowerCase('it-IT').includes(term));
+      .some(value => (value ?? '').toLocaleLowerCase(language).includes(term));
   }).sort((a, b) => b.movement.date.localeCompare(a.movement.date));
 
   const selection = entries.filter(row => selectedIds.includes(row.movement.id));
@@ -250,7 +250,7 @@ export default function ArchiveScreen() {
                   else if (router.canGoBack()) router.back();
                   else router.replace('/');
               }} />
-            {!!error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
+            {!!error && <Text accessibilityRole="alert" style={styles.warning}>{error}</Text>}
             {!!message && <Text accessibilityLiveRegion="polite" style={styles.body}>{message}</Text>}
             {archive === null && <Text style={styles.body}>{t('L’archivio Web richiede HTTPS o localhost e l’accesso alla memoria del browser.')}</Text>}
             {Platform.OS === 'web' && data && (

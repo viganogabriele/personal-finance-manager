@@ -20,7 +20,7 @@ import { useLanguage } from '@/i18n/use-language';
 import { Icon } from '@/ui/icon';
 import type { IconName } from '@/ui/icon';
 import {
-  Amount, Button, Card, CardHeader, Chip, Columns, ConfirmDialog, EmptyState, Field, Inset, ListRow, LoadingState, PageHeader,
+  Amount, ArchiveStatus, Button, Card, CardHeader, Chip, Columns, ConfirmDialog, EmptyState, Field, Inset, ListRow, PageHeader,
   PersonAvatar, ProgressBar, Screen, Segmented, useLayout,
 } from '@/ui/components';
 import { color, space, type as typography } from '@/ui/theme';
@@ -59,7 +59,7 @@ export default function SpacesScreen() {
   const router = useRouter();
   const profile = useProfile();
   const params = useInvitationFragment();
-  const { state, refresh } = useLocalSnapshot();
+  const { state, refresh, retry } = useLocalSnapshot();
   const activeSpaceId = useActiveSpaceId();
   const [selectedId, setSelectedId] = useState<string | null>(activeSpaceId);
   const [connected, setConnected] = useState<boolean>();
@@ -146,7 +146,7 @@ export default function SpacesScreen() {
             onPress={() => void run(() => syncSharedSpace(item.spaceId).then(() => select(item.spaceId)))} />
         </Card>
       ))}
-      {!snapshot ? <LoadingState summary={false} rows={3} /> : selected ? (
+      {state.status !== 'ready' || !snapshot ? <ArchiveStatus status={state.status === 'error' ? 'error' : 'loading'} onRetry={retry} summary={false} /> : selected ? (
         <SpaceDetail key={selected.id} snapshot={snapshot} spaceId={selected.id} spaces={spaces} select={select}
           busy={busy} run={run} ask={setPending} demo={profile === 'demo'} connected={!!connected} params={params} />
       ) : (

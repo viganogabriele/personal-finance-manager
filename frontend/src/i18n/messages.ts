@@ -2253,6 +2253,8 @@ const english: Readonly<Record<string, string>> = {
   "Questo pagamento riguarda il tuo archivio personale. Passa ai tuoi dati per salvarlo in «Da rivedere».": "This payment belongs to your personal archive. Switch to your data to save it to “To review”.",
   "Passa ai tuoi dati e salva": "Switch to my data and save",
   "Resta nella demo": "Stay in demo",
+  "BCE": "ECB",
+  "Data operazione;ISIN;Titolo;Operazione;Quantità;Prezzo;Importo;Valuta": "Trade date;ISIN;Name;Type;Quantity;Price;Amount;Currency",
 };
 
 export function translate(language: Language, message: string, ...values: (string | number)[]) {

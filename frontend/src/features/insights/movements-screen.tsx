@@ -629,8 +629,15 @@ function MovementDetail({ entry, lookup, snapshot, archive, peopleById, deposit,
             {!visual.icons && visual.category && <DetailRow label={t('Categoria')} value={visual.category.name} />}
           </>
         )}
-        <DetailRow label={t('Data')} value={dateText === t('oggi') ? t('Oggi') : `${dayLabel(movement.date, language)} ${movement.date.slice(0, 4)}`} last={tag.trim() === ''} />
-        {tag.trim() !== '' && <DetailRow label={t('Tag')} value={`#${tag.trim()}`} last />}
+        {(() => {
+          const tagLabel = movementTags(tag).map(item => `#${item.label}`).join(' ');
+          return (
+            <>
+              <DetailRow label={t('Data')} value={dateText === t('oggi') ? t('Oggi') : `${dayLabel(movement.date, language)} ${movement.date.slice(0, 4)}`} last={!tagLabel} />
+              {!!tagLabel && <DetailRow label={t('Tag')} value={tagLabel} last />}
+            </>
+          );
+        })()}
       </View>
       {visual.icons && (movement.type === 'expense' || movement.type === 'income') && (
         <View style={{ gap: space.sm }}>

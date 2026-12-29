@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { parseAccountingDate } from '@/domain/ledger/accounting-date';
@@ -43,11 +43,22 @@ export default function DebtsScreen() {
   const router = useRouter();
   const { state, setState, retry } = useLocalSnapshot();
   const newForm = (): Form => ({ id: randomUUID(), kind: 'new', name: '', person: personParam ?? '', currency: ((state.status === 'ready' && state.snapshot.preferences.primary_currency) || 'EUR') as CurrencyCode, amount: '', date: today() });
-  const [form, setForm] = useState<Form | undefined>(() => (openNew === '1' ? newForm() : undefined));
+  const [form, setForm] = useState<Form | undefined>(undefined);
   const [selectedId, setSelectedId] = useState(idParam);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const operation = useRef(false);
+  const openedForNew = useRef(false);
+
+  useEffect(() => {
+    if (openNew !== '1') { openedForNew.current = false; return; }
+    if (state.status !== 'ready' || openedForNew.current) return;
+    openedForNew.current = true;
+    setForm({
+      id: randomUUID(), kind: 'new', name: '', person: personParam ?? '',
+      currency: (state.snapshot.preferences.primary_currency || 'EUR') as CurrencyCode, amount: '', date: today(),
+    });
+  }, [openNew, personParam, state.status, state.status === 'ready' ? state.snapshot.preferences.primary_currency : '']);
 
   async function save(work: (archive: LedgerArchive) => Promise<void>, select?: string) {
     if (state.status !== 'ready' || operation.current) return;

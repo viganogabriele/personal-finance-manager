@@ -209,7 +209,7 @@ export default function PlanScreen() {
       )}
       {!converted && <Text style={[typography.caption, { color: color.warning }]}>{t('Cambio mancante per almeno una valuta. I saldi restano nelle valute originali.')}</Text>}
       {quotes.filter(quote => totals.some(total => total.currency === quote.currency)).map(quote => {
-        const source = quote.source === 'manual' ? t('Cambio manuale') : quote.source === 'ecb' ? 'BCE' : 'Frankfurter';
+        const source = quote.source === 'manual' ? t('Cambio manuale') : quote.source === 'ecb' ? t('BCE') : 'Frankfurter';
         const label = t('{0} del {1}: 1 EUR = {2} {3}', source, shortDate(quote.date, language), quote.unitsPerEuro.replace('.', decimalSeparator), quote.currency);
         return quote.source === 'manual' ? <Text key={quote.currency} style={typography.caption}>{label}</Text> : (
           <Link key={quote.currency} href={quote.source === 'ecb' ? ecbSource : frankfurterSource} style={styles.quote}>{label}</Link>
@@ -231,7 +231,7 @@ export default function PlanScreen() {
         ? <ArchiveStatus status="error" onRetry={() => { setOpenFailed(false); setAttempt(value => value + 1); }} />
         : <LoadingState />)}
       {state === null && <Card><EmptyState icon="target" title={t('L’archivio locale non è disponibile in questo browser. Apri Quadra in HTTPS o da localhost.')} /></Card>}
-      {!!error && <Text accessibilityRole="alert" style={{ color: color.negative }}>{t(error)}</Text>}
+      {!!error && <Text accessibilityRole="alert" style={{ color: color.negative }}>{error}</Text>}
       {planning && <Columns ratios={[1.2, 1]}>{[<View key="l">{goalsCard}</View>, <View key="r">{ratesCard}</View>]}</Columns>}
     </Screen>
   );

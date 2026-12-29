@@ -20,7 +20,7 @@ import { today } from '@/features/local-ledger/presentation';
 import { useLocalSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
 import {
-  Amount, Button, Card, CardHeader, Chip, Columns, ConfirmDialog, EmptyState, Field, IconBadge, Inset, LoadingState, PageHeader,
+  Amount, ArchiveStatus, Button, Card, CardHeader, Chip, Columns, ConfirmDialog, EmptyState, Field, IconBadge, Inset, PageHeader,
   Screen, Segmented, Sheet, useLayout,
 } from '@/ui/components';
 import { DatePicker } from '@/ui/date-picker';
@@ -116,7 +116,7 @@ const providerName = { twelvedata: 'Twelve Data', eodhd: 'EODHD' } as const;
 export default function SecuritiesScreen() {
   const { t, language } = useLanguage();
   const router = useRouter();
-  const { state, refresh } = useLocalSnapshot();
+  const { state, refresh, retry } = useLocalSnapshot();
   const [selectedAccountId, setSelectedAccountId] = useState('');
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ isin: '', name: '', quantity: '', price: '' });
@@ -133,6 +133,7 @@ export default function SecuritiesScreen() {
   const [dateOrder, setDateOrder] = useState<DateOrder | undefined>(undefined);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const running = useRef(false);
   const picking = useRef(false);
 
   useEffect(() => {
@@ -166,7 +167,8 @@ export default function SecuritiesScreen() {
   }, [parsed, account, snapshot, allHoldings]);
 
   async function run(work: () => Promise<void>) {
-    if (busy) return false;
+    if (running.current) return false;
+    running.current = true;
     setBusy(true);
     setError('');
     try {
@@ -177,6 +179,7 @@ export default function SecuritiesScreen() {
       setError(failureMessage(failure, t));
       return false;
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }
@@ -311,8 +314,8 @@ export default function SecuritiesScreen() {
       actions={account ? <Button label={t('Aggiungi titolo')} icon="plus" compact onPress={() => { setError(''); setAdding(true); }} /> : undefined} />
   );
 
-  if (!snapshot) {
-    return <Screen tabBar={false}>{header}<LoadingState summary={false} rows={3} /></Screen>;
+  if (state.status !== 'ready') {
+    return <Screen tabBar={false}>{header}<ArchiveStatus status={state.status} onRetry={retry} summary={false} /></Screen>;
   }
 
   const totalMinor = account ? accountSecuritiesTotalMinor(holdings, account.id, account.currency) : 0;
@@ -444,7 +447,7 @@ export default function SecuritiesScreen() {
       {pasting && (
         <Field label={t('Contenuto CSV del broker')} value={brokerFile?.text ?? ''} multiline style={styles.paste}
           onChangeText={text => setBrokerFile({ name: '', text })}
-          placeholder="Data operazione;ISIN;Titolo;Operazione;Quantità;Prezzo;Importo;Valuta" />
+          placeholder={t('Data operazione;ISIN;Titolo;Operazione;Quantità;Prezzo;Importo;Valuta')} />
       )}
       {parsed && plan && (
         <View style={styles.preview}>

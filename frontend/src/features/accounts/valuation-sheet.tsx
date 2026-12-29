@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { basisPoints, contributedOn } from '@/domain/ledger/investments';
@@ -46,14 +46,16 @@ export function ValuationSheet({ account, snapshot, archive, onClose, onSaved }:
       return previous === '0' ? key : previous + key;
     });
   }
+  const savingRef = useRef(false);
   async function save() {
-    if (!money) return;
+    if (!money || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setFailed(false);
     try {
       await archive.saveValuation(account.id, date, money);
       await onSaved();
-    } catch { setFailed(true); } finally { setSaving(false); }
+    } catch { setFailed(true); } finally { savingRef.current = false; setSaving(false); }
   }
 
   return (
