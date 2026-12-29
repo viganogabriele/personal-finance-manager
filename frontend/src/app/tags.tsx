@@ -83,11 +83,15 @@ export default function TagsScreen() {
         <Card>
           <View style={{ gap: space.sm }}>
             {tags.map(tag => (
-              <ListRow key={tag.key} icon="tag" tint={color.accent} title={`#${tag.label}`}
-                subtitle={t(tag.count === 1 ? '1 movimento' : '{0} movimenti', String(tag.count))}
-                right={<IconButton icon="edit" label={t('Rinomina #{0}', tag.label)} onPress={() => { setError(undefined); setEditing({ key: tag.key, label: tag.label, name: tag.label }); }} />}
-                // Not a link: the rename button inside it must not open the tag's page.
-                onPress={() => router.push({ pathname: '/tag', params: { key: tag.key } })} />
+              <View key={tag.key} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <ListRow icon="tag" tint={color.accent} title={`#${tag.label}`}
+                    subtitle={t(tag.count === 1 ? '1 movimento' : '{0} movimenti', String(tag.count))}
+                    onPress={() => router.push({ pathname: '/tag', params: { key: tag.key } })} />
+                </View>
+                <IconButton icon="edit" label={t('Rinomina #{0}', tag.label)}
+                  onPress={() => { setError(undefined); setEditing({ key: tag.key, label: tag.label, name: tag.label }); }} />
+              </View>
             ))}
           </View>
         </Card>

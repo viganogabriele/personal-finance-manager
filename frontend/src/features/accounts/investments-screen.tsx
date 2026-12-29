@@ -192,9 +192,13 @@ export function InvestmentsScreen() {
         {maturing.map(({ account, summary }) => {
           const maturity = summary!.maturity!;
           const look = accountAppearance(account);
+          const dateText = dateWithYear(maturity.date!, language, end.slice(0, 4));
+          const maturityText = !maturity.remaining ? dateText
+            : maturity.remaining.past ? `${dateText}, ${t('scaduto')}`
+            : t('{0}, tra {1}', dateText, remainingLabel(maturity.remaining, t));
           return (
             <ListRow key={account.id} flat icon={look.icon} tint={look.color} title={account.name}
-              subtitle={maturity.remaining ? t('{0}, tra {1}', dateWithYear(maturity.date!, language, end.slice(0, 4)), remainingLabel(maturity.remaining, t)) : dateWithYear(maturity.date!, language, end.slice(0, 4))}
+              subtitle={maturityText}
               href={{ pathname: '/account', params: { id: account.id } }}
               right={maturity.amount === null ? undefined : <Amount value={{ currency: account.currency, minorUnits: maturity.amount }} />}
               rightSub={maturity.amount === null ? undefined : t('a scadenza')} />

@@ -422,7 +422,13 @@ function PersonalSyncScreen() {
               disabled={busy || !origin || (!credential && (usePairing || origin.trim().replace(/\/$/, '') !== savedOrigin)) || !recovery}
               onPress={() => void perform(connect)} />
             {Platform.OS === 'web' && <Text style={typography.caption}>{t('Sul Web puoi riaprire questo dispositivo con la chiave di recupero.')}</Text>}
-            {revision !== null && <Button label={t('Scollega da questa copia')} variant="danger" compact fit disabled={busy} onPress={() => void perform(disconnect)} />}
+            {revision !== null && (
+              <Confirmed title={t('Scollegare questo dispositivo?')} confirmLabel={t('Scollega')}
+                body={t('I dati restano qui, ma non si aggiornano più con gli altri dispositivi. Per ricollegarlo serve la chiave di recupero.')}
+                onConfirm={() => void perform(disconnect)}>
+                {ask => <Button label={t('Scollega da questa copia')} variant="danger" compact fit disabled={busy} onPress={ask} />}
+              </Confirmed>
+            )}
           </Card>
           {revision === null && (
             <Card style={setupColumns && styles.setupCard}>

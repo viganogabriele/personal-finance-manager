@@ -3,6 +3,7 @@ import { View } from 'react-native';
 
 import type { LedgerAccount, Movement } from '@/domain/ledger/ledger';
 import { categoryLook } from '@/features/categories/appearance';
+import { movementTags } from '@/features/insights/tags';
 import type { LedgerSnapshot } from '@/features/local-ledger/use-local-snapshot';
 import { useLanguage } from '@/i18n/use-language';
 import { Amount, ListRow } from '@/ui/components';
@@ -110,7 +111,8 @@ export function MovementRow({ movement, lookup, showDate = true, accountId, sele
     const tone = movement.type === 'expense' ? 'negative' : movement.type === 'income' ? 'positive' : undefined;
     right = <Amount value={value} signed tone={tone} />;
   }
-  const subtitle = [visual.subtitle, tag?.trim() ? `#${tag.trim()}` : '', subtitleSuffix ?? ''].filter(Boolean).join(', ');
+  const tagLabel = tag?.trim() ? movementTags(tag).map(item => `#${item.label}`).join(' ') : '';
+  const subtitle = [visual.subtitle, tagLabel, subtitleSuffix ?? ''].filter(Boolean).join(', ');
   return (
     <ListRow icon={visual.icon} icons={visual.icons} tint={visual.tint} title={visual.title} subtitle={subtitle} subtitleExtra={badge} flat={flat}
       href={onSelect ? undefined : href} onPress={onSelect} onLongPress={onLongPress} selected={selected}

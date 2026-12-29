@@ -105,8 +105,11 @@ export function ReceiveSheet({ visible, onClose, snapshot, archive, personId: fi
     onClose();
   }
 
+  const saving = useRef(false);
+
   async function save() {
-    if (!canSave || !account || !person) return;
+    if (!canSave || !account || !person || saving.current) return;
+    saving.current = true;
     setBusy(true);
     setFailed(false);
     try {
@@ -121,6 +124,7 @@ export function ReceiveSheet({ visible, onClose, snapshot, archive, personId: fi
     } catch {
       setFailed(true);
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }

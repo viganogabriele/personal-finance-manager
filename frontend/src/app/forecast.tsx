@@ -338,7 +338,7 @@ export default function ForecastScreen() {
           back={() => (router.canGoBack() ? router.back() : router.replace('/'))}
           actions={desktop ? <Button label={t('Abbonamenti')} icon="subscription" variant="secondary" compact href="/subscriptions" />
             : <IconButton icon="subscription" label={t('Abbonamenti')} href="/subscriptions" />} />
-        {!!error && <Text accessibilityRole="alert" style={styles.warning}>{t(error)}</Text>}
+        {!!error && <Text accessibilityRole="alert" style={styles.warning}>{error}</Text>}
         {!data && (openFailed
           ? <ErrorState title={t('Impossibile aprire il calendario locale.')} onRetry={() => { setOpenFailed(false); setAttempt(value => value + 1); }} />
           : <LoadingState />)}

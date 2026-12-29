@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { calculateBalances } from '@/domain/ledger/ledger';
@@ -65,6 +65,7 @@ export function BalanceSheet({ visible, onClose, account, snapshot, archive, onD
   const [categoryId, setCategoryId] = useState<string | null>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const saving = useRef(false);
 
   const reported = readReportedBalance(text, language, account);
   const difference = reported ? reported.minorUnits - current.minorUnits : 0;
@@ -79,7 +80,8 @@ export function BalanceSheet({ visible, onClose, account, snapshot, archive, onD
   const tone = difference < 0 ? color.negative : color.positive;
 
   async function save() {
-    if (!reported || !choice || busy) return;
+    if (!reported || !choice || saving.current) return;
+    saving.current = true;
     setBusy(true);
     setFailed(false);
     try {
@@ -93,6 +95,7 @@ export function BalanceSheet({ visible, onClose, account, snapshot, archive, onD
     } catch {
       setFailed(true);
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }

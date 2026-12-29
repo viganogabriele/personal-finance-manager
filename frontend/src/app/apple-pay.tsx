@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { isInvestmentAccount } from '@/domain/ledger/investments';
@@ -94,8 +94,11 @@ export default function ApplePayScreen() {
   const accounts = snapshot?.accounts.filter(account => !account.archived && !isInvestmentAccount(account)) ?? [];
   const preferred = accounts.find(account => account.id === snapshot?.preferences.default_account) ?? accounts[0];
 
+  const running = useRef(false);
+
   async function link(key: string, accountId: string) {
-    if (!archive || state.status !== 'ready' || busy) return;
+    if (!archive || state.status !== 'ready' || running.current) return;
+    running.current = true;
     setBusy(true);
     try {
       const next = { ...links };
@@ -106,6 +109,7 @@ export default function ApplePayScreen() {
     } catch {
       showToast(t('Impossibile salvare il collegamento.'), undefined, 'error');
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }

@@ -630,7 +630,7 @@ function MovementDetail({ entry, lookup, snapshot, archive, peopleById, deposit,
           </>
         )}
         <DetailRow label={t('Data')} value={dateText === t('oggi') ? t('Oggi') : `${dayLabel(movement.date, language)} ${movement.date.slice(0, 4)}`} last={tag.trim() === ''} />
-        {tag.trim() !== '' && <DetailRow label={t('Tag')} value={`#${tag.trim()}`} last />}
+        {tag.trim() !== '' && <DetailRow label={t('Tag')} value={movementTags(tag).map(item => `#${item.label}`).join(' ')} last />}
       </View>
       {visual.icons && (movement.type === 'expense' || movement.type === 'income') && (
         <View style={{ gap: space.sm }}>

@@ -28,6 +28,7 @@ export default function PeopleScreen() {
     setDraft({ id: randomUUID(), name: '', color: nextPersonColor(people), isNew: true });
   }
 
+  const [busy, setBusy] = useState(false);
   async function save() {
     if (state.status !== 'ready' || !draft || running.current) return;
     const name = draft.name.trim();
@@ -36,6 +37,7 @@ export default function PeopleScreen() {
       return setError(t('Esiste già una persona con questo nome.'));
     }
     running.current = true;
+    setBusy(true);
     try {
       await state.archive.savePerson({ id: draft.id, name, color: draft.color });
       setState({ status: 'ready', archive: state.archive, snapshot: await state.archive.snapshot() });
@@ -44,6 +46,7 @@ export default function PeopleScreen() {
       setError(t('Non sono riuscito a salvare. Riprova.'));
     } finally {
       running.current = false;
+      setBusy(false);
     }
   }
 
@@ -91,7 +94,7 @@ export default function PeopleScreen() {
               ))}
             </View>
             {!!error && <Text accessibilityRole="alert" style={[type.caption, { color: color.negative }]}>{error}</Text>}
-            <Button label={t('Salva')} icon="check" onPress={save} />
+            <Button label={t('Salva')} icon="check" disabled={busy || !draft.name.trim()} onPress={save} />
           </>
         )}
       </Sheet>

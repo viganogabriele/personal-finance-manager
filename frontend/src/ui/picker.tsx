@@ -244,20 +244,23 @@ export function FilterChip<T extends string>({ placeholder, title, options, valu
   const label = active && chosen ? chosen.label : placeholder;
   return (
     <>
-      <Pressable ref={ref} accessibilityRole="button" accessibilityLabel={label} aria-expanded={visible} aria-haspopup="listbox"
-        onPress={open} hitSlop={4}
-        style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && { opacity: 0.85 }]}>
-        {(icon || (active && chosen?.icon)) && <Icon name={(active && chosen?.icon) || icon!} size={16}
-          tint={active ? color.onSelected : chosen?.tint ?? color.textSecondary} />}
-        <Text numberOfLines={1} style={[styles.chipText, active && { color: color.onSelected }]}>{label}</Text>
-        {active && empty === '' ? (
-          // An active filter is removed right here, without opening the list.
+      <View ref={ref} style={[styles.chip, active && styles.chipActive]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={label} aria-expanded={visible} aria-haspopup="listbox"
+          onPress={open} hitSlop={4}
+          style={({ pressed }) => [styles.chipMain, pressed && { opacity: 0.85 }]}>
+          {(icon || (active && chosen?.icon)) && <Icon name={(active && chosen?.icon) || icon!} size={16}
+            tint={active ? color.onSelected : chosen?.tint ?? color.textSecondary} />}
+          <Text numberOfLines={1} style={[styles.chipText, active && { color: color.onSelected }]}>{label}</Text>
+          {!(active && empty === '') && <Icon name="chevronDown" size={13} tint={active ? color.onSelected : color.textSecondary} />}
+        </Pressable>
+        {active && empty === '' && (
+          // An active filter is removed right here, without opening the list (sibling Pressable avoids nested buttons).
           <Pressable accessibilityRole="button" accessibilityLabel={t('Togli il filtro {0}', label)} hitSlop={8} onPress={() => onChange(empty)}
             style={styles.chipClear}>
             <Icon name="close" size={11} tint={color.onSelected} />
           </Pressable>
-        ) : <Icon name="chevronDown" size={13} tint={active ? color.onSelected : color.textSecondary} />}
-      </Pressable>
+        )}
+      </View>
       {empty === '' ? (
         <Picker visible={visible} onClose={close} anchor={anchor} title={title ?? placeholder} options={options.filter(option => option.value !== empty)} value={value}
           onChange={onChange} allOption={{ value: empty, label: allLabel ?? options.find(option => option.value === empty)?.label ?? placeholder }} />
@@ -336,6 +339,7 @@ const styles = StyleSheet.create({
   nothing: { textAlign: 'center', paddingVertical: 24 },
   chip: { minHeight: 40, borderRadius: radius.pill, paddingHorizontal: 14, backgroundColor: color.surfaceRaised, flexDirection: 'row', alignItems: 'center',
     gap: 6, borderWidth: 1, borderColor: color.border, maxWidth: 240 },
+  chipMain: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, minHeight: 38 },
   chipActive: { backgroundColor: color.selected, borderColor: color.selected },
   chipClear: { width: 18, height: 18, borderRadius: 9, marginRight: -4, backgroundColor: withAlpha(color.onSelected, 0.14), alignItems: 'center', justifyContent: 'center' },
   chipText: { flexShrink: 1, fontFamily: font.semibold, fontSize: 14, color: color.text },

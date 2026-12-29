@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { categoryAppearance } from '@/features/categories/appearance';
@@ -23,7 +23,10 @@ export function StarterCategoriesCard({ archive, onDone }: { archive: LedgerArch
     return next;
   });
 
+  const running = useRef(false);
   async function create() {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setError(false);
     try {
@@ -40,6 +43,7 @@ export function StarterCategoriesCard({ archive, onDone }: { archive: LedgerArch
       // Some categories may already exist: reload, so a second tap cannot create them twice.
       await onDone().catch(() => undefined);
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }
