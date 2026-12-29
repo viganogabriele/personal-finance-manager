@@ -21,18 +21,19 @@ fi
 install -d -m 0755 -- "$destination/shared"
 dest="$destination/shared/android"
 stamp="$(date -u +%Y%m%d%H%M%S)"
-next="$destination/shared/.android-release-${stamp}-$$"
+next_name=".android-release-${stamp}-$$"
+next="$destination/shared/$next_name"
 tmp_link="$destination/shared/.android.next.$$"
 trap 'rm -rf -- "$next" "$tmp_link"' EXIT
 
 install -d -m 0755 -- "$next"
 cp -a -- "$src/." "$next/"
 chmod -R a+rX -- "$next"
+ln -s -- "$next_name" "$tmp_link"
 
 previous=""
 if [[ -L "$dest" ]]; then
   previous="$(readlink -f -- "$dest" || true)"
-  ln -s -- "$next" "$tmp_link"
   mv -Tf -- "$tmp_link" "$dest"
   trap - EXIT
   if [[ -n "$previous" && "$previous" != "$next" && "$previous" == "$destination/shared/"* ]]; then
@@ -44,7 +45,7 @@ else
   if [[ -e "$dest" ]]; then
     mv -T -- "$dest" "$backup"
   fi
-  ln -s -- "$next" "$dest"
+  mv -T -- "$tmp_link" "$dest"
   trap - EXIT
   rm -rf -- "$backup"
 fi

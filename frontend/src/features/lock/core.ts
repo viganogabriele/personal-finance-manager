@@ -96,10 +96,12 @@ export function createLockStore(deps: LockDependencies) {
       if (settings.failures || settings.blockedUntil) save({ ...settings, failures: 0, blockedUntil: 0 });
       return { ok: true };
     }
-    const failures = settings.failures + 1;
+    const latest = readLockSettings(deps.read());
+    const base = latest.code ? latest : settings;
+    const failures = Math.max(settings.failures, base.failures) + 1;
     const wait = waitAfterFailures(failures);
     const blockedUntil = wait ? now + wait : 0;
-    save({ ...settings, failures, blockedUntil });
+    save({ ...base, failures, blockedUntil });
     return { ok: false, waitUntil: blockedUntil };
   }
 

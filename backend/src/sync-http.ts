@@ -67,6 +67,7 @@ export function createSyncServer(
     const now = Date.now();
     if (hits.size > 1000) {
       for (const [key, entry] of hits) if (entry.resetAt <= now) hits.delete(key);
+      if (hits.size > 10_000) hits.clear();
     }
     const key = request.socket.remoteAddress ?? 'unknown';
     const current = hits.get(key);
@@ -103,6 +104,7 @@ export function createSyncServer(
         return;
       }
       if (request.method === 'POST' && request.url === '/sealed/family/claim') {
+        checkPublicRate(request);
         if (!(await store.isActiveFamilyInvite(token))) throw new SyncError(401, 'invalid_family_invite');
         const input = await readObject(request, 32 * 1024 * 1024 + 4096) as {
           token?: unknown; id?: unknown; envelope: unknown; recovery: unknown;

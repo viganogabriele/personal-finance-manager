@@ -198,8 +198,12 @@ jobs:
           KNOWN_HOSTS: ${{ vars.QUADRA_HOMELAB_KNOWN_HOSTS }}
           TAG: ${{ needs.release-web.outputs.tag }}
         run: |
-          if [[ ! "$DEST" =~ ^/[A-Za-z0-9._/-]+$ ]]; then
-            echo "::error::QUADRA_HOMELAB_DIR non valido: usa un percorso assoluto senza spazi o caratteri speciali"
+          if [[ ! "$DEST" =~ ^/[A-Za-z0-9._/-]+$ || "$DEST" == "/" || "$DEST" == *..* ]]; then
+            echo "::error::QUADRA_HOMELAB_DIR non valido: usa un percorso assoluto senza spazi, '..' o caratteri speciali"
+            exit 1
+          fi
+          if [[ ! "$TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::Tag di rilascio non valido"
             exit 1
           fi
           if [[ -z "$KNOWN_HOSTS" ]]; then
