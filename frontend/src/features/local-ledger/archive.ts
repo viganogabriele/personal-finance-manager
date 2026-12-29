@@ -1105,6 +1105,16 @@ export class LedgerArchive {
       if (used) throw new Error('Category is in use');
       const split = await this.db.getAllAsync<StoredMovement>("SELECT payload FROM movements WHERE payload LIKE '%\"categoryParts\"%'");
       if (split.some(row => movementCategoryIds(readMovement(row)).includes(id))) throw new Error('Category is in use');
+      await this.db.runAsync('DELETE FROM merchant_rules WHERE category_id = ?', id);
+      const preferences = await this.readPreferences();
+      for (const key of ['last_category_expense', 'last_category_income'] as const) {
+        if (preferences[key] === id) await this.db.runAsync('DELETE FROM preferences WHERE key = ?', key);
+      }
+      const interestIds = parseInterestCategories(preferences.interest_categories);
+      if (interestIds.delete(id)) {
+        if (interestIds.size) await this.writePreference('interest_categories', parsePreference('interest_categories', [...interestIds].join(',')));
+        else await this.db.runAsync("DELETE FROM preferences WHERE key = 'interest_categories'");
+      }
       await this.db.runAsync('DELETE FROM categories WHERE id = ?', id);
     });
   }
@@ -1207,7 +1217,8 @@ export class LedgerArchive {
          UNION ALL SELECT 1 FROM savings_goals WHERE account_id = ?
          UNION ALL SELECT 1 FROM reconciliations WHERE account_id = ?
          UNION ALL SELECT 1 FROM forecast_scenarios WHERE account_id = ?
-         LIMIT 1`, id, id, id, id, id,
+         UNION ALL SELECT 1 FROM securities WHERE account_id = ?
+         LIMIT 1`, id, id, id, id, id, id,
       );
       if (rows.length || account.maturityMinor != null || dependentAmount) throw new Error('Different decimals');
     }
@@ -1232,6 +1243,7 @@ export class LedgerArchive {
       await this.db.runAsync('UPDATE movements SET payload = ? WHERE id = ?', JSON.stringify(changed), row.id);
     }
     await this.db.runAsync('UPDATE accounts SET currency = ? WHERE id = ?', next, id);
+    await this.db.runAsync('UPDATE securities SET currency = ? WHERE account_id = ?', next, id);
     // A hand-written rate was for the old currency.
     await this.db.runAsync('DELETE FROM reference_rates WHERE account_id = ?', id);
     await this.assertBalances();
@@ -1397,8 +1409,11 @@ export class LedgerArchive {
           await this.db.runAsync('DELETE FROM reconciliations WHERE movement_id = ?', movement.id);
         }
         const [account, other] = movementAccounts(movement);
+        const keepSecurity = movement.type === 'income' && stored.type === 'income' && movement.accountId === stored.accountId;
         await this.db.runAsync(
-          'UPDATE movements SET account_id = ?, other_account_id = ?, category_id = ?, payload = ?, tag = ? WHERE id = ?',
+          keepSecurity
+            ? 'UPDATE movements SET account_id = ?, other_account_id = ?, category_id = ?, payload = ?, tag = ? WHERE id = ?'
+            : 'UPDATE movements SET account_id = ?, other_account_id = ?, category_id = ?, payload = ?, tag = ?, security_id = NULL WHERE id = ?',
           account, other, categoryId(movement), payload, tag, movement.id,
         );
         await this.stampCreator(movement.id);
@@ -1511,6 +1526,7 @@ export class LedgerArchive {
         );
         if (!current || current.revision !== revision) throw new Error('A selected movement changed');
         let movement = readMovement(current);
+        if (movement.privateTransfer) throw new Error('This movement cannot be edited');
         if (changes.categoryId !== undefined) {
           if (movement.type !== 'expense' && movement.type !== 'income') throw new Error('This movement has no category');
           if (categories[0] && categories[0].type !== movement.type) throw new Error('Category does not match the movement');

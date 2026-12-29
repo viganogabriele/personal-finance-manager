@@ -37,7 +37,11 @@ export function parseFrankfurterRates(input: unknown): ReferenceQuote[] {
   for (const row of input) {
     if (!row || row.base !== 'EUR' || row.quote === 'EUR' || typeof row.quote !== 'string'
         || !Object.hasOwn(currencyDecimals, row.quote) || !Number.isFinite(row.rate)) continue;
-    quotes.push(parseReferenceQuote(row.date, row.quote, String(row.rate), 'frankfurter'));
+    try {
+      quotes.push(parseReferenceQuote(row.date, row.quote, String(row.rate), 'frankfurter'));
+    } catch {
+      continue;
+    }
   }
   if (!quotes.length) throw new Error('No supplementary rates');
   return quotes;
