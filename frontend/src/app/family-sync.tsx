@@ -15,7 +15,7 @@ import { readConnection, savedConnectionOrigin, saveConnection } from '@/feature
 import type { SyncConnection } from '@/features/sync/session';
 import { useLanguage } from '@/i18n/use-language';
 import { Button, Card, CardHeader, Columns, ConfirmDialog, Confirmed, Field, Inset, LoadingState, PageHeader, Screen } from '@/ui/components';
-import { space, type as typography } from '@/ui/theme';
+import { color, space, type as typography } from '@/ui/theme';
 
 export default function FamilySyncScreen() {
   const profile = useProfile();
@@ -92,7 +92,7 @@ function FamilyAdmin({ connection }: { connection: SyncConnection }) {
       <Card key="invite">
         <CardHeader icon="people" title={t('Invita un familiare')} />
         <Text style={typography.body}>{t('Chi riceve l’invito crea un archivio cifrato personale e conserva la propria chiave di recupero.')}</Text>
-        {!!error && <Text accessibilityRole="alert" style={typography.caption}>{error}</Text>}
+        {!!error && <Text accessibilityRole="alert" style={[typography.caption, { color: color.negative }]}>{error}</Text>}
         <Field label={t('Nome per riconoscere l’invito')} value={label} onChangeText={setLabel} maxLength={60}
           placeholder={t('Per esempio, Fratello')} />
         <Button label={t('Crea invito familiare')} icon="plus" fit disabled={busy || !members || !label.trim()}
@@ -202,7 +202,7 @@ function FamilyJoin({ originHint }: { originHint: string }) {
       </Card>,
       <Card key="join">
         <CardHeader icon="insurance" title={t('Accetta l’invito familiare')} />
-        {!!error && <Text accessibilityRole="alert" style={typography.caption}>{error}</Text>}
+        {!!error && <Text accessibilityRole="alert" style={[typography.caption, { color: color.negative }]}>{error}</Text>}
         <Field label={t('Indirizzo del server')} value={origin} onChangeText={setOrigin} autoCapitalize="none" inputMode="url" />
         <Field label={t('Codice dell’invito familiare')} value={code} onChangeText={setCode} autoCapitalize="none"
           autoComplete="off" secureTextEntry />
@@ -219,7 +219,7 @@ function FamilyJoin({ originHint }: { originHint: string }) {
           }} />}
         <Button label={t('Collega archivio familiare')} icon="sync" fit disabled={busy || !origin || !code.trim() || !recovery}
           onPress={() => setConfirm(true)} />
-        <ConfirmDialog title={t('Hai conservato la chiave di recupero?')} confirmLabel={t('Collega archivio familiare')}
+        <ConfirmDialog title={t('Hai conservato la chiave di recupero?')} confirmLabel={t('Collega')}
           body={t('Ti servirà anche per riprovare se l’invito è stato accettato ma la connessione si è interrotta.')}
           icon="insurance" destructive={false} visible={confirm} onClose={() => setConfirm(false)}
           onConfirm={() => { setConfirm(false); void join(); }} />

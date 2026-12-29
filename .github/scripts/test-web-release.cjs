@@ -661,7 +661,7 @@ async function verifySecurities(browser, url) {
 
   await page.goto(url + '/securities');
   await page.getByRole('heading', { name: 'Titoli e dividendi' }).waitFor();
-  await text('Valore titoli lordo · Conto titoli di prova').waitFor();
+  await text('Valore titoli lordo, Conto titoli di prova').waitFor();
   await text('Prima serve un titolo').waitFor();
   await button('Aggiungi titolo').first().click();
   await field('ISIN').fill('IE00B4L5Y983');

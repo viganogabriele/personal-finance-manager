@@ -85,8 +85,8 @@ export default function PeopleScreen() {
               placeholder={t('Per esempio un familiare o un amico')} onSubmitEditing={save} returnKeyType="done" />
             <Text style={type.label}>{t('Colore')}</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              {categoryPalette.map(swatch => (
-                <Pressable key={swatch} accessibilityRole="radio" accessibilityLabel={swatch} accessibilityState={{ selected: swatch === draft.color }}
+              {categoryPalette.map((swatch, index) => (
+                <Pressable key={swatch} accessibilityRole="radio" accessibilityLabel={t('Colore {0}', String(index + 1))} accessibilityState={{ checked: swatch === draft.color }} hitSlop={4}
                   onPress={() => setDraft({ ...draft, color: swatch })}
                   style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: swatch, alignItems: 'center', justifyContent: 'center' }}>
                   {swatch === draft.color && <Icon name="check" size={18} tint={color.onSelected} />}

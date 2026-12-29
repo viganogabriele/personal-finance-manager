@@ -204,7 +204,7 @@ export function AccountDetail({ account, snapshot, archive, refresh, back, openB
       </View>
       {investment && first && first <= end && history.length > 0 && (
         <Text style={type.caption}>
-          {days === 1 ? t('1 giorno osservato') : t('{0} giorni osservati', days)} · {dateWithYear(history[0].date, language, '')}
+          {days === 1 ? t('1 giorno osservato') : t('{0} giorni osservati', days)}, {dateWithYear(history[0].date, language, '')}
           {days > 1 && ` – ${dateWithYear(end, language, '')}`}
         </Text>
       )}

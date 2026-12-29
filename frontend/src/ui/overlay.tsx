@@ -157,6 +157,6 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
   top: { justifyContent: 'flex-start' },
   veil: { backgroundColor: color.veil },
-  sheetSlot: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, justifyContent: 'flex-end' },
-  centerSlot: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
+  sheetSlot: { flex: 1, width: '100%', justifyContent: 'flex-end' },
+  centerSlot: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center' },
 });

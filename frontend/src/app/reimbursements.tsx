@@ -49,6 +49,7 @@ export default function ReimbursementsScreen() {
   const [paymentId, setPaymentId] = useState('');
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [showDeposits, setShowDeposits] = useState(false);
+  const [showAllShares, setShowAllShares] = useState(false);
   const [openShare, setOpenShare] = useState('');
   const [error, setError] = useState<string>();
   const [openFailed, setOpenFailed] = useState(false);
@@ -111,6 +112,7 @@ export default function ReimbursementsScreen() {
     setShareAmount('');
     setTreatment(preferred);
     setShowDeposits(false);
+    setShowAllShares(false);
     nextPayment.current = undefined;
   }
 
@@ -326,7 +328,7 @@ export default function ReimbursementsScreen() {
           body={t('Quando paghi per altri, apri la spesa e scegli «Dividi»: le quote compaiono qui.')} />
       )}
       <View>
-        {relevantShares.map((share, position) => {
+        {(showAllShares ? relevantShares : relevantShares.slice(0, 25)).map((share, position) => {
           const source = index.get(share.expense_id);
           if (source?.type !== 'expense') return null;
           const visual = movementVisual(source, lookup, t);
@@ -387,6 +389,9 @@ export default function ReimbursementsScreen() {
           );
         })}
       </View>
+      {!showAllShares && relevantShares.length > 25 && (
+        <Button label={t('Mostra tutte ({0})', String(relevantShares.length))} variant="ghost" compact onPress={() => setShowAllShares(true)} />
+      )}
     </Card>
   );
 

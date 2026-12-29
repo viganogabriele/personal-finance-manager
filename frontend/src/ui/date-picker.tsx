@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 
@@ -33,7 +33,11 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
   style?: StyleProp<ViewStyle>;
 }) {
   const { t, language } = useLanguage();
-  const [month, setMonth] = useState((highlight?.from ?? value).slice(0, 7));
+  const targetMonth = (highlight?.from ?? value).slice(0, 7);
+  const [month, setMonth] = useState(targetMonth);
+  useEffect(() => {
+    if (/^\d{4}-\d{2}$/.test(targetMonth)) setMonth(targetMonth);
+  }, [targetMonth]);
   const first = new Date(`${month}-01T00:00:00Z`);
   const offset = (first.getUTCDay() + 6) % 7;
   const end = new Date(first);

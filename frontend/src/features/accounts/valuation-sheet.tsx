@@ -76,7 +76,7 @@ export function ValuationSheet({ account, snapshot, archive, onClose, onSaved }:
           </Text>
         )}
         {existing && <Text style={type.caption}>{t('Esiste già un valore in questa data: verrà sostituito.')}</Text>}
-        {failed && <Text accessibilityRole="alert" style={type.caption}>{t('Non sono riuscito a salvare il valore. Riprova.')}</Text>}
+        {failed && <Text accessibilityRole="alert" style={[type.caption, { color: color.negative }]}>{t('Non sono riuscito a salvare il valore. Riprova.')}</Text>}
         <Button label={t('Salva valore')} disabled={saving || !money} onPress={save} />
       </View>
     </Sheet>

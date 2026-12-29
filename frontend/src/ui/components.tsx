@@ -15,6 +15,7 @@ import type { SyncView } from '@/features/sync/status-view';
 import { useSyncView } from '@/features/sync/use-sync-view';
 import { useLanguage } from '@/i18n/use-language';
 
+import { selectedProps } from './a11y';
 import { amountParts } from './format';
 import { Overlay, prefersReducedMotion } from './overlay';
 import { ScrollLockContext } from './sortable';
@@ -45,7 +46,10 @@ type TapProps = Omit<ComponentProps<typeof Pressable>, 'children' | 'style'> & {
 /** Pressable that gives a short spring on touch (native driver, no re-render) and passes everything else to Pressable. */
 export function Tap({ children, style, scale = 0.96, onPressIn, onPressOut, ...props }: TapProps) {
   const [value] = useState(() => new Animated.Value(1));
-  const to = (toValue: number) => Animated.spring(value, { toValue, useNativeDriver: Platform.OS !== 'web', speed: 60, bounciness: 0 }).start();
+  const to = (toValue: number) => {
+    if (prefersReducedMotion()) return;
+    Animated.spring(value, { toValue, useNativeDriver: Platform.OS !== 'web', speed: 60, bounciness: 0 }).start();
+  };
   return (
     <Pressable {...props} onPressIn={event => { to(scale); onPressIn?.(event); }} onPressOut={event => { to(1); onPressOut?.(event); }} style={style}>
       <Animated.View style={{ transform: [{ scale: value }] }}>{children}</Animated.View>
@@ -461,7 +465,7 @@ export function Chip({ label, selected, onPress, icon, tint }: {
   tint?: string;
 }) {
   return (
-    <Tap accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} hitSlop={4}
+    <Tap accessibilityRole="button" {...selectedProps(!!selected)} onPress={onPress} hitSlop={4}
       android_ripple={ripple(selected ? color.onSelected : color.text, selected ? 0.12 : 0.08)} style={rippleClip(radius.pill)}>
       <View style={[styles.chip, selected && styles.chipSelected]}>
         {icon && <Icon name={icon} size={16} tint={selected ? color.onSelected : tint ?? color.textSecondary} />}
@@ -636,7 +640,7 @@ export function ChoiceRow({ title, subtitle, icon, tint, leading, selected, onPr
   onPress: () => void;
 }) {
   return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={title} onPress={onPress} android_ripple={ripple(color.text)}
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: selected }} accessibilityLabel={title} onPress={onPress} android_ripple={ripple(color.text)}
       style={({ pressed }) => [styles.choiceRow, rippleClip(radius.row), pressed && { backgroundColor: color.surfacePressed }, selected && styles.choiceRowSelected]}>
       {leading ?? (icon && <IconBadge icon={icon} tint={tint ?? color.textSecondary} size={36} background={tint ? undefined : color.surfaceRaised} />)}
       <View style={styles.listRowCopy}>

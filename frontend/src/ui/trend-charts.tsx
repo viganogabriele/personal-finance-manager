@@ -76,7 +76,7 @@ export function CumulativeChart({ current, previous, days, budget, projection, h
 }
 
 const styles = StyleSheet.create({
-  axis: { position: 'absolute', left: 0, fontFamily: font.medium, fontSize: 10.5, color: color.textMuted },
+  axis: { position: 'absolute', left: 0, fontFamily: font.medium, fontSize: 11, color: color.textMuted },
   labels: { flexDirection: 'row', justifyContent: 'space-between' },
   label: { fontFamily: font.medium, fontSize: 11, color: color.textMuted },
 });

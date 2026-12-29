@@ -504,7 +504,7 @@ function UpcomingCard({ snapshot, limit }: { snapshot: LedgerSnapshot; limit: nu
   if (!items.length) return null;
   const tomorrow = shiftDay(now, 1);
   const day = (date: string) => date === now ? t('Oggi') : date === tomorrow ? t('Domani') : shortDayLabel(date, language, now.slice(0, 4));
-  const out = [...outgoing].map(([currency, minorUnits]) => formatAmount({ currency, minorUnits: -minorUnits }, language, true)).join(' · ');
+  const out = [...outgoing].map(([currency, minorUnits]) => formatAmount({ currency, minorUnits: -minorUnits }, language, true)).join(', ');
   const more = items.length - limit;
   return (
     <Card>
@@ -517,7 +517,7 @@ function UpcomingCard({ snapshot, limit }: { snapshot: LedgerSnapshot; limit: nu
           return (
             <ListRow key={item.occurrence.id} flat icon={rule.subscription_months ? 'subscription' : income ? 'arrowDown' : 'calendar'}
               tint={income ? color.positive : color.accent} title={rule.name}
-              subtitle={`${day(item.occurrence.date)} · ${item.account.name}${rule.estimated ? ` · ${t('Stimata')}` : ''}`}
+              subtitle={`${day(item.occurrence.date)}, ${item.account.name}${rule.estimated ? `, ${t('Stimata')}` : ''}`}
               right={<Amount value={item.amount} signed tone={income ? 'positive' : undefined} />} href={occurrenceHref(item)} />
           );
         })}

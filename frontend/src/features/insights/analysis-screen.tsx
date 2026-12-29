@@ -259,7 +259,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
           row.amounts.paid !== row.amounts.own ? t('hai pagato {0}', fmt(row.amounts.paid)) : '',
           row.amounts.income > 0n && row.amounts.own > 0n ? t('entrate {0}', fmt(row.amounts.income)) : '',
           t(row.count === 1 ? '1 movimento' : '{0} movimenti', String(row.count)),
-        ].filter(Boolean).join(' · ');
+        ].filter(Boolean).join(', ');
         return (
           <Link key={row.key} href={{ pathname: '/tag', params: { key: row.key } }} asChild>
             <Pressable accessibilityRole="link" accessibilityLabel={`#${row.label}`}>
@@ -305,7 +305,7 @@ function Analysis({ snapshot, budgets, archive, onBudgetsChanged }: {
         <View accessibilityRole="tablist" style={styles.flowSwitch}>
           {(['expense', 'income'] as const).map(value => (
             <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: flow === value }} onPress={() => { setFlow(value); setAllCategories(false); }}
-              hitSlop={6} style={[styles.flowOption, flow === value && styles.flowOptionSelected]}>
+              hitSlop={8} style={[styles.flowOption, flow === value && styles.flowOptionSelected]}>
               <Text style={[styles.flowText, flow === value && { color: color.onSelected }]}>{t(value === 'expense' ? 'Spese' : 'Entrate')}</Text>
             </Pressable>
           ))}

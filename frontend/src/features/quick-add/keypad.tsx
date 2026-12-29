@@ -2,7 +2,7 @@ import { memo, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/ui/icon';
-import { color, font, withAlpha } from '@/ui/theme';
+import { color, font, radius, withAlpha } from '@/ui/theme';
 
 import { calculatorOperators } from './calculator';
 
@@ -55,7 +55,7 @@ export const Keypad = memo(function Keypad({ onKey, onClear, separator, backLabe
 const styles = StyleSheet.create({
   pad: { gap: 6 },
   row: { flexDirection: 'row', gap: 6 },
-  key: { flex: 1, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: color.surfaceRaised },
+  key: { flex: 1, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center', backgroundColor: color.surfaceRaised },
   operatorKey: { backgroundColor: withAlpha(color.accent, 0.14) },
   keyText: { fontFamily: font.medium, fontSize: 24, color: color.text },
 });

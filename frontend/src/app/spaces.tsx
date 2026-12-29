@@ -137,7 +137,7 @@ export default function SpacesScreen() {
       <PageHeader title={t('Spazi condivisi')}
         subtitle={t('Conti in comune con chi scegli tu, sul tuo server. I conti che non sposti restano solo tuoi.')} back={back} />
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-      {!!notice && <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text>}
+      {!!notice && <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>}
       {snapshot?.spaceIdentities.filter(item => item.awaiting && !spaces.some(space => space.id === item.spaceId)).map(item => (
         <Card key={item.spaceId}>
           <CardHeader icon="people" title={t('Invito accettato')} />
@@ -215,7 +215,7 @@ function SpaceDetail({ snapshot, spaceId, spaces, select, busy, run, ask, demo, 
     : !identity ? { icon: 'sync', tint: color.textSecondary, text: t('Questo dispositivo non è collegato allo spazio: le modifiche arrivano dai tuoi altri dispositivi con la sincronizzazione personale.') }
     : !identity.linked ? { icon: 'note', tint: color.textSecondary, text: demo ? t('Spazio di esempio: vive solo su questo dispositivo.') : t('Spazio solo su questo dispositivo.') }
     : identity.pending ? { icon: 'sync', tint: color.warning, text: t('Modifiche in attesa di invio al server.') }
-    : { icon: 'check', tint: color.positive, text: t('Sincronizzato con il server · revisione {0}', identity.revision) };
+    : { icon: 'check', tint: color.positive, text: t('Sincronizzato con il server, revisione {0}', identity.revision) };
 
   const overview = (
     <Card key="overview">

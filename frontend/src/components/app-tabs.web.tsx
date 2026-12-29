@@ -16,6 +16,7 @@ import { useLayout } from '@/ui/components';
 import { haptic } from '@/ui/haptics';
 import { Icon } from '@/ui/icon';
 import type { IconName } from '@/ui/icon';
+import { prefersReducedMotion } from '@/ui/overlay';
 import { sections, tabSections } from '@/ui/navigation/sections';
 import { color, elevation, font, radius, size } from '@/ui/theme';
 
@@ -75,7 +76,7 @@ export default function AppTabs() {
         style={[styles.plusWrap, { bottom: bottom + BAR_HEIGHT + PLUS_RISE - PLUS, left: screen / 2 - PLUS / 2 }, desktop && styles.hidden]}>
         <Pressable accessibilityRole="link" accessibilityLabel={t('Nuova spesa')} accessibilityHint={t('Tieni premuto per altri modi di aggiungere')}
           onPress={() => { haptic.tap(); router.push(defaultSource.route as Href); }} onLongPress={openMenu} delayLongPress={350}
-          style={({ pressed }) => [styles.plus, pressed && styles.pressed]}>
+          style={({ pressed }) => [styles.plus, pressed && !prefersReducedMotion() && styles.pressed]}>
           <LinearGradient colors={[color.accentFrom, color.accentTo]} start={{ x: 0.15, y: 0 }} end={{ x: 0.85, y: 1 }} style={StyleSheet.absoluteFill} />
           <View style={menu && styles.rotated}><Icon name="plus" size={28} tint={color.onAccent} /></View>
         </Pressable>
@@ -100,7 +101,7 @@ function TabButton({ label, icon, isFocused, onPress, ...props }: ButtonProps) {
     <Pressable {...props} onPress={event => { if (!isFocused) haptic.select(); onPress?.(event); }}
       accessibilityRole={Platform.OS === 'web' ? 'link' : 'tab'} accessibilityLabel={label}
       accessibilityState={{ selected: isFocused }} aria-current={isFocused ? 'page' : undefined}
-      style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.tab, pressed && !prefersReducedMotion() && styles.pressed]}>
       <View style={[styles.tabIcon, isFocused && styles.tabIconActive]}>
         <Icon name={icon} size={21} tint={isFocused ? color.onSelected : color.textSecondary} />
       </View>

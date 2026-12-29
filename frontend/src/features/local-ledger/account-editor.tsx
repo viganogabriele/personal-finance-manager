@@ -173,7 +173,7 @@ export function AccountEditor({ account, snapshot, archive, visible = true, clos
           {colorChoices.map((tint, index) => {
             const selected = look.color.toLowerCase() === tint.toLowerCase();
             return (
-              <Pressable key={tint} accessibilityRole="radio" accessibilityLabel={t('Colore {0}', String(index + 1))} accessibilityState={{ selected }}
+              <Pressable key={tint} accessibilityRole="radio" accessibilityLabel={t('Colore {0}', String(index + 1))} accessibilityState={{ checked: selected }} hitSlop={4}
                 onPress={() => setLook(current => ({ ...current, color: tint }))} style={[styles.swatchRing, selected && { borderColor: tint }]}>
                 <View style={[styles.swatch, { backgroundColor: tint }]}>{selected && <Icon name="check" size={14} tint={color.onSelected} />}</View>
               </Pressable>

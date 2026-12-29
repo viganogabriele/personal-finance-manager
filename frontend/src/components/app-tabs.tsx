@@ -15,6 +15,7 @@ import { useLanguage } from '@/i18n/use-language';
 import { useLayout } from '@/ui/components';
 import { haptic } from '@/ui/haptics';
 import { Icon, icons } from '@/ui/icon';
+import { prefersReducedMotion } from '@/ui/overlay';
 import { tabSections } from '@/ui/navigation/sections';
 import type { SectionId } from '@/ui/navigation/sections';
 import { color, elevation, font, radius, scheme, withAlpha } from '@/ui/theme';
@@ -88,7 +89,7 @@ function AddButton() {
       onPress={() => { haptic.tap(); router.push(defaultSource.route as Href); }} onLongPress={openMenu} delayLongPress={350}
       android_ripple={android ? { color: withAlpha(color.onAccent, 0.24), foreground: true } : undefined}
       style={({ pressed }) => [styles.plus, android && styles.plusAndroid, !android && !liquidGlass && styles.shadow,
-        pressed && !android && !liquidGlass && styles.pressed]}>
+        pressed && !android && !liquidGlass && !prefersReducedMotion() && styles.pressed]}>
       {!liquidGlass && (
         <LinearGradient colors={[color.accentFrom, color.accentTo]} start={{ x: 0.15, y: 0 }} end={{ x: 0.85, y: 1 }} style={StyleSheet.absoluteFill} />
       )}
@@ -99,7 +100,7 @@ function AddButton() {
     <Pressable accessibilityRole="button" accessibilityLabel={t('Altri modi di aggiungere')} onPress={openMenu} hitSlop={4}
       android_ripple={android ? { color: withAlpha(color.text, 0.16), foreground: true } : undefined}
       style={({ pressed }) => [styles.secondary, !liquidGlass && styles.secondarySolid, android && styles.secondaryAndroid,
-        pressed && !android && !liquidGlass && styles.pressed]}>
+        pressed && !android && !liquidGlass && !prefersReducedMotion() && styles.pressed]}>
       <Icon name="chevronDown" size={14} tint={color.text} />
     </Pressable>
   );

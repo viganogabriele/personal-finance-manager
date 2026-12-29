@@ -67,6 +67,7 @@ export function Picker<T extends string>({ visible, onClose, title, options, val
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const searchable = searchOverride ?? options.length > searchFrom;
 
   // The search starts empty every time the picker opens.
@@ -120,9 +121,9 @@ export function Picker<T extends string>({ visible, onClose, title, options, val
   );
 
   const search = searchable && (
-    <View style={styles.search}>
+    <View style={[styles.search, searchFocused && styles.searchFocused]}>
       <Icon name="search" size={16} tint={color.textSecondary} />
-      <TextInput value={query} onChangeText={setQuery} autoFocus={desktop} autoCorrect={false} placeholder={searchPlaceholder ?? t('Cerca')}
+      <TextInput value={query} onChangeText={setQuery} onFocus={() => setSearchFocused(true)} onBlur={() => setSearchFocused(false)} autoFocus={desktop} autoCorrect={false} placeholder={searchPlaceholder ?? t('Cerca')}
         accessibilityLabel={searchPlaceholder ?? t('Cerca')} placeholderTextColor={color.textMuted} style={styles.searchInput} />
       {!!query && (
         <Pressable accessibilityRole="button" accessibilityLabel={t('Cancella ricerca')} onPress={() => setQuery('')} hitSlop={8}>
@@ -327,6 +328,7 @@ const styles = StyleSheet.create({
   close: { width: 32, height: 32, borderRadius: 16, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   search: { minHeight: 44, borderRadius: 14, backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.border, paddingHorizontal: 12,
     flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 2 },
+  searchFocused: { borderColor: color.accent },
   /** The focus is shown by the field's box, not by the browser outline inside it. */
   searchInput: { flex: 1, minHeight: 42, color: color.text, fontFamily: font.regular, fontSize: 15, outlineStyle: 'none' } as object,
   section: { fontFamily: font.semibold, fontSize: 11.5, letterSpacing: 0.4, textTransform: 'uppercase', color: color.textMuted,

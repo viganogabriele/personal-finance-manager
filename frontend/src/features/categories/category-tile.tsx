@@ -7,6 +7,7 @@ import { Amount } from '@/ui/components';
 import { Icon } from '@/ui/icon';
 import type { IconName } from '@/ui/icon';
 import { color, elevation, font, kpiInk, radius, withAlpha } from '@/ui/theme';
+import { prefersReducedMotion } from '@/ui/overlay';
 
 import type { CategoryAppearance } from './appearance';
 
@@ -35,9 +36,11 @@ export function CategoryTile({ label, look, amount, dashed, editing, muted, role
   style?: StyleProp<ViewStyle>;
 }) {
   const [width, setWidth] = useState(0);
-  // Long single words ("Abbigliamento") shrink a little instead of breaking in the middle.
+  // Long single words ("Abbigliamento") tighten slightly instead of breaking in the middle.
   const longest = Math.max(...label.split(/\s+/).map(word => word.length));
-  const fontSize = width ? Math.max(10, Math.min(12, Math.floor((width - 6) / (longest * 0.56) * 2) / 2)) : 12;
+  const ideal = width ? (width - 4) / (longest * 0.56) : 12;
+  const fontSize = width ? Math.max(11, Math.min(12, Math.floor(ideal * 2) / 2)) : 12;
+  const tight = width > 0 && ideal < 11;
   const tint = muted ? color.textMuted : look.color;
   const body = (
     <>
@@ -50,7 +53,7 @@ export function CategoryTile({ label, look, amount, dashed, editing, muted, role
           </View>
         )}
       </View>
-      <Text numberOfLines={2} style={[styles.label, { fontSize, lineHeight: fontSize + 3 }, muted && { color: color.textSecondary }]}>
+      <Text numberOfLines={2} style={[styles.label, { fontSize, lineHeight: fontSize + 3 }, tight && { letterSpacing: -0.35 }, muted && { color: color.textSecondary }]}>
         {label || ' '}
       </Text>
       {amount && <Amount size={12.5} value={amount} />}
@@ -64,7 +67,7 @@ export function CategoryTile({ label, look, amount, dashed, editing, muted, role
       accessibilityActions={onMove && moveLabels ? [{ name: 'moveUp', label: moveLabels.back }, { name: 'moveDown', label: moveLabels.forward }] : undefined}
       onAccessibilityAction={onMove ? event => onMove(event.nativeEvent.actionName === 'moveUp' ? -1 : 1) : undefined}
       onLayout={event => setWidth(event.nativeEvent.layout.width)}
-      style={({ pressed, hovered }) => [styles.tile, (pressed || hovered) && styles.tileHover, pressed && styles.tilePressed, style]}>
+      style={({ pressed, hovered }) => [styles.tile, (pressed || hovered) && styles.tileHover, pressed && !prefersReducedMotion() && styles.tilePressed, style]}>
       {body}
     </Pressable>
   );

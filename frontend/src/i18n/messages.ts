@@ -2255,6 +2255,10 @@ const english: Readonly<Record<string, string>> = {
   "Resta nella demo": "Stay in demo",
   "BCE": "ECB",
   "Data operazione;ISIN;Titolo;Operazione;Quantità;Prezzo;Importo;Valuta": "Trade date;ISIN;Name;Type;Quantity;Price;Amount;Currency",
+  "Valore titoli lordo, {0}": "Gross securities value, {0}",
+  "Sincronizzato con il server, revisione {0}": "Synced with the server, revision {0}",
+  "Icona {0}": "Icon {0}",
+  "Collega": "Connect",
 };
 
 export function translate(language: Language, message: string, ...values: (string | number)[]) {
