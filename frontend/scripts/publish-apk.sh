@@ -20,14 +20,35 @@ fi
 
 install -d -m 0755 -- "$destination/shared"
 dest="$destination/shared/android"
-tmp="$(mktemp -d "$destination/shared/.android.tmp-XXXXXXXX")"
-trap 'rm -rf -- "$tmp"' EXIT
+stamp="$(date -u +%Y%m%d%H%M%S)"
+next_name=".android-release-${stamp}-$$"
+next="$destination/shared/$next_name"
+tmp_link="$destination/shared/.android.next.$$"
+trap 'rm -rf -- "$next" "$tmp_link"' EXIT
 
-cp -a -- "$src/." "$tmp/"
-chmod 0755 -- "$tmp"
-chmod -R a+rX -- "$tmp"
-rm -rf -- "$dest"
-mv -T -- "$tmp" "$dest"
+install -d -m 0755 -- "$next"
+cp -a -- "$src/." "$next/"
+chmod -R a+rX -- "$next"
+ln -s -- "$next_name" "$tmp_link"
+
+previous=""
+if [[ -L "$dest" ]]; then
+  previous="$(readlink -f -- "$dest" || true)"
+  mv -Tf -- "$tmp_link" "$dest"
+  trap - EXIT
+  if [[ -n "$previous" && "$previous" != "$next" && "$previous" == "$destination/shared/"* ]]; then
+    rm -rf -- "$previous"
+  fi
+else
+  # First migration from a plain directory to an atomic symlink swap.
+  backup="$destination/shared/.android-prev.$$"
+  if [[ -e "$dest" ]]; then
+    mv -T -- "$dest" "$backup"
+  fi
+  mv -T -- "$tmp_link" "$dest"
+  trap - EXIT
+  rm -rf -- "$backup"
+fi
 
 # Link the shared folder into the active release. Releases published before this layout had a real
 # android/ folder inside the release: replace it with the link.

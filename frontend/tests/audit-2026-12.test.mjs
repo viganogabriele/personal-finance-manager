@@ -280,3 +280,10 @@ test('Audit #31: sync-contract validateState accepts receipt draft source', () =
     }],
   }));
 });
+
+test('Audit #4: Android system plugin disables android:allowBackup', async () => {
+  const { addShareIntentFilters } = await import('../plugins/with-android-system.js');
+  const manifest = { manifest: { application: [{ $: {}, activity: [{ $: { 'android:name': '.MainActivity' } }] }] } };
+  const result = addShareIntentFilters(manifest);
+  assert.equal(result.manifest.application[0].$['android:allowBackup'], 'false');
+});

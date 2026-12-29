@@ -266,6 +266,7 @@ export class SpaceStore {
   linkOwnerDevice(deviceToken: string, input: { spaceId?: unknown; token?: unknown }) {
     const spaceId = uuidOf(input.spaceId, 'invalid_space');
     const ownerToken = token(input.token);
+    if (ownerToken === deviceToken) throw new SyncError(400, 'invalid_space_credential');
     return this.transaction(async client => {
       const device = await this.personalDevice(client, deviceToken);
       const [space] = (await client.query<Space>('SELECT * FROM quadra_spaces WHERE id = $1 FOR UPDATE', [spaceId])).rows;
@@ -450,6 +451,12 @@ export class SpaceStore {
     const role = invitedRole(input.role);
     const claimDigest = digest(token(input.claim, 'invalid_space_invite'));
     return this.withOwner(value, async (client, space) => {
+      const { rows: [pending] } = await client.query<{ count: string }>(
+        `SELECT COUNT(*)::text AS count FROM quadra_space_members
+         WHERE space_id = $1 AND status = 'invited' AND expires_at > clock_timestamp()`,
+        [space.id],
+      );
+      if (Number(pending?.count ?? 0) >= 20) throw new SyncError(429, 'too_many_invites');
       const created = await client.query<{ expires_at: Date }>(
         `INSERT INTO quadra_space_members (id, space_id, role, status, claim_digest, expires_at)
          VALUES ($1, $2, $3, 'invited', $4, clock_timestamp() + interval '24 hours')

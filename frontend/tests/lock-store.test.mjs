@@ -116,3 +116,17 @@ test('delay 0 locks immediately on appHidden, and backgrounding during auth stil
   phone.appVisible(70_000);
   assert.equal(phone.getLock().locked, true);
 });
+
+test('Audit #33: Web PIN lockout counter stays synced across two open tabs', async () => {
+  let storage = null;
+  const random = buf => buf.fill(7);
+  const tab1 = createLockStore({ read: () => storage, write: v => { storage = v; }, deviceAuth: false, authenticate: async () => false, random });
+  await tab1.saveLockCode('246810');
+  const tab2 = createLockStore({ read: () => storage, write: v => { storage = v; }, deviceAuth: false, authenticate: async () => false, random });
+
+  // Exhaust 5 failed tries in tab 1 -> triggers lockout.
+  for (let i = 0; i < 5; i++) await tab1.checkLockCode('000000', 1000);
+  const blocked = await tab2.checkLockCode('246810', 1500);
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.waitUntil > 1500);
+});
