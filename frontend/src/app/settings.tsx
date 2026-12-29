@@ -132,7 +132,7 @@ export default function SettingsScreen() {
 
   return (
     <Screen tabBar={false}>
-      <PageHeader title={t('Impostazioni')} back={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+      <PageHeader title={t('Impostazioni')} back={desktop ? undefined : () => (router.canGoBack() ? router.back() : router.replace('/'))} />
       {state.status === 'error' && (
         <ArchiveStatus status="error" onRetry={retry} />
       )}

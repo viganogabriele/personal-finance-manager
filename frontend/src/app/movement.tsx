@@ -754,13 +754,13 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
       onPress={() => setPanel('parts')} style={[styles.splitSummary, !split.parts && { borderColor: withAlpha(color.negative, 0.5) }]}>
       <IconStack items={partLooks.map(look => ({ icon: look.icon, tint: look.color }))} size={22} base={color.surfaceInset} />
       <Text numberOfLines={1} style={[typography.caption, { flex: 1, color: split.parts ? color.textSecondary : color.negative }]}>
-        {split.parts ? parts.map((part, index) => `${partCategory(part.categoryId)?.name ?? '?'} ${amountInput({ currency, minorUnits: split.amounts[index]! })}`).join(' · ')
+        {split.parts ? parts.map((part, index) => `${partCategory(part.categoryId)?.name ?? '?'} ${amountInput({ currency, minorUnits: split.amounts[index]! })}`).join(', ')
           : splitProblemText()}
       </Text>
       <Text style={styles.splitLink}>{t('Cambia')}</Text>
     </Pressable>
   ) : (
-    <Pressable accessibilityRole="button" accessibilityLabel={t('Dividi per categoria')} onPress={startSplit} hitSlop={6} style={styles.splitAction}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Dividi per categoria')} onPress={startSplit} hitSlop={8} style={styles.splitAction}>
       <Icon name="grid" size={14} tint={color.textSecondary} />
       <Text style={styles.splitLink}>{t('Dividi per categoria')}</Text>
     </Pressable>
@@ -824,7 +824,7 @@ export function MovementScreen({ receipt }: { receipt?: ReceiptReview }) {
           placeholderTextColor={color.textMuted} accessibilityLabel={t('Scrivi la spesa')} accessibilityHint={t('Compila la card mentre scrivi; non salva da sola.')}
           autoCapitalize="none" autoCorrect={false} returnKeyType="done" style={styles.noteInput} />
         {!!phrase && (
-          <Pressable accessibilityRole="button" accessibilityLabel={t('Cancella la frase')} hitSlop={8} onPress={() => applyPhrase('')}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('Cancella la frase')} hitSlop={15} onPress={() => applyPhrase('')}>
             <Icon name="close" size={14} tint={color.textSecondary} />
           </Pressable>
         )}

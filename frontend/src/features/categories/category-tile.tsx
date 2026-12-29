@@ -37,7 +37,7 @@ export function CategoryTile({ label, look, amount, dashed, editing, muted, role
   const [width, setWidth] = useState(0);
   // Long single words ("Abbigliamento") shrink a little instead of breaking in the middle.
   const longest = Math.max(...label.split(/\s+/).map(word => word.length));
-  const fontSize = width ? Math.max(10, Math.min(12, Math.floor((width - 6) / (longest * 0.56) * 2) / 2)) : 12;
+  const fontSize = width ? Math.max(11, Math.min(12, Math.floor((width - 6) / (longest * 0.56) * 2) / 2)) : 12;
   const tint = muted ? color.textMuted : look.color;
   const body = (
     <>

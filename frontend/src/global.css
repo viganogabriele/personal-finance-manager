@@ -2,3 +2,15 @@
 @media (min-width: 1024px) {
   #quadra-tabbar, #quadra-fab { display: none !important; }
 }
+
+/* Visible keyboard focus ring (DESIGN.md -> Accessibilità). */
+:focus-visible {
+  outline: 2px solid #A99BFF;
+  outline-offset: 2px;
+}
+
+@media (prefers-color-scheme: light) {
+  :focus-visible {
+    outline-color: #6A58E0;
+  }
+}

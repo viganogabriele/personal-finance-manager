@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { canShift, isCurrent, periodLabel, resolvePeriod, shiftSelection } from '@/features/period/period';
@@ -178,21 +178,29 @@ export function PeriodPanel({ visible, onClose, anchor, value, onChange, firstYe
   const position = (() => {
     if (!desktop || !anchor) return undefined;
     const left = Math.max(16, Math.min(anchor.x, window.width - panelWidth - 16));
-    return { left, top: anchor.y + anchor.height + 10, tip: Math.max(18, Math.min(panelWidth - 30, anchor.x + 22 - left)) };
+    const maxHeight = Math.max(320, window.height - 32);
+    const below = anchor.y + anchor.height + 10;
+    const fitsBelow = window.height - below >= 420;
+    const top = fitsBelow ? below : Math.max(16, Math.min(below, window.height - Math.min(600, maxHeight) - 16));
+    return { left, top, maxHeight: Math.max(300, window.height - top - 16), tip: fitsBelow ? Math.max(18, Math.min(panelWidth - 30, anchor.x + 22 - left)) : undefined };
   })();
 
   return (
     <Overlay visible={visible} onClose={onClose} variant={desktop ? (position ? 'popover' : 'center') : 'sheet'} closeLabel={t('Chiudi')}>
       {desktop ? (
         <View accessibilityViewIsModal role="dialog" aria-label={t('Periodo')}
-          style={[styles.popover, position ? { left: position.left, top: position.top } : styles.window]}>
-          {position && <View pointerEvents="none" style={[styles.tip, { left: position.tip }]} />}
-          {body}
+          style={[styles.popover, position ? { left: position.left, top: position.top, maxHeight: position.maxHeight } : [styles.window, { maxHeight: Math.max(320, window.height - 32) }]]}>
+          {position?.tip !== undefined && <View pointerEvents="none" style={[styles.tip, { left: position.tip }]} />}
+          <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+            {body}
+          </ScrollView>
         </View>
       ) : (
-        <View accessibilityViewIsModal role="dialog" aria-label={t('Periodo')} style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
+        <View accessibilityViewIsModal role="dialog" aria-label={t('Periodo')} style={[styles.sheet, { maxHeight: '92%', paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
           <View style={styles.grab} />
-          {body}
+          <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+            {body}
+          </ScrollView>
         </View>
       )}
     </Overlay>
@@ -211,8 +219,12 @@ function Chooser({ draft, today, earliest, rangeStart, setRangeStart, pick }: {
   const { t, language } = useLanguage();
   const current = resolvePeriod(draft);
   const thisYear = Number(today.slice(0, 4));
-  const [year, setYear] = useState(Number((draft.mode === 'all' ? today : draft.anchor).slice(0, 4)));
+  const anchorYear = Number((draft.mode === 'all' ? today : draft.anchor).slice(0, 4));
+  const [year, setYear] = useState(anchorYear);
   const [yearsEnd, setYearsEnd] = useState(thisYear + 1);
+  useEffect(() => {
+    if (Number.isFinite(anchorYear)) setYear(anchorYear);
+  }, [anchorYear]);
   const same = (next: PeriodSelection) => JSON.stringify(resolvePeriod(next)) === JSON.stringify(current) && next.mode === draft.mode;
   const last = (days: number): PeriodSelection => ({ ...draft, mode: 'range', anchor: shiftDay(today, -(days - 1)), range: { from: shiftDay(today, -(days - 1)), to: today } });
   const month = (offset: number) => {
@@ -303,7 +315,7 @@ function Chooser({ draft, today, earliest, rangeStart, setRangeStart, pick }: {
         {shortcuts.map(item => {
           const selected = !rangeStart && same(item.value);
           return (
-            <Pressable key={item.label} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected }}
+            <Pressable key={item.label} accessibilityRole="button" accessibilityLabel={item.label} {...selectedProps(selected)}
               onPress={() => { setRangeStart(undefined); pick(item.value); }}
               style={({ hovered, pressed }) => [styles.shortcut, (hovered || pressed) && styles.shortcutHover, selected && styles.shortcutSelected]}>
               <Text numberOfLines={1} style={[styles.shortcutText, selected && { color: color.onSelected }]}>{item.label}</Text>
@@ -388,7 +400,7 @@ const styles = StyleSheet.create({
   modeHover: { backgroundColor: color.surfacePressed },
   modeSelected: { backgroundColor: color.surfacePressed, boxShadow: elevation.card },
   modeText: { fontFamily: font.semibold, fontSize: 13, color: color.textSecondary },
-  shortcuts: { flexDirection: 'row', gap: 6, minHeight: 34 },
+  shortcuts: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, minHeight: 34 },
   shortcut: { minHeight: 34, paddingHorizontal: 12, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: color.surfaceRaised,
     borderWidth: 1, borderColor: color.border },
   shortcutHover: { backgroundColor: color.surfacePressed },

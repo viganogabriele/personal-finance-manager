@@ -262,7 +262,7 @@ export default function ForecastScreen() {
         return (
         <Card key={item.id} style={selected?.id === item.id && styles.selected}>
           <ListRow icon={item.rule.subscription_months ? 'subscription' : 'calendar'}
-            title={item.rule.name} subtitle={allAccounts ? `${dateLabel(item.date)} · ${itemAccount.name}` : dateLabel(item.date)}
+            title={item.rule.name} subtitle={allAccounts ? `${dateLabel(item.date)}, ${itemAccount.name}` : dateLabel(item.date)}
             right={<Amount value={{
               currency: itemAccount.currency, minorUnits: item.amountMinor * (item.rule.kind === 'expense' ? -1 : 1),
             }} signed tone="auto" />}

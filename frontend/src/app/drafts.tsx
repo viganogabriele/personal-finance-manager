@@ -55,7 +55,7 @@ export default function DraftsScreen() {
 
   const header = (
     <PageHeader title={t('Da rivedere')} subtitle={t('Pagamenti da confermare: non cambiano i saldi finché non li registri')}
-      back={() => (router.canGoBack() ? router.back() : router.dismissTo('/movements'))} />
+      back={desktop ? undefined : () => (router.canGoBack() ? router.back() : router.dismissTo('/movements'))} />
   );
 
   if (state.status === 'error' || queueState.status === 'error') {

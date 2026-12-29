@@ -164,7 +164,7 @@ export function Bars({ points, height = 150, onSelect, selected, primaryColor = 
             const active = selected === point.key;
             const dim = selected && !active;
             return (
-              <Pressable key={point.key} disabled={!onSelect} onPress={() => onSelect?.(point.key)} accessibilityLabel={point.label}
+              <Pressable key={point.key} disabled={!onSelect} accessibilityRole={onSelect ? 'button' : undefined} onPress={() => onSelect?.(point.key)} accessibilityLabel={point.label}
                 style={[styles.barSlot, { gap: dense ? 1 : 3 }]}>
                 {point.secondary !== undefined && (
                   <View style={[styles.bar, { height: Math.max(point.secondary > 0 ? 3 : 0, (point.secondary / max) * (height - 4) * grow),
@@ -209,9 +209,9 @@ const styles = StyleSheet.create({
   axis: { ...StyleSheet.absoluteFill, justifyContent: 'space-between' },
   axisRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   axisLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: color.border },
-  axisValue: { fontFamily: font.regular, fontSize: 10, color: color.textMuted, width: 44 },
-  axisText: { fontFamily: font.regular, fontSize: 10, color: color.textMuted, width: 28 },
+  axisValue: { fontFamily: font.regular, fontSize: 11, color: color.textMuted, width: 44 },
+  axisText: { fontFamily: font.regular, fontSize: 11, color: color.textMuted, width: 28 },
   labels: { flexDirection: 'row', gap: 3, justifyContent: 'space-between' },
   denseLabel: { width: undefined, minWidth: 14, textAlign: 'center' },
-  label: { flex: 1, width: undefined, textAlign: 'center', fontSize: 10 },
+  label: { flex: 1, width: undefined, textAlign: 'center', fontSize: 11 },
 });

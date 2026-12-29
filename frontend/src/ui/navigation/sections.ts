@@ -33,7 +33,7 @@ export const sections: readonly Section[] = [
     mobile: { kind: 'tab', order: 1 }, desktop: { group: 'main', order: 1 } },
   { id: 'accounts', label: 'Conti', icon: 'wallet', href: '/accounts', tab: 'accounts', paths: ['/accounts', '/account'],
     mobile: { kind: 'tab', order: 2 }, desktop: { group: 'main', order: 2 } },
-  { id: 'investments', label: 'Investimenti', icon: 'chartUp', href: '/investments', paths: ['/investments'],
+  { id: 'investments', label: 'Investimenti', icon: 'chartUp', href: '/investments', paths: ['/investments', '/securities'],
     mobile: { kind: 'accounts-switch' }, desktop: { group: 'main', order: 2.5 }, optional: 'investments' },
   { id: 'movements', label: 'Movimenti', icon: 'list', href: '/movements', tab: 'movements', paths: ['/movements'],
     mobile: { kind: 'tab', order: 4 }, desktop: { group: 'main', order: 3 } },
@@ -42,9 +42,10 @@ export const sections: readonly Section[] = [
   { id: 'commitments', label: 'Impegni', icon: 'commitments', href: '/commitments',
     paths: ['/commitments', '/reimbursements', '/debts', '/subscriptions', '/person', '/people'],
     mobile: { kind: 'home-link' }, desktop: { group: 'main', order: 5 } },
-  { id: 'review', label: 'Da rivedere', icon: 'inbox', href: '/drafts', paths: ['/drafts'],
+  { id: 'review', label: 'Da rivedere', icon: 'inbox', href: '/drafts', paths: ['/drafts', '/draft'],
     mobile: { kind: 'header' }, desktop: { group: 'tools', order: 1 }, badge: 'pendingDrafts', hideWhenEmpty: true },
-  { id: 'settings', label: 'Impostazioni', icon: 'settings', href: '/settings', paths: ['/settings', '/categories', '/import', '/archive', '/backup-guide', '/sync'],
+  { id: 'settings', label: 'Impostazioni', icon: 'settings', href: '/settings',
+    paths: ['/settings', '/categories', '/import', '/archive', '/backup-guide', '/sync', '/tags', '/tag', '/apple-pay', '/android-download', '/family-sync', '/key-rotation', '/spaces'],
     mobile: { kind: 'header' }, desktop: { group: 'footer', order: 1 } },
 ];
 

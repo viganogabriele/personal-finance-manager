@@ -206,7 +206,7 @@ function EditorForm({ target, category, snapshot, archive, onChanged, onClose }:
             const selected = look.icon === item;
             return (
               <View key={item} style={[styles.slot, { width: iconSlot }]}>
-                <Pressable accessibilityRole="radio" accessibilityLabel={item} accessibilityState={{ selected }} aria-checked={selected}
+                <Pressable accessibilityRole="radio" accessibilityLabel={t('Icona {0}', String(categoryIcons.indexOf(item) + 1))} accessibilityState={{ checked: selected }} hitSlop={4}
                   onPress={() => setIcon(item)}
                   style={({ hovered }) => [styles.iconChoice, !desktop && styles.iconChoiceSmall, hovered && !selected && styles.choiceHover, selected && { backgroundColor: look.color }]}>
                   <Icon name={item} size={18} tint={selected ? color.onSelected : color.textSecondary} />
@@ -220,11 +220,11 @@ function EditorForm({ target, category, snapshot, archive, onChanged, onClose }:
       <View style={styles.section}>
         <Text style={type.label}>{t('Colore')}</Text>
         <View style={styles.swatches}>
-          {categoryPalette.map(swatch => {
+          {categoryPalette.map((swatch, index) => {
             const selected = look.color === swatch;
             return (
               <View key={swatch} style={[styles.slot, styles.colorCell]}>
-                <Pressable accessibilityRole="radio" accessibilityLabel={swatch} accessibilityState={{ selected }} aria-checked={selected}
+                <Pressable accessibilityRole="radio" accessibilityLabel={t('Colore {0}', String(index + 1))} accessibilityState={{ checked: selected }} hitSlop={5}
                   onPress={() => setTint(swatch)} style={[styles.colorRing, !desktop && styles.colorRingSmall, selected && { borderColor: swatch }]}>
                   <View style={[styles.colorChoice, !desktop && styles.colorChoiceSmall, { backgroundColor: swatch }]}>
                     {selected && <Icon name="check" size={14} tint={color.onSelected} />}

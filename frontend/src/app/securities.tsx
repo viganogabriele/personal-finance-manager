@@ -333,11 +333,11 @@ export default function SecuritiesScreen() {
         </View>
       )}
       <View style={styles.summary}>
-        <Text style={typography.label}>{t('Valore titoli lordo · {0}', account.name)}</Text>
+        <Text style={typography.label}>{t('Valore titoli lordo, {0}', account.name)}</Text>
         <Amount size={34} value={{ currency: account.currency, minorUnits: totalMinor }} />
         <Text style={typography.caption}>
           {holdings.length === 1 ? t('1 titolo') : t('{0} titoli', holdings.length)}
-          {unpriced ? ` · ${unpriced === 1 ? t('1 senza prezzo') : t('{0} senza prezzo', unpriced)}` : ''}
+          {unpriced ? `, ${unpriced === 1 ? t('1 senza prezzo') : t('{0} senza prezzo', unpriced)}` : ''}
         </Text>
       </View>
       {holdings.length === 0 ? (
@@ -500,14 +500,14 @@ export default function SecuritiesScreen() {
               <View key={row.line} style={styles.previewRow}>
                 <IconBadge icon={look.icon} tint={look.tint} size={32} />
                 <View style={styles.grow}>
-                  <Text numberOfLines={3} style={typography.bodyStrong}>{t(look.label)} · {row.name}</Text>
+                  <Text numberOfLines={3} style={typography.bodyStrong}>{t(look.label)}, {row.name}</Text>
                   <Text numberOfLines={2} style={typography.caption}>
                     {dateWithYear(row.date, language, currentYear)}
                     {row.action === 'buy' || row.action === 'sell'
-                      ? ` · ${t('{0} quote', formatQuantityMicros(row.quantityMicros, language))}${row.priceMicros !== null ? ` × ${formatPriceMicros(row.priceMicros, row.currency, language)}` : ''}`
-                      : nettedInto !== undefined ? ` · ${t('sottratta dal dividendo')}`
-                        : taxMinor ? ` · ${t('netto della ritenuta')}`
-                          : cost ? ` · ${t('spesa del conto')}` : ''}
+                      ? `, ${t('{0} quote', formatQuantityMicros(row.quantityMicros, language))}${row.priceMicros !== null ? ` × ${formatPriceMicros(row.priceMicros, row.currency, language)}` : ''}`
+                      : nettedInto !== undefined ? `, ${t('sottratta dal dividendo')}`
+                        : taxMinor ? `, ${t('netto della ritenuta')}`
+                          : cost ? `, ${t('spesa del conto')}` : ''}
                   </Text>
                 </View>
                 <Amount value={{ currency: row.currency, minorUnits: cost ? -row.amountMinor : row.action === 'dividend' ? row.amountMinor - (taxMinor ?? 0) : row.amountMinor }}

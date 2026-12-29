@@ -9,6 +9,7 @@ import { useLanguage } from '@/i18n/use-language';
 import { amountParts } from './format';
 import { Icon } from './icon';
 import type { IconName } from './icon';
+import { prefersReducedMotion } from './overlay';
 import { font, kpiGradients, kpiInk, radius, space } from './theme';
 import type { KpiKind } from './theme';
 
@@ -80,7 +81,7 @@ export function GradientKpiCard({ kind, icon, label, value, delta, tiles, onPres
   if (onPress) {
     return (
       <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={onPress}
-        style={({ pressed }) => [styles.card, style, pressed && { transform: [{ scale: 0.98 }] }]}>
+        style={({ pressed }) => [styles.card, style, pressed && !prefersReducedMotion() && { transform: [{ scale: 0.98 }] }]}>
         {body}
       </Pressable>
     );
