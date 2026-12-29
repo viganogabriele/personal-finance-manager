@@ -376,3 +376,23 @@ test('an unknown or revoked token is refused before the server reads the request
   assert.deepEqual(await revoke(manager.token, paired.id), [200, { id: paired.id, revoked: true }]);
   assert.deepEqual(await raw(pairedToken), [401, { code: 'invalid_device' }]);
 });
+
+test('Audit #16, #35: pending family invites are capped and owner-link rejects personal token reuse', { skip: !databaseUrl }, async t => {
+  const { store, call } = await setup(t);
+  const manager = await store.provisionSealedArchive(randomUUID(), { envelope: envelope(), recovery: envelope() });
+
+  // Owner-link must reject reusing the personal deviceToken as the space owner token.
+  assert.deepEqual(
+    await call('/sealed/spaces/owner-link', { method: 'POST', token: manager.token, body: { spaceId: randomUUID(), token: manager.token } }),
+    [400, { code: 'invalid_space_credential' }],
+  );
+
+  // Pending family invites are capped at 20.
+  for (let i = 0; i < 20; i++) {
+    const [status] = await call('/sealed/family/invite', { method: 'POST', token: manager.token, body: { label: `Membro ${i}` } });
+    assert.equal(status, 200);
+  }
+  const [cappedStatus, cappedBody] = await call('/sealed/family/invite', { method: 'POST', token: manager.token, body: { label: 'Extra' } });
+  assert.equal(cappedStatus, 429);
+  assert.deepEqual(cappedBody, { code: 'too_many_invites' });
+});

@@ -57,19 +57,42 @@ async function serveSpace(store: SyncStore, token: string, request: IncomingMess
   }
 }
 
-export function createSyncServer(store: SyncStore, { allowPlaintext = true } = {}) {
+export function createSyncServer(
+  store: SyncStore,
+  { allowPlaintext = true, publicRateLimit = 60, rateWindowMs = 60_000 } = {},
+) {
+  const hits = new Map<string, { count: number; resetAt: number }>();
+  const checkPublicRate = (request: IncomingMessage) => {
+    if (publicRateLimit <= 0) return;
+    const now = Date.now();
+    if (hits.size > 1000) {
+      for (const [key, entry] of hits) if (entry.resetAt <= now) hits.delete(key);
+    }
+    const key = request.socket.remoteAddress ?? 'unknown';
+    const current = hits.get(key);
+    if (!current || current.resetAt <= now) {
+      hits.set(key, { count: 1, resetAt: now + rateWindowMs });
+      return;
+    }
+    current.count += 1;
+    if (current.count > publicRateLimit) throw new SyncError(429, 'rate_limited');
+  };
+
   return createServer(async (request, response) => {
     try {
       if (request.method === 'POST' && request.url === '/sealed/devices/claim') {
+        checkPublicRate(request);
         const input = await readObject(request, 1024) as { code?: unknown; token?: unknown };
         reply(response, 200, await store.claimDevicePairing(input.code, input.token));
         return;
       }
       if (request.method === 'POST' && request.url === '/sealed/spaces/claim') {
+        checkPublicRate(request);
         reply(response, 200, await store.spaces.claim(await readObject(request, 1024)));
         return;
       }
       if (request.method === 'POST' && request.url === '/sealed/spaces/peek') {
+        checkPublicRate(request);
         reply(response, 200, await store.spaces.peek(await readObject(request, 1024)));
         return;
       }

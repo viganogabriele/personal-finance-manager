@@ -383,6 +383,12 @@ export class SyncStore {
   inviteFamily(token: string, label: unknown) {
     if (typeof label !== 'string' || !label.trim() || label.trim().length > 60) throw new SyncError(400, 'invalid_family_label');
     return this.withFamilyManager(token, async (client, archiveId, deviceId) => {
+      const { rows: [pending] } = await client.query<{ count: string }>(
+        `SELECT COUNT(*)::text AS count FROM quadra_sync_family_invites
+         WHERE parent_archive_id = $1 AND NOT claimed AND NOT revoked AND expires_at > clock_timestamp()`,
+        [archiveId],
+      );
+      if (Number(pending?.count ?? 0) >= 20) throw new SyncError(429, 'too_many_invites');
       const code = randomCredential();
       const { rows: [invitation] } = await client.query<{ expires_at: Date }>(
         `INSERT INTO quadra_sync_family_invites (id, parent_archive_id, issued_by, code_digest, label, expires_at)

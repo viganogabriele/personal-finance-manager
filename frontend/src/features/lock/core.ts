@@ -81,11 +81,17 @@ export function createLockStore(deps: LockDependencies) {
   }
 
 
-  /** Checks the Web code; after five wrong codes in a row each new try waits longer, also across reloads. */
+  /** Checks the Web code; after five wrong codes in a row each new try waits longer, also across reloads and tabs. */
   async function checkLockCode(code: string, now = Date.now()): Promise<CodeCheck> {
-    const { settings } = state;
+    const fresh = readLockSettings(deps.read());
+    const settings = fresh.code ? fresh : state.settings;
     if (!settings.code) return { ok: false, waitUntil: 0 };
-    if (settings.blockedUntil > now) return { ok: false, waitUntil: settings.blockedUntil };
+    if (settings.blockedUntil > now) {
+      if (settings.blockedUntil !== state.settings.blockedUntil || settings.failures !== state.settings.failures) {
+        update({ settings });
+      }
+      return { ok: false, waitUntil: settings.blockedUntil };
+    }
     if (await codeMatches(code, settings.code)) {
       if (settings.failures || settings.blockedUntil) save({ ...settings, failures: 0, blockedUntil: 0 });
       return { ok: true };

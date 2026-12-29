@@ -8,6 +8,10 @@ const named = (items, name) => items?.some(item => item.$?.['android:name'] === 
 
 function addShareIntentFilters(manifest) {
   const app = manifest.manifest.application?.[0];
+  if (app) {
+    app.$ = app.$ ?? {};
+    app.$['android:allowBackup'] = 'false';
+  }
   const main = app?.activity?.find(activity => activity.$?.['android:name'] === '.MainActivity');
   if (!main) return manifest;
   main['intent-filter'] = main['intent-filter'] ?? [];
