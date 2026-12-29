@@ -1106,6 +1106,15 @@ export class LedgerArchive {
       const split = await this.db.getAllAsync<StoredMovement>("SELECT payload FROM movements WHERE payload LIKE '%\"categoryParts\"%'");
       if (split.some(row => movementCategoryIds(readMovement(row)).includes(id))) throw new Error('Category is in use');
       await this.db.runAsync('DELETE FROM merchant_rules WHERE category_id = ?', id);
+      const preferences = await this.readPreferences();
+      for (const key of ['last_category_expense', 'last_category_income'] as const) {
+        if (preferences[key] === id) await this.db.runAsync('DELETE FROM preferences WHERE key = ?', key);
+      }
+      const interestIds = parseInterestCategories(preferences.interest_categories);
+      if (interestIds.delete(id)) {
+        if (interestIds.size) await this.writePreference('interest_categories', parsePreference('interest_categories', [...interestIds].join(',')));
+        else await this.db.runAsync("DELETE FROM preferences WHERE key = 'interest_categories'");
+      }
       await this.db.runAsync('DELETE FROM categories WHERE id = ?', id);
     });
   }

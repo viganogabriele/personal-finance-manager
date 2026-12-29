@@ -590,7 +590,9 @@ export function planBrokerImport(input: {
   for (const tax of result) {
     if (tax.duplicate || tax.row.action !== 'tax' || !tax.row.isin) continue;
     const sameDayDividends = result.filter(item => !item.duplicate && item.row.action === 'dividend' && item.row.isin === tax.row.isin && item.row.date === tax.row.date);
-    const dividend = sameDayDividends.find(item => item.row.amountMinor - (item.taxMinor ?? 0) > tax.row.amountMinor) ?? sameDayDividends[0];
+    const dividend = sameDayDividends.find(item => item.taxMinor === undefined && item.row.amountMinor > tax.row.amountMinor)
+      ?? sameDayDividends.find(item => item.row.amountMinor - (item.taxMinor ?? 0) > tax.row.amountMinor)
+      ?? sameDayDividends[0];
     if (!dividend) continue;
     tax.nettedInto = dividend.row.line;
     dividend.taxMinor = (dividend.taxMinor ?? 0) + tax.row.amountMinor;
