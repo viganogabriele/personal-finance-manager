@@ -477,15 +477,18 @@ export function parseBrokerCsv(csvText: string, defaultCurrency: CurrencyCode = 
       }
       const name = field(fields, 'name') || isin || actionText;
       const quantityText = field(fields, 'quantity');
-      const quantityMicros = quantityText ? number(quantityText, 'quantity').micros : 0;
+      const quantity = quantityText ? number(quantityText, 'quantity') : null;
+      const quantityMicros = quantity ? quantity.micros : 0;
       const priceText = field(fields, 'price');
-      const priceMicros = priceText ? number(priceText, 'price').micros : null;
+      const price = priceText ? number(priceText, 'price') : null;
+      if (price?.negative) throw new BrokerRowError('price', priceText);
+      const priceMicros = price ? price.micros : null;
       const amountText = field(fields, 'amount');
       const amount = amountText ? number(amountText, 'amount') : null;
       const amountMinor = amount ? priceMicrosToMinor(amount.micros, currency) : null;
 
       if (action === 'buy' || action === 'sell') {
-        if (quantityMicros <= 0) throw new BrokerRowError('quantity', quantityText);
+        if (quantityMicros <= 0 || (action === 'buy' && quantity?.negative)) throw new BrokerRowError('quantity', quantityText);
         const expected = securityMarketValueMinor(quantityMicros, priceMicros, currency);
         if (amountMinor !== null && expected !== null && expected > 0) {
           // Far from quantity × price means a misread file (decimals, columns): blocking. A little off is fees: a note.
@@ -586,7 +589,8 @@ export function planBrokerImport(input: {
   const result = items.map(item => ({ ...item })) as (BrokerImportItem & { taxMinor?: number; nettedInto?: number })[];
   for (const tax of result) {
     if (tax.duplicate || tax.row.action !== 'tax' || !tax.row.isin) continue;
-    const dividend = result.find(item => !item.duplicate && item.row.action === 'dividend' && item.row.isin === tax.row.isin && item.row.date === tax.row.date);
+    const sameDayDividends = result.filter(item => !item.duplicate && item.row.action === 'dividend' && item.row.isin === tax.row.isin && item.row.date === tax.row.date);
+    const dividend = sameDayDividends.find(item => item.row.amountMinor - (item.taxMinor ?? 0) > tax.row.amountMinor) ?? sameDayDividends[0];
     if (!dividend) continue;
     tax.nettedInto = dividend.row.line;
     dividend.taxMinor = (dividend.taxMinor ?? 0) + tax.row.amountMinor;

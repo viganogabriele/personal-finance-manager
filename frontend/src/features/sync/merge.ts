@@ -129,7 +129,18 @@ function adoptRemoteNames(base: BackupTables, local: BackupTables, remote: Backu
     local.merchant_rules = move(local.merchant_rules, 'category_id', categories);
   }
   if (people.size) {
-    local.reimbursement_shares = move(local.reimbursement_shares, 'person_id', people);
+    const shareIds = new Map<unknown, string>();
+    local.reimbursement_shares = local.reimbursement_shares.map(row => {
+      const twin = people.get(row.person_id);
+      if (!twin) return row;
+      const nextId = JSON.stringify([row.expense_id, twin.id]);
+      shareIds.set(row.id, nextId);
+      return { ...row, id: nextId, person_id: twin.id };
+    });
+    if (shareIds.size) {
+      local.reimbursement_receipts = local.reimbursement_receipts.map(row =>
+        shareIds.has(row.share_id) ? { ...row, share_id: shareIds.get(row.share_id)! } : row);
+    }
     local.personal_loans = move(local.personal_loans, 'person_id', people);
   }
   for (const row of local.preferences) {
@@ -153,7 +164,7 @@ function checkCurrencyChanges(base: BackupTables, changed: BackupTables, other: 
     return prior.has(key) && prior.get(key)?.currency !== row.currency && opposite.get(key)?.currency !== row.currency;
   }).map(row => row.id));
   if (!affected.size) return;
-  for (const table of ['account_valuations', 'recurrences', 'savings_goals', 'reconciliations'] as const) {
+  for (const table of ['account_valuations', 'recurrences', 'savings_goals', 'reconciliations', 'forecast_scenarios', 'securities'] as const) {
     const original = byKey(table, base[table]);
     for (const row of other[table]) {
       if (affected.has(row.account_id) && rowValue(table, row) !== rowValue(table, original.get(rowKey(table, row)))) {

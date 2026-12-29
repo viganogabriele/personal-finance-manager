@@ -47,7 +47,7 @@ function uniqueId(base: string, used: Set<string>) {
 export function detachAccounts(source: BackupTables, accountIds: readonly string[], options: {
   spaceId: string; memberId: string; sharedIds: ReadonlySet<string>; mode: DetachMode; keepCrossTransfers?: boolean;
 }) {
-  const tables: BackupTables = structuredClone(source);
+  const tables: BackupTables = JSON.parse(JSON.stringify(source)) as BackupTables;
   const scope = `${options.spaceId}:${options.memberId}:${options.mode}`;
   const usedAccounts = new Set(tables.accounts.map(row => String(row.id)));
   const accounts = new Map<string, string>();

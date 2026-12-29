@@ -89,7 +89,7 @@ export function validateState(state: ArchiveState) {
   for (const draft of state.drafts) {
     const source = JSON.stringify([draft.source, draft.externalId]);
     if (!validId(draft.id) || !validId(draft.externalId) || draftIds.has(draft.id) || sources.has(source) ||
-      (draft.source !== 'wallet' && draft.source !== 'manual')) invalid('invalid_draft');
+      (draft.source !== 'wallet' && draft.source !== 'manual' && draft.source !== 'receipt')) invalid('invalid_draft');
     if (draft.movementId !== null) {
       if (linked.has(draft.movementId) || active.find(item => item.id === draft.movementId)?.type !== 'expense') invalid('invalid_confirmation');
       linked.add(draft.movementId);
