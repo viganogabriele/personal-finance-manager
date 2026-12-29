@@ -44,10 +44,15 @@ export function SourceMenu({ visible, onClose, anchor }: { visible: boolean; onC
     );
   });
 
+  const popoverWidth = Math.max(300, anchor?.width ?? 0);
+  const popoverLeft = Math.max(16, Math.min(anchor?.x ?? 16, window.width - popoverWidth - 16));
+  const popoverTop = Math.max(16, Math.min((anchor?.y ?? 120) + 6, Math.max(16, window.height - 260)));
+  const popoverMaxHeight = Math.max(200, window.height - popoverTop - 16);
+
   return (
     <Overlay visible={visible} onClose={onClose} variant={desktop ? 'popover' : 'sheet'} closeLabel={t('Chiudi')}>
       {desktop ? (
-        <View accessibilityViewIsModal style={[styles.popover, { top: (anchor?.y ?? 120) + 6, left: anchor?.x ?? 16, width: Math.max(300, anchor?.width ?? 0), maxHeight: Math.max(240, window.height - ((anchor?.y ?? 120) + 22)) }]}>
+        <View accessibilityViewIsModal style={[styles.popover, { top: popoverTop, left: popoverLeft, width: popoverWidth, maxHeight: popoverMaxHeight }]}>
           <ScrollView bounces={false} showsVerticalScrollIndicator={false}>{list}</ScrollView>
         </View>
       ) : (

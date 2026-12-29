@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 
+import { selectedProps } from './a11y';
 import { prefersReducedMotion } from './overlay';
 import { color, font, withAlpha } from './theme';
 
@@ -164,7 +165,7 @@ export function Bars({ points, height = 150, onSelect, selected, primaryColor = 
             const active = selected === point.key;
             const dim = selected && !active;
             return (
-              <Pressable key={point.key} disabled={!onSelect} accessibilityRole={onSelect ? 'button' : undefined} onPress={() => onSelect?.(point.key)} accessibilityLabel={point.label}
+              <Pressable key={point.key} disabled={!onSelect} accessibilityRole={onSelect ? 'button' : undefined} {...(onSelect ? selectedProps(active) : {})} onPress={() => onSelect?.(point.key)} accessibilityLabel={point.label}
                 style={[styles.barSlot, { gap: dense ? 1 : 3 }]}>
                 {point.secondary !== undefined && (
                   <View style={[styles.bar, { height: Math.max(point.secondary > 0 ? 3 : 0, (point.secondary / max) * (height - 4) * grow),

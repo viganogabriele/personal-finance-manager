@@ -112,6 +112,7 @@ export default function ReimbursementsScreen() {
     setShareAmount('');
     setTreatment(preferred);
     setShowDeposits(false);
+    setShowAllShares(false);
     nextPayment.current = undefined;
   }
 

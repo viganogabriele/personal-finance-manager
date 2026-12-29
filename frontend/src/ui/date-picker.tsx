@@ -36,7 +36,7 @@ export function CalendarGrid({ value, onChange, min, max, occurrenceCounts, show
   const targetMonth = (highlight?.from ?? value).slice(0, 7);
   const [month, setMonth] = useState(targetMonth);
   useEffect(() => {
-    setMonth(targetMonth);
+    if (/^\d{4}-\d{2}$/.test(targetMonth)) setMonth(targetMonth);
   }, [targetMonth]);
   const first = new Date(`${month}-01T00:00:00Z`);
   const offset = (first.getUTCDay() + 6) % 7;

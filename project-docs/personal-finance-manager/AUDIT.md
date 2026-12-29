@@ -11,7 +11,7 @@ Controlli automatici eseguiti: `pnpm exec tsc --noEmit`, `pnpm test` (432/432 ve
 - **PR #117 (`audit/1-dati-sync-hermes`)**: voci **#1, #2, #3, #11, #12, #13, #14, #29, #30, #31** (integrità dati, importi, sync, Hermes) + 10 nuovi test di regressione.
 - **PR #118 (`audit/2-sicurezza-backend`)**: voci **#4 (parte Android `allowBackup="false"`), #5, #15, #16, #32, #33, #34, #35** (sicurezza, backend, rilascio) + nuovi test frontend e PostgreSQL.
 - **PR #120 (`audit/3-bug-funzionali-stati`)**: voci **#8, #9, #10, #17, #23, #24, #25, #36** (bug funzionali, stati d'errore, doppi tocchi, `Pressable` annidati, testi/etichette).
-- **PR 4 (`audit/4-fluidita-accessibilita-grafica`)**: voci **#7, #18, #19, #20, #21, #22, #26, #27, #28** (tastiera iOS in `Overlay`, `PeriodPanel`/`SourceMenu`, focus tastiera Web, barra laterale desktop e frecce indietro, Riduci movimento, ARIA, aree di tocco ≥ 44 pt, paginazione rimborsi, rifiniture `DESIGN.md`).
+- **PR #121 (`audit/4-fluidita-accessibilita-grafica`)**: voci **#7, #18, #19, #20, #21, #22, #26, #27, #28** (tastiera iOS in `Overlay`, `PeriodPanel`/`SourceMenu`, focus tastiera Web, barra laterale desktop e frecce indietro, Riduci movimento, ARIA, aree di tocco ≥ 44 pt, paginazione rimborsi, rifiniture `DESIGN.md`).
 - **Chiusa senza modifica (comportamento intenzionale)**: voce **#6** (protezione DoS già verificata da `backend/tests/sync-pairing.test.mjs:151`).
 - **Rimandate (con motivo)**:
   - **#4 (parte `space_links` in SQLite/IndexedDB)**: spostare/cifrare i segreti locali di `space_links` fuori dal DB tocca il formato delle sessioni locali degli spazi già collegati; conviene decidere insieme la strategia di migrazione.
@@ -49,7 +49,7 @@ Controlli automatici eseguiti: `pnpm exec tsc --noEmit`, `pnpm test` (432/432 ve
    - **Dove:** `backend/src/sync-http.ts:76-82`, `backend/src/sync-store.ts:413`
    - **Esito:** `backend/tests/sync-pairing.test.mjs:151` verifica esplicitamente che un invito familiare già riscattato venga rifiutato con `401` prima di leggere il body da 32 MB (protezione DoS intenzionale). Non modificata.
 
-7. **[Risolta — PR 4]** **Tastiera iOS che copre i campi dentro `Sheet` e `Picker`** — *sospetto*
+7. **[Risolta — PR #121]** **Tastiera iOS che copre i campi dentro `Sheet` e `Picker`** — *sospetto*
    - **Dove:** `frontend/src/ui/overlay.tsx:160-161`
    - **Correzione:** Rimosso `position: 'absolute'` da `sheetSlot` e `centerSlot` (sostituito con `flex: 1, width: '100%'`) così il `paddingBottom` di `KeyboardAvoidingView` solleva davvero il contenuto sopra la tastiera iOS.
 
@@ -97,23 +97,23 @@ Controlli automatici eseguiti: `pnpm exec tsc --noEmit`, `pnpm test` (432/432 ve
     - **Dove:** `frontend/src/ui/picker.tsx`, `frontend/src/app/tags.tsx`
     - **Correzione:** Separati i `Pressable` come fratelli dentro un `View` contenitore.
 
-18. **[Risolta — PR 4]** **Selettore periodo (`PeriodPanel`) e `SourceMenu` tagliati su schermi bassi e mancato aggiornamento mese/anno con le scorciatoie** — *sospetto*
+18. **[Risolta — PR #121]** **Selettore periodo (`PeriodPanel`) e `SourceMenu` tagliati su schermi bassi e mancato aggiornamento mese/anno con le scorciatoie** — *sospetto*
     - **Dove:** `frontend/src/ui/period-picker.tsx`, `frontend/src/ui/date-picker.tsx`, `frontend/src/components/source-menu.tsx`
     - **Correzione:** Clamping `maxHeight` alla viewport con `ScrollView`, sincronizzazione `year`/`month` al cambio esterno e `flexWrap: 'wrap'` sulle scorciatoie.
 
-19. **[Risolta — PR 4]** **Anello di focus tastiera assente sul Web (`DESIGN.md`)** — *sospetto*
+19. **[Risolta — PR #121]** **Anello di focus tastiera assente sul Web (`DESIGN.md`)** — *sospetto*
     - **Dove:** `frontend/src/global.css`, `frontend/src/ui/picker.tsx`
     - **Correzione:** Aggiunto `:focus-visible` in `global.css` (con colore accento scuro/chiaro) e bordo `color.accent` sul campo ricerca di `Picker` quando focalizzato.
 
-20. **[Risolta — PR 4]** **Nove rotte secondarie assenti da `sections.ts` e freccia indietro `<` su desktop per pagine della barra laterale** — *verificato con screenshot prima/dopo*
+20. **[Risolta — PR #121]** **Nove rotte secondarie assenti da `sections.ts` e freccia indietro `<` su desktop per pagine della barra laterale** — *verificato con screenshot prima/dopo*
     - **Dove:** `frontend/src/ui/navigation/sections.ts`, `frontend/src/app/drafts.tsx`, `frontend/src/app/settings.tsx`
     - **Correzione:** Aggiunte tutte le 9 rotte in `sections.ts` e nascosta la freccia indietro su desktop in `drafts.tsx` e `settings.tsx`.
 
-21. **[Risolta — PR 4]** **Animazioni di pressione ignorano "Riduci movimento"** — *sospetto*
+21. **[Risolta — PR #121]** **Animazioni di pressione ignorano "Riduci movimento"** — *sospetto*
     - **Dove:** `frontend/src/ui/components.tsx`, `frontend/src/ui/kpi-card.tsx`, `frontend/src/components/app-tabs.tsx`, `frontend/src/components/app-tabs.web.tsx`
     - **Correzione:** Saltate molla e scala di pressione quando `prefersReducedMotion()` è `true`.
 
-22. **[Risolta — PR 4]** **Stati ARIA non validi su `Chip`, `ChoiceRow`, scorciatoie `PeriodPanel`, `Bars` e `SpacesScreen`** — *sospetto*
+22. **[Risolta — PR #121]** **Stati ARIA non validi su `Chip`, `ChoiceRow`, scorciatoie `PeriodPanel`, `Bars` e `SpacesScreen`** — *sospetto*
     - **Dove:** `components.tsx`, `period-picker.tsx`, `charts.tsx`, `spaces.tsx`
     - **Correzione:** Usati `selectedProps()`, `checked` sui radio, `accessibilityRole="button"` sulle barre interattive e `accessibilityLiveRegion="polite"` per le notifiche di `spaces.tsx`.
 
@@ -129,15 +129,15 @@ Controlli automatici eseguiti: `pnpm exec tsc --noEmit`, `pnpm test` (432/432 ve
     - **Dove:** `frontend/src/app/sync.tsx`
     - **Correzione:** Avvolto in `<Confirmed>`.
 
-26. **[Risolta — PR 4]** **Liste non paginate in `/reimbursements` su archivi lunghi** — *sospetto*
+26. **[Risolta — PR #121]** **Liste non paginate in `/reimbursements` su archivi lunghi** — *sospetto*
     - **Dove:** `frontend/src/app/reimbursements.tsx`
     - **Correzione:** Paginate le quote con anteprima da 25 elementi e pulsante "Mostra tutte".
 
-27. **[Risolta — PR 4]** **Aree di tocco sotto i 44×44 pt ed etichette screen reader non localizzate** — *sospetto*
+27. **[Risolta — PR #121]** **Aree di tocco sotto i 44×44 pt ed etichette screen reader non localizzate** — *sospetto*
     - **Dove:** `category-editor.tsx`, `people.tsx`, `account-editor.tsx`, `analysis-screen.tsx`, `movement.tsx`, `sidebar.tsx`
     - **Correzione:** Aumentati `hitSlop` e dimensioni a ≥ 44 pt e localizzate le etichette di colori/icone.
 
-28. **[Risolta — PR 4]** **Simboli `·` vietati da `DESIGN.md` nei testi visibili e dettagli grafici minori** — *verificato con screenshot prima/dopo*
+28. **[Risolta — PR #121]** **Simboli `·` vietati da `DESIGN.md` nei testi visibili e dettagli grafici minori** — *verificato con screenshot prima/dopo*
     - **Dove:** `index.tsx`, `movement.tsx`, `analysis-screen.tsx`, `account-detail.tsx`, `securities.tsx`, `spaces.tsx`, `forecast.tsx`, `valuation-sheet.tsx`, `family-sync.tsx`, `charts.tsx`, `trend-charts.tsx`, `category-tile.tsx`, `keypad.tsx`
     - **Correzione:** Sostituiti `·` con `, `, errori in `color.negative`, etichetta singola parola nel `ConfirmDialog` di `family-sync.tsx`, testi minimi ≥ 11 pt e `radius.button` nel tastierino.
 
